@@ -38,7 +38,8 @@ class DefaultFirebaseOptions {
           storageBucket: _storageBucket,
         );
       case TargetPlatform.iOS:
-        return const FirebaseOptions(
+        // No `const` here: `isNotEmpty` is not allowed in a constant.
+        return FirebaseOptions(
           apiKey: _apiKey,
           appId: _iosAppId.isNotEmpty ? _iosAppId : _androidAppId,
           messagingSenderId: _messagingSenderId,

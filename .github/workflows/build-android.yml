@@ -41,11 +41,14 @@ jobs:
           PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE" ]; then
-            echo "::warning::No signing key. Set ANDROID_KEYSTORE and ANDROID_KEY_PASSWORD secrets to publish auto-updatable releases."
+            echo "::warning::No signing key. The APK will not be published as an update."
             exit 0
           fi
           export PASSWORD="$(printf '%s' "$PASSWORD" | tr -d '[:space:]')"
-          printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"
+          if ! printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"; then
+            echo "::error::ANDROID_KEYSTORE is not valid keystore text. Paste the whole base64 contents."
+            exit 1
+          fi
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$signer" sign --ks "$RUNNER_TEMP/key.p12" --ks-type pkcs12 \
             --ks-pass env:PASSWORD --key-pass env:PASSWORD \
@@ -58,7 +61,8 @@ jobs:
 
   release:
     needs: [android]
-    if: github.ref == 'refs/heads/main'
+    # Only publish when the APK was signed with the permanent key.
+    if: github.ref == 'refs/heads/main' && needs.android.outputs.signed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -70,10 +74,9 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNED: ${{ needs.android.outputs.signed }}
         run: |
           cp android/app-release.apk NotesNav.apk
           gh release create "build-${{ github.run_number }}" NotesNav.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "NotesNav build ${{ github.run_number }}" \
-            --notes "Automatic build ${{ github.run_number }} (signed=$SIGNED)."
+            --notes "Automatic build ${{ github.run_number }}."
