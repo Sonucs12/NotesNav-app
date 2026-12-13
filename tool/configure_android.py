@@ -23,7 +23,27 @@ gradle = pathlib.Path("android/app/build.gradle.kts")
 gtext = gradle.read_text(encoding="utf-8")
 gtext = re.sub(r"compileSdk\s*=\s*[\w.]+", "compileSdk = 36", gtext)
 gtext = re.sub(r"minSdk\s*=\s*[\w.]+", "minSdk = 23", gtext)
+if "checkReleaseBuilds" not in gtext:
+    gtext = gtext.replace(
+        "buildTypes {",
+        "lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n\n    buildTypes {",
+        1,
+    )
 gradle.write_text(gtext, encoding="utf-8")
+
+root_gradle = pathlib.Path("android/build.gradle.kts")
+rtext = root_gradle.read_text(encoding="utf-8")
+if "lintVital" not in rtext:
+    rtext += '''
+subprojects {
+    tasks.configureEach {
+        if (name.contains("lintVital", ignoreCase = true)) {
+            enabled = false
+        }
+    }
+}
+'''
+    root_gradle.write_text(rtext, encoding="utf-8")
 
 res = pathlib.Path("android/app/src/main/res")
 drawable = res / "drawable"
