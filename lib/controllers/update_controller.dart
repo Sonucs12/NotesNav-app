@@ -10,6 +10,7 @@ class UpdateController extends ChangeNotifier {
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
+  DownloadProgress? downloadProgress;
   String? message;
 
   bool get busy =>
@@ -35,10 +36,12 @@ class UpdateController extends ChangeNotifier {
     final next = update;
     if (next == null || busy) return;
     progress = 0;
+    downloadProgress = null;
     _set(UpdateStatus.downloading);
     try {
-      final file = await downloadUpdate(next, (value) {
-        progress = value;
+      final file = await downloadUpdate(next, (dp) {
+        downloadProgress = dp;
+        progress = dp.progress;
         notifyListeners();
       });
       final result = await OpenFilex.open(file.path);
