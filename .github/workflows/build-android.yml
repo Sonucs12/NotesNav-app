@@ -23,7 +23,16 @@ jobs:
       - run: rm -f test/widget_test.dart
       - run: python3 tool/configure_android.py
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Analyze Dart code
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.log || {
+            echo "### Analyze failed (errors)" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E "error •|error -" analyze.log | head -n 40 >> "$GITHUB_STEP_SUMMARY" || tail -n 40 analyze.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
       - name: Build release APK
         run: |
           set -o pipefail
