@@ -7,6 +7,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
 import '../widgets/quiz_sheets.dart';
 import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
 import 'quiz_play_screen.dart';
 
 class QuizzesScreen extends StatefulWidget {
@@ -190,13 +191,12 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   ),
                 ],
               ),
+              RefreshActionButton(
+                loading: _loading,
+                onPressed: () => _load(refresh: true),
+              ),
               if (_loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
+                const SkeletonSectionList()
               else if (filtered.isEmpty)
                 const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
               else

@@ -9,6 +9,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
 
 class QuizPlayScreen extends StatefulWidget {
   const QuizPlayScreen({
@@ -127,7 +128,14 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const PageBody(
+              title: 'Loading Quiz',
+              subtitle: 'Preparing questions...',
+              children: [
+                SkeletonBox(height: 8, radius: 8),
+                SkeletonSectionList(count: 4),
+              ],
+            )
           : _questions.isEmpty
               ? const EmptyState(Icons.quiz_outlined, 'No questions found in this quiz.')
               : _submitted

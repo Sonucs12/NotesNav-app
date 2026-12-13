@@ -4,6 +4,7 @@ import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
 
 class MyNotesScreen extends StatelessWidget {
   const MyNotesScreen({
@@ -49,21 +50,12 @@ class MyNotesScreen extends StatelessWidget {
               icon: Icons.article_outlined,
               title: 'Your Posts (${posts.length})',
               children: [
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: loading ? null : () => onRefresh(),
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Refresh'),
-                  ),
+                RefreshActionButton(
+                  loading: loading,
+                  onPressed: () => onRefresh(),
                 ),
                 if (loading)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(20),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
+                  const SkeletonSectionList()
                 else if (posts.isEmpty)
                   const EmptyState(
                     Icons.article_outlined,

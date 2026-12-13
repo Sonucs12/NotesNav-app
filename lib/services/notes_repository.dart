@@ -1,201 +1,265 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/note_models.dart';
+import 'swr_cache.dart';
 
 /// Reads NotesNav's existing Firestore collections (`universities`, `branches`,
 /// `semesters`, `subjects`, `pdfNotes`, `purchases`, `quizzes`, `quizQuestions`,
-/// `notes-post-summaries`, `users`) with in-memory caching to minimize reads.
+/// `notes-post-summaries`, `users`) through [SwrCache] using the same logical
+/// cache keys and TTLs as the NotesNav web hooks.
 class NotesRepository {
-  NotesRepository({FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+  NotesRepository({FirebaseFirestore? firestore, SwrCache? cache})
+      : _db = firestore ?? FirebaseFirestore.instance,
+        _cache = cache ?? SwrCache.instance;
 
   final FirebaseFirestore _db;
+  final SwrCache _cache;
 
-  List<HierarchyItem>? _universitiesCache;
-  final Map<String, List<HierarchyItem>> _branchesCache = {};
-  final Map<String, List<HierarchyItem>> _semestersCache = {};
-  final Map<String, List<HierarchyItem>> _subjectsCache = {};
-  final Map<String, List<PdfNote>> _notesCache = {};
-  final Map<String, SellerPaymentInfo> _sellerCache = {};
-  List<QuizMetadata>? _quizzesCache;
-  final Map<String, List<QuizQuestionItem>> _quizQuestionsCache = {};
+  static const _hierarchyTtl = Duration(hours: 24);
+  static const _listTtl = Duration(minutes: 5);
+  static const _quizListTtl = Duration(minutes: 15);
+  static const _profileTtl = Duration(days: 30);
 
-  Future<List<HierarchyItem>> getUniversities({bool refresh = false}) async {
-    if (!refresh && _universitiesCache != null) return _universitiesCache!;
-    final snap = await _db.collection('universities').get();
-    final items = snap.docs
+  Future<List<T>> _swrList<T>({
+    required String key,
+    required Duration ttl,
+    required Future<List<T>> Function() fetcher,
+    required Map<String, dynamic> Function(T item) toJson,
+    required T Function(Map<String, dynamic> json) fromJson,
+    bool refresh = false,
+  }) {
+    return _cache.fetch<List<T>>(
+      key: key,
+      ttl: ttl,
+      forceRefresh: refresh,
+      fetcher: fetcher,
+      encode: (items) => items.map(toJson).toList(),
+      decode: (raw) => (raw as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(fromJson)
+          .toList(),
+    );
+  }
+
+  Future<List<HierarchyItem>> _fetchHierarchy(
+    String collection, {
+    String? whereField,
+    String? whereValue,
+  }) async {
+    Query<Map<String, dynamic>> query = _db.collection(collection);
+    if (whereField != null && whereValue != null) {
+      query = query.where(whereField, isEqualTo: whereValue);
+    }
+    final snap = await query.get();
+    return snap.docs
         .map((d) => HierarchyItem.fromMap(d.id, d.data()))
         .toList()
       ..sort((a, b) => a.name.compareTo(b.name));
-    _universitiesCache = items;
-    return items;
   }
+
+  Future<List<HierarchyItem>> getUniversities({bool refresh = false}) =>
+      _swrList<HierarchyItem>(
+        key: 'universities',
+        ttl: _hierarchyTtl,
+        refresh: refresh,
+        fetcher: () => _fetchHierarchy('universities'),
+        toJson: (i) => i.toJson(),
+        fromJson: HierarchyItem.fromJson,
+      );
 
   Future<List<HierarchyItem>> getBranches(
     String universityId, {
     bool refresh = false,
-  }) async {
-    if (!refresh && _branchesCache.containsKey(universityId)) {
-      return _branchesCache[universityId]!;
-    }
-    final snap = await _db
-        .collection('branches')
-        .where('universityId', isEqualTo: universityId)
-        .get();
-    final items = snap.docs
-        .map((d) => HierarchyItem.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
-    _branchesCache[universityId] = items;
-    return items;
-  }
+  }) =>
+      _swrList<HierarchyItem>(
+        key: 'branches:$universityId',
+        ttl: _hierarchyTtl,
+        refresh: refresh,
+        fetcher: () => _fetchHierarchy(
+          'branches',
+          whereField: 'universityId',
+          whereValue: universityId,
+        ),
+        toJson: (i) => i.toJson(),
+        fromJson: HierarchyItem.fromJson,
+      );
 
   Future<List<HierarchyItem>> getSemesters(
     String branchId, {
     bool refresh = false,
-  }) async {
-    if (!refresh && _semestersCache.containsKey(branchId)) {
-      return _semestersCache[branchId]!;
-    }
-    final snap = await _db
-        .collection('semesters')
-        .where('branchId', isEqualTo: branchId)
-        .get();
-    final items = snap.docs
-        .map((d) => HierarchyItem.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
-    _semestersCache[branchId] = items;
-    return items;
-  }
+  }) =>
+      _swrList<HierarchyItem>(
+        key: 'semesters:$branchId',
+        ttl: _hierarchyTtl,
+        refresh: refresh,
+        fetcher: () => _fetchHierarchy(
+          'semesters',
+          whereField: 'branchId',
+          whereValue: branchId,
+        ),
+        toJson: (i) => i.toJson(),
+        fromJson: HierarchyItem.fromJson,
+      );
 
   Future<List<HierarchyItem>> getSubjects(
     String semesterId, {
     bool refresh = false,
-  }) async {
-    if (!refresh && _subjectsCache.containsKey(semesterId)) {
-      return _subjectsCache[semesterId]!;
-    }
-    final snap = await _db
-        .collection('subjects')
-        .where('semesterId', isEqualTo: semesterId)
-        .get();
-    final items = snap.docs
-        .map((d) => HierarchyItem.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
-    _subjectsCache[semesterId] = items;
-    return items;
-  }
+  }) =>
+      _swrList<HierarchyItem>(
+        key: 'subjects:$semesterId',
+        ttl: _hierarchyTtl,
+        refresh: refresh,
+        fetcher: () => _fetchHierarchy(
+          'subjects',
+          whereField: 'semesterId',
+          whereValue: semesterId,
+        ),
+        toJson: (i) => i.toJson(),
+        fromJson: HierarchyItem.fromJson,
+      );
 
   Future<List<PdfNote>> getNotesBySubject(
     String subjectId, {
     bool refresh = false,
+  }) =>
+      _swrList<PdfNote>(
+        key: 'notes:$subjectId',
+        ttl: _listTtl,
+        refresh: refresh,
+        fetcher: () async {
+          final snap = await _db
+              .collection('pdfNotes')
+              .where('subjectId', isEqualTo: subjectId)
+              .get();
+          return snap.docs
+              .map((d) => PdfNote.fromMap(d.id, d.data()))
+              .toList()
+            ..sort((a, b) => a.title.compareTo(b.title));
+        },
+        toJson: (n) => n.toJson(),
+        fromJson: PdfNote.fromJson,
+      );
+
+  /// Mirrors `useAllPurchases` (`["user-purchases", uid]`) and returns full
+  /// note metadata in one cached pipeline so callers don't double-query.
+  Future<List<PdfNote>> getPurchasedNotes(
+    String userId, {
+    bool refresh = false,
+  }) =>
+      _swrList<PdfNote>(
+        key: 'user-purchases:$userId',
+        ttl: _listTtl,
+        refresh: refresh,
+        fetcher: () async {
+          final purchaseSnap = await _db
+              .collection('purchases')
+              .where('userId', isEqualTo: userId)
+              .where('status', isEqualTo: 'granted')
+              .get();
+          final ids = purchaseSnap.docs
+              .map((d) => (d.data()['noteId'] as String?)?.trim() ?? '')
+              .where((id) => id.isNotEmpty)
+              .toSet()
+              .toList();
+          if (ids.isEmpty) return const [];
+
+          final notes = <PdfNote>[];
+          for (var i = 0; i < ids.length; i += 30) {
+            final chunk = ids.sublist(i, (i + 30).clamp(0, ids.length));
+            final snap = await _db
+                .collection('pdfNotes')
+                .where(FieldPath.documentId, whereIn: chunk)
+                .get();
+            for (final doc in snap.docs) {
+              notes.add(PdfNote.fromMap(doc.id, doc.data()));
+            }
+          }
+          notes.sort((a, b) => a.title.compareTo(b.title));
+          return notes;
+        },
+        toJson: (n) => n.toJson(),
+        fromJson: PdfNote.fromJson,
+      );
+
+  /// Mirrors `["seller-payment", uploaderId]` SWR key with 5-minute TTL.
+  Future<SellerPaymentInfo> getSellerPaymentInfo(
+    String? uploaderId, {
+    bool refresh = false,
   }) async {
-    if (!refresh && _notesCache.containsKey(subjectId)) {
-      return _notesCache[subjectId]!;
-    }
-    final snap = await _db
-        .collection('pdfNotes')
-        .where('subjectId', isEqualTo: subjectId)
-        .get();
-    final notes = snap.docs
-        .map((d) => PdfNote.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
-    _notesCache[subjectId] = notes;
-    return notes;
-  }
-
-  Future<Set<String>> getPurchasedNoteIds(String userId) async {
-    final snap = await _db
-        .collection('purchases')
-        .where('userId', isEqualTo: userId)
-        .where('status', isEqualTo: 'granted')
-        .get();
-    return snap.docs
-        .map((d) => (d.data()['noteId'] as String?)?.trim() ?? '')
-        .where((id) => id.isNotEmpty)
-        .toSet();
-  }
-
-  Future<List<PdfNote>> getPurchasedNotes(String userId) async {
-    final ids = (await getPurchasedNoteIds(userId)).toList();
-    if (ids.isEmpty) return const [];
-
-    final notes = <PdfNote>[];
-    for (var i = 0; i < ids.length; i += 30) {
-      final chunk = ids.sublist(i, (i + 30).clamp(0, ids.length));
-      final snap = await _db
-          .collection('pdfNotes')
-          .where(FieldPath.documentId, whereIn: chunk)
-          .get();
-      for (final doc in snap.docs) {
-        notes.add(PdfNote.fromMap(doc.id, doc.data()));
-      }
-    }
-    notes.sort((a, b) => a.title.compareTo(b.title));
-    return notes;
-  }
-
-  Future<SellerPaymentInfo> getSellerPaymentInfo(String? uploaderId) async {
     if (uploaderId == null || uploaderId.isEmpty) {
       return SellerPaymentInfo.defaults;
     }
-    if (_sellerCache.containsKey(uploaderId)) {
-      return _sellerCache[uploaderId]!;
-    }
-    try {
-      final doc = await _db.collection('users').doc(uploaderId).get();
-      if (!doc.exists) return SellerPaymentInfo.defaults;
-      final data = doc.data() ?? const {};
-      final info = SellerPaymentInfo(
-        upiId: (data['upiId'] as String?)?.trim().isNotEmpty == true
-            ? (data['upiId'] as String).trim()
-            : SellerPaymentInfo.defaults.upiId,
-        whatsapp: (data['whatsapp'] as String?)?.trim() ??
-            SellerPaymentInfo.defaults.whatsapp,
-        email: (data['email'] as String?)?.trim() ??
-            SellerPaymentInfo.defaults.email,
-        supportQrUrl: (data['supportQrUrl'] as String?)?.trim(),
+    return _cache.fetch<SellerPaymentInfo>(
+      key: 'seller-payment:$uploaderId',
+      ttl: _listTtl,
+      forceRefresh: refresh,
+      fetcher: () async {
+        try {
+          final doc = await _db.collection('users').doc(uploaderId).get();
+          if (!doc.exists) return SellerPaymentInfo.defaults;
+          final data = doc.data() ?? const {};
+          return SellerPaymentInfo(
+            upiId: (data['upiId'] as String?)?.trim().isNotEmpty == true
+                ? (data['upiId'] as String).trim()
+                : SellerPaymentInfo.defaults.upiId,
+            whatsapp: (data['whatsapp'] as String?)?.trim() ??
+                SellerPaymentInfo.defaults.whatsapp,
+            email: (data['email'] as String?)?.trim() ??
+                SellerPaymentInfo.defaults.email,
+            supportQrUrl: (data['supportQrUrl'] as String?)?.trim(),
+          );
+        } catch (_) {
+          return SellerPaymentInfo.defaults;
+        }
+      },
+      encode: (info) => info.toJson(),
+      decode: (raw) => raw is Map<String, dynamic>
+          ? SellerPaymentInfo.fromJson(raw)
+          : SellerPaymentInfo.defaults,
+    );
+  }
+
+  Future<List<QuizMetadata>> getQuizzes({bool refresh = false}) =>
+      _swrList<QuizMetadata>(
+        key: 'quizzes:published',
+        ttl: _quizListTtl,
+        refresh: refresh,
+        fetcher: () async {
+          final snap = await _db
+              .collection('quizzes')
+              .where('status', isEqualTo: 'published')
+              .get();
+          return snap.docs
+              .map((d) => QuizMetadata.fromMap(d.id, d.data()))
+              .toList()
+            ..sort((a, b) => a.title.compareTo(b.title));
+        },
+        toJson: (q) => q.toJson(),
+        fromJson: QuizMetadata.fromJson,
       );
-      _sellerCache[uploaderId] = info;
-      return info;
-    } catch (_) {
-      return SellerPaymentInfo.defaults;
-    }
-  }
 
-  Future<List<QuizMetadata>> getQuizzes({bool refresh = false}) async {
-    if (!refresh && _quizzesCache != null) return _quizzesCache!;
-    final snap = await _db
-        .collection('quizzes')
-        .where('status', isEqualTo: 'published')
-        .get();
-    final quizzes = snap.docs
-        .map((d) => QuizMetadata.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
-    _quizzesCache = quizzes;
-    return quizzes;
-  }
-
-  Future<List<QuizQuestionItem>> getQuizQuestions(String quizId) async {
-    if (_quizQuestionsCache.containsKey(quizId)) {
-      return _quizQuestionsCache[quizId]!;
-    }
-    final doc = await _db.collection('quizQuestions').doc(quizId).get();
-    if (!doc.exists) return const [];
-    final raw = doc.data()?['items'];
-    if (raw is! List) return const [];
-    final items = raw
-        .whereType<Map<String, dynamic>>()
-        .map(QuizQuestionItem.fromMap)
-        .where((q) => q.question.isNotEmpty)
-        .toList();
-    _quizQuestionsCache[quizId] = items;
-    return items;
-  }
+  Future<List<QuizQuestionItem>> getQuizQuestions(
+    String quizId, {
+    bool refresh = false,
+  }) =>
+      _swrList<QuizQuestionItem>(
+        key: 'quiz-questions:$quizId',
+        ttl: _hierarchyTtl,
+        refresh: refresh,
+        fetcher: () async {
+          final doc = await _db.collection('quizQuestions').doc(quizId).get();
+          if (!doc.exists) return const [];
+          final raw = doc.data()?['items'];
+          if (raw is! List) return const [];
+          return raw
+              .whereType<Map<String, dynamic>>()
+              .map(QuizQuestionItem.fromMap)
+              .where((q) => q.question.isNotEmpty)
+              .toList();
+        },
+        toJson: (q) => q.toJson(),
+        fromJson: QuizQuestionItem.fromMap,
+      );
 
   Future<void> incrementQuizPlayCount(String quizId) async {
     try {
@@ -205,30 +269,63 @@ class NotesRepository {
     } catch (_) {}
   }
 
-  Future<List<UserPostSummary>> getUserPosts(String userId) async {
-    final snap = await _db
-        .collection('notes-post-summaries')
-        .where('userId', isEqualTo: userId)
-        .get();
-    final posts = snap.docs
-        .map((d) => UserPostSummary.fromMap(d.id, d.data()))
-        .toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
-    return posts;
-  }
+  /// Mirrors `useUserPosts` (`["user-posts", userId]`, 5-minute TTL).
+  Future<List<UserPostSummary>> getUserPosts(
+    String userId, {
+    bool refresh = false,
+  }) =>
+      _swrList<UserPostSummary>(
+        key: 'user-posts:$userId',
+        ttl: _listTtl,
+        refresh: refresh,
+        fetcher: () async {
+          final snap = await _db
+              .collection('notes-post-summaries')
+              .where('userId', isEqualTo: userId)
+              .get();
+          return snap.docs
+              .map((d) => UserPostSummary.fromMap(d.id, d.data()))
+              .toList()
+            ..sort((a, b) => a.title.compareTo(b.title));
+        },
+        toJson: (p) => p.toJson(),
+        fromJson: UserPostSummary.fromJson,
+      );
 
-  Future<void> deleteUserPost(String postId) async {
+  Future<void> deleteUserPost(String userId, String postId) async {
     final batch = _db.batch();
     batch.delete(_db.collection('notes-post-summaries').doc(postId));
     batch.delete(_db.collection('notes-post').doc(postId));
     await batch.commit();
+
+    final current = await getUserPosts(userId);
+    final updated = current.where((p) => p.id != postId).toList();
+    await _cache.mutate<List<UserPostSummary>>(
+      key: 'user-posts:$userId',
+      value: updated,
+      encode: (items) => items.map((p) => p.toJson()).toList(),
+    );
   }
 
-  Future<UserProfileData> getUserProfile(String userId) async {
-    final doc = await _db.collection('users').doc(userId).get();
-    if (!doc.exists) return const UserProfileData();
-    return UserProfileData.fromMap(doc.data() ?? const {});
-  }
+  /// Mirrors `useUserProfile` (`["user-profile", userId]`, 30-day TTL).
+  Future<UserProfileData> getUserProfile(
+    String userId, {
+    bool refresh = false,
+  }) =>
+      _cache.fetch<UserProfileData>(
+        key: 'user-profile:$userId',
+        ttl: _profileTtl,
+        forceRefresh: refresh,
+        fetcher: () async {
+          final doc = await _db.collection('users').doc(userId).get();
+          if (!doc.exists) return const UserProfileData();
+          return UserProfileData.fromMap(doc.data() ?? const {});
+        },
+        encode: (p) => p.toJson(),
+        decode: (raw) => raw is Map<String, dynamic>
+            ? UserProfileData.fromMap(raw)
+            : const UserProfileData(),
+      );
 
   Future<void> updateUserProfile(String userId, UserProfileData profile) async {
     await _db.collection('users').doc(userId).set({
@@ -242,5 +339,11 @@ class NotesRepository {
       'socials': {'whatsapp': profile.whatsapp},
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+
+    await _cache.mutate<UserProfileData>(
+      key: 'user-profile:$userId',
+      value: profile,
+      encode: (p) => p.toJson(),
+    );
   }
 }

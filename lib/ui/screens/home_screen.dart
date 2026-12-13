@@ -117,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _profile = updated);
   }
 
-  Future<void> _loadPurchases() async {
+  Future<void> _loadPurchases({bool refresh = false}) async {
     final uid = _user?.uid;
     if (uid == null) {
       setState(() {
@@ -128,12 +128,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     setState(() => _loadingPurchases = true);
     try {
-      final notes = await _repo.getPurchasedNotes(uid);
-      final ids = await _repo.getPurchasedNoteIds(uid);
+      final notes = await _repo.getPurchasedNotes(uid, refresh: refresh);
       if (mounted) {
         setState(() {
           _purchasedNotes = notes;
-          _purchasedIds = ids;
+          _purchasedIds = notes.map((n) => n.id).toSet();
         });
       }
     } finally {
@@ -141,7 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _loadPosts() async {
+  Future<void> _loadPosts({bool refresh = false}) async {
     final uid = _user?.uid;
     if (uid == null) {
       setState(() => _myPosts = const []);
@@ -149,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     setState(() => _loadingPosts = true);
     try {
-      final posts = await _repo.getUserPosts(uid);
+      final posts = await _repo.getUserPosts(uid, refresh: refresh);
       if (mounted) setState(() => _myPosts = posts);
     } finally {
       if (mounted) setState(() => _loadingPosts = false);
@@ -251,9 +250,11 @@ class _HomeScreenState extends State<HomeScreen> {
           userEmail: _user?.email,
           posts: _myPosts,
           loading: _loadingPosts,
-          onRefresh: _loadPosts,
+          onRefresh: () => _loadPosts(refresh: true),
           onDeletePost: (post) async {
-            await _repo.deleteUserPost(post.id);
+            final uid = _user?.uid;
+            if (uid == null) return;
+            await _repo.deleteUserPost(uid, post.id);
             await _loadPosts();
             if (mounted) showMessage(context, 'Deleted "${post.title}".');
           },
@@ -299,7 +300,7 @@ class _HomeScreenState extends State<HomeScreen> {
         notes: _purchasedNotes,
         loading: _loadingPurchases,
         offlineIds: _offlineIds,
-        onRefresh: _loadPurchases,
+        onRefresh: () => _loadPurchases(refresh: true),
         onOpenLogin: () => setState(() => _index = 4),
         onOpenNote: _openNote,
         onSaveOffline: _toggleOffline,

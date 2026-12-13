@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import 'messages.dart';
+import 'skeleton.dart';
 
 Future<void> showPremiumLockSheet({
   required BuildContext context,
@@ -152,12 +153,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
               label: const Text('Sign In to NotesNav'),
             ),
           ] else if (_loading) ...[
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: CircularProgressIndicator(),
-              ),
-            ),
+            const SkeletonCardBlock(),
           ] else ...[
             Card(
               child: Padding(

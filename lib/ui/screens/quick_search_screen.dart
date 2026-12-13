@@ -7,6 +7,7 @@ import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
 
 class QuickSearchScreen extends StatefulWidget {
   const QuickSearchScreen({
@@ -170,12 +171,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
           title: 'Course Selection',
           children: [
             if (_loadingHierarchy && _universities.isEmpty)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(12),
-                  child: CircularProgressIndicator(),
-                ),
-              )
+              const SkeletonCourseForm()
             else ...[
               DropdownButtonFormField<String>(
                 value: _universityId,
@@ -232,13 +228,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                   ),
                 ],
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: () => _loadUniversities(refresh: true),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh'),
-                ),
+              RefreshActionButton(
+                loading: _loadingHierarchy || _loadingNotes,
+                onPressed: () => _loadUniversities(refresh: true),
               ),
             ],
           ],
@@ -264,12 +256,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               onChanged: (v) => setState(() => _search = v),
             ),
             if (_loadingNotes)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(20),
-                  child: CircularProgressIndicator(),
-                ),
-              )
+              const SkeletonSectionList()
             else if (filteredNotes.isEmpty)
               const EmptyState(
                 Icons.description_outlined,

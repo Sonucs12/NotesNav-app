@@ -5,6 +5,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
 
 class PurchasesScreen extends StatelessWidget {
   const PurchasesScreen({
@@ -54,21 +55,12 @@ class PurchasesScreen extends StatelessWidget {
             icon: Icons.workspace_premium_outlined,
             title: 'Unlocked Notes (${notes.length})',
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: loading ? null : () => onRefresh(),
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh'),
-                ),
+              RefreshActionButton(
+                loading: loading,
+                onPressed: () => onRefresh(),
               ),
               if (loading)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(20),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
+                const SkeletonSectionList()
               else if (notes.isEmpty)
                 const EmptyState(
                   Icons.inventory_2_outlined,

@@ -13,6 +13,13 @@ class HierarchyItem {
       name: (data['name'] as String?)?.trim() ?? 'Untitled',
     );
   }
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  factory HierarchyItem.fromJson(Map<String, dynamic> json) => HierarchyItem(
+        id: json['id'] as String? ?? '',
+        name: json['name'] as String? ?? 'Untitled',
+      );
 }
 
 class PdfNote {
@@ -93,6 +100,30 @@ class PdfNote {
       branchName: (data['branchName'] as String?)?.trim(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'driveUrl': driveUrl,
+        'cloudinaryUrl': cloudinaryUrl,
+        'filePath': filePath,
+        'isDriveLink': isDriveLink,
+        'isPyq': isPyq,
+        'isPremium': isPremium,
+        'price': price,
+        'uploadedBy': uploadedBy,
+        'originalPdfId': originalPdfId,
+        'subjectId': subjectId,
+        'semesterId': semesterId,
+        'branchId': branchId,
+        'universityId': universityId,
+        'subjectName': subjectName,
+        'semesterName': semesterName,
+        'branchName': branchName,
+      };
+
+  factory PdfNote.fromJson(Map<String, dynamic> json) =>
+      PdfNote.fromMap(json['id'] as String? ?? '', json);
 }
 
 class SellerPaymentInfo {
@@ -113,6 +144,21 @@ class SellerPaymentInfo {
     whatsapp: '917520382724',
     email: 'onlysonuk2@gmail.com',
   );
+
+  Map<String, dynamic> toJson() => {
+        'upiId': upiId,
+        'whatsapp': whatsapp,
+        'email': email,
+        'supportQrUrl': supportQrUrl,
+      };
+
+  factory SellerPaymentInfo.fromJson(Map<String, dynamic> json) =>
+      SellerPaymentInfo(
+        upiId: json['upiId'] as String? ?? defaults.upiId,
+        whatsapp: json['whatsapp'] as String?,
+        email: json['email'] as String?,
+        supportQrUrl: json['supportQrUrl'] as String?,
+      );
 }
 
 class OfflineNoteMeta {
@@ -198,6 +244,24 @@ class QuizMetadata {
       playCount: (data['playCount'] as num?)?.toInt() ?? 0,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'description': description,
+        'subject': subject,
+        'semester': semester,
+        'branch': branch,
+        'university': university,
+        'difficulty': difficulty,
+        'status': status,
+        'totalQuestions': totalQuestions,
+        'durationMinutes': durationMinutes,
+        'playCount': playCount,
+      };
+
+  factory QuizMetadata.fromJson(Map<String, dynamic> json) =>
+      QuizMetadata.fromMap(json['id'] as String? ?? '', json);
 }
 
 class QuizQuestionItem {
@@ -242,6 +306,16 @@ class QuizQuestionItem {
       explanation: (data['explanation'] as String?)?.trim() ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'question': question,
+        'optionA': optionA,
+        'optionB': optionB,
+        'optionC': optionC,
+        'optionD': optionD,
+        'correct': correct,
+        'explanation': explanation,
+      };
 }
 
 class QuizAttemptRecord {
@@ -318,6 +392,19 @@ class UserPostSummary {
       createdAtIso: createdIso,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'slug': slug,
+        'views': views,
+        'likes': likes,
+        'createdAt': createdAtIso,
+      };
+
+  factory UserPostSummary.fromJson(Map<String, dynamic> json) =>
+      UserPostSummary.fromMap(json['id'] as String? ?? '', json);
 }
 
 class UserProfileData {
@@ -355,4 +442,15 @@ class UserProfileData {
       whatsapp: whatsapp,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'displayName': displayName,
+        'bio': bio,
+        'website': website,
+        'location': location,
+        'university': university,
+        'branch': branch,
+        'semester': semester,
+        'socials': {'whatsapp': whatsapp},
+      };
 }
