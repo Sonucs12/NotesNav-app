@@ -76,6 +76,15 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       appBar: AppBar(
         title: Text(widget.note.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (widget.note.driveUrl.isNotEmpty)
+            IconButton(
+              onPressed: () => launchUrl(
+                Uri.parse(widget.note.driveUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+              icon: const Icon(Icons.open_in_new),
+              tooltip: 'Open in browser',
+            ),
           if (_saving)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 14),
@@ -97,38 +106,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       body: hasLocal
           ? PdfViewer.file(_localPath!)
           : url != null
-              ? PdfViewer.uri(
-                  Uri.parse(url),
-                  params: PdfViewerParams(
-                    errorBannerBuilder: (context, error, stackTrace, documentRef) {
-                      return Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 12,
-                            children: [
-                              const Icon(Icons.picture_as_pdf_outlined, size: 48),
-                              const Text(
-                                'Could not render this PDF directly inside the viewer.',
-                                textAlign: TextAlign.center,
-                              ),
-                              if (widget.note.driveUrl.isNotEmpty)
-                                FilledButton.icon(
-                                  onPressed: () => launchUrl(
-                                    Uri.parse(widget.note.driveUrl),
-                                    mode: LaunchMode.externalApplication,
-                                  ),
-                                  icon: const Icon(Icons.open_in_new),
-                                  label: const Text('Open Link'),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                )
+              ? PdfViewer.uri(Uri.parse(url))
               : const EmptyState(
                   Icons.file_present_outlined,
                   'No PDF link is attached to this note.',

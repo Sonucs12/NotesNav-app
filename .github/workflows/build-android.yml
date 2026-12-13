@@ -21,6 +21,7 @@ jobs:
           channel: stable
       - run: flutter create --platforms=android --project-name notesnav_app .
       - run: rm -f test/widget_test.dart
+      - run: python3 tool/configure_android.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: |

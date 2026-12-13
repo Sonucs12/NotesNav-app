@@ -46,7 +46,9 @@ class UpdateCard extends StatelessWidget {
               )
             else
               OutlinedButton(
-                onPressed: updates.busy || appBuild == 0 ? null : updates.check,
+                onPressed: updates.busy || appBuild == 0
+                    ? null
+                    : () => updates.check(),
                 child: const Text('Check for updates'),
               ),
           ],
