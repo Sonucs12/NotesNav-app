@@ -21,5 +21,6 @@ manifest.write_text(text, encoding="utf-8")
 
 gradle = pathlib.Path("android/app/build.gradle.kts")
 gtext = gradle.read_text(encoding="utf-8")
+gtext = re.sub(r"compileSdk\s*=\s*[\w.]+", "compileSdk = 36", gtext)
 gtext = re.sub(r"minSdk\s*=\s*[\w.]+", "minSdk = 23", gtext)
 gradle.write_text(gtext, encoding="utf-8")
