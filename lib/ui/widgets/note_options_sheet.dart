@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/note_models.dart';
+import 'app_bottom_sheet.dart';
 import 'messages.dart';
 
 Future<void> showNoteOptionsSheet({
@@ -12,10 +13,8 @@ Future<void> showNoteOptionsSheet({
   required VoidCallback onOpen,
   required VoidCallback onToggleOffline,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(

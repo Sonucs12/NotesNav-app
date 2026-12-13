@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import 'app_bottom_sheet.dart';
 
 Future<void> showProfileEditSheet({
   required BuildContext context,
@@ -16,11 +17,8 @@ Future<void> showProfileEditSheet({
   final whatsapp = TextEditingController(text: initial.whatsapp);
   var saving = false;
 
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) => Padding(
         padding: EdgeInsets.fromLTRB(
@@ -30,6 +28,7 @@ Future<void> showProfileEditSheet({
           MediaQuery.viewInsetsOf(ctx).bottom + 24,
         ),
         child: SingleChildScrollView(
+          physics: const ClampingScrollPhysics(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

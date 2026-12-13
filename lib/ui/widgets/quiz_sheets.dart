@@ -1,17 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import 'app_bottom_sheet.dart';
 
 Future<void> showQuizDetailSheet({
   required BuildContext context,
   required QuizMetadata quiz,
   required void Function(String mode) onStartQuiz,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
@@ -86,11 +84,8 @@ Future<void> showQuizFilterSheet({
   var br = selectedBranch;
   var diff = selectedDifficulty;
 
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),

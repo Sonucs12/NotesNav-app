@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
+import 'app_bottom_sheet.dart';
 import 'messages.dart';
 import 'skeleton.dart';
 
@@ -13,11 +14,8 @@ Future<void> showPremiumLockSheet({
   required String? userEmail,
   required VoidCallback onOpenLogin,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppBottomSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) => _PremiumLockSheetBody(
       note: note,
       repo: repo,
