@@ -12,7 +12,6 @@ class MyNotesScreen extends StatelessWidget {
     required this.userEmail,
     required this.posts,
     required this.loading,
-    required this.onRefresh,
     required this.onDeletePost,
     required this.onOpenLogin,
   });
@@ -20,7 +19,6 @@ class MyNotesScreen extends StatelessWidget {
   final String? userEmail;
   final List<UserPostSummary> posts;
   final bool loading;
-  final Future<void> Function() onRefresh;
   final Future<void> Function(UserPostSummary post) onDeletePost;
   final VoidCallback onOpenLogin;
 
@@ -50,10 +48,6 @@ class MyNotesScreen extends StatelessWidget {
               icon: Icons.article_outlined,
               title: 'Your Posts (${posts.length})',
               children: [
-                RefreshActionButton(
-                  loading: loading,
-                  onPressed: () => onRefresh(),
-                ),
                 if (loading)
                   const SkeletonSectionList()
                 else if (posts.isEmpty)

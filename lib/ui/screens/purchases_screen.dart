@@ -14,7 +14,6 @@ class PurchasesScreen extends StatelessWidget {
     required this.notes,
     required this.loading,
     required this.offlineIds,
-    required this.onRefresh,
     required this.onOpenLogin,
     required this.onOpenNote,
     required this.onSaveOffline,
@@ -24,7 +23,6 @@ class PurchasesScreen extends StatelessWidget {
   final List<PdfNote> notes;
   final bool loading;
   final Set<String> offlineIds;
-  final Future<void> Function() onRefresh;
   final VoidCallback onOpenLogin;
   final void Function(PdfNote note) onOpenNote;
   final void Function(PdfNote note) onSaveOffline;
@@ -55,10 +53,6 @@ class PurchasesScreen extends StatelessWidget {
             icon: Icons.workspace_premium_outlined,
             title: 'Unlocked Notes (${notes.length})',
             children: [
-              RefreshActionButton(
-                loading: loading,
-                onPressed: () => onRefresh(),
-              ),
               if (loading)
                 const SkeletonSectionList()
               else if (notes.isEmpty)

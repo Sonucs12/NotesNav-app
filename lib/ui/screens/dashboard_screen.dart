@@ -11,7 +11,6 @@ class DashboardScreen extends StatelessWidget {
     required this.profile,
     required this.purchasedCount,
     required this.offlineCount,
-    required this.myNotesCount,
     required this.onOpenQuickSearch,
     required this.onOpenQuizzes,
     required this.onOpenPurchases,
@@ -24,7 +23,6 @@ class DashboardScreen extends StatelessWidget {
   final UserProfileData profile;
   final int purchasedCount;
   final int offlineCount;
-  final int myNotesCount;
   final VoidCallback onOpenQuickSearch;
   final VoidCallback onOpenQuizzes;
   final VoidCallback onOpenPurchases;
@@ -81,9 +79,9 @@ class DashboardScreen extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
                 backgroundColor: theme.colorScheme.tertiaryContainer,
-                child: Icon(Icons.article_outlined, color: theme.colorScheme.onTertiaryContainer),
+                child: Icon(Icons.description_outlined, color: theme.colorScheme.onTertiaryContainer),
               ),
-              title: Text('My Notes & Posts ($myNotesCount)'),
+              title: const Text('My Notes'),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenMyNotes,
             ),

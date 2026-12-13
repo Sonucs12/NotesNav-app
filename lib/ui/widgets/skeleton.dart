@@ -102,17 +102,12 @@ class SkeletonCourseForm extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: 8,
       children: [
-        SkeletonBox(height: 56, radius: 8),
-        SkeletonBox(height: 56, radius: 8),
-        Row(
-          spacing: 12,
-          children: [
-            Expanded(child: SkeletonBox(height: 56, radius: 8)),
-            Expanded(child: SkeletonBox(height: 56, radius: 8)),
-          ],
-        ),
+        SkeletonBox(height: 52, radius: 12),
+        SkeletonBox(height: 52, radius: 12),
+        SkeletonBox(height: 52, radius: 12),
+        SkeletonBox(height: 52, radius: 12),
       ],
     );
   }
@@ -138,37 +133,6 @@ class SkeletonCardBlock extends StatelessWidget {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// Reusable Refresh button with inline loading spinner (matches website UI).
-class RefreshActionButton extends StatelessWidget {
-  const RefreshActionButton({
-    super.key,
-    required this.loading,
-    required this.onPressed,
-    this.label = 'Refresh',
-  });
-
-  final bool loading;
-  final VoidCallback onPressed;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: OutlinedButton.icon(
-        onPressed: loading ? null : onPressed,
-        icon: loading
-            ? const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.refresh, size: 18),
-        label: Text(loading ? 'Fetching...' : label),
-      ),
     );
   }
 }

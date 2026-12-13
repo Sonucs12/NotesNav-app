@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
@@ -27,19 +32,121 @@ class PdfReaderScreen extends StatefulWidget {
 
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
   String? _localPath;
+  String? _tempPath;
+  bool _loadingPdf = false;
+  String? _errorMsg;
   bool _saving = false;
+  int _reloadNonce = 0;
 
   @override
   void initState() {
     super.initState();
     _localPath = widget.localFilePath;
+    _initPdf();
+  }
+
+  Future<void> _initPdf() async {
     if (_localPath == null) {
-      widget.offlineService.getOfflineNote(widget.note.id).then((meta) {
-        if (mounted && meta != null) {
-          setState(() => _localPath = meta.filePath);
-        }
-      });
+      final meta = await widget.offlineService.getOfflineNote(widget.note.id);
+      if (mounted && meta != null) {
+        setState(() => _localPath = meta.filePath);
+        return;
+      }
+    } else {
+      return;
     }
+
+    final url = widget.note.resolvedPdfUrl;
+    if (url == null || url.isEmpty) return;
+    await _fetchToTempCache(url);
+  }
+
+  Future<void> _fetchToTempCache(String url) async {
+    setState(() {
+      _loadingPdf = true;
+      _errorMsg = null;
+    });
+    try {
+      final tmpDir = await getTemporaryDirectory();
+      final cacheDir = Directory(p.join(tmpDir.path, 'pdf_cache'));
+      if (!await cacheDir.exists()) {
+        await cacheDir.create(recursive: true);
+      }
+      final safeId = widget.note.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final cacheFile = File(p.join(cacheDir.path, '$safeId.pdf'));
+
+      if (await cacheFile.exists() && await cacheFile.length() > 4) {
+        final head = await cacheFile.openRead(0, 4).first;
+        if (String.fromCharCodes(head) == '%PDF') {
+          if (mounted) {
+            setState(() {
+              _tempPath = cacheFile.path;
+              _loadingPdf = false;
+            });
+          }
+          return;
+        }
+      }
+
+      var response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 30));
+
+      // Handle Google Drive virus-scan confirmation page for larger PDFs.
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300 &&
+          !_looksLikePdf(response.bodyBytes) &&
+          url.contains('drive.google.com')) {
+        final html = response.body;
+        final confirmMatch = RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
+        final uuidMatch = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html);
+        final idMatch = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url);
+        if (idMatch != null) {
+          final confirm = confirmMatch?.group(1) ?? 't';
+          final uuidPart = uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
+          final retryUri = Uri.parse(
+            'https://drive.usercontent.google.com/download?id=${idMatch.group(1)}&export=download&confirm=$confirm$uuidPart',
+          );
+          response = await http
+              .get(retryUri)
+              .timeout(const Duration(seconds: 30));
+        }
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException('HTTP ${response.statusCode}');
+      }
+      if (!_looksLikePdf(response.bodyBytes)) {
+        throw const FormatException('Not a valid PDF file');
+      }
+
+      await cacheFile.writeAsBytes(response.bodyBytes, flush: true);
+      if (mounted) {
+        setState(() {
+          _tempPath = cacheFile.path;
+          _loadingPdf = false;
+        });
+      }
+    } catch (e) {
+      final msg = _friendlyError(e);
+      if (mounted) {
+        setState(() {
+          _loadingPdf = false;
+          _errorMsg = msg;
+        });
+        showMessage(context, msg);
+      }
+    }
+  }
+
+  static bool _looksLikePdf(List<int> bytes) =>
+      bytes.length >= 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF';
+
+  String _friendlyError(Object error) {
+    if (error is TimeoutException || error.toString().contains('TimeoutException')) {
+      return 'PDF took too long to load. Check your internet and tap Retry.';
+    }
+    return 'Could not load this PDF. Check sharing access or tap Retry.';
   }
 
   Future<void> _toggleOffline() async {
@@ -69,22 +176,15 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activePath = _localPath ?? _tempPath;
+    final hasLocalOffline = _localPath != null;
     final url = widget.note.resolvedPdfUrl;
-    final hasLocal = _localPath != null;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.note.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          if (widget.note.driveUrl.isNotEmpty)
-            IconButton(
-              onPressed: () => launchUrl(
-                Uri.parse(widget.note.driveUrl),
-                mode: LaunchMode.externalApplication,
-              ),
-              icon: const Icon(Icons.open_in_new),
-              tooltip: 'Open in browser',
-            ),
           if (_saving)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 14),
@@ -97,20 +197,88 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
             IconButton(
               onPressed: _toggleOffline,
               icon: Icon(
-                hasLocal ? Icons.offline_pin : Icons.download_for_offline_outlined,
+                hasLocalOffline
+                    ? Icons.offline_pin
+                    : Icons.download_for_offline_outlined,
               ),
-              tooltip: hasLocal ? 'Remove offline copy' : 'Save offline in app',
+              tooltip: hasLocalOffline ? 'Remove offline copy' : 'Save offline in app',
             ),
         ],
       ),
-      body: hasLocal
-          ? PdfViewer.file(_localPath!)
-          : url != null
-              ? PdfViewer.uri(Uri.parse(url))
-              : const EmptyState(
-                  Icons.file_present_outlined,
-                  'No PDF link is attached to this note.',
-                ),
+      body: _loadingPdf
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 14,
+                children: [
+                  const CircularProgressIndicator(),
+                  Text(
+                    'Loading PDF...',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            )
+          : _errorMsg != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 14,
+                      children: [
+                        Icon(Icons.cloud_off_outlined, size: 48, color: colors.error),
+                        Text(
+                          _errorMsg!,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        FilledButton.icon(
+                          onPressed: () {
+                            if (url != null) _fetchToTempCache(url);
+                          },
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : activePath != null
+                  ? PdfViewer.file(
+                      activePath,
+                      key: ValueKey('file-$activePath-$_reloadNonce'),
+                      params: PdfViewerParams(
+                        errorBannerBuilder: (ctx, error, _, __) {
+                          final msg = _friendlyError(error);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted) showMessage(ctx, msg);
+                          });
+                          return Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 12,
+                              children: [
+                                Icon(Icons.picture_as_pdf_outlined,
+                                    size: 48, color: colors.error),
+                                Text(msg, textAlign: TextAlign.center),
+                                FilledButton.icon(
+                                  onPressed: () => setState(() => _reloadNonce++),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  : const EmptyState(
+                      Icons.file_present_outlined,
+                      'No PDF link is attached to this note.',
+                    ),
     );
   }
 }

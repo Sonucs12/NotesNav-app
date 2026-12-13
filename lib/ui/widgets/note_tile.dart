@@ -44,6 +44,8 @@ class NoteTile extends StatelessWidget {
     ];
 
     return ListTile(
+      contentPadding: EdgeInsets.zero,
+      visualDensity: const VisualDensity(vertical: -1),
       leading: SizedBox.square(
         dimension: 44,
         child: DecoratedBox(

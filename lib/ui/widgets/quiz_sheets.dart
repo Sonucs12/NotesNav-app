@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
 import 'app_bottom_sheet.dart';
+import 'app_select.dart';
 
 Future<void> showQuizDetailSheet({
   required BuildContext context,
@@ -95,34 +96,38 @@ Future<void> showQuizFilterSheet({
           spacing: 14,
           children: [
             Text('Filter Quizzes', style: Theme.of(ctx).textTheme.titleLarge),
-            DropdownButtonFormField<String>(
-              value: sem,
-              decoration: const InputDecoration(labelText: 'Semester'),
-              items: [
-                const DropdownMenuItem(value: 'all', child: Text('All Semesters')),
-                ...semesters.map((s) => DropdownMenuItem(value: s, child: Text(s))),
+            AppSelectGroup(
+              children: [
+                AppSelectRow<String>(
+                  label: 'Semester',
+                  value: sem,
+                  options: [
+                    const SelectOption(value: 'all', label: 'All Semesters'),
+                    ...semesters.map((s) => SelectOption(value: s, label: s)),
+                  ],
+                  onChanged: (v) => setModalState(() => sem = v),
+                ),
+                AppSelectRow<String>(
+                  label: 'Branch',
+                  value: br,
+                  options: [
+                    const SelectOption(value: 'all', label: 'All Branches'),
+                    ...branches.map((b) => SelectOption(value: b, label: b)),
+                  ],
+                  onChanged: (v) => setModalState(() => br = v),
+                ),
+                AppSelectRow<String>(
+                  label: 'Difficulty',
+                  value: diff,
+                  options: const [
+                    SelectOption(value: 'all', label: 'All Difficulties'),
+                    SelectOption(value: 'easy', label: 'Easy'),
+                    SelectOption(value: 'medium', label: 'Medium'),
+                    SelectOption(value: 'hard', label: 'Hard'),
+                  ],
+                  onChanged: (v) => setModalState(() => diff = v),
+                ),
               ],
-              onChanged: (v) => setModalState(() => sem = v ?? 'all'),
-            ),
-            DropdownButtonFormField<String>(
-              value: br,
-              decoration: const InputDecoration(labelText: 'Branch'),
-              items: [
-                const DropdownMenuItem(value: 'all', child: Text('All Branches')),
-                ...branches.map((b) => DropdownMenuItem(value: b, child: Text(b))),
-              ],
-              onChanged: (v) => setModalState(() => br = v ?? 'all'),
-            ),
-            DropdownButtonFormField<String>(
-              value: diff,
-              decoration: const InputDecoration(labelText: 'Difficulty'),
-              items: const [
-                DropdownMenuItem(value: 'all', child: Text('All Difficulties')),
-                DropdownMenuItem(value: 'easy', child: Text('Easy')),
-                DropdownMenuItem(value: 'medium', child: Text('Medium')),
-                DropdownMenuItem(value: 'hard', child: Text('Hard')),
-              ],
-              onChanged: (v) => setModalState(() => diff = v ?? 'all'),
             ),
             Row(
               spacing: 12,

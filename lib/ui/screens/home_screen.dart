@@ -13,6 +13,7 @@ import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
 import '../widgets/profile_edit_sheet.dart';
 import 'auth_screen.dart';
+import 'course_notes_screen.dart';
 import 'dashboard_screen.dart';
 import 'my_notes_screen.dart';
 import 'offline_screen.dart';
@@ -28,6 +29,7 @@ typedef _Destination = ({IconData icon, String label});
 const List<_Destination> _destinations = [
   (icon: Icons.dashboard_outlined, label: 'Dashboard'),
   (icon: Icons.search, label: 'Search'),
+  (icon: Icons.description_outlined, label: 'My Notes'),
   (icon: Icons.emoji_events_outlined, label: 'Quizzes'),
   (icon: Icons.workspace_premium_outlined, label: 'Purchases'),
   (icon: Icons.person_outline, label: 'Profile'),
@@ -122,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _profile = updated);
   }
 
-  Future<void> _loadPurchases({bool refresh = false}) async {
+  Future<void> _loadPurchases() async {
     final uid = _user?.uid;
     if (uid == null) {
       setState(() {
@@ -133,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     setState(() => _loadingPurchases = true);
     try {
-      final notes = await _repo.getPurchasedNotes(uid, refresh: refresh);
+      final notes = await _repo.getPurchasedNotes(uid);
       if (mounted) {
         setState(() {
           _purchasedNotes = notes;
@@ -145,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _loadPosts({bool refresh = false}) async {
+  Future<void> _loadPosts() async {
     final uid = _user?.uid;
     if (uid == null) {
       setState(() => _myPosts = const []);
@@ -153,7 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     setState(() => _loadingPosts = true);
     try {
-      final posts = await _repo.getUserPosts(uid, refresh: refresh);
+      final posts = await _repo.getUserPosts(uid);
       if (mounted) setState(() => _myPosts = posts);
     } finally {
       if (mounted) setState(() => _loadingPosts = false);
@@ -178,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (result?.signedIn == true && mounted) {
       await _loadUserData();
       if (result!.isNewUser && mounted) {
-        setState(() => _index = 4);
+        setState(() => _index = 5);
         await showProfileEditSheet(
           context: context,
           initial: _profile,
@@ -277,7 +279,6 @@ class _HomeScreenState extends State<HomeScreen> {
           userEmail: _user?.email,
           posts: _myPosts,
           loading: _loadingPosts,
-          onRefresh: () => _loadPosts(refresh: true),
           onDeletePost: (post) async {
             final uid = _user?.uid;
             if (uid == null) return;
@@ -302,18 +303,28 @@ class _HomeScreenState extends State<HomeScreen> {
         profile: _profile,
         purchasedCount: _purchasedNotes.length,
         offlineCount: _offlineItems.length,
-        myNotesCount: _myPosts.length,
         onOpenQuickSearch: () => setState(() => _index = 1),
-        onOpenQuizzes: () => setState(() => _index = 2),
-        onOpenPurchases: () => setState(() => _index = 3),
+        onOpenQuizzes: () => setState(() => _index = 3),
+        onOpenPurchases: () => setState(() => _index = 4),
         onOpenOffline: _openOfflineLibrary,
-        onOpenMyNotes: _openMyNotes,
-        onOpenProfile: () => setState(() => _index = 4),
+        onOpenMyNotes: () => setState(() => _index = 2),
+        onOpenProfile: () => setState(() => _index = 5),
       ),
       QuickSearchScreen(
         repo: _repo,
         purchasedIds: _purchasedIds,
         offlineIds: _offlineIds,
+        onOpenNote: _openNote,
+        onToggleOffline: _toggleOffline,
+      ),
+      CourseNotesScreen(
+        userEmail: _user?.email,
+        profile: _profile,
+        repo: _repo,
+        purchasedIds: _purchasedIds,
+        offlineIds: _offlineIds,
+        onSaveProfile: _saveProfile,
+        onOpenLogin: () => _openAuth(),
         onOpenNote: _openNote,
         onToggleOffline: _toggleOffline,
       ),
@@ -326,7 +337,6 @@ class _HomeScreenState extends State<HomeScreen> {
         notes: _purchasedNotes,
         loading: _loadingPurchases,
         offlineIds: _offlineIds,
-        onRefresh: () => _loadPurchases(refresh: true),
         onOpenLogin: () => _openAuth(),
         onOpenNote: _openNote,
         onSaveOffline: _toggleOffline,
@@ -348,6 +358,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 16,
+        actionsPadding: const EdgeInsets.only(right: 8),
         title: const Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 10,
@@ -421,7 +433,7 @@ class _ScrollableBottomNav extends StatelessWidget {
         top: false,
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             spacing: 8,
             children: List.generate(_destinations.length, (i) {

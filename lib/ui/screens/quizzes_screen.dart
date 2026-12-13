@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
+import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
 import '../widgets/quiz_sheets.dart';
@@ -43,10 +44,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     _load();
   }
 
-  Future<void> _load({bool refresh = false}) async {
+  Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final list = await widget.repo.getQuizzes(refresh: refresh);
+      final list = await widget.repo.getQuizzes();
       final attempts = await _attemptService.getAttempts();
       if (mounted) {
         setState(() {
@@ -164,11 +165,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 spacing: 8,
                 children: [
                   Expanded(
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
-                        hintText: 'Search quiz or subject...',
-                      ),
+                    child: AppSearchField(
+                      hintText: 'Search quiz or subject...',
                       onChanged: (v) => setState(() => _search = v),
                     ),
                   ),
@@ -190,10 +188,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                     tooltip: 'Filter quizzes',
                   ),
                 ],
-              ),
-              RefreshActionButton(
-                loading: _loading,
-                onPressed: () => _load(refresh: true),
               ),
               if (_loading)
                 const SkeletonSectionList()

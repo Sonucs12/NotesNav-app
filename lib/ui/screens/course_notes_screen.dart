@@ -1,0 +1,313 @@
+import 'package:flutter/material.dart';
+
+import '../../models/note_models.dart';
+import '../../services/notes_repository.dart';
+import '../widgets/app_search_field.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/note_options_sheet.dart';
+import '../widgets/note_tile.dart';
+import '../widgets/page_body.dart';
+import '../widgets/profile_edit_sheet.dart';
+import '../widgets/section_card.dart';
+import '../widgets/skeleton.dart';
+
+/// Mirrors `/user-dashboard/pyqs` ("My Notes" on NotesNav Web):
+/// Resolves the user's University/Branch/Semester from their profile using
+/// cached hierarchy calls and displays all subject Notes & PYQs (6h SWR cache).
+class CourseNotesScreen extends StatefulWidget {
+  const CourseNotesScreen({
+    super.key,
+    required this.userEmail,
+    required this.profile,
+    required this.repo,
+    required this.purchasedIds,
+    required this.offlineIds,
+    required this.onSaveProfile,
+    required this.onOpenLogin,
+    required this.onOpenNote,
+    required this.onToggleOffline,
+  });
+
+  final String? userEmail;
+  final UserProfileData profile;
+  final NotesRepository repo;
+  final Set<String> purchasedIds;
+  final Set<String> offlineIds;
+  final Future<void> Function(UserProfileData updated) onSaveProfile;
+  final VoidCallback onOpenLogin;
+  final void Function(PdfNote note) onOpenNote;
+  final void Function(PdfNote note) onToggleOffline;
+
+  @override
+  State<CourseNotesScreen> createState() => _CourseNotesScreenState();
+}
+
+class _CourseNotesScreenState extends State<CourseNotesScreen> {
+  static const _searchThreshold = 8;
+
+  bool _loading = false;
+  bool _courseNotFound = false;
+  String? _semId;
+  List<HierarchyItem> _subjects = const [];
+  List<PdfNote> _items = const [];
+  String _search = '';
+  String _lastCourseKey = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveAndLoad();
+  }
+
+  @override
+  void didUpdateWidget(covariant CourseNotesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final newKey = _courseKey(widget.userEmail, widget.profile);
+    if (newKey != _lastCourseKey) {
+      _resolveAndLoad();
+    }
+  }
+
+  static String _courseKey(String? email, UserProfileData p) =>
+      '${email ?? ""}|${p.university}|${p.branch}|${p.semester}';
+
+  static bool _sameName(String a, String b) =>
+      a.trim().isNotEmpty &&
+      b.trim().isNotEmpty &&
+      a.trim().toLowerCase() == b.trim().toLowerCase();
+
+  bool get _profileComplete =>
+      widget.profile.university.trim().isNotEmpty &&
+      widget.profile.branch.trim().isNotEmpty &&
+      widget.profile.semester.trim().isNotEmpty;
+
+  Future<void> _resolveAndLoad() async {
+    _lastCourseKey = _courseKey(widget.userEmail, widget.profile);
+    if (widget.userEmail == null || !_profileComplete) {
+      setState(() {
+        _loading = false;
+        _courseNotFound = false;
+        _semId = null;
+        _subjects = const [];
+        _items = const [];
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _courseNotFound = false;
+    });
+
+    try {
+      final unis = await widget.repo.getUniversities();
+      final uni = unis
+          .where((u) => _sameName(u.name, widget.profile.university))
+          .firstOrNull;
+      if (uni == null) {
+        if (mounted) setState(() => _courseNotFound = true);
+        return;
+      }
+
+      final branches = await widget.repo.getBranches(uni.id);
+      final branch = branches
+          .where((b) => _sameName(b.name, widget.profile.branch))
+          .firstOrNull;
+      if (branch == null) {
+        if (mounted) setState(() => _courseNotFound = true);
+        return;
+      }
+
+      final sems = await widget.repo.getSemesters(branch.id);
+      final sem = sems
+          .where((s) => _sameName(s.name, widget.profile.semester))
+          .firstOrNull;
+      if (sem == null) {
+        if (mounted) setState(() => _courseNotFound = true);
+        return;
+      }
+
+      final subjects = await widget.repo.getSubjects(sem.id);
+      final notes = await widget.repo.getCourseNotesAndPyqs(
+        sem.id,
+        subjects.map((s) => s.id).toList(),
+      );
+
+      if (mounted) {
+        setState(() {
+          _semId = sem.id;
+          _subjects = subjects;
+          _items = notes;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  bool _isUnlocked(PdfNote note) {
+    if (!note.isPremium) return true;
+    if (widget.purchasedIds.contains(note.id)) return true;
+    if (note.originalPdfId != null &&
+        widget.purchasedIds.contains(note.originalPdfId)) {
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _openCourseEditor() async {
+    await showProfileEditSheet(
+      context: context,
+      initial: widget.profile,
+      onSave: widget.onSaveProfile,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.profile;
+    final subtitle = _profileComplete
+        ? [p.university, p.branch, p.semester].join(' • ')
+        : 'Notes and Previous year question papers for your course.';
+
+    final query = _search.trim().toLowerCase();
+    final grouped = <({HierarchyItem subject, List<PdfNote> notes, List<PdfNote> pyqs})>[];
+    for (final s in _subjects) {
+      final subjItems = _items.where((n) => n.subjectId == s.id).toList();
+      if (subjItems.isEmpty) continue;
+      final subjectMatch = query.isEmpty || s.name.toLowerCase().contains(query);
+      final filtered = subjectMatch
+          ? subjItems
+          : subjItems.where((n) => n.title.toLowerCase().contains(query)).toList();
+      if (filtered.isEmpty) continue;
+      grouped.add((
+        subject: s,
+        notes: filtered.where((n) => !n.isPyq).toList(),
+        pyqs: filtered.where((n) => n.isPyq).toList(),
+      ));
+    }
+
+    return PageBody(
+      title: 'Course Material',
+      subtitle: subtitle,
+      children: [
+        if (widget.userEmail == null)
+          SectionCard(
+            icon: Icons.login,
+            title: 'Sign in to view Notes & PYQs',
+            children: [
+              const Text(
+                'Your content is matched to your course, so an account is required.',
+              ),
+              FilledButton.icon(
+                onPressed: widget.onOpenLogin,
+                icon: const Icon(Icons.login),
+                label: const Text('Login'),
+              ),
+            ],
+          )
+        else if (!_profileComplete)
+          SectionCard(
+            icon: Icons.school_outlined,
+            title: 'Set your education details',
+            children: [
+              const Text(
+                'Add your university, branch, and semester to see Notes & PYQs for your course.',
+              ),
+              FilledButton.icon(
+                onPressed: _openCourseEditor,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Set Course Details'),
+              ),
+            ],
+          )
+        else if (_courseNotFound)
+          SectionCard(
+            icon: Icons.error_outline,
+            title: 'Course not found',
+            children: [
+              const Text(
+                'Your university, branch, and semester could not be matched to the notes library. Please update your education details.',
+              ),
+              FilledButton.icon(
+                onPressed: _openCourseEditor,
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Change Course'),
+              ),
+            ],
+          )
+        else if (_loading && _items.isEmpty)
+          const SectionCard(
+            icon: Icons.menu_book_outlined,
+            title: 'Loading course content...',
+            children: [SkeletonSectionList(count: 5)],
+          )
+        else ...[
+          if (_items.length > _searchThreshold)
+            AppSearchField(
+              hintText: 'Filter by subject or note title...',
+              onChanged: (v) => setState(() => _search = v),
+            ),
+          if (grouped.isEmpty)
+            const SectionCard(
+              icon: Icons.menu_book_outlined,
+              title: 'No course notes found',
+              children: [
+                EmptyState(
+                  Icons.description_outlined,
+                  'No Notes or PYQs matched your course filter yet.',
+                ),
+              ],
+            )
+          else
+            ...grouped.map(
+              (group) => SectionCard(
+                icon: Icons.book_outlined,
+                title: group.subject.name,
+                children: [
+                  if (group.notes.isNotEmpty) ...[
+                    Text(
+                      'Notes (${group.notes.length})',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    ...group.notes.map((n) => _buildNoteRow(context, n)),
+                  ],
+                  if (group.pyqs.isNotEmpty) ...[
+                    Text(
+                      'PYQs (${group.pyqs.length})',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    ...group.pyqs.map((n) => _buildNoteRow(context, n)),
+                  ],
+                ],
+              ),
+            ),
+          if (_semId != null) const SizedBox.shrink(),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildNoteRow(BuildContext context, PdfNote note) {
+    final unlocked = _isUnlocked(note);
+    final saved = widget.offlineIds.contains(note.id);
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onLongPress: () => showNoteOptionsSheet(
+        context: context,
+        note: note,
+        isUnlocked: unlocked,
+        isSavedOffline: saved,
+        onOpen: () => widget.onOpenNote(note),
+        onToggleOffline: () => widget.onToggleOffline(note),
+      ),
+      child: NoteTile(
+        note: note,
+        isUnlocked: unlocked,
+        isSavedOffline: saved,
+        onTap: () => widget.onOpenNote(note),
+        onSaveOffline: () => widget.onToggleOffline(note),
+      ),
+    );
+  }
+}
