@@ -11,10 +11,13 @@ import '../../services/offline_pdf_service.dart';
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
+import '../widgets/profile_edit_sheet.dart';
+import 'auth_screen.dart';
 import 'dashboard_screen.dart';
 import 'my_notes_screen.dart';
 import 'offline_screen.dart';
 import 'pdf_reader_screen.dart';
+import 'profile_screen.dart';
 import 'purchases_screen.dart';
 import 'quick_search_screen.dart';
 import 'quizzes_screen.dart';
@@ -25,9 +28,10 @@ typedef _Destination = ({IconData icon, String label});
 const List<_Destination> _destinations = [
   (icon: Icons.dashboard_outlined, label: 'Dashboard'),
   (icon: Icons.search, label: 'Search'),
-  (icon: Icons.quiz_outlined, label: 'Quizzes'),
+  (icon: Icons.emoji_events_outlined, label: 'Quizzes'),
   (icon: Icons.workspace_premium_outlined, label: 'Purchases'),
   (icon: Icons.person_outline, label: 'Profile'),
+  (icon: Icons.settings_outlined, label: 'Settings'),
 ];
 
 class HomeScreen extends StatefulWidget {
@@ -165,6 +169,28 @@ class _HomeScreenState extends State<HomeScreen> {
     return false;
   }
 
+  Future<void> _openAuth({bool initialSignUp = false}) async {
+    final result = await Navigator.of(context).push<AuthResult>(
+      MaterialPageRoute(
+        builder: (_) => AuthScreen(initialSignUp: initialSignUp),
+      ),
+    );
+    if (result?.signedIn == true && mounted) {
+      await _loadUserData();
+      if (result!.isNewUser && mounted) {
+        setState(() => _index = 4);
+        await showProfileEditSheet(
+          context: context,
+          initial: _profile,
+          onSave: (updated) async {
+            await _saveProfile(updated);
+            if (mounted) showMessage(context, 'Profile updated.');
+          },
+        );
+      }
+    }
+  }
+
   void _openNote(PdfNote note) {
     if (!_isUnlocked(note)) {
       showPremiumLockSheet(
@@ -172,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
         note: note,
         repo: _repo,
         userEmail: _user?.email,
-        onOpenLogin: () => setState(() => _index = 4),
+        onOpenLogin: () => _openAuth(),
       );
       return;
     }
@@ -261,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
           },
           onOpenLogin: () {
             Navigator.pop(context);
-            setState(() => _index = 4);
+            _openAuth();
           },
         ),
       ),
@@ -283,7 +309,6 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenOffline: _openOfflineLibrary,
         onOpenMyNotes: _openMyNotes,
         onOpenProfile: () => setState(() => _index = 4),
-        updates: _updates,
       ),
       QuickSearchScreen(
         repo: _repo,
@@ -302,16 +327,19 @@ class _HomeScreenState extends State<HomeScreen> {
         loading: _loadingPurchases,
         offlineIds: _offlineIds,
         onRefresh: () => _loadPurchases(refresh: true),
-        onOpenLogin: () => setState(() => _index = 4),
+        onOpenLogin: () => _openAuth(),
         onOpenNote: _openNote,
         onSaveOffline: _toggleOffline,
       ),
-      SettingsScreen(
-        settings: widget.settings,
+      ProfileScreen(
         user: _user,
         profile: _profile,
         onSaveProfile: _saveProfile,
+        onOpenLogin: () => _openAuth(),
         onAuthChanged: _loadUserData,
+      ),
+      SettingsScreen(
+        settings: widget.settings,
         updates: _updates,
       ),
     ];
@@ -330,8 +358,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
+            onPressed: () => setState(() => _index = 1),
+            icon: const Icon(Icons.search),
+            tooltip: 'Quick Search',
+          ),
+          IconButton(
             onPressed: _openOfflineLibrary,
-            icon: const Icon(Icons.offline_pin_outlined),
+            icon: const Icon(Icons.library_books_outlined),
             tooltip: 'Offline Library',
           ),
         ],
@@ -359,18 +392,95 @@ class _HomeScreenState extends State<HomeScreen> {
           : IndexedStack(index: _index, children: pages),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
+          : _ScrollableBottomNav(
               selectedIndex: _index,
               onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: _destinations
-                  .map(
-                    (d) => NavigationDestination(
-                      icon: Icon(d.icon),
-                      label: d.label,
-                    ),
-                  )
-                  .toList(),
             ),
+    );
+  }
+}
+
+class _ScrollableBottomNav extends StatelessWidget {
+  const _ScrollableBottomNav({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Material(
+      color: colors.surfaceContainer,
+      elevation: 0,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            spacing: 8,
+            children: List.generate(_destinations.length, (i) {
+              final d = _destinations[i];
+              final selected = i == selectedIndex;
+              return InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => onDestinationSelected(i),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 74),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? colors.secondaryContainer
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            d.icon,
+                            size: 22,
+                            color: selected
+                                ? colors.onSecondaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          d.label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: selected
+                                ? colors.onSurface
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
     );
   }
 }
