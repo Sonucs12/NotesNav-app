@@ -9,6 +9,7 @@ import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/offline_pdf_service.dart';
 import '../widgets/messages.dart';
+import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
 import 'dashboard_screen.dart';
 import 'my_notes_screen.dart';
@@ -319,7 +320,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NotesNav'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 10,
+          children: [
+            NotesNavLogo(size: 26),
+            Text('NotesNav'),
+          ],
+        ),
         actions: [
           IconButton(
             onPressed: _openOfflineLibrary,

@@ -24,3 +24,91 @@ gtext = gradle.read_text(encoding="utf-8")
 gtext = re.sub(r"compileSdk\s*=\s*[\w.]+", "compileSdk = 36", gtext)
 gtext = re.sub(r"minSdk\s*=\s*[\w.]+", "minSdk = 23", gtext)
 gradle.write_text(gtext, encoding="utf-8")
+
+res = pathlib.Path("android/app/src/main/res")
+drawable = res / "drawable"
+mipmap_v26 = res / "mipmap-anydpi-v26"
+drawable.mkdir(parents=True, exist_ok=True)
+mipmap_v26.mkdir(parents=True, exist_ok=True)
+
+(drawable / "ic_launcher_background.xml").write_text(
+    '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,0h108v108h-108z"/>
+</vector>
+''',
+    encoding="utf-8",
+)
+
+(drawable / "ic_launcher_foreground.xml").write_text(
+    '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="22"
+        android:translateY="22"
+        android:scaleX="0.5"
+        android:scaleY="0.5">
+        <path
+            android:fillAlpha="0.9"
+            android:pathData="M20,40 Q20,24 32,24 L60,24 L60,104 L32,104 Q20,104 20,92 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="20"
+                    android:startY="24"
+                    android:endX="108"
+                    android:endY="104"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FF4285F4"/>
+                    <item android:offset="1.0" android:color="#FF1E40AF"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillAlpha="0.9"
+            android:pathData="M108,40 Q108,24 96,24 L68,24 L68,104 L96,104 Q108,104 108,92 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="20"
+                    android:startY="24"
+                    android:endX="108"
+                    android:endY="104"
+                    android:type="linear">
+                    <item android:offset="0.0" android:color="#FF4285F4"/>
+                    <item android:offset="1.0" android:color="#FF1E40AF"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#FF1E40AF"
+            android:pathData="M62,24 h4 v80 h-4 z"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M28,40 L56,40"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M28,56 L52,56"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M28,72 L56,72"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M28,88 L52,88"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M72,40 L100,40"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M76,56 L100,56"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M72,72 L100,72"/>
+        <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M76,88 L100,88"/>
+    </group>
+</vector>
+''',
+    encoding="utf-8",
+)
+
+adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+'''
+(mipmap_v26 / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
+(mipmap_v26 / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
