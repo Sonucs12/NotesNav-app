@@ -1,0 +1,367 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../controllers/settings_controller.dart';
+import '../../controllers/update_controller.dart';
+import '../../models/note_models.dart';
+import '../../services/notes_repository.dart';
+import '../../services/offline_pdf_service.dart';
+import '../widgets/messages.dart';
+import '../widgets/premium_lock_sheet.dart';
+import 'dashboard_screen.dart';
+import 'my_notes_screen.dart';
+import 'offline_screen.dart';
+import 'pdf_reader_screen.dart';
+import 'purchases_screen.dart';
+import 'quick_search_screen.dart';
+import 'quizzes_screen.dart';
+import 'settings_screen.dart';
+
+typedef _Destination = ({IconData icon, String label});
+
+const List<_Destination> _destinations = [
+  (icon: Icons.dashboard_outlined, label: 'Dashboard'),
+  (icon: Icons.search, label: 'Search'),
+  (icon: Icons.quiz_outlined, label: 'Quizzes'),
+  (icon: Icons.workspace_premium_outlined, label: 'Purchases'),
+  (icon: Icons.person_outline, label: 'Profile'),
+];
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.settings,
+  });
+
+  final SettingsController settings;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _repo = NotesRepository();
+  final _offline = OfflinePdfService();
+  final _updates = UpdateController();
+
+  int _index = 0;
+  User? _user = FirebaseAuth.instance.currentUser;
+  StreamSubscription<User?>? _authSub;
+
+  UserProfileData _profile = const UserProfileData();
+  Set<String> _purchasedIds = const {};
+  List<PdfNote> _purchasedNotes = const [];
+  bool _loadingPurchases = false;
+
+  List<UserPostSummary> _myPosts = const [];
+  bool _loadingPosts = false;
+
+  List<OfflineNoteMeta> _offlineItems = const [];
+  Set<String> _offlineIds = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _updates.check(quiet: true);
+    _loadOffline();
+    _loadUserData();
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (!mounted) return;
+      setState(() => _user = user);
+      _loadUserData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    _updates.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadOffline() async {
+    final items = await _offline.listOfflineNotes();
+    if (!mounted) return;
+    setState(() {
+      _offlineItems = items;
+      _offlineIds = items.map((e) => e.id).toSet();
+    });
+  }
+
+  Future<void> _loadUserData() async {
+    await Future.wait([
+      _loadProfile(),
+      _loadPurchases(),
+      _loadPosts(),
+    ]);
+  }
+
+  Future<void> _loadProfile() async {
+    final uid = _user?.uid;
+    if (uid == null) {
+      setState(() => _profile = const UserProfileData());
+      return;
+    }
+    try {
+      final profile = await _repo.getUserProfile(uid);
+      if (mounted) setState(() => _profile = profile);
+    } catch (_) {}
+  }
+
+  Future<void> _saveProfile(UserProfileData updated) async {
+    final uid = _user?.uid;
+    if (uid == null) return;
+    await _repo.updateUserProfile(uid, updated);
+    if (mounted) setState(() => _profile = updated);
+  }
+
+  Future<void> _loadPurchases() async {
+    final uid = _user?.uid;
+    if (uid == null) {
+      setState(() {
+        _purchasedIds = const {};
+        _purchasedNotes = const [];
+      });
+      return;
+    }
+    setState(() => _loadingPurchases = true);
+    try {
+      final notes = await _repo.getPurchasedNotes(uid);
+      final ids = await _repo.getPurchasedNoteIds(uid);
+      if (mounted) {
+        setState(() {
+          _purchasedNotes = notes;
+          _purchasedIds = ids;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _loadingPurchases = false);
+    }
+  }
+
+  Future<void> _loadPosts() async {
+    final uid = _user?.uid;
+    if (uid == null) {
+      setState(() => _myPosts = const []);
+      return;
+    }
+    setState(() => _loadingPosts = true);
+    try {
+      final posts = await _repo.getUserPosts(uid);
+      if (mounted) setState(() => _myPosts = posts);
+    } finally {
+      if (mounted) setState(() => _loadingPosts = false);
+    }
+  }
+
+  bool _isUnlocked(PdfNote note) {
+    if (!note.isPremium) return true;
+    if (_purchasedIds.contains(note.id)) return true;
+    if (note.originalPdfId != null && _purchasedIds.contains(note.originalPdfId)) {
+      return true;
+    }
+    return false;
+  }
+
+  void _openNote(PdfNote note) {
+    if (!_isUnlocked(note)) {
+      showPremiumLockSheet(
+        context: context,
+        note: note,
+        repo: _repo,
+        userEmail: _user?.email,
+        onOpenLogin: () => setState(() => _index = 4),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PdfReaderScreen(
+          note: note,
+          offlineService: _offline,
+          onOfflineChanged: _loadOffline,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleOffline(PdfNote note) async {
+    if (!_isUnlocked(note)) {
+      _openNote(note);
+      return;
+    }
+    if (_offlineIds.contains(note.id)) {
+      await _offline.removeOfflineNote(note.id);
+      await _loadOffline();
+      if (mounted) showMessage(context, 'Removed "${note.title}" from offline storage.');
+      return;
+    }
+    showMessage(context, 'Saving "${note.title}" offline...');
+    try {
+      await _offline.saveNoteOffline(note);
+      await _loadOffline();
+      if (mounted) showMessage(context, 'Saved offline inside NotesNav.');
+    } catch (e) {
+      if (mounted) showMessage(context, e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  void _openOfflineLibrary() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Offline Library')),
+          body: OfflineScreen(
+            items: _offlineItems,
+            onOpenOffline: (item) {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PdfReaderScreen(
+                    note: PdfNote(
+                      id: item.id,
+                      title: item.title,
+                      isPremium: item.isPremium,
+                    ),
+                    offlineService: _offline,
+                    localFilePath: item.filePath,
+                    onOfflineChanged: _loadOffline,
+                  ),
+                ),
+              );
+            },
+            onRemoveOffline: (item) async {
+              await _offline.removeOfflineNote(item.id);
+              await _loadOffline();
+              if (mounted) {
+                showMessage(context, 'Removed "${item.title}" from offline storage.');
+              }
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openMyNotes() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MyNotesScreen(
+          userEmail: _user?.email,
+          posts: _myPosts,
+          loading: _loadingPosts,
+          onRefresh: _loadPosts,
+          onDeletePost: (post) async {
+            await _repo.deleteUserPost(post.id);
+            await _loadPosts();
+            if (mounted) showMessage(context, 'Deleted "${post.title}".');
+          },
+          onOpenLogin: () {
+            Navigator.pop(context);
+            setState(() => _index = 4);
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      DashboardScreen(
+        userEmail: _user?.email,
+        profile: _profile,
+        purchasedCount: _purchasedNotes.length,
+        offlineCount: _offlineItems.length,
+        myNotesCount: _myPosts.length,
+        onOpenQuickSearch: () => setState(() => _index = 1),
+        onOpenQuizzes: () => setState(() => _index = 2),
+        onOpenPurchases: () => setState(() => _index = 3),
+        onOpenOffline: _openOfflineLibrary,
+        onOpenMyNotes: _openMyNotes,
+        onOpenProfile: () => setState(() => _index = 4),
+        updates: _updates,
+      ),
+      QuickSearchScreen(
+        repo: _repo,
+        purchasedIds: _purchasedIds,
+        offlineIds: _offlineIds,
+        onOpenNote: _openNote,
+        onToggleOffline: _toggleOffline,
+      ),
+      QuizzesScreen(
+        repo: _repo,
+        profile: _profile,
+      ),
+      PurchasesScreen(
+        userEmail: _user?.email,
+        notes: _purchasedNotes,
+        loading: _loadingPurchases,
+        offlineIds: _offlineIds,
+        onRefresh: _loadPurchases,
+        onOpenLogin: () => setState(() => _index = 4),
+        onOpenNote: _openNote,
+        onSaveOffline: _toggleOffline,
+      ),
+      SettingsScreen(
+        settings: widget.settings,
+        user: _user,
+        profile: _profile,
+        onSaveProfile: _saveProfile,
+        onAuthChanged: _loadUserData,
+        updates: _updates,
+      ),
+    ];
+
+    final wide = MediaQuery.sizeOf(context).width >= 640;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('NotesNav'),
+        actions: [
+          IconButton(
+            onPressed: _openOfflineLibrary,
+            icon: const Icon(Icons.offline_pin_outlined),
+            tooltip: 'Offline Library',
+          ),
+        ],
+      ),
+      body: wide
+          ? Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: _destinations
+                      .map(
+                        (d) => NavigationRailDestination(
+                          icon: Icon(d.icon),
+                          label: Text(d.label),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: IndexedStack(index: _index, children: pages)),
+              ],
+            )
+          : IndexedStack(index: _index, children: pages),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: _destinations
+                  .map(
+                    (d) => NavigationDestination(
+                      icon: Icon(d.icon),
+                      label: d.label,
+                    ),
+                  )
+                  .toList(),
+            ),
+    );
+  }
+}

@@ -1,0 +1,75 @@
+import 'package:flutter/material.dart';
+
+import '../../models/note_models.dart';
+
+/// Matches DeviceStream's EntryTile style: ListTile inside a Material 3 list,
+/// with ripple tap and a trailing action button.
+class NoteTile extends StatelessWidget {
+  const NoteTile({
+    super.key,
+    required this.note,
+    required this.isUnlocked,
+    required this.isSavedOffline,
+    required this.onTap,
+    this.onSaveOffline,
+  });
+
+  final PdfNote note;
+  final bool isUnlocked;
+  final bool isSavedOffline;
+  final VoidCallback onTap;
+  final VoidCallback? onSaveOffline;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final locked = note.isPremium && !isUnlocked;
+
+    final IconData icon = locked
+        ? Icons.lock_outline
+        : isSavedOffline
+            ? Icons.offline_pin
+            : Icons.picture_as_pdf;
+
+    final Color iconColor = locked
+        ? colors.tertiary
+        : isSavedOffline
+            ? colors.primary
+            : colors.onSurfaceVariant;
+
+    final parts = <String>[
+      if (note.isPremium) locked ? 'Premium ₹${note.price}' : 'Unlocked',
+      if (!note.isPremium) 'Free PDF',
+      if (isSavedOffline) 'Saved offline',
+    ];
+
+    return ListTile(
+      leading: SizedBox.square(
+        dimension: 44,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: iconColor),
+        ),
+      ),
+      title: Text(
+        note.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(parts.join(' • ')),
+      trailing: locked
+          ? const Icon(Icons.chevron_right)
+          : IconButton(
+              onPressed: onSaveOffline,
+              icon: Icon(
+                isSavedOffline ? Icons.offline_pin : Icons.download_for_offline_outlined,
+              ),
+              tooltip: isSavedOffline ? 'Saved in app' : 'Save offline in app',
+            ),
+      onTap: onTap,
+    );
+  }
+}
