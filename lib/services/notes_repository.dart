@@ -240,59 +240,6 @@ class NotesRepository {
         fromJson: PdfNote.fromJson,
       );
 
-  /// Mirrors `fetchPyqs` (`notes-pyqs:v1:<semId>`) with 6-hour SWR TTL and
-  /// batched `in` / `array-contains-any` queries (max 10 subjectIds per batch).
-  Future<List<PdfNote>> getCourseNotesAndPyqs(
-    String semId,
-    List<String> subjectIds, {
-    bool refresh = false,
-  }) {
-    final sortedIds = [...subjectIds]..sort();
-    if (sortedIds.isEmpty) return Future.value(const []);
-    return _swrList<PdfNote>(
-      key: 'notes-pyqs:v1:$semId:${sortedIds.join(',')}',
-      ttl: _coursePyqsTtl,
-      refresh: refresh,
-      fetcher: () async {
-        final byId = <String, PdfNote>{};
-        for (var i = 0; i < sortedIds.length; i += 10) {
-          final batch = sortedIds.sublist(i, (i + 10).clamp(0, sortedIds.length));
-          final results = await Future.wait([
-            _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
-            _db
-                .collection('pdfNotes')
-                .where('subjectIds', arrayContainsAny: batch)
-                .get(),
-          ]);
-          for (final snap in results) {
-            for (final doc in snap.docs) {
-              if (byId.containsKey(doc.id)) continue;
-              final data = doc.data();
-              final rawIds = data['subjectIds'];
-              String? matchedSubjectId;
-              if (rawIds is List) {
-                for (final item in rawIds) {
-                  if (item is String && batch.contains(item)) {
-                    matchedSubjectId = item;
-                    break;
-                  }
-                }
-              }
-              matchedSubjectId ??= (data['subjectId'] as String?)?.trim();
-              final merged = Map<String, dynamic>.from(data)
-                ..['subjectId'] = matchedSubjectId;
-              byId[doc.id] = PdfNote.fromMap(doc.id, merged);
-            }
-          }
-        }
-        return byId.values.toList()
-          ..sort((a, b) => a.title.compareTo(b.title));
-      },
-      toJson: (n) => n.toJson(),
-      fromJson: PdfNote.fromJson,
-    );
-  }
-
   /// Mirrors `["seller-payment", uploaderId]` SWR key with 5-minute TTL.
   Future<SellerPaymentInfo> getSellerPaymentInfo(
     String? uploaderId, {
