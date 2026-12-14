@@ -89,7 +89,10 @@ class CompactNoteRow extends StatelessWidget {
       title: Text(
         title,
         style: theme.textTheme.bodyLarge?.copyWith(
-          fontWeight: FontWeight.w400, height: 1.25, color: colors.onSurfaceVariant,
+          fontFamily: 'sans-serif-medium',
+          fontWeight: FontWeight.w400,
+          height: 1.25,
+          color: colors.onSurface,
         ),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

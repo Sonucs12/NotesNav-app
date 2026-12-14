@@ -131,8 +131,8 @@ class AppSelectRow<T> extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 15,
-                      fontWeight: FontWeight.w400,
-                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      color: colors.onSurface,
                     ),
                   ),
                 ],

@@ -60,13 +60,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     try {
       final list = await widget.repo.getUniversities();
       if (!mounted) return;
-      setState(() {
-        _universities = list;
-        _universityId = list.isNotEmpty ? list.first.id : null;
-      });
-      if (_universityId != null) {
-        await _selectUniversity(_universityId!);
-      }
+      setState(() => _universities = list);
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load courses. Try again.');
     } finally {
@@ -87,14 +81,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getBranches(id);
-    if (!mounted) return;
-    setState(() {
-      _branches = list;
-      _branchId = list.isNotEmpty ? list.first.id : null;
-    });
-    if (_branchId != null) {
-      await _selectBranch(_branchId!);
-    }
+      if (!mounted) return;
+      setState(() => _branches = list);
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load branches. Try again.');
     }
@@ -111,14 +99,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getSemesters(id);
-    if (!mounted) return;
-    setState(() {
-      _semesters = list;
-      _semesterId = list.isNotEmpty ? list.first.id : null;
-    });
-    if (_semesterId != null) {
-      await _selectSemester(_semesterId!);
-    }
+      if (!mounted) return;
+      setState(() => _semesters = list);
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load semesters. Try again.');
     }
@@ -133,14 +115,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getSubjects(id);
-    if (!mounted) return;
-    setState(() {
-      _subjects = list;
-      _subjectId = list.isNotEmpty ? list.first.id : null;
-    });
-    if (_subjectId != null) {
-      await _selectSubject(_subjectId!);
-    }
+      if (!mounted) return;
+      setState(() => _subjects = list);
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load subjects. Try again.');
     }
@@ -201,37 +177,41 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                     .toList(),
                 onChanged: _selectUniversity,
               ),
-              AppSelectRow<String>(
-                label: 'Branch',
-                value: _branchId,
-                placeholder: 'Select branch',
-                options: _branches
-                    .map((b) => SelectOption(value: b.id, label: b.name))
-                    .toList(),
-                onChanged: _selectBranch,
-              ),
-              AppSelectRow<String>(
-                label: 'Semester',
-                value: _semesterId,
-                placeholder: 'Select semester',
-                options: _semesters
-                    .map((s) => SelectOption(value: s.id, label: s.name))
-                    .toList(),
-                onChanged: _selectSemester,
-              ),
-              AppSelectRow<String>(
-                label: 'Subject',
-                value: _subjectId,
-                placeholder: 'Select subject',
-                options: _subjects
-                    .map((s) => SelectOption(value: s.id, label: s.name))
-                    .toList(),
-                onChanged: _selectSubject,
-              ),
+              if (_universityId != null)
+                AppSelectRow<String>(
+                  label: 'Branch',
+                  value: _branchId,
+                  placeholder: 'Select branch',
+                  options: _branches
+                      .map((b) => SelectOption(value: b.id, label: b.name))
+                      .toList(),
+                  onChanged: _selectBranch,
+                ),
+              if (_branchId != null)
+                AppSelectRow<String>(
+                  label: 'Semester',
+                  value: _semesterId,
+                  placeholder: 'Select semester',
+                  options: _semesters
+                      .map((s) => SelectOption(value: s.id, label: s.name))
+                      .toList(),
+                  onChanged: _selectSemester,
+                ),
+              if (_semesterId != null)
+                AppSelectRow<String>(
+                  label: 'Subject',
+                  value: _subjectId,
+                  placeholder: 'Select subject',
+                  options: _subjects
+                      .map((s) => SelectOption(value: s.id, label: s.name))
+                      .toList(),
+                  onChanged: _selectSubject,
+                ),
             ],
           ),
         ],
-        SectionCard(
+        if (_subjectId != null)
+          SectionCard(
           icon: Icons.menu_book_outlined,
           title: selectedSubject?.name ?? 'Results',
           children: [
