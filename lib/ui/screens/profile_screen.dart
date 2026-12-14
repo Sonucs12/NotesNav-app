@@ -81,18 +81,12 @@ class ProfileScreen extends StatelessWidget {
         ? p.displayName
         : activeUser.displayName ?? 'Student';
 
-    final courseChips = [
-      if (p.university.isNotEmpty) (Icons.school_outlined, p.university),
-      if (p.branch.isNotEmpty) (Icons.menu_book_outlined, p.branch),
-      if (p.semester.isNotEmpty) (Icons.workspace_premium_outlined, p.semester),
-    ];
-
     return PageBody(
       title: 'Profile',
       children: [
         SectionCard(
           icon: Icons.person_outline,
-          title: 'Public Profile',
+          title: 'NotesNav Account',
           children: [
             Row(
               spacing: 14,
@@ -119,96 +113,36 @@ class ProfileScreen extends StatelessWidget {
                         activeUser.email ?? activeUser.uid,
                         style: theme.textTheme.bodySmall,
                       ),
-                      if (p.location.isNotEmpty)
-                        Text(p.location, style: theme.textTheme.bodySmall),
                     ],
                   ),
                 ),
               ],
             ),
-            if (courseChips.isNotEmpty)
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: courseChips
-                    .map(
-                      (c) => Chip(
-                        avatar: Icon(c.$1, size: 16),
-                        label: Text(c.$2),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    )
-                    .toList(),
-              ),
-            _ProfileFieldRow(label: 'College name', value: p.location),
-            _ProfileFieldRow(label: 'Website', value: p.website),
-            _ProfileFieldRow(label: 'Bio', value: p.bio),
-          ],
-        ),
-        SectionCard(
-          icon: Icons.school_outlined,
-          title: 'Education',
-          children: [
             _ProfileFieldRow(label: 'University', value: p.university),
             _ProfileFieldRow(label: 'Branch', value: p.branch),
             _ProfileFieldRow(label: 'Semester', value: p.semester),
-          ],
-        ),
-        SectionCard(
-          icon: Icons.qr_code_2_outlined,
-          title: 'UPI QR Code',
-          children: [
-            if (p.supportQrUrl.isNotEmpty)
-              Center(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    p.supportQrUrl,
-                    width: 140,
-                    height: 140,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Text(
-                      p.supportQrUrl,
-                      style: theme.textTheme.bodySmall,
-                    ),
+            Row(
+              spacing: 10,
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _openEditor(context),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Edit Profile'),
                   ),
                 ),
-              )
-            else
-              Text(
-                'No UPI QR code added yet. Add one in Edit Profile so readers can support you.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
+                    ),
+                    onPressed: () => _signOut(context),
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Sign Out'),
+                  ),
                 ),
-              ),
-          ],
-        ),
-        SectionCard(
-          icon: Icons.link_outlined,
-          title: 'Social Links',
-          children: [
-            _ProfileFieldRow(label: 'WhatsApp', value: p.whatsapp),
-            _ProfileFieldRow(label: 'LinkedIn', value: p.linkedin),
-            _ProfileFieldRow(label: 'Reddit', value: p.reddit),
-            _ProfileFieldRow(label: 'YouTube', value: p.youtube),
-          ],
-        ),
-        Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () => _openEditor(context),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Edit Profile'),
-              ),
-            ),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => _signOut(context),
-                icon: const Icon(Icons.logout),
-                label: const Text('Sign Out'),
-              ),
+              ],
             ),
           ],
         ),

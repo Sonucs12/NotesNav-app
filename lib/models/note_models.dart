@@ -1,3 +1,5 @@
+import '../services/cloudinary_service.dart';
+
 class HierarchyItem {
   const HierarchyItem({
     required this.id,
@@ -64,8 +66,16 @@ class PdfNote {
   final String? branchName;
 
   String? get resolvedPdfUrl {
-    if (cloudinaryUrl.trim().isNotEmpty) return cloudinaryUrl.trim();
-    if (filePath.trim().startsWith('http')) return filePath.trim();
+    final cUrl = cloudinaryUrl.trim();
+    if (cUrl.isNotEmpty) {
+      return cUrl.replaceFirst(RegExp(r'/upload/fl_attachment[^/]*/'), '/upload/');
+    }
+    final fp = filePath.trim();
+    if (fp.isNotEmpty) {
+      if (fp.startsWith('http')) return fp;
+      final clean = fp.replaceFirst(RegExp(r'\.pdf$', caseSensitive: false), '');
+      return 'https://res.cloudinary.com/${CloudinaryService.cloudName}/image/upload/notes/$clean.pdf';
+    }
     final drive = driveUrl.trim();
     if (drive.isEmpty) return null;
     final match = RegExp(r'/d/([a-zA-Z0-9_-]+)').firstMatch(drive) ??

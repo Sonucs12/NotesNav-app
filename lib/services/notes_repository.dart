@@ -257,14 +257,23 @@ class NotesRepository {
           final doc = await _db.collection('users').doc(uploaderId).get();
           if (!doc.exists) return SellerPaymentInfo.defaults;
           final data = doc.data() ?? const {};
+          final socials = data['socials'];
+          final socialWa = socials is Map
+              ? (socials['whatsapp'] as String?)?.trim()
+              : null;
+          final rawWa = (socialWa != null && socialWa.isNotEmpty)
+              ? socialWa
+              : (data['whatsapp'] as String?)?.trim();
           return SellerPaymentInfo(
             upiId: (data['upiId'] as String?)?.trim().isNotEmpty == true
                 ? (data['upiId'] as String).trim()
                 : SellerPaymentInfo.defaults.upiId,
-            whatsapp: (data['whatsapp'] as String?)?.trim() ??
-                SellerPaymentInfo.defaults.whatsapp,
-            email: (data['email'] as String?)?.trim() ??
-                SellerPaymentInfo.defaults.email,
+            whatsapp: (rawWa != null && rawWa.isNotEmpty)
+                ? rawWa
+                : SellerPaymentInfo.defaults.whatsapp,
+            email: (data['email'] as String?)?.trim().isNotEmpty == true
+                ? (data['email'] as String).trim()
+                : SellerPaymentInfo.defaults.email,
             supportQrUrl: (data['supportQrUrl'] as String?)?.trim(),
           );
         } catch (_) {

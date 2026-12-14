@@ -1,9 +1,15 @@
+import 'dart:io';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../models/note_models.dart';
+import '../../services/cloudinary_service.dart';
 import '../../services/notes_repository.dart';
 import 'app_bottom_sheet.dart';
 import 'app_select.dart';
+import 'messages.dart';
 
 Future<void> showProfileEditSheet({
   required BuildContext context,
@@ -56,6 +62,35 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
   late String _semester = widget.initial.semester;
 
   bool _saving = false;
+  bool _uploadingQr = false;
+
+  Future<void> _pickAndUploadQr() async {
+    if (_uploadingQr || _saving) return;
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      imageQuality: 90,
+    );
+    if (picked == null) return;
+    setState(() => _uploadingQr = true);
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      final url = await CloudinaryService.instance.uploadSupportQr(
+        File(picked.path),
+        userId: uid,
+      );
+      if (mounted) {
+        setState(() => _supportQr.text = url);
+        showMessage(context, 'QR code uploaded to Cloudinary.');
+      }
+    } catch (e) {
+      if (mounted) {
+        showMessage(context, 'QR upload failed. Check internet and try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingQr = false);
+    }
+  }
 
   @override
   void initState() {
@@ -228,11 +263,56 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
                 ),
               ],
             ),
-            _LabeledField(
-              label: 'UPI QR Code Image URL',
-              controller: _supportQr,
-              hint: 'https://... (optional)',
-              keyboardType: TextInputType.url,
+            Text(
+              'UPI QR Code',
+              style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            Row(
+              spacing: 12,
+              children: [
+                Container(
+                  width: 84,
+                  height: 84,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _uploadingQr
+                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                      : _supportQr.text.trim().isNotEmpty
+                          ? Image.network(
+                              _supportQr.text.trim(),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  const Icon(Icons.broken_image_outlined),
+                            )
+                          : const Icon(Icons.qr_code_2, size: 36),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _uploadingQr ? null : _pickAndUploadQr,
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: Text(_supportQr.text.trim().isNotEmpty
+                            ? 'Replace QR Image'
+                            : 'Upload QR Image'),
+                      ),
+                      if (_supportQr.text.trim().isNotEmpty)
+                        TextButton.icon(
+                          onPressed: _uploadingQr
+                              ? null
+                              : () => setState(() => _supportQr.clear()),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Remove QR'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             Text(
               'Social Links',

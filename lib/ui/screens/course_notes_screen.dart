@@ -98,6 +98,10 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     setState(() {
       _loading = true;
       _courseNotFound = false;
+      _semId = null;
+      _subjects = const [];
+      _items = const [];
+      _search = '';
     });
 
     try {
