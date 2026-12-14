@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -12,7 +13,33 @@ const githubRepo = String.fromEnvironment(
   'GITHUB_REPO',
   defaultValue: 'Sonucs12/NotesNav-app',
 );
+// Keep the local filename unchanged for the native installer and cache.
 const _assetName = 'NotesNav.apk';
+
+/// Prefer the running app's ABI (not merely the phone's advertised CPU).
+/// Only the universal APK is a fallback; never select a different ABI.
+List<String> updateAssetNames(Abi abi) => [
+  if (abi == Abi.androidArm64) 'NotesNav-arm64.apk',
+  if (abi == Abi.androidArm) 'NotesNav-armv7.apk',
+  if (abi == Abi.androidX64) 'NotesNav-x64.apk',
+  _assetName,
+];
+
+UpdateInfo? selectUpdateAsset(
+  int build, List<dynamic> assets, Abi abi,
+) {
+  for (final name in updateAssetNames(abi)) {
+    for (final item in assets) {
+      if (item is! Map<String, dynamic> || item['name'] != name) continue;
+      final raw = item['browser_download_url'];
+      final url = raw is String ? Uri.tryParse(raw) : null;
+      if (url == null || url.scheme != 'https' || url.host != 'github.com') continue;
+      return UpdateInfo(build, url, item['size'] as int? ?? 0,
+          item['digest'] as String?);
+    }
+  }
+  return null;
+}
 
 class UpdateInfo {
   const UpdateInfo(this.build, this.url, this.size, this.digest);
@@ -27,16 +54,12 @@ class DownloadProgress {
   const DownloadProgress({
     required this.receivedBytes,
     required this.totalBytes,
-    required this.bytesPerSecond,
     required this.progress,
-    this.etaSeconds,
   });
 
   final int receivedBytes;
   final int totalBytes;
-  final double bytesPerSecond;
   final double progress;
-  final int? etaSeconds;
 }
 
 Future<UpdateInfo?> findUpdate() async {
@@ -58,15 +81,9 @@ Future<UpdateInfo?> findUpdate() async {
     final tag = release['tag_name'] as String? ?? '';
     final build = int.tryParse(tag.replaceFirst('build-', '')) ?? 0;
     if (build <= appBuild) return null;
-    for (final item in release['assets'] as List<dynamic>? ?? const []) {
-      final asset = item as Map<String, dynamic>;
-      if (asset['name'] != _assetName) continue;
-      final url = Uri.parse(asset['browser_download_url'] as String);
-      if (url.scheme != 'https' || url.host != 'github.com') continue;
-      return UpdateInfo(build, url, asset['size'] as int? ?? 0,
-          asset['digest'] as String?);
-    }
-    return null;
+    return selectUpdateAsset(
+      build, release['assets'] as List<dynamic>? ?? const [], Abi.current(),
+    );
   } finally {
     client.close(force: true);
   }
@@ -107,10 +124,6 @@ Future<File> downloadUpdate(
   if (cached != null) return cached;
   final file = await _updateFile();
   final id = await UpdateBridge.startDownload(update.url.toString(), mobileData: mobileData);
-  final clock = Stopwatch()..start();
-  var previousBytes = 0;
-  var previousMs = 0;
-  var speed = 0.0;
   var waiting = 0;
   var complete = false;
   try {
@@ -132,27 +145,16 @@ Future<File> downloadUpdate(
         if (++waiting >= 240) {
           throw const HttpException('No usable network. Try again.');
         }
-        speed = 0;
       } else {
         waiting = 0;
       }
       final received = (data['received'] as int? ?? 0).clamp(0, 1 << 53).toInt();
       final reported = data['total'] as int? ?? 0;
       final total = reported > 0 ? reported : update.size;
-      final now = clock.elapsedMilliseconds;
-      final dt = (now - previousMs) / 1000;
-      if (state == 'running' && dt > 0) {
-        final instant = (received - previousBytes).clamp(0, 1 << 53) / dt;
-        speed = speed == 0 ? instant : speed * 0.65 + instant * 0.35;
-      }
-      previousBytes = received;
-      previousMs = now;
       onProgress(DownloadProgress(
         receivedBytes: received,
         totalBytes: total,
-        bytesPerSecond: speed,
         progress: total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0,
-        etaSeconds: total > received && speed > 0 ? ((total - received) / speed).ceil() : null,
       ));
     }
   } finally {

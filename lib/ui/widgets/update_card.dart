@@ -5,15 +5,6 @@ import '../../services/update_service.dart';
 import 'section_card.dart';
 
 String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
-String _formatSpeed(double bps) => bps <= 0 ? '--'
-    : bps < 1024 * 1024 ? '${(bps / 1024).toStringAsFixed(0)} KB/s'
-    : '${(bps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
-String _formatEta(int? seconds) {
-  if (seconds == null || seconds <= 0) return '';
-  if (seconds < 60) return ' · ~${seconds}s left';
-  return ' · ~${seconds ~/ 60}m ${seconds % 60}s left';
-}
-
 class UpdateCard extends StatelessWidget {
   const UpdateCard({super.key, required this.updates});
   final UpdateController updates;
@@ -76,7 +67,7 @@ class UpdateCard extends StatelessWidget {
       final pct = (updates.progress * 100).clamp(0, 100).round();
       final label = switch (updates.status) {
         UpdateStatus.preparing => 'Preparing…',
-        UpdateStatus.downloading => 'Downloading ($pct%)…',
+        UpdateStatus.downloading => 'Downloading…',
         UpdateStatus.installing => 'Preparing installation…',
         _ => downloaded ? 'Install update' : 'Update now',
       };
@@ -96,10 +87,10 @@ class UpdateCard extends StatelessWidget {
           if (downloading) ...[
             LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)
-              Text('$pct% · ${_formatMb(dp.receivedBytes)}'
-                  '${dp.totalBytes > 0 ? " / ${_formatMb(dp.totalBytes)}" : ""} MB'
-                  ' · ${_formatSpeed(dp.bytesPerSecond)}${_formatEta(dp.etaSeconds)}',
-                  style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                '${_formatMb(dp.receivedBytes)} MB'
+                '${dp.totalBytes > 0 ? " of ${_formatMb(dp.totalBytes)} MB · $pct%" : ""}',
+              ),
           ],
           if (next != null)
             FilledButton.icon(

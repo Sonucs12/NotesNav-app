@@ -37,6 +37,7 @@ class SettingsScreen extends StatelessWidget {
                     ButtonSegment(value: 'dark', label: Text('Dark')),
                   ],
                   selected: {current},
+                  showSelectedIcon: false,
                   onSelectionChanged: (sel) => settings.setTheme(sel.first),
                 ),
               ],
