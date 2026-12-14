@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +16,27 @@ import 'app_errors.dart';
 class OfflinePdfService {
   static const _folderName = 'offline_notes';
   static const _indexName = 'index.json';
+
+  /// Active offline downloads keyed by `note.id`. Value is `0.0..1.0` when
+  /// content length is known, or `null` while connecting / unknown length.
+  static final ValueNotifier<Map<String, double?>> downloadProgress =
+      ValueNotifier<Map<String, double?>>(const {});
+
+  static bool isDownloading(String noteId) =>
+      downloadProgress.value.containsKey(noteId);
+
+  static void _setProgress(String noteId, double? progress) {
+    final next = Map<String, double?>.from(downloadProgress.value);
+    next[noteId] = progress;
+    downloadProgress.value = next;
+  }
+
+  static void _clearProgress(String noteId) {
+    if (!downloadProgress.value.containsKey(noteId)) return;
+    final next = Map<String, double?>.from(downloadProgress.value);
+    next.remove(noteId);
+    downloadProgress.value = next;
+  }
 
   Future<Directory> _dir() async {
     final root = await getApplicationDocumentsDirectory();
@@ -59,44 +82,125 @@ class OfflinePdfService {
       throw const AppFailure('This note has no downloadable PDF.');
     }
 
-    final response = await http.get(Uri.parse(url));
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw const AppFailure('Could not download this PDF. Check access and try again.');
-    }
+    _setProgress(note.id, null);
+    final client = http.Client();
+    try {
+      var uri = Uri.parse(url);
+      var streamed = await client
+          .send(http.Request('GET', uri))
+          .timeout(const Duration(seconds: 30));
 
-    final bytes = response.bodyBytes;
-    if (bytes.length < 4 ||
-        String.fromCharCodes(bytes.sublist(0, 4)) != '%PDF') {
-      throw const AppFailure(
-        'This PDF cannot be saved offline from its current link.',
+      final contentType = streamed.headers['content-type']?.toLowerCase() ?? '';
+      if (streamed.statusCode >= 200 &&
+          streamed.statusCode < 300 &&
+          contentType.contains('text/html') &&
+          url.contains('drive.google.com')) {
+        final html = await streamed.stream.bytesToString();
+        final confirmMatch =
+            RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
+        final uuidMatch = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html);
+        final idMatch = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url);
+        if (idMatch != null) {
+          final confirm = confirmMatch?.group(1) ?? 't';
+          final uuidPart =
+              uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
+          uri = Uri.parse(
+            'https://drive.usercontent.google.com/download?id=${idMatch.group(1)}&export=download&confirm=$confirm$uuidPart',
+          );
+          streamed = await client
+              .send(http.Request('GET', uri))
+              .timeout(const Duration(seconds: 30));
+        }
+      }
+
+      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+        throw const AppFailure(
+          'Could not download this PDF. Check access and try again.',
+        );
+      }
+
+      final total = streamed.contentLength;
+      final totalBytes = (total != null && total > 0) ? total : null;
+
+      final dir = await _dir();
+      final safeId = note.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final outFile = File(p.join(dir.path, '$safeId.pdf'));
+      final partFile = File('${outFile.path}.part');
+      if (await partFile.exists()) await partFile.delete();
+
+      final sink = partFile.openWrite();
+      final headerBytes = <int>[];
+      var received = 0;
+      var lastUi = DateTime.fromMillisecondsSinceEpoch(0);
+
+      try {
+        await for (final chunk
+            in streamed.stream.timeout(const Duration(seconds: 30))) {
+          if (headerBytes.length < 4) {
+            final need = 4 - headerBytes.length;
+            headerBytes.addAll(chunk.take(need));
+            if (headerBytes.length >= 4 &&
+                String.fromCharCodes(headerBytes.sublist(0, 4)) != '%PDF') {
+              throw const AppFailure(
+                'This PDF cannot be saved offline from its current link.',
+              );
+            }
+          }
+          sink.add(chunk);
+          received += chunk.length;
+
+          final now = DateTime.now();
+          if (now.difference(lastUi).inMilliseconds >= 100) {
+            lastUi = now;
+            _setProgress(
+              note.id,
+              totalBytes != null ? (received / totalBytes).clamp(0.0, 1.0) : null,
+            );
+          }
+        }
+        await sink.flush();
+        await sink.close();
+      } catch (e) {
+        await sink.close();
+        if (await partFile.exists()) await partFile.delete();
+        rethrow;
+      }
+
+      if (headerBytes.length < 4 ||
+          String.fromCharCodes(headerBytes.sublist(0, 4)) != '%PDF') {
+        if (await partFile.exists()) await partFile.delete();
+        throw const AppFailure(
+          'This PDF cannot be saved offline from its current link.',
+        );
+      }
+
+      if (await outFile.exists()) await outFile.delete();
+      await partFile.rename(outFile.path);
+
+      final meta = OfflineNoteMeta(
+        id: note.id,
+        title: note.title,
+        isPremium: note.isPremium,
+        filePath: outFile.path,
+        sizeBytes: received,
+        savedAtIso: DateTime.now().toIso8601String(),
       );
+
+      final existing = (await listOfflineNotes())
+          .where((item) => item.id != note.id)
+          .toList();
+      existing.insert(0, meta);
+
+      final idx = await _indexFile();
+      await idx.writeAsString(
+        jsonEncode(existing.map((e) => e.toJson()).toList()),
+        flush: true,
+      );
+      return meta;
+    } finally {
+      client.close();
+      _clearProgress(note.id);
     }
-
-    final dir = await _dir();
-    final safeId = note.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final outFile = File(p.join(dir.path, '$safeId.pdf'));
-    await outFile.writeAsBytes(bytes, flush: true);
-
-    final meta = OfflineNoteMeta(
-      id: note.id,
-      title: note.title,
-      isPremium: note.isPremium,
-      filePath: outFile.path,
-      sizeBytes: bytes.length,
-      savedAtIso: DateTime.now().toIso8601String(),
-    );
-
-    final existing = (await listOfflineNotes())
-        .where((item) => item.id != note.id)
-        .toList();
-    existing.insert(0, meta);
-
-    final idx = await _indexFile();
-    await idx.writeAsString(
-      jsonEncode(existing.map((e) => e.toJson()).toList()),
-      flush: true,
-    );
-    return meta;
   }
 
   Future<void> removeOfflineNote(String noteId) async {

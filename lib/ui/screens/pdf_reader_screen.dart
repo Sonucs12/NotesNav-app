@@ -32,9 +32,14 @@ class PdfReaderScreen extends StatefulWidget {
 }
 
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
+  final PdfViewerController _viewerController = PdfViewerController();
   String? _localPath;
   String? _tempPath;
   bool _loadingPdf = false;
+  int _downloadedBytes = 0;
+  int? _totalBytes;
+  DateTime _lastProgressUi = DateTime.fromMillisecondsSinceEpoch(0);
+  http.Client? _httpClient;
   String? _errorMsg;
   bool _saving = false;
   int _reloadNonce = 0;
@@ -44,6 +49,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     super.initState();
     _localPath = widget.localFilePath;
     _initPdf();
+  }
+
+  @override
+  void dispose() {
+    _httpClient?.close();
+    super.dispose();
   }
 
   Future<void> _initPdf() async {
@@ -65,8 +76,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   Future<void> _fetchToTempCache(String url) async {
     setState(() {
       _loadingPdf = true;
+      _downloadedBytes = 0;
+      _totalBytes = null;
       _errorMsg = null;
     });
+    _httpClient?.close();
+    final client = http.Client();
+    _httpClient = client;
+
     try {
       final tmpDir = await getTemporaryDirectory();
       final cacheDir = Directory(p.join(tmpDir.path, 'pdf_cache'));
@@ -89,55 +106,116 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         }
       }
 
-      var response = await http
-          .get(Uri.parse(url))
+      var uri = Uri.parse(url);
+      var streamed = await client
+          .send(http.Request('GET', uri))
           .timeout(const Duration(seconds: 30));
 
-      // Handle Google Drive virus-scan confirmation page for larger PDFs.
-      if (response.statusCode >= 200 &&
-          response.statusCode < 300 &&
-          !_looksLikePdf(response.bodyBytes) &&
+      // Handle Google Drive virus-scan confirmation HTML page for larger PDFs.
+      final contentType = streamed.headers['content-type']?.toLowerCase() ?? '';
+      if (streamed.statusCode >= 200 &&
+          streamed.statusCode < 300 &&
+          contentType.contains('text/html') &&
           url.contains('drive.google.com')) {
-        final html = response.body;
-        final confirmMatch = RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
+        final html = await streamed.stream.bytesToString();
+        final confirmMatch =
+            RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
         final uuidMatch = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html);
         final idMatch = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url);
         if (idMatch != null) {
           final confirm = confirmMatch?.group(1) ?? 't';
-          final uuidPart = uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
-          final retryUri = Uri.parse(
+          final uuidPart =
+              uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
+          uri = Uri.parse(
             'https://drive.usercontent.google.com/download?id=${idMatch.group(1)}&export=download&confirm=$confirm$uuidPart',
           );
-          response = await http
-              .get(retryUri)
+          streamed = await client
+              .send(http.Request('GET', uri))
               .timeout(const Duration(seconds: 30));
         }
       }
 
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException('HTTP ${response.statusCode}');
+      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+        throw HttpException('HTTP ${streamed.statusCode}');
       }
-      if (!_looksLikePdf(response.bodyBytes)) {
+
+      final total = streamed.contentLength;
+      final totalBytes = (total != null && total > 0) ? total : null;
+      if (mounted) {
+        setState(() => _totalBytes = totalBytes);
+      }
+
+      final partFile = File('${cacheFile.path}.part');
+      if (await partFile.exists()) await partFile.delete();
+      final sink = partFile.openWrite();
+      final headerBytes = <int>[];
+      var received = 0;
+
+      try {
+        await for (final chunk
+            in streamed.stream.timeout(const Duration(seconds: 30))) {
+          if (headerBytes.length < 4) {
+            final need = 4 - headerBytes.length;
+            headerBytes.addAll(chunk.take(need));
+            if (headerBytes.length >= 4 && !_looksLikePdf(headerBytes)) {
+              throw const FormatException('Not a valid PDF file');
+            }
+          }
+          sink.add(chunk);
+          received += chunk.length;
+
+          final now = DateTime.now();
+          if (mounted &&
+              now.difference(_lastProgressUi).inMilliseconds >= 100) {
+            _lastProgressUi = now;
+            setState(() {
+              _downloadedBytes = received;
+              _totalBytes = totalBytes;
+            });
+          }
+        }
+        await sink.flush();
+        await sink.close();
+      } catch (e) {
+        await sink.close();
+        if (await partFile.exists()) await partFile.delete();
+        rethrow;
+      }
+
+      if (!_looksLikePdf(headerBytes)) {
+        if (await partFile.exists()) await partFile.delete();
         throw const FormatException('Not a valid PDF file');
       }
 
-      await cacheFile.writeAsBytes(response.bodyBytes, flush: true);
+      if (await cacheFile.exists()) await cacheFile.delete();
+      await partFile.rename(cacheFile.path);
+
       if (mounted) {
         setState(() {
+          _downloadedBytes = received;
           _tempPath = cacheFile.path;
           _loadingPdf = false;
         });
       }
     } catch (e) {
+      if (!mounted) return;
       final msg = _friendlyError(e);
-      if (mounted) {
-        setState(() {
-          _loadingPdf = false;
-          _errorMsg = msg;
-        });
-        showMessage(context, msg, error: true);
-      }
+      setState(() {
+        _loadingPdf = false;
+        _errorMsg = msg;
+      });
+      showMessage(context, msg, error: true);
+    } finally {
+      client.close();
+      if (_httpClient == client) _httpClient = null;
     }
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   static bool _looksLikePdf(List<int> bytes) =>
@@ -219,18 +297,53 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       ),
       body: _loadingPdf
           ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 14,
-                children: [
-                  const CircularProgressIndicator(),
-                  Text(
-                    'Loading PDF...',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 12,
+                  children: [
+                    if (_totalBytes != null && _totalBytes! > 0) ...[
+                      SizedBox(
+                        width: 240,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: (_downloadedBytes / _totalBytes!).clamp(0, 1),
+                            minHeight: 6,
+                          ),
                         ),
-                  ),
-                ],
+                      ),
+                      Text(
+                        'Downloading PDF... ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${_formatBytes(_downloadedBytes)} / ${_formatBytes(_totalBytes!)})',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ] else if (_downloadedBytes > 0) ...[
+                      const SizedBox(
+                        width: 240,
+                        child: LinearProgressIndicator(minHeight: 6),
+                      ),
+                      Text(
+                        'Downloading PDF... ${_formatBytes(_downloadedBytes)}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ] else ...[
+                      const CircularProgressIndicator(),
+                      Text(
+                        'Loading PDF...',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             )
           : _errorMsg != null
@@ -263,9 +376,55 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       key: ValueKey('file-$activePath-$_reloadNonce'),
                       builder: (onReady, onPageChanged) => PdfViewer.file(
                         activePath,
+                        controller: _viewerController,
                         params: PdfViewerParams(
                           onViewerReady: onReady,
                           onPageChanged: onPageChanged,
+                          viewerOverlayBuilder: (context, size, handleLinkTap) => [
+                            PdfViewerScrollThumb(
+                              controller: _viewerController,
+                              orientation: ScrollbarOrientation.right,
+                              thumbSize: const Size(26, 48),
+                              margin: 4,
+                              thumbBuilder: (ctx, thumbSize, pageNumber, controller) =>
+                                  Container(
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest
+                                      .withValues(alpha: 0.92),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: colors.outlineVariant
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.18),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
+                                child: Center(
+                                  child: pageNumber != null
+                                      ? Text(
+                                          '$pageNumber',
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .labelSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: colors.onSurface,
+                                              ),
+                                        )
+                                      : Icon(
+                                          Icons.drag_handle,
+                                          size: 16,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ],
                         // Use normal platform fling physics, not the viewer's
                         // short default InteractiveViewer inertia. Swipe speed
                         // controls travel naturally, without a custom multiplier.

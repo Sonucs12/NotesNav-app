@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
 import 'note_type_icon.dart';
 import 'ui_spacing.dart';
 
@@ -37,17 +38,80 @@ class NoteTile extends StatelessWidget {
       trailing: locked
           ? Icon(Icons.lock_outline, color: colors.onSurfaceVariant,
               size: 22, semanticLabel: 'Locked note')
-          : IconButton(
+          : PdfDownloadIconButton(
+              noteId: note.id,
+              isSavedOffline: isSavedOffline,
               onPressed: onSaveOffline,
-              iconSize: 22,
-              padding: EdgeInsets.zero,
-              icon: Icon(
-                isSavedOffline ? Icons.offline_pin_outlined : Icons.download_for_offline_outlined,
-              ),
-              tooltip: isSavedOffline ? 'Saved in app' : 'Save offline in app',
             ),
       onTap: onTap,
       onLongPress: onLongPress,
+    );
+  }
+}
+
+/// Shared download / offline-saved icon button with an in-place circular
+/// progress ring while downloading (keeps the exact 22x22 icon footprint).
+class PdfDownloadIconButton extends StatelessWidget {
+  const PdfDownloadIconButton({
+    super.key,
+    required this.noteId,
+    required this.isSavedOffline,
+    required this.onPressed,
+    this.savedIcon = Icons.offline_pin_outlined,
+    this.savedTooltip = 'Saved in app',
+  });
+
+  final String noteId;
+  final bool isSavedOffline;
+  final VoidCallback? onPressed;
+  final IconData savedIcon;
+  final String savedTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<Map<String, double?>>(
+      valueListenable: OfflinePdfService.downloadProgress,
+      builder: (_, progressMap, __) {
+        final downloading = progressMap.containsKey(noteId);
+        if (downloading) {
+          final progress = progressMap[noteId];
+          return IconButton(
+            onPressed: null,
+            iconSize: 22,
+            padding: EdgeInsets.zero,
+            tooltip: 'Downloading...',
+            icon: SizedBox.square(
+              dimension: 22,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    value: progress,
+                    strokeWidth: 2,
+                    backgroundColor:
+                        colors.outlineVariant.withValues(alpha: 0.4),
+                  ),
+                  Icon(
+                    Icons.arrow_downward_rounded,
+                    size: 12,
+                    color: colors.primary,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return IconButton(
+          onPressed: onPressed,
+          iconSize: 22,
+          padding: EdgeInsets.zero,
+          icon: Icon(
+            isSavedOffline ? savedIcon : Icons.download_for_offline_outlined,
+          ),
+          tooltip: isSavedOffline ? savedTooltip : 'Save offline in app',
+        );
+      },
     );
   }
 }
@@ -92,7 +156,7 @@ class CompactNoteRow extends StatelessWidget {
           fontFamily: 'sans-serif-medium',
           fontWeight: FontWeight.w400,
           height: 1.25,
-          color: colors.onSurface,
+          color: colors.onSurfaceVariant,
         ),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

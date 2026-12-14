@@ -237,6 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleOffline(PdfNote note) async {
+    if (OfflinePdfService.isDownloading(note.id)) return;
     if (!_isUnlocked(note)) {
       _openNote(note);
       return;

@@ -6,6 +6,7 @@ Future<T?> showAppBottomSheet<T>({
 }) {
   final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
   var closing = false;
+  var startedAtTop = false;
   var pullDown = 0.0;
 
   return showModalBottomSheet<T>(
@@ -23,16 +24,25 @@ Future<T?> showAppBottomSheet<T>({
       onNotification: (notification) {
         if (closing) return false;
         if (notification is ScrollStartNotification) {
+          // Only allow pull-to-dismiss when the gesture begins at the top,
+          // so swiping down to scroll back up stops at the top like Android.
+          startedAtTop = notification.metrics.pixels <= 0.5;
           pullDown = 0.0;
         } else if (notification is OverscrollNotification &&
+            startedAtTop &&
             notification.overscroll < 0 &&
             notification.dragDetails != null) {
           pullDown += -notification.overscroll;
-          if (pullDown >= 28) {
+          if (pullDown >= 110) {
             closing = true;
             Navigator.of(ctx).maybePop();
           }
         } else if (notification is ScrollEndNotification) {
+          if (startedAtTop && pullDown >= 64) {
+            closing = true;
+            Navigator.of(ctx).maybePop();
+          }
+          startedAtTop = false;
           pullDown = 0.0;
         }
         return false;
