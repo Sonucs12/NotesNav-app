@@ -1,15 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../features/quiz/quiz_utils.dart';
+import '../../features/quiz/screens/quiz_result_screen.dart';
+import '../../features/quiz/widgets/quiz_palette_sheet.dart';
+import '../../features/quiz/widgets/quiz_question_card.dart';
+import '../../features/quiz/widgets/quiz_sprinkles.dart';
+import '../../features/quiz/widgets/quiz_submit_sheet.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
-import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/ui_spacing.dart';
 
 class QuizPlayScreen extends StatefulWidget {
   const QuizPlayScreen({
@@ -33,12 +40,20 @@ class QuizPlayScreen extends StatefulWidget {
 
 class _QuizPlayScreenState extends State<QuizPlayScreen> {
   List<QuizQuestionItem> _questions = const [];
+  List<GlobalKey> _questionKeys = const [];
   bool _loading = true;
+  bool _viewAll = true;
   int _current = 0;
   final Map<int, int> _selected = {};
-  bool _submitted = false;
+  final Map<int, bool> _revealed = {};
+  final List<Timer> _revealTimers = [];
+  int _sprinkleBurst = 0;
+  QuizAttemptRecord? _submittedAttempt;
   int _secondsLeft = 0;
+  DateTime _startedAt = DateTime.now();
   Timer? _timer;
+
+  bool get _isFun => widget.mode == 'fun';
 
   @override
   void initState() {
@@ -49,6 +64,9 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    for (final t in _revealTimers) {
+      t.cancel();
+    }
     super.dispose();
   }
 
@@ -56,200 +74,380 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     try {
       final list = await widget.repo.getQuizQuestions(widget.quiz.id);
       if (!mounted) return;
-      setState(() {
-        _questions = list;
-        _loading = false;
-        _secondsLeft = widget.quiz.durationMinutes * 60;
-      });
+      _startAttempt(list);
       widget.repo.incrementQuizPlayCount(widget.quiz.id);
-      if (widget.mode == 'test' && list.isNotEmpty) {
-        _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-          if (!mounted || _submitted) return;
-          if (_secondsLeft <= 1) {
-            _finishQuiz();
-          } else {
-            setState(() => _secondsLeft--);
-          }
-        });
-      }
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
-        showMessage(context, 'Could not load quiz questions. Try again.', error: true);
+        showMessage(context, 'Could not load quiz questions. Try again.',
+            error: true);
       }
     }
   }
 
-  Future<void> _finishQuiz() async {
-    if (_submitted) return;
+  void _startAttempt(List<QuizQuestionItem> list) {
     _timer?.cancel();
-    var score = 0;
-    for (var i = 0; i < _questions.length; i++) {
-      if (_selected[i] == _questions[i].correctIndex) score++;
+    for (final t in _revealTimers) {
+      t.cancel();
     }
-    setState(() => _submitted = true);
-    try {
-      await widget.attempts.saveAttempt(
-      QuizAttemptRecord(
-        quizId: widget.quiz.id,
-        quizTitle: widget.quiz.title,
-        subject: widget.quiz.subject,
-        mode: widget.mode,
-        score: score,
-        total: _questions.length,
-        completedAtIso: DateTime.now().toIso8601String(),
-      ),
-    );
-      if (mounted) widget.onCompleted();
-    } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not save your quiz result.');
+    _revealTimers.clear();
+
+    final durationMins =
+        widget.quiz.durationMinutes > 0 ? widget.quiz.durationMinutes : 15;
+    setState(() {
+      _questions = list;
+      _questionKeys = List.generate(list.length, (_) => GlobalKey());
+      _loading = false;
+      _current = 0;
+      _selected.clear();
+      _revealed.clear();
+      _submittedAttempt = null;
+      _startedAt = DateTime.now();
+      _secondsLeft = durationMins * 60;
+    });
+
+    if (list.isNotEmpty) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || _submittedAttempt != null) return;
+        if (_secondsLeft <= 1) {
+          _finishQuiz(isAutoSubmit: true);
+        } else {
+          setState(() => _secondsLeft--);
+        }
+      });
     }
   }
 
-  String _formatClock(int sec) {
-    final m = (sec ~/ 60).toString().padLeft(2, '0');
-    final s = (sec % 60).toString().padLeft(2, '0');
-    return '$m:$s';
+  void _selectOption(int qIndex, int optIndex) {
+    if (_submittedAttempt != null) return;
+    if (_isFun) {
+      if (_selected.containsKey(qIndex)) return;
+      final isCorrect = optIndex == _questions[qIndex].correctIndex;
+      if (isCorrect) {
+        HapticFeedback.lightImpact();
+        _sprinkleBurst++;
+      } else {
+        // Two-pulse haptic pattern matching [35, 40, 35] on mobile.
+        HapticFeedback.mediumImpact();
+        _revealTimers.add(
+          Timer(const Duration(milliseconds: 75), HapticFeedback.mediumImpact),
+        );
+        final t = Timer(const Duration(seconds: 1), () {
+          if (mounted) setState(() => _revealed[qIndex] = true);
+        });
+        _revealTimers.add(t);
+      }
+    }
+    setState(() {
+      _selected[qIndex] = optIndex;
+      _current = qIndex;
+    });
+  }
+
+  void _clearOption(int qIndex) {
+    if (_isFun || _submittedAttempt != null) return;
+    setState(() => _selected.remove(qIndex));
+  }
+
+  Future<void> _confirmAndSubmit() async {
+    if (_submittedAttempt != null) return;
+    final ok = await showQuizSubmitSheet(
+      context: context,
+      totalQuestions: _questions.length,
+      answeredCount: _selected.length,
+    );
+    if (ok && mounted) {
+      await _finishQuiz();
+    }
+  }
+
+  Future<void> _finishQuiz({bool isAutoSubmit = false}) async {
+    if (_submittedAttempt != null) return;
+    _timer?.cancel();
+
+    final summary = summarizeQuizAnswers(_questions, _selected);
+    final elapsed = DateTime.now().difference(_startedAt).inSeconds.clamp(1, 36000);
+    final answersMap = <String, int>{
+      for (final e in _selected.entries) '${e.key}': e.value,
+    };
+
+    final record = QuizAttemptRecord(
+      quizId: widget.quiz.id,
+      quizTitle: widget.quiz.title,
+      subject: widget.quiz.subject,
+      mode: widget.mode,
+      score: summary.score,
+      total: _questions.length,
+      completedAtIso: DateTime.now().toIso8601String(),
+      semester: widget.quiz.semester,
+      branch: widget.quiz.branch,
+      university: widget.quiz.university,
+      marksPerQuestion: quizMarksPerQuestion,
+      totalMarks: summary.totalMarks,
+      percentage: summary.percentage,
+      correctCount: summary.correctCount,
+      wrongCount: summary.wrongCount,
+      unansweredCount: summary.unansweredCount,
+      timeSpentSeconds: elapsed,
+      answers: answersMap,
+    );
+
+    setState(() => _submittedAttempt = record);
+    if (isAutoSubmit && mounted) {
+      showMessage(context, 'Time is up! Quiz submitted automatically.');
+    }
+
+    try {
+      await widget.attempts.saveAttempt(record);
+      if (mounted) widget.onCompleted();
+    } catch (e) {
+      if (mounted) {
+        showError(context, e, fallback: 'Could not save your quiz result.');
+      }
+    }
+  }
+
+  void _jumpToQuestion(int index) {
+    setState(() => _current = index);
+    if (_viewAll && index >= 0 && index < _questionKeys.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _questionKeys[index].currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    }
+  }
+
+  void _openPalette() {
+    showQuizPaletteSheet(
+      context: context,
+      quiz: widget.quiz,
+      questions: _questions,
+      selected: _selected,
+      currentIndex: _current,
+      isFunMode: _isFun,
+      viewAll: _viewAll,
+      onViewModeChanged: (all) => setState(() => _viewAll = all),
+      onJumpToQuestion: _jumpToQuestion,
+      onProceedToSubmit: _confirmAndSubmit,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final urgent = _secondsLeft < quizUrgentSeconds;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.quiz.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        titleSpacing: 4,
+        title: Text(
+          widget.quiz.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
         actions: [
-          if (widget.mode == 'test' && !_submitted && _questions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Center(
-                child: Chip(
-                  avatar: const Icon(Icons.timer_outlined, size: 16),
-                  label: Text(_formatClock(_secondsLeft)),
+          if (!_loading &&
+              _questions.isNotEmpty &&
+              _submittedAttempt == null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: urgent
+                    ? const Color(0xFFF43F5E).withValues(alpha: 0.14)
+                    : colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color:
+                      urgent ? const Color(0xFFF43F5E) : colors.outlineVariant,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Icon(
+                    Icons.schedule,
+                    size: 13,
+                    color: urgent ? const Color(0xFFF43F5E) : colors.primary,
+                  ),
+                  Text(
+                    formatQuizClock(_secondsLeft),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: urgent
+                              ? const Color(0xFFF43F5E)
+                              : colors.onSurface,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: _openPalette,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Text(
+                  '${_selected.length}/${_questions.length} Done',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.onSurface,
+                      ),
                 ),
               ),
             ),
+            const SizedBox(width: 6),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF059669),
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: _confirmAndSubmit,
+              icon: const Icon(Icons.send_outlined, size: 14),
+              label: const Text('Submit'),
+            ),
+            const SizedBox(width: 8),
+          ],
         ],
       ),
-      body: _loading
-          ? const PageBody(
-              title: 'Loading Quiz',
-              children: [
-                SkeletonBox(height: 8, radius: 8),
-                SkeletonSectionList(count: 4),
-              ],
-            )
-          : _questions.isEmpty
-              ? const EmptyState(Icons.quiz_outlined, 'No questions found in this quiz.')
-              : _submitted
-                  ? _buildResult(colors)
-                  : _buildQuestion(colors),
+      body: Stack(
+        children: [
+          _loading
+              ? const PageBody(
+                  title: 'Loading Quiz',
+                  children: [
+                    SkeletonBox(height: 8, radius: 8),
+                    SkeletonSectionList(count: 4),
+                  ],
+                )
+              : _questions.isEmpty
+                  ? const EmptyState(
+                      Icons.quiz_outlined,
+                      'No questions found in this quiz.',
+                    )
+                  : _submittedAttempt != null
+                      ? QuizResultScreen(
+                          attempt: _submittedAttempt!,
+                          questions: _questions,
+                          quiz: widget.quiz,
+                          onRetake: () => _startAttempt(_questions),
+                        )
+                      : _buildPlayerBody(context),
+          QuizSprinklesOverlay(burstKey: _sprinkleBurst),
+        ],
+      ),
     );
   }
 
-  Widget _buildQuestion(ColorScheme colors) {
+  Widget _buildPlayerBody(BuildContext context) {
+    return _viewAll
+        ? _buildAllQuestions(context)
+        : _buildSingleQuestion(context);
+  }
+
+  Widget _buildAllQuestions(BuildContext context) {
+    return ListView.separated(
+      padding: UiSpacing.page.copyWith(bottom: 32),
+      itemCount: _questions.length + 1,
+      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      itemBuilder: (_, index) {
+        if (index == _questions.length) {
+          return FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF059669),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: _confirmAndSubmit,
+            icon: const Icon(Icons.send_outlined),
+            label: const Text('Submit Quiz'),
+          );
+        }
+        return KeyedSubtree(
+          key: _questionKeys[index],
+          child: QuizQuestionCard(
+            question: _questions[index],
+            index: index,
+            total: _questions.length,
+            selectedOption: _selected[index],
+            isFunMode: _isFun,
+            revealed: _revealed[index] == true,
+            onSelectOption: (opt) => _selectOption(index, opt),
+            onClearOption: () => _clearOption(index),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSingleQuestion(BuildContext context) {
     final q = _questions[_current];
-    final chosen = _selected[_current];
-    final isFun = widget.mode == 'fun';
-    final showFeedback = isFun && chosen != null;
-
-    return PageBody(
-      title: 'Question ${_current + 1} of ${_questions.length}',
-      children: [
-        LinearProgressIndicator(
-          value: (_current + 1) / _questions.length,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        SectionCard(
-          icon: Icons.help_outline,
-          title: q.question,
-          children: [
-            ...List.generate(q.options.length, (i) {
-              final opt = q.options[i];
-              final isSelected = chosen == i;
-              final isCorrect = i == q.correctIndex;
-              Color? tileColor;
-              if (showFeedback) {
-                if (isCorrect) tileColor = colors.primaryContainer;
-                else if (isSelected) tileColor = colors.errorContainer;
-              } else if (isSelected) {
-                tileColor = colors.secondaryContainer;
-              }
-
-              return Card(
-                color: tileColor ?? colors.surfaceContainerHighest,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    radius: 14,
-                    child: Text(String.fromCharCode(65 + i)),
+    return SingleChildScrollView(
+      padding: UiSpacing.page.copyWith(bottom: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          QuizQuestionCard(
+            question: q,
+            index: _current,
+            total: _questions.length,
+            selectedOption: _selected[_current],
+            isFunMode: _isFun,
+            revealed: _revealed[_current] == true,
+            showHint: true,
+            onSelectOption: (opt) => _selectOption(_current, opt),
+            onClearOption: () => _clearOption(_current),
+          ),
+          Row(
+            spacing: 12,
+            children: [
+              if (_current > 0)
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => setState(() => _current--),
+                    icon: const Icon(Icons.chevron_left),
+                    label: const Text('Previous'),
                   ),
-                  title: Text(opt),
-                  onTap: () {
-                    if (showFeedback) return;
-                    setState(() => _selected[_current] = i);
-                  },
                 ),
-              );
-            }),
-            if (showFeedback && q.explanation.isNotEmpty)
-              Card(
-                color: colors.surfaceContainerLowest,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text('Explanation: ${q.explanation}'),
-                ),
-              ),
-          ],
-        ),
-        Row(
-          spacing: 12,
-          children: [
-            if (_current > 0)
               Expanded(
-                child: OutlinedButton(
-                  onPressed: () => setState(() => _current--),
-                  child: const Text('Previous'),
+                child: FilledButton(
+                  onPressed: _current < _questions.length - 1
+                      ? () => setState(() => _current++)
+                      : _confirmAndSubmit,
+                  child: Text(
+                    _current < _questions.length - 1
+                        ? 'Next'
+                        : 'Finish Quiz',
+                  ),
                 ),
               ),
-            Expanded(
-              child: FilledButton(
-                onPressed: _current < _questions.length - 1
-                    ? () => setState(() => _current++)
-                    : _finishQuiz,
-                child: Text(
-                  _current < _questions.length - 1 ? 'Next' : 'Finish Quiz',
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildResult(ColorScheme colors) {
-    var score = 0;
-    for (var i = 0; i < _questions.length; i++) {
-      if (_selected[i] == _questions[i].correctIndex) score++;
-    }
-    final pct = ((score / _questions.length) * 100).round();
-
-    return PageBody(
-      title: 'Quiz Completed',
-      children: [
-        SectionCard(
-          icon: Icons.emoji_events_outlined,
-          title: 'Your Score: $score / ${_questions.length} ($pct%)',
-          children: [
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Back to Quizzes'),
-            ),
-          ],
-        ),
-      ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

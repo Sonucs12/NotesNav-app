@@ -6,10 +6,16 @@ import 'ui_spacing.dart';
 /// Compact quiz list item based on the NotesNav web dashboard's list structure.
 /// The card and hover styling remain native to the app.
 class QuizListRow extends StatelessWidget {
-  const QuizListRow({super.key, required this.quiz, required this.onTap});
+  const QuizListRow({
+    super.key,
+    required this.quiz,
+    required this.onTap,
+    this.bestAttempt,
+  });
 
   final QuizMetadata quiz;
   final VoidCallback onTap;
+  final QuizAttemptRecord? bestAttempt;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +64,28 @@ class QuizListRow extends StatelessWidget {
                       height: 1.25,
                     )),
                   Text(details, style: theme.textTheme.bodySmall),
+                  if (bestAttempt != null)
+                    Row(
+                      spacing: 4,
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 13,
+                          color: Color(0xFF10B981),
+                        ),
+                        Expanded(
+                          child: Text(
+                            'Best ${bestAttempt!.score}/${bestAttempt!.resolvedTotalMarks} (${bestAttempt!.resolvedPercentage}%)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: const Color(0xFF10B981),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_segmented_tabs.dart';
+
 class NotesPyqTabs extends StatelessWidget {
   const NotesPyqTabs({
     super.key,
@@ -16,14 +18,13 @@ class NotesPyqTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<String>(
-      segments: [
-        ButtonSegment(value: 'notes', label: Text('Notes ($notesCount)')),
-        ButtonSegment(value: 'pyq', label: Text('PYQs ($pyqsCount)')),
+    return AppSegmentedTabs<String>(
+      selected: selected,
+      onChanged: onChanged,
+      items: [
+        AppTabItem(value: 'notes', label: 'Notes ($notesCount)'),
+        AppTabItem(value: 'pyq', label: 'PYQs ($pyqsCount)'),
       ],
-      selected: {selected},
-      showSelectedIcon: false,
-      onSelectionChanged: (value) => onChanged(value.first),
     );
   }
 }

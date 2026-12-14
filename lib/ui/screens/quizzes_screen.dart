@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../features/quiz/quiz_utils.dart';
+import '../../features/quiz/screens/quiz_result_screen.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
 import '../widgets/app_search_field.dart';
+import '../widgets/app_segmented_tabs.dart';
+import '../widgets/education_select_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
@@ -18,10 +22,12 @@ class QuizzesScreen extends StatefulWidget {
     super.key,
     required this.repo,
     required this.profile,
+    required this.onSaveProfile,
   });
 
   final NotesRepository repo;
   final UserProfileData profile;
+  final Future<void> Function(UserProfileData updated) onSaveProfile;
 
   @override
   State<QuizzesScreen> createState() => _QuizzesScreenState();
@@ -69,18 +75,46 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     if (mounted) setState(() => _attempts = attempts);
   }
 
-  bool _matchesProfile(QuizMetadata q) {
-    final pSem = widget.profile.semester.trim().toLowerCase();
-    final pBranch = widget.profile.branch.trim().toLowerCase();
-    final semOk = pSem.isEmpty ||
-        q.semester.toLowerCase().contains(pSem) ||
-        pSem.contains(q.semester.toLowerCase());
-    final brOk = pBranch.isEmpty ||
-        q.branch.isEmpty ||
-        q.branch.toLowerCase().contains('common') ||
-        q.branch.toLowerCase().contains(pBranch) ||
-        pBranch.contains(q.branch.toLowerCase());
-    return semOk && brOk;
+  bool _matchesProfile(QuizMetadata q) => matchesQuizProfile(q, widget.profile);
+
+  Future<void> _openAttemptReview(QuizAttemptRecord attempt) async {
+    try {
+      final questions = await widget.repo.getQuizQuestions(attempt.quizId);
+      if (!mounted) return;
+      final quiz = _quizzes.where((q) => q.id == attempt.quizId).firstOrNull;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Attempt Review')),
+            body: QuizResultScreen(
+              attempt: attempt,
+              questions: questions,
+              quiz: quiz,
+              onRetake: quiz == null
+                  ? null
+                  : () {
+                      Navigator.pop(context);
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => QuizPlayScreen(
+                            quiz: quiz,
+                            mode: attempt.mode,
+                            repo: widget.repo,
+                            attempts: _attemptService,
+                            onCompleted: _reloadAttempts,
+                          ),
+                        ),
+                      );
+                    },
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        showError(context, e, fallback: 'Could not load quiz questions.');
+      }
+    }
   }
 
   @override
@@ -98,6 +132,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         .toList()
       ..sort();
 
+    final bestById = bestAttemptByQuizId(_attempts);
     final query = _search.trim().toLowerCase();
     final filtered = _quizzes.where((q) {
       if (_tab == 'for_you' && !_matchesProfile(q)) return false;
@@ -115,15 +150,30 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     return PageBody(
       title: 'Quizzes & Practice',
       children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'for_you', label: Text('For You')),
-            ButtonSegment(value: 'all', label: Text('All')),
-            ButtonSegment(value: 'history', label: Text('History')),
+        AppSegmentedTabs<String>(
+          selected: _tab,
+          onChanged: (v) => setState(() => _tab = v),
+          items: const [
+            AppTabItem(value: 'for_you', label: 'For You'),
+            AppTabItem(value: 'all', label: 'All'),
+            AppTabItem(value: 'history', label: 'History'),
           ],
-          selected: {_tab},
-          onSelectionChanged: (s) => setState(() => _tab = s.first),
         ),
+        if (_tab != 'history')
+          _PersonalizeBanner(
+            profile: widget.profile,
+            onChangeTap: () => showEducationSelectSheet(
+              context: context,
+              initial: widget.profile,
+              repo: widget.repo,
+              onSave: (updated) async {
+                await widget.onSaveProfile(updated);
+                if (mounted) {
+                  showMessage(context, 'Quiz preferences updated.');
+                }
+              },
+            ),
+          ),
         if (_tab == 'history')
           SectionCard(
             icon: Icons.history,
@@ -148,11 +198,17 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   children: _attempts
                       .map(
                         (a) => ListTile(
-                          leading: const Icon(Icons.check_circle_outline),
-                          title: Text(a.quizTitle),
+                          leading: const Icon(Icons.check_circle_outline,
+                              color: Color(0xFF10B981)),
+                          title: Text(a.quizTitle,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
-                            '${a.subject.isNotEmpty ? "${a.subject} • " : ""}${a.mode.toUpperCase()} • ${a.score}/${a.total}',
+                            '${formatAttemptDate(a.completedAtIso)} • ${a.resolvedCorrectCount}/${a.total} Correct (${a.resolvedPercentage}%)',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openAttemptReview(a),
                         ),
                       )
                       .toList(),
@@ -202,9 +258,11 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                     for (final q in filtered)
                       QuizListRow(
                         quiz: q,
+                        bestAttempt: bestById[q.id],
                         onTap: () => showQuizDetailSheet(
                           context: context,
                           quiz: q,
+                          bestAttempt: bestById[q.id],
                           onStartQuiz: (mode) {
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -225,6 +283,91 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             ],
           ),
       ],
+    );
+  }
+}
+
+class _PersonalizeBanner extends StatelessWidget {
+  const _PersonalizeBanner({
+    required this.profile,
+    required this.onChangeTap,
+  });
+
+  final UserProfileData profile;
+  final VoidCallback onChangeTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    const indigo = Color(0xFF6366F1);
+
+    final parts = [
+      if (profile.branch.trim().isNotEmpty) profile.branch.trim(),
+      if (profile.semester.trim().isNotEmpty) profile.semester.trim(),
+      if (profile.university.trim().isNotEmpty) profile.university.trim(),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: indigo.withValues(alpha: isDark ? 0.12 : 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: indigo.withValues(alpha: isDark ? 0.38 : 0.25),
+        ),
+      ),
+      child: Row(
+        spacing: 10,
+        children: [
+          const Icon(Icons.school_outlined, size: 18, color: indigo),
+          Expanded(
+            child: parts.isNotEmpty
+                ? Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Quizzes personalized for ',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        TextSpan(
+                          text: parts.join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Text(
+                    'Set your branch, semester & university for personalized quizzes.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+          ),
+          TextButton(
+            onPressed: onChangeTap,
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              parts.isNotEmpty ? 'Change' : 'Set',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: indigo,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

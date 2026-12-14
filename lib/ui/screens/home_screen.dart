@@ -365,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
       QuizzesScreen(
         repo: _repo,
         profile: _profile,
+        onSaveProfile: _saveProfile,
       ),
       PurchasesScreen(
         userEmail: _user?.email,

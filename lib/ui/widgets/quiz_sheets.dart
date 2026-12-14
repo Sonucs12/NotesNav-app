@@ -1,69 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../models/note_models.dart';
 import 'app_bottom_sheet.dart';
 import 'app_select.dart';
 
-Future<void> showQuizDetailSheet({
-  required BuildContext context,
-  required QuizMetadata quiz,
-  required void Function(String mode) onStartQuiz,
-}) {
-  return showAppBottomSheet<void>(
-    context: context,
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      final meta = [
-        if (quiz.subject.isNotEmpty) quiz.subject,
-        if (quiz.semester.isNotEmpty) quiz.semester,
-        if (quiz.branch.isNotEmpty) quiz.branch,
-      ];
-
-      return SingleChildScrollView(
-        child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            SheetHeading(title: quiz.title, icon: Icons.quiz_outlined),
-            if (meta.isNotEmpty)
-              Text(meta.join(' • '), style: theme.textTheme.bodyMedium),
-            if (quiz.description.isNotEmpty)
-              Text(quiz.description, style: theme.textTheme.bodyMedium),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Chip(label: Text('${quiz.totalQuestions} Questions')),
-                Chip(label: Text('${quiz.durationMinutes} min')),
-                Chip(label: Text(quiz.difficulty.toUpperCase())),
-              ],
-            ),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                onStartQuiz('test');
-              },
-              icon: const Icon(Icons.timer_outlined),
-              label: const Text('Start Test Mode (Timed)'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                onStartQuiz('fun');
-              },
-              icon: const Icon(Icons.lightbulb_outline),
-              label: const Text('Practice Mode (Instant Answers)'),
-            ),
-          ],
-        ),
-        ),
-      );
-    },
-  );
-}
+export '../../features/quiz/widgets/quiz_detail_sheet.dart'
+    show showQuizDetailSheet;
 
 Future<void> showQuizFilterSheet({
   required BuildContext context,

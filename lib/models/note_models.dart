@@ -337,6 +337,17 @@ class QuizAttemptRecord {
     required this.score,
     required this.total,
     required this.completedAtIso,
+    this.semester = '',
+    this.branch = '',
+    this.university = '',
+    this.marksPerQuestion = 2,
+    this.totalMarks,
+    this.percentage,
+    this.correctCount,
+    this.wrongCount = 0,
+    this.unansweredCount = 0,
+    this.timeSpentSeconds = 0,
+    this.answers = const {},
   });
 
   final String quizId;
@@ -346,6 +357,27 @@ class QuizAttemptRecord {
   final int score;
   final int total;
   final String completedAtIso;
+  final String semester;
+  final String branch;
+  final String university;
+  final int marksPerQuestion;
+  final int? totalMarks;
+  final int? percentage;
+  final int? correctCount;
+  final int wrongCount;
+  final int unansweredCount;
+  final int timeSpentSeconds;
+
+  /// Question index (as string `'0'`, `'1'`, ...) -> picked option index (`0..3`).
+  final Map<String, int> answers;
+
+  int get resolvedTotalMarks => totalMarks ?? (total * marksPerQuestion);
+  int get resolvedCorrectCount => correctCount ?? score;
+  int get resolvedPercentage {
+    if (percentage != null) return percentage!;
+    if (total <= 0) return 0;
+    return ((resolvedCorrectCount / total) * 100).round();
+  }
 
   Map<String, dynamic> toJson() => {
         'quizId': quizId,
@@ -355,9 +387,28 @@ class QuizAttemptRecord {
         'score': score,
         'total': total,
         'completedAtIso': completedAtIso,
+        'semester': semester,
+        'branch': branch,
+        'university': university,
+        'marksPerQuestion': marksPerQuestion,
+        'totalMarks': resolvedTotalMarks,
+        'percentage': resolvedPercentage,
+        'correctCount': resolvedCorrectCount,
+        'wrongCount': wrongCount,
+        'unansweredCount': unansweredCount,
+        'timeSpentSeconds': timeSpentSeconds,
+        'answers': answers,
       };
 
   factory QuizAttemptRecord.fromJson(Map<String, dynamic> json) {
+    final rawAnswers = json['answers'];
+    final parsedAnswers = <String, int>{};
+    if (rawAnswers is Map) {
+      for (final entry in rawAnswers.entries) {
+        final v = entry.value;
+        if (v is num) parsedAnswers['${entry.key}'] = v.toInt();
+      }
+    }
     return QuizAttemptRecord(
       quizId: json['quizId'] as String? ?? '',
       quizTitle: json['quizTitle'] as String? ?? 'Quiz',
@@ -366,6 +417,17 @@ class QuizAttemptRecord {
       score: (json['score'] as num?)?.toInt() ?? 0,
       total: (json['total'] as num?)?.toInt() ?? 0,
       completedAtIso: json['completedAtIso'] as String? ?? '',
+      semester: json['semester'] as String? ?? '',
+      branch: json['branch'] as String? ?? '',
+      university: json['university'] as String? ?? '',
+      marksPerQuestion: (json['marksPerQuestion'] as num?)?.toInt() ?? 2,
+      totalMarks: (json['totalMarks'] as num?)?.toInt(),
+      percentage: (json['percentage'] as num?)?.toInt(),
+      correctCount: (json['correctCount'] as num?)?.toInt(),
+      wrongCount: (json['wrongCount'] as num?)?.toInt() ?? 0,
+      unansweredCount: (json['unansweredCount'] as num?)?.toInt() ?? 0,
+      timeSpentSeconds: (json['timeSpentSeconds'] as num?)?.toInt() ?? 0,
+      answers: parsedAnswers,
     );
   }
 }
@@ -463,6 +525,36 @@ class UserProfileData {
       linkedin: social('linkedin'),
       reddit: social('reddit'),
       youtube: social('youtube'),
+    );
+  }
+
+  UserProfileData copyWith({
+    String? displayName,
+    String? bio,
+    String? website,
+    String? location,
+    String? university,
+    String? branch,
+    String? semester,
+    String? supportQrUrl,
+    String? whatsapp,
+    String? linkedin,
+    String? reddit,
+    String? youtube,
+  }) {
+    return UserProfileData(
+      displayName: displayName ?? this.displayName,
+      bio: bio ?? this.bio,
+      website: website ?? this.website,
+      location: location ?? this.location,
+      university: university ?? this.university,
+      branch: branch ?? this.branch,
+      semester: semester ?? this.semester,
+      supportQrUrl: supportQrUrl ?? this.supportQrUrl,
+      whatsapp: whatsapp ?? this.whatsapp,
+      linkedin: linkedin ?? this.linkedin,
+      reddit: reddit ?? this.reddit,
+      youtube: youtube ?? this.youtube,
     );
   }
 
