@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
+import '../widgets/note_tile.dart';
+import '../widgets/ui_spacing.dart';
 import '../widgets/section_card.dart';
 
 String _formatBytes(int bytes) {
@@ -41,31 +43,27 @@ class OfflineScreen extends StatelessWidget {
                 'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.',
               )
             else
-              Column(
+              SectionCardRows(
                 children: items
                     .map(
-                      (item) => ListTile(
+                      (item) => CompactNoteRow(
                         leading: SizedBox.square(
-                          dimension: 44,
+                          dimension: UiSpacing.noteIconSize,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: colors.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
                             ),
                             child: Icon(Icons.offline_pin, color: colors.primary),
                           ),
                         ),
-                        title: Text(
-                          item.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
-                        ),
+                        title: item.title,
+                        subtitle: '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
                         trailing: IconButton(
                           onPressed: () => onRemoveOffline(item),
                           icon: const Icon(Icons.delete_outline),
+                          iconSize: 22,
+                          padding: EdgeInsets.zero,
                           tooltip: 'Remove offline copy',
                         ),
                         onTap: () => onOpenOffline(item),
