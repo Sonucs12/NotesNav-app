@@ -6,6 +6,7 @@ import 'ui/screens/home_screen.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/page_body.dart';
 import 'ui/widgets/section_card.dart';
+import 'ui/widgets/smooth_scroll.dart';
 
 class NotesNavApp extends StatefulWidget {
   const NotesNavApp({super.key, required this.firebaseReady});
@@ -38,6 +39,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
       builder: (context, _) => MaterialApp(
         title: 'NotesNav',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
         themeMode: switch (_settings.value.theme) {
