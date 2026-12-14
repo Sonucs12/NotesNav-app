@@ -1,0 +1,131 @@
+package com.example.notesnav_app
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+
+class NotesNavUpdateProvider : FileProvider()
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "isMetered" -> result.success(isMetered())
+                        "startDownload" -> result.success(startDownload(
+                            call.argument<String>("url") ?: error("Missing URL"),
+                            call.argument<Boolean>("mobileData") == true
+                        ))
+                        "downloadState" -> result.success(downloadState((call.arguments as Number).toLong()))
+                        "cancelDownload" -> {
+                            downloads().remove((call.arguments as Number).toLong())
+                            result.success(null)
+                        }
+                        "installApk" -> result.success(installApk(call.arguments as String))
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("update", e.message, null)
+                }
+            }
+    }
+
+    private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+
+    private fun isMetered(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = manager.activeNetwork ?: return true
+        val caps = manager.getNetworkCapabilities(active) ?: return true
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            manager.isActiveNetworkMetered
+    }
+
+    private fun updateFile(): File {
+        val root = getExternalFilesDir(null) ?: error("Update storage unavailable")
+        val dir = File(root, "updates")
+        if (!dir.exists() && !dir.mkdirs()) error("Could not create update folder")
+        return File(dir, "NotesNav.apk")
+    }
+
+    private fun startDownload(url: String, mobileData: Boolean): Long {
+        val uri = Uri.parse(url)
+        require(uri.scheme == "https" && uri.host == "github.com") { "Invalid update URL" }
+        val manager = downloads()
+        // Only remove prior update requests created by this app, not other downloads.
+        manager.query(DownloadManager.Query())?.use { cursor ->
+            val id = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val title = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+            while (cursor.moveToNext()) {
+                if (cursor.getString(title) == "NotesNav update") {
+                    manager.remove(cursor.getLong(id))
+                }
+            }
+        }
+        val file = updateFile()
+        if (file.exists() && !file.delete()) error("Could not replace the old update")
+        val request = DownloadManager.Request(uri)
+            .setTitle("NotesNav update")
+            .setDescription("Downloading the new version")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setDestinationInExternalFilesDir(this, null, "updates/NotesNav.apk")
+        if (!mobileData) {
+            request.setAllowedOverMetered(false)
+            request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
+        }
+        return manager.enqueue(request)
+    }
+
+    private fun downloadState(id: Long): Map<String, Any?> {
+        downloads().query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                fun number(column: String) = cursor.getLong(cursor.getColumnIndexOrThrow(column))
+                val state = when (number(DownloadManager.COLUMN_STATUS).toInt()) {
+                    DownloadManager.STATUS_SUCCESSFUL -> "done"
+                    DownloadManager.STATUS_FAILED -> "failed"
+                    DownloadManager.STATUS_PAUSED -> "paused"
+                    DownloadManager.STATUS_PENDING -> "pending"
+                    else -> "running"
+                }
+                return mapOf(
+                    "state" to state,
+                    "received" to number(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
+                    "total" to number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
+                    "reason" to number(DownloadManager.COLUMN_REASON)
+                )
+            }
+        }
+        return mapOf("state" to "failed")
+    }
+
+    private fun installApk(path: String): Boolean {
+        val file = File(path).canonicalFile
+        require(file == updateFile().canonicalFile && file.isFile) { "Update file missing" }
+        @Suppress("DEPRECATION")
+        val archive = packageManager.getPackageArchiveInfo(file.path, 0)
+        require(archive?.packageName == packageName) { "APK is not a NotesNav update" }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")))
+            return false
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(intent)
+        return true
+    }
+}

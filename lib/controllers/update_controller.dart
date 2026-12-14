@@ -1,67 +1,155 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import '../services/update_bridge.dart';
 import '../services/update_service.dart';
+import 'settings_controller.dart';
 
-enum UpdateStatus { idle, checking, current, available, downloading, failed }
+enum UpdateStatus {
+  idle, checking, current, available, preparing, downloading, installing,
+  permissionRequired, readyToInstall, failed,
+}
+
+enum UpdateDataConsent { cancel, once, always }
+
+typedef UpdateDownloader = Future<File> Function(
+  UpdateInfo update, void Function(DownloadProgress) onProgress,
+  {required bool mobileData}
+);
 
 class UpdateController extends ChangeNotifier {
+  UpdateController(
+    this._settings, {
+    Future<bool> Function()? isMetered,
+    UpdateDownloader? downloader,
+    Future<File?> Function(UpdateInfo)? cacheLookup,
+    Future<bool> Function(String)? apkInstaller,
+  }) : _isMetered = isMetered ?? UpdateBridge.isMetered,
+       _download = downloader ?? downloadUpdate,
+       _cacheLookup = cacheLookup ?? cachedUpdate,
+       _installApk = apkInstaller ?? UpdateBridge.installApk;
+
+  final SettingsController _settings;
+  final Future<bool> Function() _isMetered;
+  final UpdateDownloader _download;
+  final Future<File?> Function(UpdateInfo) _cacheLookup;
+  final Future<bool> Function(String) _installApk;
+  File? _downloadedFile;
+  UpdateInfo? _downloadedUpdate;
+  bool _disposed = false;
+
   UpdateStatus status = UpdateStatus.idle;
   UpdateInfo? update;
   double progress = 0;
   DownloadProgress? downloadProgress;
   String? message;
 
-  bool get busy =>
-      status == UpdateStatus.checking || status == UpdateStatus.downloading;
+  bool get hasDownloadedUpdate =>
+      _downloadedFile != null && identical(_downloadedUpdate, update);
 
-  /// [quiet] is the check at startup, which shows nothing if it fails.
+  bool get busy => status == UpdateStatus.checking ||
+      status == UpdateStatus.preparing ||
+      status == UpdateStatus.downloading ||
+      status == UpdateStatus.installing;
+
   Future<void> check({bool quiet = false}) async {
     if (busy || appBuild == 0 || githubRepo.isEmpty) return;
     _set(UpdateStatus.checking);
     try {
-      update = await findUpdate();
-      _set(update == null ? UpdateStatus.current : UpdateStatus.available);
-    } catch (_) {
-      if (quiet) {
-        _set(UpdateStatus.idle);
-      } else {
-        _set(UpdateStatus.failed, 'Could not check. Connect to the internet.');
+      final next = await findUpdate();
+      if (_disposed) return;
+      update = next;
+      _downloadedUpdate = null;
+      _downloadedFile = null;
+      if (next != null) {
+        final cached = await _cacheLookup(next);
+        if (_disposed) return;
+        if (cached != null) {
+          _downloadedFile = cached;
+          _downloadedUpdate = next;
+          progress = 1;
+          _set(UpdateStatus.readyToInstall);
+          return;
+        }
       }
+      _set(next == null ? UpdateStatus.current : UpdateStatus.available);
+    } catch (_) {
+      _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
+          quiet ? null : 'Could not check. Connect to the internet.');
     }
   }
 
-  Future<void> install() async {
+  Future<void> install({
+    required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
+  }) async {
     final next = update;
-    if (next == null || busy) return;
-    progress = 0;
-    downloadProgress = null;
-    _set(UpdateStatus.downloading);
+    if (next == null || busy || _disposed) return;
+    _set(UpdateStatus.preparing);
     try {
-      final file = await downloadUpdate(next, (dp) {
-        downloadProgress = dp;
-        progress = dp.progress;
-        notifyListeners();
-      });
-      final result = await OpenFilex.open(file.path);
-      if (result.type == ResultType.done) {
-        _set(UpdateStatus.available, 'Confirm the installation on screen.');
-      } else {
-        await launchUrl(next.url, mode: LaunchMode.externalApplication);
-        _set(
-          UpdateStatus.available,
-          'Opened APK download in browser. Allow installing unknown apps if prompted.',
-        );
+      File? file;
+      if (hasDownloadedUpdate && next.digest == null) {
+        final saved = _downloadedFile!;
+        if (await saved.exists() &&
+            (next.size <= 0 || await saved.length() == next.size)) {
+          file = saved;
+        }
       }
+      file ??= await _cacheLookup(next);
+      if (file == null) {
+        _downloadedFile = null;
+        _downloadedUpdate = null;
+        var allowData = _settings.value.mobileDataForUpdates;
+        if (!allowData && await _isMetered()) {
+          allowData = _settings.value.mobileDataForUpdates;
+          if (!allowData) {
+            final consent = await confirmMobileData(next);
+            if (consent == UpdateDataConsent.cancel || _disposed) {
+              _set(UpdateStatus.available);
+              return;
+            }
+            allowData = true;
+            if (consent == UpdateDataConsent.always) {
+              await _settings.setMobileDataForUpdates(true);
+            }
+          }
+        }
+        if (_disposed) return;
+        progress = 0;
+        downloadProgress = null;
+        _set(UpdateStatus.downloading);
+        file = await _download(next, (dp) {
+          downloadProgress = dp;
+          progress = dp.progress;
+          if (!_disposed) notifyListeners();
+        }, mobileData: allowData);
+      }
+      if (_disposed) return;
+      _downloadedFile = file;
+      _downloadedUpdate = next;
+      progress = 1;
+      _set(UpdateStatus.installing);
+      final started = await _installApk(file.path);
+      _set(
+        started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
+        started ? 'Confirm the installation on screen.'
+            : 'Enable Allow from this source, return here, then tap Install update.',
+      );
     } catch (e) {
       _set(UpdateStatus.failed, 'Update failed: $e');
     }
   }
 
   void _set(UpdateStatus next, [String? text]) {
+    if (_disposed) return;
     status = next;
     message = text;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

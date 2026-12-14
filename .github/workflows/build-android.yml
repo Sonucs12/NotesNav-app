@@ -33,6 +33,8 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
+      - name: Test UI and updater
+        run: flutter test
       - name: Build release APK
         run: |
           set -o pipefail

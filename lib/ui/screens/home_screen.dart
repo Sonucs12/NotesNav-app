@@ -51,7 +51,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
   final _offline = OfflinePdfService();
-  final _updates = UpdateController();
+  late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
   User? _user = FirebaseAuth.instance.currentUser;

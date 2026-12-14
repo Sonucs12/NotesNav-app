@@ -1,6 +1,7 @@
 """Configures Android manifest permissions, app label, and minSdk after `flutter create`."""
 import pathlib
 import re
+import shutil
 
 PERMISSIONS = [
     ("INTERNET", ""),
@@ -17,7 +18,33 @@ if "REQUEST_INSTALL_PACKAGES" not in text:
     )
     text = text.replace("<application", perms + "    <application", 1)
 text = re.sub(r'android:label="[^"]*"', 'android:label="NotesNav"', text, count=1)
+if 'NotesNavUpdateProvider' not in text:
+    text = text.replace(
+        '</application>',
+        '    <provider android:name=".NotesNavUpdateProvider" '
+        'android:authorities="${applicationId}.updates" android:exported="false" '
+        'android:grantUriPermissions="true">\n'
+        '        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" '
+        'android:resource="@xml/update_paths"/>\n'
+        '    </provider>\n    </application>',
+        1,
+    )
 manifest.write_text(text, encoding="utf-8")
+
+kotlin = pathlib.Path("android/app/src/main/kotlin/com/example/notesnav_app")
+if not (kotlin / "MainActivity.kt").exists():
+    raise SystemExit("NotesNav MainActivity not found")
+for source in pathlib.Path("tool/android").glob("*.kt"):
+    shutil.copy(source, kotlin / source.name)
+
+update_xml = pathlib.Path("android/app/src/main/res/xml")
+update_xml.mkdir(parents=True, exist_ok=True)
+(update_xml / "update_paths.xml").write_text(
+    '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+    '    <external-files-path name="updates" path="updates/"/>\n'
+    '</paths>\n',
+    encoding="utf-8",
+)
 
 gradle = pathlib.Path("android/app/build.gradle.kts")
 gtext = gradle.read_text(encoding="utf-8")
