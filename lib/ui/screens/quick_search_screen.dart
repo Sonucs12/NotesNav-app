@@ -7,6 +7,7 @@ import '../widgets/app_select.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
@@ -227,14 +228,11 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               hintText: 'Filter by title...',
               onChanged: (v) => setState(() => _search = v),
             ),
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'notes', label: Text('Notes (${notesList.length})')),
-                ButtonSegment(value: 'pyq', label: Text('PYQs (${pyqsList.length})')),
-              ],
-              selected: {_kindFilter},
-              showSelectedIcon: false,
-              onSelectionChanged: (value) => setState(() => _kindFilter = value.first),
+            NotesPyqTabs(
+              selected: _kindFilter,
+              notesCount: notesList.length,
+              pyqsCount: pyqsList.length,
+              onChanged: (value) => setState(() => _kindFilter = value),
             ),
             if (_loadingNotes)
               const SkeletonSectionList()

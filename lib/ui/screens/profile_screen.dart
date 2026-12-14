@@ -51,7 +51,6 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final p = profile;
     final activeUser = user;
 
@@ -134,8 +133,8 @@ class ProfileScreen extends StatelessWidget {
                 Expanded(
                   child: FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: colors.error,
-                      foregroundColor: colors.onError,
+                      backgroundColor: const Color(0xFFDC2626),
+                      foregroundColor: Colors.white,
                     ),
                     onPressed: () => _signOut(context),
                     icon: const Icon(Icons.logout),

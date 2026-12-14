@@ -203,7 +203,7 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
+          spacing: 14,
           children: [
             Text('Edit Profile', style: theme.textTheme.titleLarge),
             _LabeledField(
@@ -228,118 +228,147 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
               hint: 'https://',
               keyboardType: TextInputType.url,
             ),
-            Text(
-              'Education',
-              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            AppSelectGroup(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
               children: [
-                AppSelectRow<String>(
-                  label: 'University',
-                  value: _university.isEmpty ? null : _university,
-                  placeholder: 'Select university',
-                  options: _universities
-                      .map((u) => SelectOption(value: u.name, label: u.name))
-                      .toList(),
-                  onChanged: _pickUniversity,
+                Text(
+                  'Education',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                AppSelectRow<String>(
-                  label: 'Branch',
-                  value: _branch.isEmpty ? null : _branch,
-                  placeholder: 'Select branch',
-                  options: _branches
-                      .map((b) => SelectOption(value: b.name, label: b.name))
-                      .toList(),
-                  onChanged: _pickBranch,
-                ),
-                AppSelectRow<String>(
-                  label: 'Semester',
-                  value: _semester.isEmpty ? null : _semester,
-                  placeholder: 'Select semester',
-                  options: _semesters
-                      .map((s) => SelectOption(value: s.name, label: s.name))
-                      .toList(),
-                  onChanged: (v) => setState(() => _semester = v),
+                AppSelectGroup(
+                  children: [
+                    AppSelectRow<String>(
+                      label: 'University',
+                      value: _university.isEmpty ? null : _university,
+                      placeholder: 'Select university',
+                      options: _universities
+                          .map((u) => SelectOption(value: u.name, label: u.name))
+                          .toList(),
+                      onChanged: _pickUniversity,
+                    ),
+                    AppSelectRow<String>(
+                      label: 'Branch',
+                      value: _branch.isEmpty ? null : _branch,
+                      placeholder: 'Select branch',
+                      options: _branches
+                          .map((b) => SelectOption(value: b.name, label: b.name))
+                          .toList(),
+                      onChanged: _pickBranch,
+                    ),
+                    AppSelectRow<String>(
+                      label: 'Semester',
+                      value: _semester.isEmpty ? null : _semester,
+                      placeholder: 'Select semester',
+                      options: _semesters
+                          .map((s) => SelectOption(value: s.name, label: s.name))
+                          .toList(),
+                      onChanged: (v) => setState(() => _semester = v),
+                    ),
+                  ],
                 ),
               ],
             ),
-            Text(
-              'UPI QR Code',
-              style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            Row(
-              spacing: 12,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 4,
               children: [
-                Container(
-                  width: 84,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                Text(
+                  'UPI QR Code',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _uploadingQr
-                      ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-                      : _supportQr.text.trim().isNotEmpty
-                          ? Image.network(
-                              _supportQr.text.trim(),
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  const Icon(Icons.broken_image_outlined),
-                            )
-                          : const Icon(Icons.qr_code_2, size: 36),
                 ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _uploadingQr ? null : _pickAndUploadQr,
-                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
-                        label: Text(_supportQr.text.trim().isNotEmpty
-                            ? 'Replace QR Image'
-                            : 'Upload QR Image'),
+                Row(
+                  spacing: 12,
+                  children: [
+                    Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Theme.of(context).colorScheme.outlineVariant),
                       ),
-                      if (_supportQr.text.trim().isNotEmpty)
-                        TextButton.icon(
-                          onPressed: _uploadingQr
-                              ? null
-                              : () => setState(() => _supportQr.clear()),
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          label: const Text('Remove QR'),
-                        ),
-                    ],
-                  ),
+                      clipBehavior: Clip.antiAlias,
+                      child: _uploadingQr
+                          ? const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : _supportQr.text.trim().isNotEmpty
+                              ? Image.network(
+                                  _supportQr.text.trim(),
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) =>
+                                      const Icon(Icons.broken_image_outlined),
+                                )
+                              : const Icon(Icons.qr_code_2, size: 36),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _uploadingQr ? null : _pickAndUploadQr,
+                            icon: const Icon(Icons.cloud_upload_outlined,
+                                size: 18),
+                            label: Text(_supportQr.text.trim().isNotEmpty
+                                ? 'Replace QR Image'
+                                : 'Upload QR Image'),
+                          ),
+                          if (_supportQr.text.trim().isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _uploadingQr
+                                  ? null
+                                  : () => setState(() => _supportQr.clear()),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              label: const Text('Remove QR'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            Text(
-              'Social Links',
-              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            _LabeledField(
-              label: 'WhatsApp Number',
-              controller: _whatsapp,
-              hint: 'WhatsApp number',
-              keyboardType: TextInputType.phone,
-            ),
-            _LabeledField(
-              label: 'LinkedIn URL',
-              controller: _linkedin,
-              hint: 'LinkedIn URL',
-              keyboardType: TextInputType.url,
-            ),
-            _LabeledField(
-              label: 'Reddit Username',
-              controller: _reddit,
-              hint: 'Reddit username',
-            ),
-            _LabeledField(
-              label: 'YouTube Channel URL',
-              controller: _youtube,
-              hint: 'YouTube channel URL',
-              keyboardType: TextInputType.url,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                Text(
+                  'Social Links',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                _LabeledField(
+                  label: 'WhatsApp Number',
+                  controller: _whatsapp,
+                  hint: 'WhatsApp number',
+                  keyboardType: TextInputType.phone,
+                ),
+                _LabeledField(
+                  label: 'LinkedIn URL',
+                  controller: _linkedin,
+                  hint: 'LinkedIn URL',
+                  keyboardType: TextInputType.url,
+                ),
+                _LabeledField(
+                  label: 'Reddit Username',
+                  controller: _reddit,
+                  hint: 'Reddit username',
+                ),
+                _LabeledField(
+                  label: 'YouTube Channel URL',
+                  controller: _youtube,
+                  hint: 'YouTube channel URL',
+                  keyboardType: TextInputType.url,
+                ),
+              ],
             ),
             FilledButton.icon(
               onPressed: _saving ? null : _save,
@@ -378,11 +407,11 @@ class _LabeledField extends StatelessWidget {
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
+      spacing: 3,
       children: [
         Text(
           label,
-          style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
         TextField(
           controller: controller,

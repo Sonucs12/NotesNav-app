@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// Shared Material 3 modal bottom sheet with drag handle, safe area,
-/// backdrop tap dismiss, and swipe-down-to-close enabled.
 Future<T?> showAppBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
+  final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
+  var closing = false;
+  var pullDown = 0.0;
+
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -13,10 +15,30 @@ Future<T?> showAppBottomSheet<T>({
     showDragHandle: true,
     enableDrag: true,
     isDismissible: true,
+    constraints: BoxConstraints(maxHeight: maxHeight),
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: builder,
+    builder: (ctx) => NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (closing) return false;
+        if (notification is ScrollStartNotification) {
+          pullDown = 0.0;
+        } else if (notification is OverscrollNotification &&
+            notification.overscroll < 0 &&
+            notification.dragDetails != null) {
+          pullDown += -notification.overscroll;
+          if (pullDown >= 28) {
+            closing = true;
+            Navigator.of(ctx).maybePop();
+          }
+        } else if (notification is ScrollEndNotification) {
+          pullDown = 0.0;
+        }
+        return false;
+      },
+      child: builder(ctx),
+    ),
   );
 }
 

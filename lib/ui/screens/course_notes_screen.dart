@@ -6,15 +6,13 @@ import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
 
-/// Mirrors `/user-dashboard/pyqs` ("My Notes" on NotesNav Web):
-/// Resolves the user's University/Branch/Semester from their profile using
-/// cached hierarchy calls and displays all subject Notes & PYQs (6h SWR cache).
 class CourseNotesScreen extends StatefulWidget {
   const CourseNotesScreen({
     super.key,
@@ -263,25 +261,12 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
             )
           else
             ...grouped.map(
-              (group) => SectionCard(
-                icon: Icons.book_outlined,
-                title: group.subject.name,
-                children: [
-                  if (group.notes.isNotEmpty) ...[
-                    Text(
-                      'Notes (${group.notes.length})',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    SectionCardRows(children: group.notes.map((n) => _buildNoteRow(context, n)).toList()),
-                  ],
-                  if (group.pyqs.isNotEmpty) ...[
-                    Text(
-                      'PYQs (${group.pyqs.length})',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    SectionCardRows(children: group.pyqs.map((n) => _buildNoteRow(context, n)).toList()),
-                  ],
-                ],
+              (group) => _SubjectCourseCard(
+                key: ValueKey(group.subject.id),
+                subjectName: group.subject.name,
+                notes: group.notes,
+                pyqs: group.pyqs,
+                buildRow: (n) => _buildNoteRow(context, n),
               ),
             ),
           if (_semId != null) const SizedBox.shrink(),
@@ -307,6 +292,55 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         onOpen: () => widget.onOpenNote(note),
         onToggleOffline: () => widget.onToggleOffline(note),
       ),
+    );
+  }
+}
+
+class _SubjectCourseCard extends StatefulWidget {
+  const _SubjectCourseCard({
+    super.key,
+    required this.subjectName,
+    required this.notes,
+    required this.pyqs,
+    required this.buildRow,
+  });
+
+  final String subjectName;
+  final List<PdfNote> notes;
+  final List<PdfNote> pyqs;
+  final Widget Function(PdfNote note) buildRow;
+
+  @override
+  State<_SubjectCourseCard> createState() => _SubjectCourseCardState();
+}
+
+class _SubjectCourseCardState extends State<_SubjectCourseCard> {
+  late String _tab =
+      widget.notes.isNotEmpty || widget.pyqs.isEmpty ? 'notes' : 'pyq';
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _tab == 'pyq' ? widget.pyqs : widget.notes;
+    return SectionCard(
+      icon: Icons.book_outlined,
+      title: widget.subjectName,
+      children: [
+        NotesPyqTabs(
+          selected: _tab,
+          notesCount: widget.notes.length,
+          pyqsCount: widget.pyqs.length,
+          onChanged: (value) => setState(() => _tab = value),
+        ),
+        if (active.isEmpty)
+          EmptyState(
+            Icons.description_outlined,
+            _tab == 'pyq'
+                ? 'No PYQs found for this subject.'
+                : 'No notes found for this subject.',
+          )
+        else
+          SectionCardRows(children: active.map(widget.buildRow).toList()),
+      ],
     );
   }
 }

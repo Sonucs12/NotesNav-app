@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import 'app_bottom_sheet.dart';
+import 'cached_qr_image.dart';
 import 'messages.dart';
 import 'skeleton.dart';
 
@@ -228,17 +229,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Image.network(
-                        _qrImageUrl,
-                        width: 180,
-                        height: 180,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const SizedBox(
-                          width: 180,
-                          height: 180,
-                          child: Center(child: Icon(Icons.qr_code_2, size: 64)),
-                        ),
-                      ),
+                      child: CachedQrImage(url: _qrImageUrl, size: 180),
                     ),
                     Text(
                       'Note: Before making payment, please message the admin on WhatsApp.',
