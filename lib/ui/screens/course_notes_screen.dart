@@ -270,14 +270,14 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
                       'Notes (${group.notes.length})',
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
-                    ...group.notes.map((n) => _buildNoteRow(context, n)),
+                    SectionCardRows(children: group.notes.map((n) => _buildNoteRow(context, n)).toList()),
                   ],
                   if (group.pyqs.isNotEmpty) ...[
                     Text(
                       'PYQs (${group.pyqs.length})',
                       style: Theme.of(context).textTheme.labelLarge,
                     ),
-                    ...group.pyqs.map((n) => _buildNoteRow(context, n)),
+                    SectionCardRows(children: group.pyqs.map((n) => _buildNoteRow(context, n)).toList()),
                   ],
                 ],
               ),
@@ -291,8 +291,12 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   Widget _buildNoteRow(BuildContext context, PdfNote note) {
     final unlocked = _isUnlocked(note);
     final saved = widget.offlineIds.contains(note.id);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return NoteTile(
+      note: note,
+      isUnlocked: unlocked,
+      isSavedOffline: saved,
+      onTap: () => widget.onOpenNote(note),
+      onSaveOffline: () => widget.onToggleOffline(note),
       onLongPress: () => showNoteOptionsSheet(
         context: context,
         note: note,
@@ -300,13 +304,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         isSavedOffline: saved,
         onOpen: () => widget.onOpenNote(note),
         onToggleOffline: () => widget.onToggleOffline(note),
-      ),
-      child: NoteTile(
-        note: note,
-        isUnlocked: unlocked,
-        isSavedOffline: saved,
-        onTap: () => widget.onOpenNote(note),
-        onSaveOffline: () => widget.onToggleOffline(note),
       ),
     );
   }

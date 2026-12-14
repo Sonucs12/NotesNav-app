@@ -12,6 +12,7 @@ class NoteTile extends StatelessWidget {
     required this.isSavedOffline,
     required this.onTap,
     this.onSaveOffline,
+    this.onLongPress,
   });
 
   final PdfNote note;
@@ -19,6 +20,7 @@ class NoteTile extends StatelessWidget {
   final bool isSavedOffline;
   final VoidCallback onTap;
   final VoidCallback? onSaveOffline;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +46,9 @@ class NoteTile extends StatelessWidget {
     ];
 
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      mouseCursor: SystemMouseCursors.click,
       visualDensity: const VisualDensity(vertical: -1),
       leading: SizedBox.square(
         dimension: 44,
@@ -75,6 +79,7 @@ class NoteTile extends StatelessWidget {
               tooltip: isSavedOffline ? 'Saved in app' : 'Save offline in app',
             ),
       onTap: onTap,
+      onLongPress: onLongPress,
     );
   }
 }

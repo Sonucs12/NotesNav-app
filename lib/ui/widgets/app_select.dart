@@ -89,7 +89,11 @@ class AppSelectRow<T> extends StatelessWidget {
     final colors = theme.colorScheme;
     final current = options.where((o) => o.value == value).firstOrNull;
 
-    return InkWell(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      mouseCursor: options.isEmpty ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onTap: options.isEmpty
           ? null
           : () async {
@@ -99,10 +103,10 @@ class AppSelectRow<T> extends StatelessWidget {
                 options: options,
                 selected: value,
               );
-              if (picked != null) onChanged(picked);
+              if (picked != null && context.mounted) onChanged(picked);
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Expanded(
@@ -138,6 +142,7 @@ class AppSelectRow<T> extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -152,14 +157,10 @@ class AppSelectGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

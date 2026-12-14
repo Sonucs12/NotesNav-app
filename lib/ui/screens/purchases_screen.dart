@@ -61,7 +61,7 @@ class PurchasesScreen extends StatelessWidget {
                   'No purchased or granted notes found yet.',
                 )
               else
-                Column(
+                SectionCardRows(
                   children: notes
                       .map(
                         (note) => NoteTile(

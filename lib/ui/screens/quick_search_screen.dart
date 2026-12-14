@@ -166,7 +166,6 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
 
     final selectedSubject =
         _subjects.where((s) => s.id == _subjectId).firstOrNull;
-    final colors = Theme.of(context).colorScheme;
 
     return PageBody(
       title: 'Quick Search',
@@ -220,24 +219,14 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
           icon: Icons.menu_book_outlined,
           title: selectedSubject?.name ?? 'Results',
           children: [
-            Row(
-              spacing: 16,
-              children: [
-                _ResultTab(
-                  label: 'Notes',
-                  count: notesList.length,
-                  selected: _kindFilter == 'notes',
-                  onTap: () => setState(() => _kindFilter = 'notes'),
-                ),
-                _ResultTab(
-                  label: 'PYQs',
-                  count: pyqsList.length,
-                  selected: _kindFilter == 'pyq',
-                  onTap: () => setState(() => _kindFilter = 'pyq'),
-                ),
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'notes', label: Text('Notes (${notesList.length})')),
+                ButtonSegment(value: 'pyq', label: Text('PYQs (${pyqsList.length})')),
               ],
+              selected: {_kindFilter},
+              onSelectionChanged: (value) => setState(() => _kindFilter = value.first),
             ),
-            Divider(height: 1, color: colors.outlineVariant),
             AppSearchField(
               hintText: 'Filter by title...',
               onChanged: (v) => setState(() => _search = v),
@@ -250,13 +239,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                 'No PDFs found for this filter.',
               )
             else
-              Column(
-                children: [
-                  for (var i = 0; i < filteredNotes.length; i++) ...[
-                    if (i > 0) Divider(height: 1, color: colors.outlineVariant),
-                    _buildTile(filteredNotes[i]),
-                  ],
-                ],
+              SectionCardRows(
+                dividers: true,
+                children: filteredNotes.map(_buildTile).toList(),
               ),
           ],
         ),
@@ -267,8 +252,12 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
   Widget _buildTile(PdfNote note) {
     final unlocked = _isUnlocked(note);
     final saved = widget.offlineIds.contains(note.id);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return NoteTile(
+      note: note,
+      isUnlocked: unlocked,
+      isSavedOffline: saved,
+      onTap: () => widget.onOpenNote(note),
+      onSaveOffline: () => widget.onToggleOffline(note),
       onLongPress: () => showNoteOptionsSheet(
         context: context,
         note: note,
@@ -276,75 +265,6 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
         isSavedOffline: saved,
         onOpen: () => widget.onOpenNote(note),
         onToggleOffline: () => widget.onToggleOffline(note),
-      ),
-      child: NoteTile(
-        note: note,
-        isUnlocked: unlocked,
-        isSavedOffline: saved,
-        onTap: () => widget.onOpenNote(note),
-        onSaveOffline: () => widget.onToggleOffline(note),
-      ),
-    );
-  }
-}
-
-class _ResultTab extends StatelessWidget {
-  const _ResultTab({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.only(bottom: 8, top: 4),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: selected ? colors.primary : Colors.transparent,
-              width: 2.5,
-            ),
-          ),
-        ),
-        child: Row(
-          spacing: 6,
-          children: [
-            Text(
-              label,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? colors.onSurface : colors.onSurfaceVariant,
-              ),
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                child: Text(
-                  '$count',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
