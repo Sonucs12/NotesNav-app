@@ -399,11 +399,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           spacing: 10,
           children: [
-            const NotesNavLogo(size: 26),
+            const NotesNavLogo(size: 32),
             Flexible(
               child: Text(
                 'NotesNav',
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
                   color: Theme.of(context).colorScheme.onSurface,
                 ),
                 maxLines: 1,
