@@ -107,7 +107,7 @@ class MainActivity : FlutterActivity() {
                 )
             }
         }
-        return mapOf("state" to "failed")
+        return mapOf("state" to "missing")
     }
 
     private fun installApk(path: String): Boolean {

@@ -7,6 +7,7 @@ import '../widgets/app_select.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
@@ -66,6 +67,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       if (_universityId != null) {
         await _selectUniversity(_universityId!);
       }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load courses. Try again.');
     } finally {
       if (mounted) setState(() => _loadingHierarchy = false);
     }
@@ -82,7 +85,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesterId = null;
       _subjectId = null;
     });
-    final list = await widget.repo.getBranches(id);
+    try {
+      final list = await widget.repo.getBranches(id);
     if (!mounted) return;
     setState(() {
       _branches = list;
@@ -90,6 +94,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     if (_branchId != null) {
       await _selectBranch(_branchId!);
+    }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load branches. Try again.');
     }
   }
 
@@ -102,7 +109,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesterId = null;
       _subjectId = null;
     });
-    final list = await widget.repo.getSemesters(id);
+    try {
+      final list = await widget.repo.getSemesters(id);
     if (!mounted) return;
     setState(() {
       _semesters = list;
@@ -110,6 +118,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     if (_semesterId != null) {
       await _selectSemester(_semesterId!);
+    }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load semesters. Try again.');
     }
   }
 
@@ -120,7 +131,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _notes = const [];
       _subjectId = null;
     });
-    final list = await widget.repo.getSubjects(id);
+    try {
+      final list = await widget.repo.getSubjects(id);
     if (!mounted) return;
     setState(() {
       _subjects = list;
@@ -128,6 +140,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     if (_subjectId != null) {
       await _selectSubject(_subjectId!);
+    }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load subjects. Try again.');
     }
   }
 
@@ -139,6 +154,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     try {
       final list = await widget.repo.getNotesBySubject(id);
       if (mounted) setState(() => _notes = list);
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load notes. Try again.');
     } finally {
       if (mounted) setState(() => _loadingNotes = false);
     }

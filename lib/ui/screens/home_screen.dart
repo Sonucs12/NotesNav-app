@@ -48,7 +48,22 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  DateTime? _lastUpdateCheck;
+
+  void _refreshUpdates() {
+    if (_updates.busy) return;
+    _lastUpdateCheck = DateTime.now();
+    unawaited(_updates.check(quiet: true));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        (_lastUpdateCheck == null || DateTime.now().difference(_lastUpdateCheck!) >= const Duration(minutes: 5))) {
+      _refreshUpdates();
+    }
+  }
   final _repo = NotesRepository();
   final _offline = OfflinePdfService();
   late final _updates = UpdateController(widget.settings);
@@ -71,7 +86,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _updates.check(quiet: true);
+    WidgetsBinding.instance.addObserver(this);
+    _refreshUpdates();
     _loadOffline();
     _loadUserData();
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
@@ -83,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authSub?.cancel();
     _updates.dispose();
     super.dispose();
@@ -114,7 +131,9 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final profile = await _repo.getUserProfile(uid);
       if (mounted) setState(() => _profile = profile);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load your profile. Try again.');
+    }
   }
 
   Future<void> _saveProfile(UserProfileData updated) async {
@@ -142,6 +161,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _purchasedIds = notes.map((n) => n.id).toSet();
         });
       }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load purchases. Try again.');
     } finally {
       if (mounted) setState(() => _loadingPurchases = false);
     }
@@ -157,6 +178,8 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final posts = await _repo.getUserPosts(uid);
       if (mounted) setState(() => _myPosts = posts);
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load your notes. Try again.');
     } finally {
       if (mounted) setState(() => _loadingPosts = false);
     }
@@ -221,9 +244,13 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     if (_offlineIds.contains(note.id)) {
-      await _offline.removeOfflineNote(note.id);
-      await _loadOffline();
-      if (mounted) showMessage(context, 'Removed "${note.title}" from offline storage.');
+      try {
+        await _offline.removeOfflineNote(note.id);
+        await _loadOffline();
+        if (mounted) showMessage(context, 'Removed "${note.title}" from offline storage.');
+      } catch (e) {
+        if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
+      }
       return;
     }
     showMessage(context, 'Saving "${note.title}" offline...');
@@ -232,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _loadOffline();
       if (mounted) showMessage(context, 'Saved offline inside NotesNav.');
     } catch (e) {
-      if (mounted) showMessage(context, e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
     }
   }
 
@@ -260,10 +287,14 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
             onRemoveOffline: (item) async {
-              await _offline.removeOfflineNote(item.id);
-              await _loadOffline();
-              if (mounted) {
-                showMessage(context, 'Removed "${item.title}" from offline storage.');
+              try {
+                await _offline.removeOfflineNote(item.id);
+                await _loadOffline();
+                if (mounted) {
+                  showMessage(context, 'Removed "${item.title}" from offline storage.');
+                }
+              } catch (e) {
+                if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
               }
             },
           ),
@@ -282,9 +313,13 @@ class _HomeScreenState extends State<HomeScreen> {
           onDeletePost: (post) async {
             final uid = _user?.uid;
             if (uid == null) return;
-            await _repo.deleteUserPost(uid, post.id);
-            await _loadPosts();
-            if (mounted) showMessage(context, 'Deleted "${post.title}".');
+            try {
+              await _repo.deleteUserPost(uid, post.id);
+              await _loadPosts();
+              if (mounted) showMessage(context, 'Deleted "${post.title}".');
+            } catch (e) {
+              if (mounted) showError(context, e, fallback: 'Could not delete the note. Try again.');
+            }
           },
           onOpenLogin: () {
             Navigator.pop(context);

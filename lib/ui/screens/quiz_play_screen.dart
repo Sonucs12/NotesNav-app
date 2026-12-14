@@ -75,19 +75,21 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _loading = false);
-        showMessage(context, 'Failed to load quiz questions.');
+        showMessage(context, 'Could not load quiz questions. Try again.', error: true);
       }
     }
   }
 
   Future<void> _finishQuiz() async {
+    if (_submitted) return;
     _timer?.cancel();
     var score = 0;
     for (var i = 0; i < _questions.length; i++) {
       if (_selected[i] == _questions[i].correctIndex) score++;
     }
     setState(() => _submitted = true);
-    await widget.attempts.saveAttempt(
+    try {
+      await widget.attempts.saveAttempt(
       QuizAttemptRecord(
         quizId: widget.quiz.id,
         quizTitle: widget.quiz.title,
@@ -98,7 +100,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         completedAtIso: DateTime.now().toIso8601String(),
       ),
     );
-    widget.onCompleted();
+      if (mounted) widget.onCompleted();
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not save your quiz result.');
+    }
   }
 
   String _formatClock(int sec) {

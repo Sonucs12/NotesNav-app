@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../services/app_errors.dart';
 import '../services/update_bridge.dart';
 import '../services/update_service.dart';
 import 'settings_controller.dart';
@@ -22,17 +23,29 @@ class UpdateController extends ChangeNotifier {
   UpdateController(
     this._settings, {
     Future<bool> Function()? isMetered,
+    Future<UpdateInfo?> Function()? updateLookup,
+    bool? updatesEnabled,
     UpdateDownloader? downloader,
     Future<File?> Function(UpdateInfo)? cacheLookup,
     Future<bool> Function(String)? apkInstaller,
   }) : _isMetered = isMetered ?? UpdateBridge.isMetered,
        _download = downloader ?? downloadUpdate,
+       _lookup = updateLookup ?? findUpdate,
+       _enabled = updatesEnabled ?? (appBuild != 0 && githubRepo.isNotEmpty),
        _cacheLookup = cacheLookup ?? cachedUpdate,
        _installApk = apkInstaller ?? UpdateBridge.installApk;
 
   final SettingsController _settings;
   final Future<bool> Function() _isMetered;
   final UpdateDownloader _download;
+  final Future<UpdateInfo?> Function() _lookup;
+  final bool _enabled;
+  String? _notice;
+  String? takeNotice() {
+    final notice = _notice;
+    _notice = null;
+    return notice;
+  }
   final Future<File?> Function(UpdateInfo) _cacheLookup;
   final Future<bool> Function(String) _installApk;
   File? _downloadedFile;
@@ -53,38 +66,72 @@ class UpdateController extends ChangeNotifier {
       status == UpdateStatus.downloading ||
       status == UpdateStatus.installing;
 
-  Future<void> check({bool quiet = false}) async {
-    if (busy || appBuild == 0 || githubRepo.isEmpty) return;
-    _set(UpdateStatus.checking);
-    try {
-      final next = await findUpdate();
-      if (_disposed) return;
-      update = next;
+  bool _sameRelease(UpdateInfo? a, UpdateInfo? b) =>
+      a != null && b != null && a.build == b.build && a.url == b.url &&
+      a.size == b.size && a.digest == b.digest;
+
+  /// Both startup/manual checks and Update now use the same fresh lookup.
+  Future<void> _refresh() async {
+    final next = await _lookup();
+    if (_disposed) return;
+    if (!_sameRelease(_downloadedUpdate, next)) {
       _downloadedUpdate = null;
       _downloadedFile = null;
-      if (next != null) {
+      progress = 0;
+      downloadProgress = null;
+    } else {
+      _downloadedUpdate = next;
+    }
+    update = next;
+  }
+
+  Future<void> check({bool quiet = false}) async {
+    if (busy || !_enabled || _disposed) return;
+    _notice = null;
+    _set(UpdateStatus.checking);
+    try {
+      await _refresh();
+      if (_disposed) return;
+      final next = update;
+      if (next != null && !hasDownloadedUpdate) {
         final cached = await _cacheLookup(next);
         if (_disposed) return;
         if (cached != null) {
           _downloadedFile = cached;
           _downloadedUpdate = next;
           progress = 1;
-          _set(UpdateStatus.readyToInstall);
-          return;
         }
       }
-      _set(next == null ? UpdateStatus.current : UpdateStatus.available);
-    } catch (_) {
-      _set(quiet ? UpdateStatus.idle : UpdateStatus.failed,
-          quiet ? null : 'Could not check. Connect to the internet.');
+      _set(next == null ? UpdateStatus.current
+          : hasDownloadedUpdate ? UpdateStatus.readyToInstall : UpdateStatus.available);
+    } catch (e) {
+      if (!quiet) {
+        _notice = friendlyError(e, fallback: 'Could not check for updates. Try again.');
+      }
+      _set(quiet ? (update == null ? UpdateStatus.idle : UpdateStatus.available)
+          : UpdateStatus.failed);
     }
   }
 
   Future<void> install({
     required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
   }) async {
+    if (busy || _disposed || !_enabled) return;
+    _notice = null;
+    _set(UpdateStatus.checking);
+    try {
+      await _refresh();
+      if (_disposed) return;
+    } catch (e) {
+      _notice = friendlyError(e, fallback: 'Could not check for the latest update. Try again.');
+      _set(UpdateStatus.failed);
+      return;
+    }
     final next = update;
-    if (next == null || busy || _disposed) return;
+    if (next == null) {
+      _set(UpdateStatus.current);
+      return;
+    }
     _set(UpdateStatus.preparing);
     try {
       File? file;
@@ -136,7 +183,10 @@ class UpdateController extends ChangeNotifier {
             : 'Enable Allow from this source, return here, then tap Install update.',
       );
     } catch (e) {
-      _set(UpdateStatus.failed, 'Update failed: $e');
+      _notice = friendlyError(e, fallback: status == UpdateStatus.installing
+          ? 'Could not open the installer. Try again.'
+          : 'Could not download the update. Try again.');
+      _set(UpdateStatus.failed);
     }
   }
 

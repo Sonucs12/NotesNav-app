@@ -6,6 +6,7 @@ import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
@@ -140,6 +141,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
           _items = notes;
         });
       }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load course notes. Try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

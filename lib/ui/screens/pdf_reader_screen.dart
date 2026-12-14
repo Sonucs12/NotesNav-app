@@ -134,7 +134,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           _loadingPdf = false;
           _errorMsg = msg;
         });
-        showMessage(context, msg);
+        showMessage(context, msg, error: true);
       }
     }
   }
@@ -168,7 +168,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       }
       widget.onOfflineChanged?.call();
     } catch (e) {
-      if (mounted) showMessage(context, e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) showError(context, e, fallback: 'Could not change offline storage. Try again.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -263,7 +263,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                         errorBannerBuilder: (ctx, error, _, __) {
                           final msg = _friendlyError(error);
                           WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted) showMessage(ctx, msg);
+                            if (mounted && ctx.mounted) showMessage(ctx, msg, error: true);
                           });
                           return Center(
                             child: Column(

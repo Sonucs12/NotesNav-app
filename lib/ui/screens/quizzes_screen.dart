@@ -5,6 +5,7 @@ import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/quiz_sheets.dart';
 import '../widgets/section_card.dart';
@@ -55,6 +56,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           _attempts = attempts;
         });
       }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not load quizzes. Try again.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }

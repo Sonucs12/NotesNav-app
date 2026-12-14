@@ -77,9 +77,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
         'tn': shortTitle,
       },
     );
-    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      if (mounted) showMessage(context, 'No UPI app found on this device.');
-    }
+    await _openExternal(uri, 'Could not open a UPI app.');
   }
 
   Future<void> _launchWhatsApp() async {
@@ -93,7 +91,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
     final uri = Uri.parse(
       'https://wa.me/$phone?text=${Uri.encodeComponent(msg)}',
     );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    await _openExternal(uri, 'Could not open WhatsApp.');
   }
 
   Future<void> _launchEmail() async {
@@ -109,7 +107,17 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
         'body': 'Hi! I would like to purchase the note: ${widget.note.title}.$emailPart',
       },
     );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    await _openExternal(uri, 'Could not open an email app.');
+  }
+
+  Future<void> _openExternal(Uri uri, String message) async {
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+        showMessage(context, message, error: true);
+      }
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: message);
+    }
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'app_errors.dart';
 import 'update_bridge.dart';
 
 const appBuild = int.fromEnvironment('BUILD');
@@ -70,20 +71,26 @@ Future<UpdateInfo?> findUpdate() async {
       Uri.parse('https://api.github.com/repos/$githubRepo/releases/latest'),
     );
     request.headers.set(HttpHeaders.userAgentHeader, 'NotesNav');
+    request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
+    request.headers.set('Pragma', 'no-cache');
     final response = await request.close().timeout(const Duration(seconds: 20));
     final body = await response.transform(utf8.decoder).join()
         .timeout(const Duration(seconds: 20));
     if (response.statusCode == HttpStatus.notFound) return null;
     if (response.statusCode != HttpStatus.ok) {
-      throw HttpException('GitHub replied ${response.statusCode}.');
+      throw const AppFailure('Could not check for updates. Try again shortly.');
     }
     final release = jsonDecode(body) as Map<String, dynamic>;
     final tag = release['tag_name'] as String? ?? '';
     final build = int.tryParse(tag.replaceFirst('build-', '')) ?? 0;
     if (build <= appBuild) return null;
-    return selectUpdateAsset(
+    final selected = selectUpdateAsset(
       build, release['assets'] as List<dynamic>? ?? const [], Abi.current(),
     );
+    if (selected == null) {
+      throw const AppFailure('The latest update is not ready for your device. Try again later.');
+    }
+    return selected;
   } finally {
     client.close(force: true);
   }
@@ -125,6 +132,7 @@ Future<File> downloadUpdate(
   final file = await _updateFile();
   final id = await UpdateBridge.startDownload(update.url.toString(), mobileData: mobileData);
   var waiting = 0;
+  var missing = 0;
   var complete = false;
   try {
     while (true) {
@@ -133,17 +141,23 @@ Future<File> downloadUpdate(
       final state = data['state'];
       if (state == 'done') {
         if (!await _matches(file, update)) {
-          throw const HttpException('The download is damaged. Try again.');
+          throw const AppFailure('The downloaded update is damaged. Try again.');
         }
         complete = true;
         return file;
       }
-      if (state == 'failed' || state == null) {
-        throw HttpException('Download failed (${data['reason'] ?? 'unknown'}).');
+      if (state == 'missing' || state == null) {
+        // Some Android download providers take a moment to expose a new row.
+        if (++missing < 6) continue;
+        throw const AppFailure('The download was interrupted. Tap Update now to retry.');
+      }
+      missing = 0;
+      if (state == 'failed') {
+        throw AppFailure(updateDownloadError(data['reason'] as int?));
       }
       if (state == 'pending' || state == 'paused') {
         if (++waiting >= 240) {
-          throw const HttpException('No usable network. Try again.');
+          throw const AppFailure('Waiting for a network took too long. Check your connection and try again.');
         }
       } else {
         waiting = 0;

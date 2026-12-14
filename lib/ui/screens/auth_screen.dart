@@ -38,7 +38,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
           webClientId.trim().isEmpty) {
         if (mounted) _showSignInError(
-          'Google sign-in is unavailable in this version. Please update the app once sign-in is configured.',
+          'Google sign-in is unavailable in this version.',
           'Missing GOOGLE_WEB_CLIENT_ID',
         );
         return;
@@ -100,31 +100,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _showSignInError(String message, String code) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Row(
-          spacing: 10,
-          children: [
-            Icon(Icons.error_outline, color: Theme.of(context).colorScheme.primary),
-            Expanded(child: Text('Sign-in failed', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface))),
-          ],
-        ),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            Text(message),
-            Text(code, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
-        ],
-      ),
-    );
+    // The diagnostic code is not displayed to the user.
+    showMessage(context, message, error: true);
   }
 
   @override

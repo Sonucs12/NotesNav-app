@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
 import 'app_bottom_sheet.dart';
+import 'messages.dart';
 
 Future<void> showProfileEditSheet({
   required BuildContext context,
@@ -93,6 +94,8 @@ Future<void> showProfileEditSheet({
                             ),
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
+                        } catch (e) {
+                          if (ctx.mounted) showError(ctx, e, fallback: 'Could not save your profile. Try again.');
                         } finally {
                           if (ctx.mounted) setModalState(() => saving = false);
                         }

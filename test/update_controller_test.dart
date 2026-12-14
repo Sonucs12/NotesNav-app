@@ -13,7 +13,10 @@ void main() {
   late SettingsController settings;
   late UpdateController updates;
   late int downloads, prompts, installs;
-  late bool permission, metered, cached;
+  late bool permission, metered, cached, lookupFails;
+  late UpdateInfo? latest;
+  late int lookups;
+  late int? downloadedBuild;
   late List<bool> allowed;
   final info = UpdateInfo(99, Uri.https('github.com', '/test'), 4, null);
 
@@ -23,13 +26,23 @@ void main() {
     apk = await File('${dir.path}/NotesNav.apk').writeAsString('test');
     settings = SettingsController();
     downloads = prompts = installs = 0;
-    permission = cached = false;
+    permission = cached = lookupFails = false;
+    latest = info;
+    lookups = 0;
+    downloadedBuild = null;
     metered = true;
     allowed = [];
     updates = UpdateController(settings,
       isMetered: () async => metered,
+      updatesEnabled: true,
+      updateLookup: () async {
+        lookups++;
+        if (lookupFails) throw const SocketException('raw network error');
+        return latest;
+      },
       cacheLookup: (_) async => cached ? apk : null,
-      downloader: (_, progress, {required mobileData}) async {
+      downloader: (release, progress, {required mobileData}) async {
+        downloadedBuild = release.build;
         downloads++;
         allowed.add(mobileData);
         return apk;
@@ -49,6 +62,31 @@ void main() {
     prompts++;
     return UpdateDataConsent.once;
   }
+  test('Update now refreshes the release before downloading', () async {
+    latest = UpdateInfo(100, Uri.https('github.com', '/new'), 4, null);
+    await updates.install(confirmMobileData: once);
+    expect(lookups, 1);
+    expect(downloadedBuild, 100);
+  });
+  test('failed refresh never downloads the stale release and emits one friendly notice', () async {
+    lookupFails = true;
+    await updates.install(confirmMobileData: once);
+    expect(downloads, 0);
+    expect(updates.message, isNull);
+    expect(updates.takeNotice(), contains('internet connection'));
+    expect(updates.takeNotice(), isNull);
+  });
+  test('already current does not download', () async {
+    latest = null;
+    await updates.install(confirmMobileData: once);
+    expect(downloads, 0);
+    expect(updates.status, UpdateStatus.current);
+  });
+  test('quiet startup check suppresses error notices', () async {
+    lookupFails = true;
+    await updates.check(quiet: true);
+    expect(updates.takeNotice(), isNull);
+  });
   test('cancel does not download', () async {
     await updates.install(confirmMobileData: (_) async => UpdateDataConsent.cancel);
     expect(downloads, 0);

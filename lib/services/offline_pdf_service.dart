@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/note_models.dart';
+import 'app_errors.dart';
 
 /// Stores downloaded PDFs inside the app's private documents directory so
 /// premium notes remain available offline inside NotesNav without creating
@@ -55,19 +56,19 @@ class OfflinePdfService {
   Future<OfflineNoteMeta> saveNoteOffline(PdfNote note) async {
     final url = note.resolvedPdfUrl;
     if (url == null || url.isEmpty) {
-      throw Exception('No downloadable PDF URL is attached to this note.');
+      throw const AppFailure('This note has no downloadable PDF.');
     }
 
     final response = await http.get(Uri.parse(url));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Failed to download PDF (HTTP ${response.statusCode}).');
+      throw const AppFailure('Could not download this PDF. Check access and try again.');
     }
 
     final bytes = response.bodyBytes;
     if (bytes.length < 4 ||
         String.fromCharCodes(bytes.sublist(0, 4)) != '%PDF') {
-      throw Exception(
-        'This file is hosted behind a web viewer page (e.g. Google Drive) and cannot be saved offline directly.',
+      throw const AppFailure(
+        'This PDF cannot be saved offline from its current link.',
       );
     }
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../controllers/update_controller.dart';
 import '../../services/update_service.dart';
 import 'section_card.dart';
+import 'messages.dart';
 
 String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
 class UpdateCard extends StatelessWidget {
@@ -56,6 +57,12 @@ class UpdateCard extends StatelessWidget {
     ) ?? UpdateDataConsent.cancel;
   }
 
+  Future<void> _run(BuildContext context, Future<void> Function() action) async {
+    await action();
+    final notice = updates.takeNotice();
+    if (notice != null && context.mounted) showMessage(context, notice, error: true);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: updates,
@@ -66,6 +73,7 @@ class UpdateCard extends StatelessWidget {
       final dp = updates.downloadProgress;
       final pct = (updates.progress * 100).clamp(0, 100).round();
       final label = switch (updates.status) {
+        UpdateStatus.checking => 'Checking…',
         UpdateStatus.preparing => 'Preparing…',
         UpdateStatus.downloading => 'Downloading…',
         UpdateStatus.installing => 'Preparing installation…',
@@ -94,15 +102,15 @@ class UpdateCard extends StatelessWidget {
           ],
           if (next != null)
             FilledButton.icon(
-              onPressed: updates.busy ? null : () => updates.install(
+              onPressed: updates.busy ? null : () => _run(context, () => updates.install(
                 confirmMobileData: (update) => _confirm(context, update),
-              ),
+              )),
               icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),
               label: Text(label),
             )
           else
             OutlinedButton(
-              onPressed: updates.busy || appBuild == 0 ? null : () => updates.check(),
+              onPressed: updates.busy || appBuild == 0 ? null : () => _run(context, () => updates.check()),
               child: Text(updates.status == UpdateStatus.checking
                   ? 'Checking…' : 'Check for updates'),
             ),
