@@ -51,14 +51,17 @@ class _PdfPageCounterState extends State<PdfPageCounter> {
     children: [
       widget.builder(_onReady, _onPageChanged),
       Positioned(
-        right: 12,
+        left: 0,
+        right: 0,
         bottom: 12,
         child: IgnorePointer(
-          child: ValueListenableBuilder<({int current, int total})?>(
-            valueListenable: _pages,
-            builder: (context, pages, child) => pages == null
-                ? const SizedBox.shrink()
-                : PdfPageLabel(current: pages.current, total: pages.total),
+          child: Center(
+            child: ValueListenableBuilder<({int current, int total})?>(
+              valueListenable: _pages,
+              builder: (context, pages, child) => pages == null
+                  ? const SizedBox.shrink()
+                  : PdfPageLabel(current: pages.current, total: pages.total),
+            ),
           ),
         ),
       ),
@@ -80,7 +83,7 @@ class PdfPageLabel extends StatelessWidget {
       excludeSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: theme.colorScheme.inverseSurface.withValues(alpha: 0.92),
+          color: Colors.black.withValues(alpha: 0.65),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Padding(
@@ -88,7 +91,7 @@ class PdfPageLabel extends StatelessWidget {
           child: Text(
             '$current / $total',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onInverseSurface,
+              color: Colors.white,
               fontWeight: FontWeight.w500,
             ),
           ),
