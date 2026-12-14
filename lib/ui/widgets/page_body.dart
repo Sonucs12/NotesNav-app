@@ -8,12 +8,10 @@ class PageBody extends StatelessWidget {
   const PageBody({
     super.key,
     required this.title,
-    required this.subtitle,
     required this.children,
   });
 
   final String title;
-  final String subtitle;
   final List<Widget> children;
 
   @override
@@ -34,23 +32,7 @@ class PageBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: UiSpacing.pageGap,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          textAlign: TextAlign.start,
-                          style: text.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
                   ...children,
                 ],
               ),

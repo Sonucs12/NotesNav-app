@@ -31,7 +31,6 @@ class PurchasesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageBody(
       title: 'My Purchases',
-      subtitle: 'Premium notes unlocked for your NotesNav account.',
       children: [
         if (userEmail == null)
           SectionCard(

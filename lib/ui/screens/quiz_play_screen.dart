@@ -135,7 +135,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       body: _loading
           ? const PageBody(
               title: 'Loading Quiz',
-              subtitle: 'Preparing questions...',
               children: [
                 SkeletonBox(height: 8, radius: 8),
                 SkeletonSectionList(count: 4),
@@ -157,7 +156,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
     return PageBody(
       title: 'Question ${_current + 1} of ${_questions.length}',
-      subtitle: widget.quiz.subject.isNotEmpty ? widget.quiz.subject : 'Quiz',
       children: [
         LinearProgressIndicator(
           value: (_current + 1) / _questions.length,
@@ -239,7 +237,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
     return PageBody(
       title: 'Quiz Completed',
-      subtitle: widget.quiz.title,
       children: [
         SectionCard(
           icon: Icons.emoji_events_outlined,

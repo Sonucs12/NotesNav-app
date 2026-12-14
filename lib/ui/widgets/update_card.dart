@@ -76,7 +76,7 @@ class UpdateCard extends StatelessWidget {
         UpdateStatus.checking => 'Checking…',
         UpdateStatus.preparing => 'Preparing…',
         UpdateStatus.downloading => 'Downloading…',
-        UpdateStatus.installing => 'Preparing installation…',
+        UpdateStatus.installing => 'Opening installer…',
         _ => downloaded ? 'Install update' : 'Update now',
       };
       return SectionCard(
@@ -89,9 +89,10 @@ class UpdateCard extends StatelessWidget {
                 '${next.size > 0 ? ' (${_formatMb(next.size)} MB)' : ''}. You have $appBuild.'),
           if (updates.status == UpdateStatus.current)
             const Text('You have the latest version.'),
-          if (downloaded && !downloading)
+          if (updates.message != null)
+            Text(updates.message!)
+          else if (downloaded && !downloading)
             const Text('Download complete. Ready to install.'),
-          if (updates.message != null) Text(updates.message!),
           if (downloading) ...[
             LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)

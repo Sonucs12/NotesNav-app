@@ -23,6 +23,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(query, '');
   });
+  testWidgets('selection sheet options align with its title inset', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showAppSelectSheet<String>(
+          context: context, title: 'Branch',
+          options: const [SelectOption(value: 'cse', label: 'CSE')], selected: null,
+        ),
+        child: const Text('Open'),
+      ),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(find.byType(ListTile)).contentPadding,
+        const EdgeInsets.symmetric(horizontal: 20));
+    await tester.tap(find.text('CSE'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('selectors use the shared card', (tester) async {
     await tester.pumpWidget(MaterialApp(
       theme: appTheme(Brightness.dark),

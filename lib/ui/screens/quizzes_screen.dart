@@ -114,7 +114,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
 
     return PageBody(
       title: 'Quizzes & Practice',
-      subtitle: 'Curated BEU subject quizzes with timed test & practice modes.',
       children: [
         SegmentedButton<String>(
           segments: const [

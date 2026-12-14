@@ -38,7 +38,6 @@ class ProfileScreen extends StatelessWidget {
 
     return PageBody(
       title: 'Profile',
-      subtitle: 'Manage your NotesNav account and academic details.',
       children: [
         SectionCard(
           icon: Icons.person_outline,

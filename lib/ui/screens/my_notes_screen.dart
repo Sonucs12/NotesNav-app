@@ -28,7 +28,6 @@ class MyNotesScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('My Notes & Posts')),
       body: PageBody(
         title: 'My Notes',
-        subtitle: 'Manage your contributed NotesNav posts.',
         children: [
           if (userEmail == null)
             SectionCard(

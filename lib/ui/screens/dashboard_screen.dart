@@ -40,17 +40,8 @@ class DashboardScreen extends StatelessWidget {
             ? userEmail!.split('@').first
             : 'Student';
 
-    final courseLine = [
-      if (profile.branch.isNotEmpty) profile.branch,
-      if (profile.semester.isNotEmpty) profile.semester,
-      if (profile.university.isNotEmpty) profile.university,
-    ].join(' • ');
-
     return PageBody(
       title: 'Welcome, $name',
-      subtitle: courseLine.isNotEmpty
-          ? courseLine
-          : 'Your NotesNav study hub for notes, PYQs, quizzes, and offline reading.',
       children: [
         SectionCard(
           icon: Icons.dashboard_outlined,

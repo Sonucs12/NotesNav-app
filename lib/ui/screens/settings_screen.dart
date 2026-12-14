@@ -20,7 +20,6 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageBody(
       title: 'Settings',
-      subtitle: 'Customize app appearance and check for updates.',
       children: [
         ListenableBuilder(
           listenable: settings,

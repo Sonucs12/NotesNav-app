@@ -85,13 +85,26 @@ class UpdateController extends ChangeNotifier {
     update = next;
   }
 
-  Future<void> check({bool quiet = false}) async {
-    if (busy || !_enabled || _disposed) return;
+  Future<bool> _checkLatest({required bool quiet}) async {
     _notice = null;
     _set(UpdateStatus.checking);
     try {
       await _refresh();
-      if (_disposed) return;
+      return !_disposed;
+    } catch (e) {
+      if (!quiet) {
+        _notice = friendlyError(e, fallback: 'Could not check for updates. Try again.');
+      }
+      _set(quiet ? (update == null ? UpdateStatus.idle : UpdateStatus.available)
+          : UpdateStatus.failed);
+      return false;
+    }
+  }
+
+  Future<void> check({bool quiet = false}) async {
+    if (busy || !_enabled || _disposed) return;
+    if (!await _checkLatest(quiet: quiet)) return;
+    try {
       final next = update;
       if (next != null && !hasDownloadedUpdate) {
         final cached = await _cacheLookup(next);
@@ -117,16 +130,7 @@ class UpdateController extends ChangeNotifier {
     required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
   }) async {
     if (busy || _disposed || !_enabled) return;
-    _notice = null;
-    _set(UpdateStatus.checking);
-    try {
-      await _refresh();
-      if (_disposed) return;
-    } catch (e) {
-      _notice = friendlyError(e, fallback: 'Could not check for the latest update. Try again.');
-      _set(UpdateStatus.failed);
-      return;
-    }
+    if (!await _checkLatest(quiet: false)) return;
     final next = update;
     if (next == null) {
       _set(UpdateStatus.current);

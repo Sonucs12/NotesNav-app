@@ -186,7 +186,6 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
 
     return PageBody(
       title: 'Quick Search',
-      subtitle: 'Browse notes and PYQs quickly.',
       children: [
         if (_loadingHierarchy && _universities.isEmpty)
           const SkeletonCourseForm()
@@ -236,6 +235,10 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
           icon: Icons.menu_book_outlined,
           title: selectedSubject?.name ?? 'Results',
           children: [
+            AppSearchField(
+              hintText: 'Filter by title...',
+              onChanged: (v) => setState(() => _search = v),
+            ),
             SegmentedButton<String>(
               segments: [
                 ButtonSegment(value: 'notes', label: Text('Notes (${notesList.length})')),
@@ -244,10 +247,6 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               selected: {_kindFilter},
               showSelectedIcon: false,
               onSelectionChanged: (value) => setState(() => _kindFilter = value.first),
-            ),
-            AppSearchField(
-              hintText: 'Filter by title...',
-              onChanged: (v) => setState(() => _search = v),
             ),
             if (_loadingNotes)
               const SkeletonSectionList()

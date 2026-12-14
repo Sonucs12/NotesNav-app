@@ -48,22 +48,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  DateTime? _lastUpdateCheck;
-
-  void _refreshUpdates() {
-    if (_updates.busy) return;
-    _lastUpdateCheck = DateTime.now();
-    unawaited(_updates.check(quiet: true));
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        (_lastUpdateCheck == null || DateTime.now().difference(_lastUpdateCheck!) >= const Duration(minutes: 5))) {
-      _refreshUpdates();
-    }
-  }
+class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
   final _offline = OfflinePdfService();
   late final _updates = UpdateController(widget.settings);
@@ -71,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _index = 0;
   User? _user = FirebaseAuth.instance.currentUser;
   StreamSubscription<User?>? _authSub;
+  Future<void>? _accountLoad;
 
   UserProfileData _profile = const UserProfileData();
   Set<String> _purchasedIds = const {};
@@ -86,20 +72,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _refreshUpdates();
+    unawaited(_updates.check(quiet: true));
     _loadOffline();
-    _loadUserData();
+    // Firebase sends the initial session and later sign-in/sign-out changes.
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
-      if (!mounted) return;
-      setState(() => _user = user);
-      _loadUserData();
+      unawaited(_syncAccount(user));
     });
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _authSub?.cancel();
     _updates.dispose();
     super.dispose();
@@ -112,6 +94,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _offlineItems = items;
       _offlineIds = items.map((e) => e.id).toSet();
     });
+  }
+
+  Future<void> _syncAccount(User? user) {
+    if (!mounted) return Future<void>.value();
+    if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
+    setState(() {
+      _user = user;
+      _profile = const UserProfileData();
+      _purchasedIds = const {};
+      _purchasedNotes = const [];
+      _myPosts = const [];
+      _loadingPurchases = false;
+      _loadingPosts = false;
+    });
+    return _accountLoad = _loadUserData();
   }
 
   Future<void> _loadUserData() async {
@@ -130,9 +127,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     try {
       final profile = await _repo.getUserProfile(uid);
-      if (mounted) setState(() => _profile = profile);
+      if (mounted && _user?.uid == uid) setState(() => _profile = profile);
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load your profile. Try again.');
+      if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load your profile. Try again.');
     }
   }
 
@@ -155,16 +152,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _loadingPurchases = true);
     try {
       final notes = await _repo.getPurchasedNotes(uid);
-      if (mounted) {
+      if (mounted && _user?.uid == uid) {
         setState(() {
           _purchasedNotes = notes;
           _purchasedIds = notes.map((n) => n.id).toSet();
         });
       }
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load purchases. Try again.');
+      if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load purchases. Try again.');
     } finally {
-      if (mounted) setState(() => _loadingPurchases = false);
+      if (mounted && _user?.uid == uid) setState(() => _loadingPurchases = false);
     }
   }
 
@@ -177,11 +174,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _loadingPosts = true);
     try {
       final posts = await _repo.getUserPosts(uid);
-      if (mounted) setState(() => _myPosts = posts);
+      if (mounted && _user?.uid == uid) setState(() => _myPosts = posts);
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load your notes. Try again.');
+      if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load your notes. Try again.');
     } finally {
-      if (mounted) setState(() => _loadingPosts = false);
+      if (mounted && _user?.uid == uid) setState(() => _loadingPosts = false);
     }
   }
 
@@ -201,8 +198,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
     );
     if (result?.signedIn == true && mounted) {
-      await _loadUserData();
-      if (result!.isNewUser && mounted) {
+      await _syncAccount(FirebaseAuth.instance.currentUser);
+      if (result!.isNewUser && mounted && _user != null) {
         setState(() => _index = 5);
         await showProfileEditSheet(
           context: context,
@@ -381,7 +378,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         profile: _profile,
         onSaveProfile: _saveProfile,
         onOpenLogin: () => _openAuth(),
-        onAuthChanged: _loadUserData,
+        onAuthChanged: () => unawaited(_syncAccount(FirebaseAuth.instance.currentUser)),
       ),
       SettingsScreen(
         settings: widget.settings,
@@ -397,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         actionsPadding: const EdgeInsets.only(right: 8),
         title: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 10,
+          spacing: 6,
           children: [
             const NotesNavLogo(size: 32),
             Flexible(

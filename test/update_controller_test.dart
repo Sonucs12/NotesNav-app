@@ -82,6 +82,14 @@ void main() {
     expect(downloads, 0);
     expect(updates.status, UpdateStatus.current);
   });
+  test('startup and manual update checks use the same release lookup', () async {
+    await updates.check(quiet: true);
+    expect(lookups, 1);
+    latest = UpdateInfo(100, Uri.https('github.com', '/new'), 4, null);
+    await updates.check();
+    expect(lookups, 2);
+    expect(updates.update?.build, 100);
+  });
   test('quiet startup check suppresses error notices', () async {
     lookupFails = true;
     await updates.check(quiet: true);

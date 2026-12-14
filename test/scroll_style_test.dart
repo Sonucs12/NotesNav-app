@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       scrollBehavior: const AppScrollBehavior(),
       home: const Scaffold(body: PageBody(
-        title: 'Settings', subtitle: '', children: [],
+        title: 'Settings', children: [],
       )),
     ));
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable));

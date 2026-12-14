@@ -39,7 +39,6 @@ class _AuthScreenState extends State<AuthScreen> {
           webClientId.trim().isEmpty) {
         if (mounted) _showSignInError(
           'Google sign-in is unavailable in this version.',
-          'Missing GOOGLE_WEB_CLIENT_ID',
         );
         return;
       }
@@ -52,7 +51,7 @@ class _AuthScreenState extends State<AuthScreen> {
       }
       final googleAuth = await googleUser.authentication;
       if (googleAuth.idToken == null && googleAuth.accessToken == null) {
-        if (mounted) _showSignInError('Google did not return a sign-in token.', 'Missing credential');
+        if (mounted) _showSignInError('Could not sign in. Try again.');
         return;
       }
       final credential = GoogleAuthProvider.credential(
@@ -75,7 +74,6 @@ class _AuthScreenState extends State<AuthScreen> {
         e.code == 'network-request-failed'
             ? 'Check your internet connection and try again.'
             : 'Google sign-in could not be completed. Try again or contact support.',
-        e.code,
       );
     } on PlatformException catch (e) {
       if (mounted) {
@@ -89,18 +87,16 @@ class _AuthScreenState extends State<AuthScreen> {
               : e.code == 'network_error'
                   ? 'Check your internet connection and try again.'
                   : 'Google sign-in could not be completed. Try again or contact support.',
-          config ? 'Android OAuth configuration' : e.code,
         );
       }
     } catch (_) {
-      if (mounted) _showSignInError('Could not sign in. Try again.', 'Unexpected error');
+      if (mounted) _showSignInError('Could not sign in. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _showSignInError(String message, String code) {
-    // The diagnostic code is not displayed to the user.
+  void _showSignInError(String message) {
     showMessage(context, message, error: true);
   }
 
@@ -132,23 +128,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       Text('NotesNav', style: text.titleLarge),
                     ],
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
-                    children: [
-                      Text(
-                        _isSignUp ? 'Create your account' : 'Welcome back',
-                        style: text.headlineMedium,
-                      ),
-                      Text(
-                        _isSignUp
-                            ? 'Create a NotesNav account with Google.'
-                            : 'Sign in to access your notes and quizzes.',
-                        style: text.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant, height: 1.4,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    _isSignUp ? 'Create your account' : 'Welcome back',
+                    style: text.headlineMedium,
                   ),
                   Card(
                     child: Padding(

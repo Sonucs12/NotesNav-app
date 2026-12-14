@@ -31,7 +31,6 @@ class OfflineScreen extends StatelessWidget {
 
     return PageBody(
       title: 'Offline Library',
-      subtitle: 'Notes saved inside NotesNav private storage for offline reading.',
       children: [
         SectionCard(
           icon: Icons.offline_pin_outlined,

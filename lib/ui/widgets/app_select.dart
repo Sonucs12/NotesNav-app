@@ -45,6 +45,7 @@ Future<T?> showAppSelectSheet<T>({
                   final opt = options[i];
                   final isSelected = opt.value == selected;
                   return ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                     title: Text(
                       opt.label,
                       style: theme.textTheme.bodyMedium?.copyWith(

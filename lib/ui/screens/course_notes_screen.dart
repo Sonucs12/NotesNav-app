@@ -168,11 +168,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.profile;
-    final subtitle = _profileComplete
-        ? [p.university, p.branch, p.semester].join(' • ')
-        : 'Notes and Previous year question papers for your course.';
-
     final query = _search.trim().toLowerCase();
     final grouped = <({HierarchyItem subject, List<PdfNote> notes, List<PdfNote> pyqs})>[];
     for (final s in _subjects) {
@@ -192,7 +187,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
 
     return PageBody(
       title: 'Course Material',
-      subtitle: subtitle,
       children: [
         if (widget.userEmail == null)
           SectionCard(
