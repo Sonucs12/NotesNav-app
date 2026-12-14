@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
+import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
 
 void main() {
   testWidgets('notes and PYQs have distinct icons without pricing labels', (tester) async {
@@ -29,8 +30,11 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.assignment_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.description_outlined), findsNWidgets(2));
+    final icons = tester.widgetList<NoteTypeIcon>(find.byType(NoteTypeIcon)).toList();
+    expect(icons.map((icon) => icon.label), ['NOTES', 'PYQ']);
+    expect(icons.first.labelColor, const Color(0xFFC62828));
+    expect(icons.last.labelColor, const Color(0xFFFFD54F));
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(find.text('Free PDF'), findsNothing);
     expect(find.textContaining('Premium'), findsNothing);

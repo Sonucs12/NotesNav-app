@@ -6,8 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
-import '../widgets/page_body.dart';
-import '../widgets/section_card.dart';
+import '../widgets/google_logo.dart';
 
 class AuthResult {
   const AuthResult({required this.signedIn, required this.isNewUser});
@@ -132,88 +131,193 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final text = theme.textTheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isSignUp ? 'Create Account' : 'Login'),
+        title: Text(_isSignUp ? 'Sign up' : 'Login'),
       ),
-      body: PageBody(
-        title: _isSignUp ? 'Create your account' : 'Login to NotesNav',
-        subtitle: _isSignUp
-            ? 'Takes under a minute. No password to remember.'
-            : 'Pick up where you left off, or start exploring your semester notes.',
-        children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: const NotesNavLogo(size: 56),
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 20,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      const NotesNavLogo(size: 48),
+                      Text('NotesNav', style: text.titleLarge),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        _isSignUp ? 'Create your account' : 'Welcome back',
+                        style: text.headlineMedium,
+                      ),
+                      Text(
+                        _isSignUp
+                            ? 'Create a NotesNav account with Google.'
+                            : 'Sign in to access your notes and quizzes.',
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant, height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [
+                          OutlinedButton(
+                            onPressed: _busy ? null : _continueWithGoogle,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: const Color(0xFF1F1F1F),
+                              disabledBackgroundColor: colors.surfaceContainerHighest,
+                              disabledForegroundColor: colors.onSurfaceVariant,
+                              side: const BorderSide(color: Color(0xFF747775)),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              spacing: 10,
+                              children: [
+                                if (_busy)
+                                  const SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                else
+                                  const GoogleLogo(size: 20),
+                                Flexible(
+                                  child: Text(
+                                    _busy ? 'Connecting…' : 'Continue with Google',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'Use the same Google account as on the NotesNav website.',
+                            style: text.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant, height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            Text(
+                              _isSignUp
+                                  ? 'Already have an account?'
+                                  : "Don't have an account?",
+                              style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() => _isSignUp = !_isSignUp),
+                              child: Text(_isSignUp ? 'Login' : 'Sign up'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 14,
+                        children: [
+                          Text('With your NotesNav account', style: text.titleMedium),
+                          const _AuthBenefit(
+                            icon: Icons.workspace_premium_outlined,
+                            title: 'Access unlocked notes',
+                            description: 'Sync purchased and granted PDFs across web and app.',
+                          ),
+                          const _AuthBenefit(
+                            icon: Icons.school_outlined,
+                            title: 'Personalized quizzes',
+                            description: 'Find quizzes for your branch and semester.',
+                          ),
+                          const _AuthBenefit(
+                            icon: Icons.article_outlined,
+                            title: 'Manage your notes',
+                            description: 'View and manage your shared notes and posts.',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          SectionCard(
-            icon: Icons.login,
-            title: _isSignUp ? 'Sign up with Google' : 'Sign in with Google',
+        ),
+      ),
+    );
+  }
+}
+
+class _AuthBenefit extends StatelessWidget {
+  const _AuthBenefit({
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        Icon(icon, color: theme.colorScheme.primary, size: 24),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 3,
             children: [
-              FilledButton.icon(
-                onPressed: _busy ? null : _continueWithGoogle,
-                icon: _busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.g_mobiledata, size: 26),
-                label: Text(
-                  _busy
-                      ? (_isSignUp ? 'Signing up...' : 'Signing in...')
-                      : 'Continue with Google',
-                ),
-              ),
-              Text(
-                _isSignUp
-                    ? 'Your profile is ready the moment you sign in.'
-                    : 'One tap, no password to remember.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
+              Text(title, style: theme.textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w600, height: 1.3,
+              )),
+              Text(description, style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant, height: 1.4,
+              )),
             ],
           ),
-          SectionCard(
-            icon: Icons.auto_awesome_outlined,
-            title: 'Why sign in?',
-            children: const [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.workspace_premium_outlined),
-                title: Text('Sync Purchased & Granted PDFs'),
-                subtitle: Text('Access your unlocked notes across Web & Mobile.'),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.school_outlined),
-                title: Text('Personalized Quizzes & Profile'),
-                subtitle: Text('Filter quizzes for your branch and semester.'),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.article_outlined),
-                title: Text('Manage Your Notes & Posts'),
-                subtitle: Text('View and manage notes you shared on NotesNav.'),
-              ),
-            ],
-          ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() => _isSignUp = !_isSignUp),
-            child: Text(
-              _isSignUp
-                  ? 'Already have an account? Login'
-                  : "Don't have an account? Sign up",
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

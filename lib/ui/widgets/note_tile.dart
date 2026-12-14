@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import 'note_type_icon.dart';
 
 /// Matches DeviceStream's EntryTile style: ListTile inside a Material 3 list,
 /// with ripple tap and a trailing action button.
@@ -27,32 +28,15 @@ class NoteTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final locked = note.isPremium && !isUnlocked;
 
-    final IconData icon = note.isPyq
-        ? Icons.assignment_outlined
-        : Icons.menu_book_outlined;
-
-    final Color iconColor = locked
-        ? colors.tertiary
-        : isSavedOffline
-            ? colors.primary
-            : colors.onSurfaceVariant;
-
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       mouseCursor: SystemMouseCursors.click,
       hoverColor: colors.onSurface.withValues(alpha: 0.08),
       visualDensity: const VisualDensity(vertical: -1),
-      leading: SizedBox.square(
-        dimension: 44,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: iconColor),
-        ),
-      ),
+      leading: note.isPyq
+          ? const NoteTypeIcon.pyq()
+          : const NoteTypeIcon.notes(),
       title: Text(
         note.title,
         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
