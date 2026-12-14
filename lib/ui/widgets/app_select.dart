@@ -121,8 +121,10 @@ class AppSelectRow<T> extends StatelessWidget {
                     label,
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                      color: options.isEmpty
+                          ? colors.onSurfaceVariant.withValues(alpha: 0.45)
+                          : colors.onSurfaceVariant,
                     ),
                   ),
                   Text(
@@ -132,7 +134,9 @@ class AppSelectRow<T> extends StatelessWidget {
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: colors.onSurface,
+                      color: options.isEmpty
+                          ? colors.onSurfaceVariant.withValues(alpha: 0.45)
+                          : colors.onSurface,
                     ),
                   ),
                 ],
@@ -140,7 +144,9 @@ class AppSelectRow<T> extends StatelessWidget {
             ),
             Icon(
               Icons.keyboard_arrow_down,
-              color: colors.onSurfaceVariant,
+              color: options.isEmpty
+                  ? colors.onSurfaceVariant.withValues(alpha: 0.45)
+                  : colors.onSurfaceVariant,
               size: 20,
             ),
           ],

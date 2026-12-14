@@ -416,7 +416,11 @@ class UserProfileData {
     this.university = '',
     this.branch = '',
     this.semester = '',
+    this.supportQrUrl = '',
     this.whatsapp = '',
+    this.linkedin = '',
+    this.reddit = '',
+    this.youtube = '',
   });
 
   final String displayName;
@@ -426,11 +430,16 @@ class UserProfileData {
   final String university;
   final String branch;
   final String semester;
+  final String supportQrUrl;
   final String whatsapp;
+  final String linkedin;
+  final String reddit;
+  final String youtube;
 
   factory UserProfileData.fromMap(Map<String, dynamic> data) {
     final socials = data['socials'];
-    final whatsapp = socials is Map ? (socials['whatsapp'] as String?)?.trim() ?? '' : '';
+    String social(String key) =>
+        socials is Map ? (socials[key] as String?)?.trim() ?? '' : '';
     return UserProfileData(
       displayName: (data['displayName'] as String?)?.trim() ?? '',
       bio: (data['bio'] as String?)?.trim() ?? '',
@@ -439,7 +448,11 @@ class UserProfileData {
       university: (data['university'] as String?)?.trim() ?? '',
       branch: (data['branch'] as String?)?.trim() ?? '',
       semester: (data['semester'] as String?)?.trim() ?? '',
-      whatsapp: whatsapp,
+      supportQrUrl: (data['supportQrUrl'] as String?)?.trim() ?? '',
+      whatsapp: social('whatsapp'),
+      linkedin: social('linkedin'),
+      reddit: social('reddit'),
+      youtube: social('youtube'),
     );
   }
 
@@ -451,6 +464,12 @@ class UserProfileData {
         'university': university,
         'branch': branch,
         'semester': semester,
-        'socials': {'whatsapp': whatsapp},
+        'supportQrUrl': supportQrUrl,
+        'socials': {
+          'whatsapp': whatsapp,
+          'linkedin': linkedin,
+          'reddit': reddit,
+          'youtube': youtube,
+        },
       };
 }

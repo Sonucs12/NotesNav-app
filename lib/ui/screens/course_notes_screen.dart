@@ -162,6 +162,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     await showProfileEditSheet(
       context: context,
       initial: widget.profile,
+      repo: widget.repo,
       onSave: widget.onSaveProfile,
     );
   }

@@ -177,40 +177,48 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                     .toList(),
                 onChanged: _selectUniversity,
               ),
-              if (_universityId != null)
-                AppSelectRow<String>(
-                  label: 'Branch',
-                  value: _branchId,
-                  placeholder: 'Select branch',
-                  options: _branches
-                      .map((b) => SelectOption(value: b.id, label: b.name))
-                      .toList(),
-                  onChanged: _selectBranch,
-                ),
-              if (_branchId != null)
-                AppSelectRow<String>(
-                  label: 'Semester',
-                  value: _semesterId,
-                  placeholder: 'Select semester',
-                  options: _semesters
-                      .map((s) => SelectOption(value: s.id, label: s.name))
-                      .toList(),
-                  onChanged: _selectSemester,
-                ),
-              if (_semesterId != null)
-                AppSelectRow<String>(
-                  label: 'Subject',
-                  value: _subjectId,
-                  placeholder: 'Select subject',
-                  options: _subjects
-                      .map((s) => SelectOption(value: s.id, label: s.name))
-                      .toList(),
-                  onChanged: _selectSubject,
-                ),
+              AppSelectRow<String>(
+                label: 'Branch',
+                value: _branchId,
+                placeholder: 'Select branch',
+                options: _branches
+                    .map((b) => SelectOption(value: b.id, label: b.name))
+                    .toList(),
+                onChanged: _selectBranch,
+              ),
+              AppSelectRow<String>(
+                label: 'Semester',
+                value: _semesterId,
+                placeholder: 'Select semester',
+                options: _semesters
+                    .map((s) => SelectOption(value: s.id, label: s.name))
+                    .toList(),
+                onChanged: _selectSemester,
+              ),
+              AppSelectRow<String>(
+                label: 'Subject',
+                value: _subjectId,
+                placeholder: 'Select subject',
+                options: _subjects
+                    .map((s) => SelectOption(value: s.id, label: s.name))
+                    .toList(),
+                onChanged: _selectSubject,
+              ),
             ],
           ),
         ],
-        if (_subjectId != null)
+        if (_subjectId == null)
+          const SectionCard(
+            icon: Icons.menu_book_outlined,
+            title: 'Results',
+            children: [
+              EmptyState(
+                Icons.description_outlined,
+                'Select a subject to see its notes and PYQs.',
+              ),
+            ],
+          )
+        else
           SectionCard(
           icon: Icons.menu_book_outlined,
           title: selectedSubject?.name ?? 'Results',

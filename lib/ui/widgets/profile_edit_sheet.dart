@@ -1,117 +1,316 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../services/notes_repository.dart';
 import 'app_bottom_sheet.dart';
-import 'messages.dart';
+import 'app_select.dart';
 
 Future<void> showProfileEditSheet({
   required BuildContext context,
   required UserProfileData initial,
+  required NotesRepository repo,
   required Future<void> Function(UserProfileData updated) onSave,
 }) {
-  final name = TextEditingController(text: initial.displayName);
-  final university = TextEditingController(text: initial.university);
-  final branch = TextEditingController(text: initial.branch);
-  final semester = TextEditingController(text: initial.semester);
-  final location = TextEditingController(text: initial.location);
-  final bio = TextEditingController(text: initial.bio);
-  final whatsapp = TextEditingController(text: initial.whatsapp);
-  var saving = false;
-
   return showAppBottomSheet<void>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          MediaQuery.viewInsetsOf(ctx).bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          physics: const ClampingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              const SheetHeading(title: 'Edit profile', icon: Icons.edit_outlined),
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(labelText: 'Display Name'),
-              ),
-              TextField(
-                controller: university,
-                decoration: const InputDecoration(labelText: 'University'),
-              ),
-              Row(
-                spacing: 10,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: branch,
-                      decoration: const InputDecoration(labelText: 'Branch'),
-                    ),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      controller: semester,
-                      decoration: const InputDecoration(labelText: 'Semester'),
-                    ),
-                  ),
-                ],
-              ),
-              TextField(
-                controller: location,
-                decoration: const InputDecoration(labelText: 'Location / City'),
-              ),
-              TextField(
-                controller: whatsapp,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'WhatsApp Number'),
-              ),
-              TextField(
-                controller: bio,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Bio'),
-              ),
-              FilledButton.icon(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        setModalState(() => saving = true);
-                        try {
-                          await onSave(
-                            UserProfileData(
-                              displayName: name.text.trim(),
-                              university: university.text.trim(),
-                              branch: branch.text.trim(),
-                              semester: semester.text.trim(),
-                              location: location.text.trim(),
-                              bio: bio.text.trim(),
-                              whatsapp: whatsapp.text.trim(),
-                              website: initial.website,
-                            ),
-                          );
-                          if (ctx.mounted) Navigator.pop(ctx);
-                        } catch (e) {
-                          if (ctx.mounted) showError(ctx, e, fallback: 'Could not save your profile. Try again.');
-                        } finally {
-                          if (ctx.mounted) setModalState(() => saving = false);
-                        }
-                      },
-                icon: saving
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_outlined),
-                label: Text(saving ? 'Saving...' : 'Save Profile'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    builder: (ctx) => _ProfileEditSheetBody(
+      initial: initial,
+      repo: repo,
+      onSave: onSave,
     ),
   );
+}
+
+class _ProfileEditSheetBody extends StatefulWidget {
+  const _ProfileEditSheetBody({
+    required this.initial,
+    required this.repo,
+    required this.onSave,
+  });
+
+  final UserProfileData initial;
+  final NotesRepository repo;
+  final Future<void> Function(UserProfileData updated) onSave;
+
+  @override
+  State<_ProfileEditSheetBody> createState() => _ProfileEditSheetBodyState();
+}
+
+class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
+  late final _name = TextEditingController(text: widget.initial.displayName);
+  late final _bio = TextEditingController(text: widget.initial.bio);
+  late final _location = TextEditingController(text: widget.initial.location);
+  late final _website = TextEditingController(text: widget.initial.website);
+  late final _supportQr = TextEditingController(text: widget.initial.supportQrUrl);
+  late final _whatsapp = TextEditingController(text: widget.initial.whatsapp);
+  late final _linkedin = TextEditingController(text: widget.initial.linkedin);
+  late final _reddit = TextEditingController(text: widget.initial.reddit);
+  late final _youtube = TextEditingController(text: widget.initial.youtube);
+
+  List<HierarchyItem> _universities = const [];
+  List<HierarchyItem> _branches = const [];
+  List<HierarchyItem> _semesters = const [];
+
+  late String _university = widget.initial.university;
+  late String _branch = widget.initial.branch;
+  late String _semester = widget.initial.semester;
+
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEducationOptions();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _bio.dispose();
+    _location.dispose();
+    _website.dispose();
+    _supportQr.dispose();
+    _whatsapp.dispose();
+    _linkedin.dispose();
+    _reddit.dispose();
+    _youtube.dispose();
+    super.dispose();
+  }
+
+  static bool _same(String a, String b) =>
+      a.trim().isNotEmpty && a.trim().toLowerCase() == b.trim().toLowerCase();
+
+  Future<void> _loadEducationOptions() async {
+    try {
+      final unis = await widget.repo.getUniversities();
+      if (!mounted) return;
+      setState(() => _universities = unis);
+
+      final uni = unis.where((u) => _same(u.name, _university)).firstOrNull;
+      if (uni == null) return;
+
+      final branches = await widget.repo.getBranches(uni.id);
+      if (!mounted) return;
+      setState(() => _branches = branches);
+
+      final br = branches.where((b) => _same(b.name, _branch)).firstOrNull;
+      if (br == null) return;
+
+      final sems = await widget.repo.getSemesters(br.id);
+      if (!mounted) return;
+      setState(() => _semesters = sems);
+    } catch (_) {}
+  }
+
+  Future<void> _pickUniversity(String name) async {
+    setState(() {
+      _university = name;
+      _branch = '';
+      _semester = '';
+      _branches = const [];
+      _semesters = const [];
+    });
+    final uni = _universities.where((u) => u.name == name).firstOrNull;
+    if (uni == null) return;
+    final branches = await widget.repo.getBranches(uni.id);
+    if (mounted) setState(() => _branches = branches);
+  }
+
+  Future<void> _pickBranch(String name) async {
+    setState(() {
+      _branch = name;
+      _semester = '';
+      _semesters = const [];
+    });
+    final br = _branches.where((b) => b.name == name).firstOrNull;
+    if (br == null) return;
+    final sems = await widget.repo.getSemesters(br.id);
+    if (mounted) setState(() => _semesters = sems);
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await widget.onSave(
+        UserProfileData(
+          displayName: _name.text.trim(),
+          bio: _bio.text.trim(),
+          website: _website.text.trim(),
+          location: _location.text.trim(),
+          university: _university.trim(),
+          branch: _branch.trim(),
+          semester: _semester.trim(),
+          supportQrUrl: _supportQr.text.trim(),
+          whatsapp: _whatsapp.text.trim(),
+          linkedin: _linkedin.text.trim(),
+          reddit: _reddit.text.trim(),
+          youtube: _youtube.text.trim(),
+        ),
+      );
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: [
+            Text('Edit Profile', style: theme.textTheme.titleLarge),
+            _LabeledField(
+              label: 'Display Name',
+              controller: _name,
+              hint: 'Your name',
+            ),
+            _LabeledField(
+              label: 'Bio',
+              controller: _bio,
+              hint: 'Tell something about yourself',
+              maxLines: 3,
+            ),
+            _LabeledField(
+              label: 'College Name',
+              controller: _location,
+              hint: 'Your College Name',
+            ),
+            _LabeledField(
+              label: 'Website',
+              controller: _website,
+              hint: 'https://',
+              keyboardType: TextInputType.url,
+            ),
+            Text(
+              'Education',
+              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            AppSelectGroup(
+              children: [
+                AppSelectRow<String>(
+                  label: 'University',
+                  value: _university.isEmpty ? null : _university,
+                  placeholder: 'Select university',
+                  options: _universities
+                      .map((u) => SelectOption(value: u.name, label: u.name))
+                      .toList(),
+                  onChanged: _pickUniversity,
+                ),
+                AppSelectRow<String>(
+                  label: 'Branch',
+                  value: _branch.isEmpty ? null : _branch,
+                  placeholder: 'Select branch',
+                  options: _branches
+                      .map((b) => SelectOption(value: b.name, label: b.name))
+                      .toList(),
+                  onChanged: _pickBranch,
+                ),
+                AppSelectRow<String>(
+                  label: 'Semester',
+                  value: _semester.isEmpty ? null : _semester,
+                  placeholder: 'Select semester',
+                  options: _semesters
+                      .map((s) => SelectOption(value: s.name, label: s.name))
+                      .toList(),
+                  onChanged: (v) => setState(() => _semester = v),
+                ),
+              ],
+            ),
+            _LabeledField(
+              label: 'UPI QR Code Image URL',
+              controller: _supportQr,
+              hint: 'https://... (optional)',
+              keyboardType: TextInputType.url,
+            ),
+            Text(
+              'Social Links',
+              style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            _LabeledField(
+              label: 'WhatsApp Number',
+              controller: _whatsapp,
+              hint: 'WhatsApp number',
+              keyboardType: TextInputType.phone,
+            ),
+            _LabeledField(
+              label: 'LinkedIn URL',
+              controller: _linkedin,
+              hint: 'LinkedIn URL',
+              keyboardType: TextInputType.url,
+            ),
+            _LabeledField(
+              label: 'Reddit Username',
+              controller: _reddit,
+              hint: 'Reddit username',
+            ),
+            _LabeledField(
+              label: 'YouTube Channel URL',
+              controller: _youtube,
+              hint: 'YouTube channel URL',
+              keyboardType: TextInputType.url,
+            ),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              icon: _saving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_outlined),
+              label: Text(_saving ? 'Saving...' : 'Save Profile'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.label,
+    required this.controller,
+    required this.hint,
+    this.maxLines = 1,
+    this.keyboardType,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String hint;
+  final int maxLines;
+  final TextInputType? keyboardType;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 6,
+      children: [
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        TextField(
+          controller: controller,
+          maxLines: maxLines,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(hintText: hint),
+        ),
+      ],
+    );
+  }
 }

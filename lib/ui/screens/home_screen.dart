@@ -204,6 +204,7 @@ class _HomeScreenState extends State<HomeScreen> {
         await showProfileEditSheet(
           context: context,
           initial: _profile,
+          repo: _repo,
           onSave: (updated) async {
             await _saveProfile(updated);
             if (mounted) showMessage(context, 'Profile updated.');
@@ -376,6 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ProfileScreen(
         user: _user,
         profile: _profile,
+        repo: _repo,
         onSaveProfile: _saveProfile,
         onOpenLogin: () => _openAuth(),
         onAuthChanged: () => unawaited(_syncAccount(FirebaseAuth.instance.currentUser)),

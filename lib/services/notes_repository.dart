@@ -395,7 +395,13 @@ class NotesRepository {
       'university': profile.university,
       'branch': profile.branch,
       'semester': profile.semester,
-      'socials': {'whatsapp': profile.whatsapp},
+      'supportQrUrl': profile.supportQrUrl,
+      'socials': {
+        'whatsapp': profile.whatsapp,
+        'linkedin': profile.linkedin,
+        'reddit': profile.reddit,
+        'youtube': profile.youtube,
+      },
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
 
