@@ -52,7 +52,7 @@ jobs:
             gradle-${{ runner.os }}-
       - name: Build release APK
         env:
-          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID || vars.GOOGLE_WEB_CLIENT_ID }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           build_apk() {
@@ -129,7 +129,7 @@ jobs:
           path: android
       - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # Publish all variants together; clients download only one.
           if ! gh release create "build-${{ github.run_number }}" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk \
