@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'ui_spacing.dart';
+
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
@@ -18,13 +20,13 @@ class SectionCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+        padding: UiSpacing.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
+          spacing: UiSpacing.cardGap,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
               child: Row(
               spacing: 8,
               children: [
@@ -46,7 +48,7 @@ class SectionCard extends StatelessWidget {
               if (child is SectionCardRows)
                 child
               else
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: child),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter), child: child),
           ],
         ),
       ),
@@ -69,7 +71,7 @@ class SectionCardRows extends StatelessWidget {
       for (var i = 0; i < children.length; i++) ...[
         if (dividers && i > 0)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
             child: Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant),
           ),
         children[i],

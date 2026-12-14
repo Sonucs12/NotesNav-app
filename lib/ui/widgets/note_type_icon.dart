@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'ui_spacing.dart';
+
 /// The same document icon for notes and question papers.
 /// Pass the label and its colors to reuse the component for either type.
 class NoteTypeIcon extends StatelessWidget {
@@ -8,10 +10,10 @@ class NoteTypeIcon extends StatelessWidget {
     required this.label,
     required this.labelColor,
     required this.labelTextColor,
-    this.size = 44,
+    this.size = UiSpacing.noteIconSize,
   });
 
-  const NoteTypeIcon.notes({Key? key, double size = 44})
+  const NoteTypeIcon.notes({Key? key, double size = UiSpacing.noteIconSize})
       : this(
           key: key,
           label: 'NOTES',
@@ -20,7 +22,7 @@ class NoteTypeIcon extends StatelessWidget {
           size: size,
         );
 
-  const NoteTypeIcon.pyq({Key? key, double size = 44})
+  const NoteTypeIcon.pyq({Key? key, double size = UiSpacing.noteIconSize})
       : this(
           key: key,
           label: 'PYQ',

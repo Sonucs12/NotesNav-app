@@ -39,7 +39,9 @@ class SheetHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = compact ? theme.textTheme.titleMedium : theme.textTheme.titleLarge;
+    final style = compact
+        ? theme.textTheme.titleMedium?.copyWith(fontSize: 18)
+        : theme.textTheme.titleLarge;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: 10,

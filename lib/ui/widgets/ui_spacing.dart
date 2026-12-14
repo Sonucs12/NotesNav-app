@@ -1,0 +1,15 @@
+import 'package:flutter/material.dart';
+
+/// Shared page, card and row spacing. The two row insets retain the original
+/// text alignment but leave room for a rounded hover highlight.
+abstract final class UiSpacing {
+  static const page = EdgeInsets.all(16);
+  static const pageGap = 12.0;
+  static const card = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
+  static const cardGap = 10.0;
+  static const rowOuter = 8.0;
+  static const rowInner = 8.0;
+  static const rowRadius = 12.0;
+  static const noteIconSize = 38.0;
+  static const actionTarget = 48.0;
+}

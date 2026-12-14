@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_bottom_sheet.dart';
+import 'ui_spacing.dart';
 
 class SelectOption<T> {
   const SelectOption({required this.value, required this.label});
@@ -47,8 +48,9 @@ Future<T?> showAppSelectSheet<T>({
                     title: Text(
                       opt.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                        color: isSelected ? colors.primary : colors.onSurface,
+                        fontWeight: FontWeight.w400,
+                        fontSize: 15,
+                        color: isSelected ? colors.primary : colors.onSurfaceVariant,
                       ),
                     ),
                     trailing: isSelected
@@ -90,7 +92,7 @@ class AppSelectRow<T> extends StatelessWidget {
     final current = options.where((o) => o.value == value).firstOrNull;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter, vertical: 2),
       child: InkWell(
       borderRadius: BorderRadius.circular(12),
       mouseCursor: options.isEmpty ? SystemMouseCursors.basic : SystemMouseCursors.click,
@@ -106,7 +108,7 @@ class AppSelectRow<T> extends StatelessWidget {
               if (picked != null && context.mounted) onChanged(picked);
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
         child: Row(
           children: [
             Expanded(
@@ -116,7 +118,9 @@ class AppSelectRow<T> extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: theme.textTheme.labelSmall?.copyWith(
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
                       color: colors.onSurfaceVariant,
                     ),
                   ),
@@ -125,10 +129,9 @@ class AppSelectRow<T> extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: current != null
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w400,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],

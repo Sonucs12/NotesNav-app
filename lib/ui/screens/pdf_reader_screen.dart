@@ -183,7 +183,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.note.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        toolbarHeight: 64,
+        titleSpacing: 4,
+        title: Text(
+          widget.note.title,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700, height: 1.2,
+          ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           if (_saving)
             const Padding(

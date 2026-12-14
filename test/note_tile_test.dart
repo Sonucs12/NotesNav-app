@@ -34,6 +34,8 @@ void main() {
     final icons = tester.widgetList<NoteTypeIcon>(find.byType(NoteTypeIcon)).toList();
     expect(icons.map((icon) => icon.label), ['NOTES', 'PYQ']);
     expect(icons.first.labelColor, const Color(0xFFC62828));
+    expect(icons.first.size, 38);
+    expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w400);
     expect(icons.last.labelColor, const Color(0xFFFFD54F));
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(find.text('Free PDF'), findsNothing);

@@ -38,7 +38,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
           webClientId.trim().isEmpty) {
         if (mounted) _showSignInError(
-          'Google sign-in is not configured for this build. Please install a configured update.',
+          'Google sign-in is unavailable in this version. Please update the app once sign-in is configured.',
           'Missing GOOGLE_WEB_CLIENT_ID',
         );
         return;
@@ -108,7 +108,7 @@ class _AuthScreenState extends State<AuthScreen> {
           spacing: 10,
           children: [
             Icon(Icons.error_outline, color: Theme.of(context).colorScheme.primary),
-            const Expanded(child: Text('Sign-in failed')),
+            Expanded(child: Text('Sign-in failed', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurface))),
           ],
         ),
         content: Column(
@@ -309,7 +309,7 @@ class _AuthBenefit extends StatelessWidget {
             spacing: 3,
             children: [
               Text(title, style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600, height: 1.3,
+                fontWeight: FontWeight.w400, height: 1.3,
               )),
               Text(description, style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant, height: 1.4,
