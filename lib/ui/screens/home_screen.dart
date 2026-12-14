@@ -433,10 +433,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       .toList(),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: IndexedStack(index: _index, children: pages)),
+                Expanded(child: IndexedStack(sizing: StackFit.expand, index: _index, children: pages)),
               ],
             )
-          : IndexedStack(index: _index, children: pages),
+          : IndexedStack(sizing: StackFit.expand, index: _index, children: pages),
       bottomNavigationBar: wide
           ? null
           : _ScrollableBottomNav(

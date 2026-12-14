@@ -1,0 +1,23 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/models/note_models.dart';
+import 'package:notesnav_app/ui/widgets/quiz_list_row.dart';
+
+void main() {
+  testWidgets('compact quiz row shows subject, title, details and opens quiz', (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+      child: SizedBox(width: 280, child: QuizListRow(
+        quiz: const QuizMetadata(id: 'q', title: 'Artificial Intelligence Unit 1',
+          subject: 'Artificial Intelligence', totalQuestions: 20, durationMinutes: 15),
+        onTap: () => opened = true,
+      )),
+    ))));
+    expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+    expect(find.text('Artificial Intelligence Unit 1'), findsOneWidget);
+    expect(find.text('20 questions • 15 min • Medium'), findsOneWidget);
+    await tester.tap(find.text('Artificial Intelligence Unit 1'));
+    expect(opened, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+}

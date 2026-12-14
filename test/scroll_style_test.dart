@@ -14,7 +14,14 @@ void main() {
     final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
     expect(scroll.position.physics.shouldAcceptUserOffset(scroll.position), isTrue);
     expect(find.byType(SmoothScroll), findsOneWidget);
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 60));
+    expect(tester.getSize(find.byType(SingleChildScrollView)).height,
+        tester.getSize(find.byType(Scaffold)).height);
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(SingleChildScrollView)));
+    await gesture.moveBy(const Offset(0, 150));
+    await tester.pump();
+    expect(tester.getSize(find.byType(SingleChildScrollView)).height,
+        tester.getSize(find.byType(Scaffold)).height);
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });

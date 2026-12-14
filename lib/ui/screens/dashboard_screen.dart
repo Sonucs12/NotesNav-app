@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/ui_spacing.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
@@ -55,9 +56,12 @@ class DashboardScreen extends StatelessWidget {
           icon: Icons.dashboard_outlined,
           title: 'Your Dashboard',
           children: [
+            SectionCardRows(children: [
             ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+              minTileHeight: 52,
               leading: CircleAvatar(
+                radius: 18,
                 backgroundColor: theme.colorScheme.primaryContainer,
                 child: Icon(Icons.search, color: theme.colorScheme.onPrimaryContainer),
               ),
@@ -66,8 +70,10 @@ class DashboardScreen extends StatelessWidget {
               onTap: onOpenQuickSearch,
             ),
             ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+              minTileHeight: 52,
               leading: CircleAvatar(
+                radius: 18,
                 backgroundColor: theme.colorScheme.secondaryContainer,
                 child: Icon(Icons.emoji_events_outlined, color: theme.colorScheme.onSecondaryContainer),
               ),
@@ -76,8 +82,10 @@ class DashboardScreen extends StatelessWidget {
               onTap: onOpenQuizzes,
             ),
             ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+              minTileHeight: 52,
               leading: CircleAvatar(
+                radius: 18,
                 backgroundColor: theme.colorScheme.tertiaryContainer,
                 child: Icon(Icons.description_outlined, color: theme.colorScheme.onTertiaryContainer),
               ),
@@ -86,8 +94,10 @@ class DashboardScreen extends StatelessWidget {
               onTap: onOpenMyNotes,
             ),
             ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+              minTileHeight: 52,
               leading: CircleAvatar(
+                radius: 18,
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 child: const Icon(Icons.library_books_outlined),
               ),
@@ -96,8 +106,10 @@ class DashboardScreen extends StatelessWidget {
               onTap: onOpenOffline,
             ),
             ListTile(
-              contentPadding: EdgeInsets.zero,
+              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+              minTileHeight: 52,
               leading: CircleAvatar(
+                radius: 18,
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 child: const Icon(Icons.person_outline),
               ),
@@ -105,6 +117,7 @@ class DashboardScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenProfile,
             ),
+            ]),
           ],
         ),
       ],

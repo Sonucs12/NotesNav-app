@@ -8,6 +8,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/quiz_sheets.dart';
+import '../widgets/quiz_list_row.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
 import 'quiz_play_screen.dart';
@@ -197,41 +198,30 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               else if (filtered.isEmpty)
                 const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
               else
-                Column(
-                  children: filtered
-                      .map(
-                        (q) => ListTile(
-                          leading: const Icon(Icons.quiz_outlined),
-                          title: Text(q.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                            [
-                              if (q.subject.isNotEmpty) q.subject,
-                              '${q.totalQuestions} Qs',
-                              '${q.durationMinutes} min',
-                              q.difficulty,
-                            ].join(' • '),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => showQuizDetailSheet(
-                            context: context,
-                            quiz: q,
-                            onStartQuiz: (mode) {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => QuizPlayScreen(
-                                    quiz: q,
-                                    mode: mode,
-                                    repo: widget.repo,
-                                    attempts: _attemptService,
-                                    onCompleted: _reloadAttempts,
-                                  ),
+                SectionCardRows(
+                  children: [
+                    for (final q in filtered)
+                      QuizListRow(
+                        quiz: q,
+                        onTap: () => showQuizDetailSheet(
+                          context: context,
+                          quiz: q,
+                          onStartQuiz: (mode) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => QuizPlayScreen(
+                                  quiz: q,
+                                  mode: mode,
+                                  repo: widget.repo,
+                                  attempts: _attemptService,
+                                  onCompleted: _reloadAttempts,
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            );
+                          },
                         ),
-                      )
-                      .toList(),
+                      ),
+                  ],
                 ),
             ],
           ),
