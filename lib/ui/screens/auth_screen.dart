@@ -33,15 +33,18 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _continueWithGoogle() async {
     if (_busy) return;
     setState(() => _busy = true);
+    var stage = 'configuration';
     try {
       const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
           webClientId.trim().isEmpty) {
         if (mounted) _showSignInError(
           'Google sign-in is unavailable in this version.',
+          diagnostic: 'configuration/missing-web-client-id',
         );
         return;
       }
+      stage = 'account-selection';
       final googleUser = await GoogleSignIn(
         serverClientId: webClientId.trim().isEmpty ? null : webClientId.trim(),
       ).signIn();
@@ -49,15 +52,18 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) showMessage(context, 'Google sign-in was canceled.');
         return;
       }
+      stage = 'google-token';
       final googleAuth = await googleUser.authentication;
       if (googleAuth.idToken == null && googleAuth.accessToken == null) {
-        if (mounted) _showSignInError('Could not sign in. Try again.');
+        if (mounted) _showSignInError('Could not sign in. Try again.',
+            diagnostic: 'google-token/missing-token');
         return;
       }
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
+      stage = 'firebase-auth';
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final isNewUser = result.additionalUserInfo?.isNewUser ?? false;
       if (mounted) {
@@ -74,10 +80,12 @@ class _AuthScreenState extends State<AuthScreen> {
         e.code == 'network-request-failed'
             ? 'Check your internet connection and try again.'
             : 'Google sign-in could not be completed. Try again or contact support.',
+        diagnostic: '$stage/firebase/${e.code}',
       );
     } on PlatformException catch (e) {
       if (mounted) {
         final details = e.message ?? '';
+        final status = RegExp(r'ApiException:\s*(\d+)').firstMatch(details)?.group(1);
         if (e.code == 'sign_in_canceled') return;
         final config = details.contains('10:') || details.contains('DEVELOPER_ERROR') ||
             details.contains('12500') || e.code == 'developer_error';
@@ -87,17 +95,22 @@ class _AuthScreenState extends State<AuthScreen> {
               : e.code == 'network_error'
                   ? 'Check your internet connection and try again.'
                   : 'Google sign-in could not be completed. Try again or contact support.',
+          diagnostic: '$stage/google/${e.code}${status == null ? '' : '/$status'}',
         );
       }
-    } catch (_) {
-      if (mounted) _showSignInError('Could not sign in. Try again.');
+    } catch (e) {
+      if (mounted) _showSignInError('Could not sign in. Try again.',
+          diagnostic: '$stage/${e.runtimeType}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _showSignInError(String message) {
-    showMessage(context, message, error: true);
+  void _showSignInError(String message, {required String diagnostic}) {
+    // Show only short error codes, never raw provider messages, tokens or email.
+    final safeCode = diagnostic.replaceAll(RegExp(r'[^a-zA-Z0-9_./-]'), '_');
+    const build = int.fromEnvironment('BUILD');
+    showMessage(context, '$message\nCode: $safeCode (build $build)', error: true);
   }
 
   @override
