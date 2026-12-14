@@ -1,0 +1,39 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/models/note_models.dart';
+import 'package:notesnav_app/ui/widgets/note_tile.dart';
+
+void main() {
+  testWidgets('notes and PYQs have distinct icons without pricing labels', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              NoteTile(
+                note: const PdfNote(id: 'n', title: 'Unit 1'),
+                isUnlocked: true,
+                isSavedOffline: false,
+                onTap: () {},
+              ),
+              NoteTile(
+                note: const PdfNote(
+                  id: 'p', title: '2024 PYQ', isPyq: true, isPremium: true,
+                ),
+                isUnlocked: false,
+                isSavedOffline: false,
+                onTap: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.assignment_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(find.text('Free PDF'), findsNothing);
+    expect(find.textContaining('Premium'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

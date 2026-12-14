@@ -27,23 +27,15 @@ class NoteTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final locked = note.isPremium && !isUnlocked;
 
-    final IconData icon = locked
-        ? Icons.lock_outline
-        : isSavedOffline
-            ? Icons.offline_pin_outlined
-            : Icons.picture_as_pdf_outlined;
+    final IconData icon = note.isPyq
+        ? Icons.assignment_outlined
+        : Icons.menu_book_outlined;
 
     final Color iconColor = locked
         ? colors.tertiary
         : isSavedOffline
             ? colors.primary
             : colors.onSurfaceVariant;
-
-    final parts = <String>[
-      if (note.isPremium) locked ? 'Premium ₹${note.price}' : 'Unlocked',
-      if (!note.isPremium) 'Free PDF',
-      if (isSavedOffline) 'Saved offline',
-    ];
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -69,9 +61,8 @@ class NoteTile extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(parts.join(' • ')),
       trailing: locked
-          ? const Icon(Icons.chevron_right)
+          ? const Icon(Icons.lock_outline, semanticLabel: 'Locked note')
           : IconButton(
               onPressed: onSaveOffline,
               icon: Icon(

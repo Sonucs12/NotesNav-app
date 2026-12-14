@@ -225,6 +225,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                 ButtonSegment(value: 'pyq', label: Text('PYQs (${pyqsList.length})')),
               ],
               selected: {_kindFilter},
+              showSelectedIcon: false,
               onSelectionChanged: (value) => setState(() => _kindFilter = value.first),
             ),
             AppSearchField(
@@ -240,7 +241,6 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               )
             else
               SectionCardRows(
-                dividers: true,
                 children: filteredNotes.map(_buildTile).toList(),
               ),
           ],

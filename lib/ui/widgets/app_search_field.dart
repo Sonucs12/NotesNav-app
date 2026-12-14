@@ -67,7 +67,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
             ),
             suffixIcon: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _controller,
-              builder: (_, value, _) => value.text.isEmpty
+              builder: (context, value, child) => value.text.isEmpty
                   ? const SizedBox.shrink()
                   : IconButton(
                       tooltip: 'Clear',
