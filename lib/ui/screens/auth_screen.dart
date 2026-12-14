@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../widgets/messages.dart';
@@ -33,12 +35,27 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final googleUser = await GoogleSignIn().signIn();
+      const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
+          webClientId.trim().isEmpty) {
+        if (mounted) _showSignInError(
+          'Google sign-in is not configured for this build. Please install a configured update.',
+          'Missing GOOGLE_WEB_CLIENT_ID',
+        );
+        return;
+      }
+      final googleUser = await GoogleSignIn(
+        serverClientId: webClientId.trim().isEmpty ? null : webClientId.trim(),
+      ).signIn();
       if (googleUser == null) {
         if (mounted) showMessage(context, 'Google sign-in was canceled.');
         return;
       }
       final googleAuth = await googleUser.authentication;
+      if (googleAuth.idToken == null && googleAuth.accessToken == null) {
+        if (mounted) _showSignInError('Google did not return a sign-in token.', 'Missing credential');
+        return;
+      }
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
@@ -55,16 +72,60 @@ class _AuthScreenState extends State<AuthScreen> {
         );
       }
     } on FirebaseAuthException catch (e) {
+      if (mounted) _showSignInError(
+        e.code == 'network-request-failed'
+            ? 'Check your internet connection and try again.'
+            : 'Google sign-in could not be completed. Try again or contact support.',
+        e.code,
+      );
+    } on PlatformException catch (e) {
       if (mounted) {
-        showMessage(context, e.message ?? 'Google sign-in failed.');
+        final details = e.message ?? '';
+        if (e.code == 'sign_in_canceled') return;
+        final config = details.contains('10:') || details.contains('DEVELOPER_ERROR') ||
+            details.contains('12500') || e.code == 'developer_error';
+        _showSignInError(
+          config
+              ? 'Google sign-in is not configured correctly for this app version.'
+              : e.code == 'network_error'
+                  ? 'Check your internet connection and try again.'
+                  : 'Google sign-in could not be completed. Try again or contact support.',
+          config ? 'Android OAuth configuration' : e.code,
+        );
       }
-    } catch (e) {
-      if (mounted) {
-        showMessage(context, 'Google sign-in failed. Check SHA-1 & network.');
-      }
+    } catch (_) {
+      if (mounted) _showSignInError('Could not sign in. Try again.', 'Unexpected error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showSignInError(String message, String code) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Row(
+          spacing: 10,
+          children: [
+            Icon(Icons.error_outline, color: Theme.of(context).colorScheme.primary),
+            const Expanded(child: Text('Sign-in failed')),
+          ],
+        ),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text(message),
+            Text(code, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+    );
   }
 
   @override

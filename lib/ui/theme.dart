@@ -43,7 +43,6 @@ ThemeData appTheme(Brightness brightness) {
     hoverColor: colors.onSurface.withValues(alpha: 0.08),
     listTileTheme: ListTileThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      hoverColor: colors.onSurface.withValues(alpha: 0.08),
     ),
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,

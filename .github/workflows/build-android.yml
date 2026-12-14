@@ -36,12 +36,15 @@ jobs:
       - name: Test UI and updater
         run: flutter test
       - name: Build release APK
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID || vars.GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD=${{ github.run_number }} \
             --dart-define=GITHUB_REPO=${{ github.repository }} \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
             --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} \
             --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} \
             --dart-define=FIREBASE_MESSAGING_SENDER_ID=${{ secrets.FIREBASE_MESSAGING_SENDER_ID }} \
@@ -73,6 +76,11 @@ jobs:
             --ks-pass env:PASSWORD --key-pass env:PASSWORD \
             build/app/outputs/flutter-apk/app-release.apk
           echo "signed=true" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Android release certificate (register in Firebase)'
+            echo 'Package: com.example.notesnav_app'
+            "$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -E 'SHA-1 digest|SHA-256 digest'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: NotesNav-Android

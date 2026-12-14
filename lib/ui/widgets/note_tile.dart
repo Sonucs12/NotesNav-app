@@ -49,6 +49,7 @@ class NoteTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       mouseCursor: SystemMouseCursors.click,
+      hoverColor: colors.onSurface.withValues(alpha: 0.08),
       visualDensity: const VisualDensity(vertical: -1),
       leading: SizedBox.square(
         dimension: 44,

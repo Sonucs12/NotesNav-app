@@ -28,3 +28,7 @@ Select your existing NotesNav Firebase project (`NEXT_PUBLIC_FIREBASE_PROJECT_ID
 
 **Option B (Build with `--dart-define` or GitHub Actions Secrets):**
 Pass `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_ANDROID_APP_ID` (and `FIREBASE_IOS_APP_ID` for iOS) via `--dart-define` or GitHub Actions repository secrets (see `.github/workflows/build-android.yml`).
+
+### Google sign-in on Android
+
+In the existing Firebase project, enable Google under Authentication → Sign-in method. Register Android package `com.example.notesnav_app` and the SHA-1 and SHA-256 fingerprints of the permanent release certificate (shown in the GitHub Actions Android job summary after signing). Use the OAuth **Web application** client ID from the same project, not the Android client ID. Set repository Actions variable or secret `GOOGLE_WEB_CLIENT_ID` to that ID (ends in `.apps.googleusercontent.com`), then rebuild. Local builds can pass `--dart-define=GOOGLE_WEB_CLIENT_ID=...`. Do not use a client secret or replace the permanent signing key.
