@@ -62,7 +62,6 @@ class _SetupRequiredScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('NotesNav Setup')),
       body: PageBody(
         title: 'Firebase Setup Required',
-        subtitle: 'Connect this app to your existing NotesNav Firebase project.',
         children: [
           SectionCard(
             icon: Icons.settings_suggest_outlined,
