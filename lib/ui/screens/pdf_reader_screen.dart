@@ -260,6 +260,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       activePath,
                       key: ValueKey('file-$activePath-$_reloadNonce'),
                       params: PdfViewerParams(
+                        // Use normal platform fling physics, not the viewer's
+                        // short default InteractiveViewer inertia. Swipe speed
+                        // controls travel naturally, without a custom multiplier.
+                        scrollPhysics: Theme.of(context).platform == TargetPlatform.android
+                            ? const ClampingScrollPhysics()
+                            : const BouncingScrollPhysics(),
                         errorBannerBuilder: (ctx, error, _, __) {
                           final msg = _friendlyError(error);
                           WidgetsBinding.instance.addPostFrameCallback((_) {
