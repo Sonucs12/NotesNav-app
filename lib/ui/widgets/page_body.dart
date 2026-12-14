@@ -28,8 +28,18 @@ class PageBody extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: text.headlineMedium),
-                  Text(subtitle, style: text.bodyMedium),
+                  Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
+                  if (subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.start,
+                      style: text.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               ...children,

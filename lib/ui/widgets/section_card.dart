@@ -27,7 +27,14 @@ class SectionCard extends StatelessWidget {
               children: [
                 Icon(icon, color: theme.colorScheme.primary),
                 Expanded(
-                  child: Text(title, style: theme.textTheme.titleMedium),
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.start,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      height: 1.3,
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -34,7 +34,7 @@ Future<void> showProfileEditSheet({
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              Text('Edit Profile', style: Theme.of(ctx).textTheme.titleLarge),
+              const SheetHeading(title: 'Edit profile', icon: Icons.edit_outlined),
               TextField(
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Display Name'),

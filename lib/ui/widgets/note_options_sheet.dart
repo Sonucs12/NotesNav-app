@@ -15,7 +15,8 @@ Future<void> showNoteOptionsSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
-    builder: (ctx) => Padding(
+    builder: (ctx) => SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -24,16 +25,16 @@ Future<void> showNoteOptionsSheet({
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              note.title,
-              style: Theme.of(ctx).textTheme.titleMedium,
+            child: SheetHeading(
+              title: note.title,
+              icon: Icons.description_outlined,
+              compact: true,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
           ListTile(
-            leading: Icon(isUnlocked ? Icons.picture_as_pdf : Icons.lock_outline),
-            title: Text(isUnlocked ? 'Open PDF' : 'Unlock Premium Note (₹${note.price})'),
+            leading: Icon(isUnlocked ? Icons.picture_as_pdf_outlined : Icons.lock_outline),
+            title: Text(isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})'),
             onTap: () {
               Navigator.pop(ctx);
               onOpen();
@@ -47,7 +48,7 @@ Future<void> showNoteOptionsSheet({
                     : Icons.download_for_offline_outlined,
               ),
               title: Text(
-                isSavedOffline ? 'Remove Offline Copy' : 'Save Offline in NotesNav',
+                isSavedOffline ? 'Remove offline copy' : 'Save offline',
               ),
               onTap: () {
                 Navigator.pop(ctx);
@@ -56,7 +57,7 @@ Future<void> showNoteOptionsSheet({
             ),
           ListTile(
             leading: const Icon(Icons.copy_outlined),
-            title: const Text('Copy Note Title'),
+            title: const Text('Copy title'),
             onTap: () async {
               await Clipboard.setData(ClipboardData(text: note.title));
               if (ctx.mounted) Navigator.pop(ctx);
@@ -64,6 +65,7 @@ Future<void> showNoteOptionsSheet({
             },
           ),
         ],
+      ),
       ),
     ),
   );

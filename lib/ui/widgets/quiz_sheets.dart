@@ -13,29 +13,21 @@ Future<void> showQuizDetailSheet({
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
-      final colors = theme.colorScheme;
       final meta = [
         if (quiz.subject.isNotEmpty) quiz.subject,
         if (quiz.semester.isNotEmpty) quiz.semester,
         if (quiz.branch.isNotEmpty) quiz.branch,
       ];
 
-      return Padding(
+      return SingleChildScrollView(
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            Row(
-              spacing: 10,
-              children: [
-                Icon(Icons.quiz_outlined, color: colors.primary),
-                Expanded(
-                  child: Text(quiz.title, style: theme.textTheme.titleLarge),
-                ),
-              ],
-            ),
+            SheetHeading(title: quiz.title, icon: Icons.quiz_outlined),
             if (meta.isNotEmpty)
               Text(meta.join(' • '), style: theme.textTheme.bodyMedium),
             if (quiz.description.isNotEmpty)
@@ -67,6 +59,7 @@ Future<void> showQuizDetailSheet({
             ),
           ],
         ),
+        ),
       );
     },
   );
@@ -88,14 +81,15 @@ Future<void> showQuizFilterSheet({
   return showAppBottomSheet<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => Padding(
+      builder: (ctx, setModalState) => SingleChildScrollView(
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 14,
           children: [
-            Text('Filter Quizzes', style: Theme.of(ctx).textTheme.titleLarge),
+            const SheetHeading(title: 'Filter quizzes', icon: Icons.filter_list_outlined),
             AppSelectGroup(
               children: [
                 AppSelectRow<String>(
@@ -153,6 +147,7 @@ Future<void> showQuizFilterSheet({
               ],
             ),
           ],
+        ),
         ),
       ),
     ),

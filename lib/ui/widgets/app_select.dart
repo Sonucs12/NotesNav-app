@@ -32,7 +32,7 @@ Future<T?> showAppSelectSheet<T>({
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(title, style: theme.textTheme.titleMedium),
+              child: SheetHeading(title: title, icon: Icons.list_alt_outlined, compact: true),
             ),
             const Divider(height: 1),
             Flexible(

@@ -28,8 +28,8 @@ class NoteTile extends StatelessWidget {
     final IconData icon = locked
         ? Icons.lock_outline
         : isSavedOffline
-            ? Icons.offline_pin
-            : Icons.picture_as_pdf;
+            ? Icons.offline_pin_outlined
+            : Icons.picture_as_pdf_outlined;
 
     final Color iconColor = locked
         ? colors.tertiary
@@ -58,6 +58,9 @@ class NoteTile extends StatelessWidget {
       ),
       title: Text(
         note.title,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          fontWeight: FontWeight.w600, height: 1.3,
+        ),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -67,7 +70,7 @@ class NoteTile extends StatelessWidget {
           : IconButton(
               onPressed: onSaveOffline,
               icon: Icon(
-                isSavedOffline ? Icons.offline_pin : Icons.download_for_offline_outlined,
+                isSavedOffline ? Icons.offline_pin_outlined : Icons.download_for_offline_outlined,
               ),
               tooltip: isSavedOffline ? 'Saved in app' : 'Save offline in app',
             ),

@@ -117,24 +117,17 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return Padding(
+    return SingleChildScrollView(
+      child: Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          Row(
-            spacing: 10,
-            children: [
-              Icon(Icons.workspace_premium, color: colors.primary),
-              Expanded(
-                child: Text(
-                  'Premium Note • ₹${widget.note.price}',
-                  style: theme.textTheme.titleLarge,
-                ),
-              ),
-            ],
+          SheetHeading(
+            title: 'Premium note • ₹${widget.note.price}',
+            icon: Icons.workspace_premium_outlined,
           ),
           Text(
             widget.note.title,
@@ -142,7 +135,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
           ),
           if (widget.userEmail == null) ...[
             Text(
-              'Sign in with your NotesNav account first so your purchase can be unlocked for your email.',
+              'Sign in to link the purchase to your NotesNav account.',
               style: theme.textTheme.bodyMedium,
             ),
             FilledButton.icon(
@@ -161,9 +154,9 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
                   spacing: 6,
                   children: [
                     Text('How to unlock', style: theme.textTheme.titleSmall),
-                    const Text('1. Tap Pay via UPI (or pay to the UPI ID below).'),
-                    const Text('2. Send your payment screenshot on WhatsApp.'),
-                    const Text('3. Your note unlocks in both Web & Mobile!'),
+                    const Text('1. Pay using UPI.'),
+                    const Text('2. Send the payment screenshot on WhatsApp.'),
+                    const Text('3. Once your purchase is unlocked, access it on web and mobile.'),
                     const SizedBox(height: 4),
                     SelectableText(
                       'UPI ID: ${_info.upiId}',
@@ -201,6 +194,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
             ),
           ],
         ],
+      ),
       ),
     );
   }
