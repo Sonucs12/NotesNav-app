@@ -11,6 +11,7 @@ import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
+import '../widgets/pdf_page_counter.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
@@ -256,10 +257,13 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                   ),
                 )
               : activePath != null
-                  ? PdfViewer.file(
-                      activePath,
+                  ? PdfPageCounter(
                       key: ValueKey('file-$activePath-$_reloadNonce'),
-                      params: PdfViewerParams(
+                      builder: (onReady, onPageChanged) => PdfViewer.file(
+                        activePath,
+                        params: PdfViewerParams(
+                          onViewerReady: onReady,
+                          onPageChanged: onPageChanged,
                         // Use normal platform fling physics, not the viewer's
                         // short default InteractiveViewer inertia. Swipe speed
                         // controls travel naturally, without a custom multiplier.
@@ -288,6 +292,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             ),
                           );
                         },
+                        ),
                       ),
                     )
                   : const EmptyState(

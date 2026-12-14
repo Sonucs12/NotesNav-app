@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:pdfrx/pdfrx.dart';
+
+/// A lightweight, non-interactive page counter for the PDF viewer.
+class PdfPageCounter extends StatefulWidget {
+  const PdfPageCounter({super.key, required this.builder});
+
+  final Widget Function(
+    void Function(PdfDocument, PdfViewerController) onReady,
+    void Function(int?) onPageChanged,
+  ) builder;
+
+  @override
+  State<PdfPageCounter> createState() => _PdfPageCounterState();
+}
+
+class _PdfPageCounterState extends State<PdfPageCounter> {
+  final _pages = ValueNotifier<({int current, int total})?>(null);
+
+  void _onReady(PdfDocument document, PdfViewerController controller) {
+    final total = document.pages.length;
+    final current = controller.pageNumber ?? 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || total <= 0) return;
+      _pages.value = (current: current.clamp(1, total).toInt(), total: total);
+    });
+  }
+
+  void _onPageChanged(int? page) {
+    if (page == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final previous = _pages.value;
+      if (previous == null) return;
+      _pages.value = (
+        current: page.clamp(1, previous.total).toInt(),
+        total: previous.total,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.builder(_onReady, _onPageChanged),
+      Positioned(
+        right: 12,
+        bottom: 12,
+        child: IgnorePointer(
+          child: ValueListenableBuilder<({int current, int total})?>(
+            valueListenable: _pages,
+            builder: (context, pages, child) => pages == null
+                ? const SizedBox.shrink()
+                : PdfPageLabel(current: pages.current, total: pages.total),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class PdfPageLabel extends StatelessWidget {
+  const PdfPageLabel({super.key, required this.current, required this.total});
+
+  final int current;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Page $current of $total',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.inverseSurface.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            '$current / $total',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onInverseSurface,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
