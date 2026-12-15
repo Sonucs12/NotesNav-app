@@ -5,6 +5,12 @@ import 'quiz_ask_ai_button.dart';
 
 enum _OptState { idle, selected, correct, wrong }
 
+// Mobile web uses text-base for both questions and choices. Give the
+// question a small extra emphasis on mobile without enlarging the card gaps.
+const double _questionFontSize = 17;
+const double _optionFontSize = 16;
+const double _optionLineHeight = 1.375;
+
 class QuizQuestionCard extends StatelessWidget {
   const QuizQuestionCard({
     super.key,
@@ -66,6 +72,7 @@ class QuizQuestionCard extends StatelessWidget {
                 text: '${index + 1}',
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: colors.onSurfaceVariant,
+                  fontSize: _questionFontSize,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -73,13 +80,15 @@ class QuizQuestionCard extends StatelessWidget {
                 text: '/$total.  ',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                  fontSize: 14,
                 ),
               ),
               TextSpan(
                 text: question.question,
                 style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: _questionFontSize,
                   fontWeight: FontWeight.w600,
-                  height: 1.35,
+                  height: 1.4,
                   color: colors.onSurface,
                 ),
               ),
@@ -205,7 +214,9 @@ class _OptionRow extends StatelessWidget {
                             softWrap: false,
                             overflow: TextOverflow.clip,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontSize: _optionFontSize,
+                              height: _optionLineHeight,
+                              fontWeight: FontWeight.w600,
                               color: badgeColor,
                             ),
                           ),
@@ -223,7 +234,8 @@ class _OptionRow extends StatelessWidget {
                   text,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: colors.onSurface,
-                    height: 1.35,
+                    fontSize: _optionFontSize,
+                    height: _optionLineHeight,
                   ),
                 ),
               ),

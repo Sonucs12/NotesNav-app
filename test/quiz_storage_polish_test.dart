@@ -15,6 +15,40 @@ const q = QuizQuestionItem(question: 'What is 2 + 2?', optionA: 'Three',
   optionB: 'Four', optionC: 'Five', optionD: 'Six', correct: 'B');
 
 void main() {
+  testWidgets('both quiz modes share readable mobile typography', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const question = QuizQuestionItem(
+      question: 'Which of these statements describes the purpose of an operating system?',
+      optionA: 'Manages hardware resources and provides services for applications.',
+      optionB: 'Four', optionC: 'Five', optionD: 'Six', correct: 'A',
+    );
+    for (final fun in [false, true]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: appTheme(Brightness.dark),
+        home: Scaffold(body: SingleChildScrollView(
+          child: QuizQuestionCard(question: question, index: 0, total: 1,
+            selectedOption: null, isFunMode: fun, revealed: false,
+            onSelectOption: (_) {}),
+        )),
+      ));
+      final questionText = tester.widget<Text>(
+        find.textContaining(question.question, findRichText: true),
+      );
+      final spans = (questionText.textSpan! as TextSpan).children!;
+      final stem = spans.last as TextSpan;
+      expect(stem.style?.fontSize, 17);
+      expect(stem.style?.fontWeight, FontWeight.w600);
+      final option = tester.widget<Text>(find.text(question.optionA));
+      expect(option.style?.fontSize, 16);
+      expect(option.style?.height, 1.375);
+      expect(option.maxLines, isNull);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('strict options toggle without moving the next question', (tester) async {
     int? selected;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
