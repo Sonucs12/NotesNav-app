@@ -1,19 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
-import 'package:google_sign_in/google_sign_in.dart';
 
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
-import '../widgets/google_logo.dart';
+import '../widgets/google_auth_button.dart';
 
-class AuthResult {
-  const AuthResult({required this.signedIn, required this.isNewUser});
-
-  final bool signedIn;
-  final bool isNewUser;
-}
+export '../widgets/google_auth_button.dart' show AuthResult;
 
 /// Dedicated Login / Sign Up screen matching NotesNav Web (`/login` and `/signup`):
 /// Google-only authentication that returns to the previous screen on success.
@@ -29,89 +20,6 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   late bool _isSignUp = widget.initialSignUp;
   bool _busy = false;
-
-  Future<void> _continueWithGoogle() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    var stage = 'configuration';
-    try {
-      const webClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android &&
-          webClientId.trim().isEmpty) {
-        if (mounted) _showSignInError(
-          'Google sign-in is unavailable in this version.',
-          diagnostic: 'configuration/missing-web-client-id',
-        );
-        return;
-      }
-      stage = 'account-selection';
-      final googleUser = await GoogleSignIn(
-        serverClientId: webClientId.trim().isEmpty ? null : webClientId.trim(),
-      ).signIn();
-      if (googleUser == null) {
-        if (mounted) showMessage(context, 'Google sign-in was canceled.');
-        return;
-      }
-      stage = 'google-token';
-      final googleAuth = await googleUser.authentication;
-      if (googleAuth.idToken == null && googleAuth.accessToken == null) {
-        if (mounted) _showSignInError('Could not sign in. Try again.',
-            diagnostic: 'google-token/missing-token');
-        return;
-      }
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-      stage = 'firebase-auth';
-      final result = await FirebaseAuth.instance.signInWithCredential(credential);
-      final isNewUser = result.additionalUserInfo?.isNewUser ?? false;
-      if (mounted) {
-        showMessage(
-          context,
-          _isSignUp ? 'Signed up with Google.' : 'Signed in with Google.',
-        );
-        Navigator.of(context).pop(
-          AuthResult(signedIn: true, isNewUser: isNewUser),
-        );
-      }
-    } on FirebaseAuthException catch (e) {
-      if (mounted) _showSignInError(
-        e.code == 'network-request-failed'
-            ? 'Check your internet connection and try again.'
-            : 'Google sign-in could not be completed. Try again or contact support.',
-        diagnostic: '$stage/firebase/${e.code}',
-      );
-    } on PlatformException catch (e) {
-      if (mounted) {
-        final details = e.message ?? '';
-        final status = RegExp(r'ApiException:\s*(\d+)').firstMatch(details)?.group(1);
-        if (e.code == 'sign_in_canceled') return;
-        final config = details.contains('10:') || details.contains('DEVELOPER_ERROR') ||
-            details.contains('12500') || e.code == 'developer_error';
-        _showSignInError(
-          config
-              ? 'Google sign-in is not configured correctly for this app version.'
-              : e.code == 'network_error'
-                  ? 'Check your internet connection and try again.'
-                  : 'Google sign-in could not be completed. Try again or contact support.',
-          diagnostic: '$stage/google/${e.code}${status == null ? '' : '/$status'}',
-        );
-      }
-    } catch (e) {
-      if (mounted) _showSignInError('Could not sign in. Try again.',
-          diagnostic: '$stage/${e.runtimeType}');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _showSignInError(String message, {required String diagnostic}) {
-    // Show only short error codes, never raw provider messages, tokens or email.
-    final safeCode = diagnostic.replaceAll(RegExp(r'[^a-zA-Z0-9_./-]'), '_');
-    const build = int.fromEnvironment('BUILD');
-    showMessage(context, '$message\nCode: $safeCode (build $build)', error: true);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,36 +60,15 @@ class _AuthScreenState extends State<AuthScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 12,
                         children: [
-                          OutlinedButton(
-                            onPressed: _busy ? null : _continueWithGoogle,
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: const Color(0xFF1F1F1F),
-                              disabledBackgroundColor: colors.surfaceContainerHighest,
-                              disabledForegroundColor: colors.onSurfaceVariant,
-                              side: const BorderSide(color: Color(0xFF747775)),
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 10,
-                              children: [
-                                if (_busy)
-                                  const SizedBox.square(
-                                    dimension: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  )
-                                else
-                                  const GoogleLogo(size: 20),
-                                Flexible(
-                                  child: Text(
-                                    _busy ? 'Connecting…' : 'Continue with Google',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          GoogleAuthButton(
+                            onBusyChanged: (busy) {
+                              if (mounted) setState(() => _busy = busy);
+                            },
+                            onSignedIn: (result) {
+                              showMessage(context, _isSignUp
+                                  ? 'Signed up with Google.' : 'Signed in with Google.');
+                              Navigator.of(context).pop(result);
+                            },
                           ),
                           Text(
                             'Use the same Google account as on the NotesNav website.',

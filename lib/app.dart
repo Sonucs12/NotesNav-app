@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'controllers/settings_controller.dart';
 import 'services/firebase_options.dart';
 import 'ui/screens/home_screen.dart';
+import 'ui/screens/onboarding/onboarding_gate.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/page_body.dart';
 import 'ui/widgets/section_card.dart';
@@ -48,7 +49,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
           _ => ThemeMode.system,
         },
         home: widget.firebaseReady
-            ? HomeScreen(settings: _settings)
+            ? OnboardingGate(child: HomeScreen(settings: _settings))
             : _SetupRequiredScreen(),
       ),
     );

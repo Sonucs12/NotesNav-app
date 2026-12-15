@@ -420,6 +420,21 @@ class NotesRepository {
             : const UserProfileData(),
       );
 
+  /// Onboarding changes only the course fields, never unrelated profile data.
+  Future<void> updateUserEducation(String userId, UserProfileData profile) async {
+    await _db.collection('users').doc(userId).set({
+      'university': profile.university,
+      'branch': profile.branch,
+      'semester': profile.semester,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await _cache.mutate<UserProfileData>(
+      key: 'user-profile:$userId',
+      value: profile,
+      encode: (p) => p.toJson(),
+    );
+  }
+
   Future<void> updateUserProfile(String userId, UserProfileData profile) async {
     await _db.collection('users').doc(userId).set({
       'displayName': profile.displayName,
