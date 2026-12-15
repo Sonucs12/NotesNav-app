@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show Velocity;
 import 'package:flutter/material.dart';
 
 import '../../widgets/notesnav_logo.dart';
@@ -26,35 +27,104 @@ class OnboardingGraphics extends StatefulWidget {
 }
 
 class _OnboardingGraphicsState extends State<OnboardingGraphics>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 3000),
+    with TickerProviderStateMixin {
+  static const _turn = 2 * math.pi;
+  late final AnimationController _entrance = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 880),
   );
+  late final AnimationController _rotation = AnimationController.unbounded(
+    vsync: this, animationBehavior: AnimationBehavior.preserve,
+  );
+  bool _started = false;
+  bool _reduceMotion = false;
+  Offset? _previous;
+  bool _dragging = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _motion.stop();
-      _motion.value = 0;
-    } else if (!_motion.isAnimating) {
-      _motion.repeat(reverse: true);
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion) {
+      _entrance.value = 1;
+      _rotation.stop();
+    } else if (!_started) {
+      _entrance.forward();
     }
+    _started = true;
   }
 
   @override
   void dispose() {
-    _motion.dispose();
+    _entrance.dispose();
+    _rotation.dispose();
     super.dispose();
   }
 
-  static const _positions = [
-    (0.02, 0.10, -0.14),
-    (0.70, 0.04, 0.13),
-    (0.01, 0.55, 0.10),
-    (0.72, 0.57, -0.12),
-    (0.38, 0.77, 0.07),
-  ];
+  // Normalize into the ellipse's own coordinate space. One full drag around
+  // its path makes one full turn, regardless of screen size or aspect ratio.
+  Offset _normalized(Offset point, Rect orbit) => Offset(
+    (point.dx - orbit.center.dx) / orbit.width * 2,
+    (point.dy - orbit.center.dy) / orbit.height * 2,
+  );
+
+  void _stopGlide() {
+    _rotation.stop();
+    _rotation.value %= _turn;
+  }
+
+  void _startDrag(Offset position, Rect orbit) {
+    _stopGlide();
+    _dragging = true;
+    _previous = _normalized(position, orbit);
+  }
+
+  void _updateDrag(Offset position, Rect orbit) {
+    final current = _normalized(position, orbit);
+    final previous = _previous;
+    _previous = current;
+    if (!_dragging || previous == null) return;
+    // Crossing the hub is not a half-turn gesture. Ignore that dead zone.
+    if (current.distance < .25 || previous.distance < .25) return;
+    var delta = math.atan2(current.dy, current.dx) -
+        math.atan2(previous.dy, previous.dx);
+    if (delta > math.pi) delta -= _turn;
+    if (delta < -math.pi) delta += _turn;
+    _rotation.value += delta;
+  }
+
+  void _endDrag(Velocity velocity, Rect orbit) {
+    final point = _previous;
+    _previous = null;
+    _dragging = false;
+    if (_reduceMotion || point == null || point.distance < .25) return;
+    final v = velocity.pixelsPerSecond;
+    final vx = v.dx / (orbit.width / 2);
+    final vy = v.dy / (orbit.height / 2);
+    // The angular component of the actual fling, not the radial component.
+    final omega = ((point.dx * vy - point.dy * vx) /
+        point.distanceSquared).clamp(-10.0, 10.0).toDouble();
+    if (omega.abs() < .12) return;
+    final seconds = (.38 + omega.abs() * .12).clamp(.38, 1.58).toDouble();
+    // This cubic has initial slope 3 and final slope 0, so this travel
+    // begins at the release speed and arrives at a genuine smooth stop.
+    _rotation.animateTo(
+      _rotation.value + omega * seconds / 3,
+      duration: Duration(milliseconds: (seconds * 1000).round()),
+      curve: const Cubic(1 / 3, 1, 2 / 3, 1),
+    );
+  }
+
+  void _cancelDrag() {
+    _previous = null;
+    _dragging = false;
+    _stopGlide();
+  }
+
+  double _entry(int index) {
+    final delay = index * .065;
+    final progress = ((_entrance.value - delay) / .73).clamp(0.0, 1.0).toDouble();
+    return Curves.easeOutCubic.transform(progress);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -62,75 +132,132 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
     return RepaintBoundary(
       child: LayoutBuilder(builder: (context, constraints) {
         final width = math.min(constraints.maxWidth, widget.compact ? 250.0 : 380.0);
-        final height = width * (widget.compact ? .72 : .91);
+        if (width <= 0) return const SizedBox.shrink();
+        final height = width * (widget.compact ? .90 : .98);
+        final tile = width * .25;
+        final tileHeight = math.max(tile * .88, 60.0);
+        final hub = width * (widget.compact ? .32 : .36);
+        final center = Offset(width / 2, height / 2);
+        final orbit = Rect.fromCenter(
+          center: center,
+          width: math.max(width - tile - 16, 1.0),
+          height: math.max(height - tileHeight - 16, 1.0),
+        );
+        final count = widget.features.length;
+        final directions = [
+          Offset(-width * .58, 0),
+          Offset(0, -height * .65),
+          Offset(width * .58, 0),
+          Offset(0, height * .65),
+          Offset(-width * .46, height * .42),
+        ];
         return Center(
-          child: SizedBox(
-            width: width,
-            height: height,
-            child: AnimatedBuilder(
-              animation: _motion,
-              builder: (context, _) {
-                final t = Curves.easeInOut.transform(_motion.value);
-                final tile = width * .27;
-                final hub = width * .40;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(painter: _OrbitPainter(colors.primary, t)),
-                    ),
-                    Positioned(
-                      left: (width - hub) / 2,
-                      top: height * .25 + 5 * t,
-                      child: Transform.rotate(
-                        angle: -.07 + .025 * t,
-                        child: Container(
-                          width: hub, height: hub,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(hub * .24),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft, end: Alignment.bottomRight,
-                              colors: [colors.primaryContainer, colors.surfaceContainerHigh],
+          child: Semantics(
+            label: 'Feature illustration',
+            hint: 'Drag around the logo to rotate the feature cards',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanDown: (_) => _stopGlide(),
+              onPanStart: (details) => _startDrag(details.localPosition, orbit),
+              onPanUpdate: (details) => _updateDrag(details.localPosition, orbit),
+              onPanEnd: (details) => _endDrag(details.velocity, orbit),
+              onPanCancel: _cancelDrag,
+              child: SizedBox(
+                key: const ValueKey('onboarding-orbit'),
+                width: width,
+                height: height,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_entrance, _rotation]),
+                  builder: (context, _) {
+                    final hubEntry = Curves.easeOutCubic.transform(_entrance.value);
+                    return Stack(
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Positioned.fill(
+                          child: CustomPaint(
+                            painter: _OrbitPainter(colors.primary, orbit, _rotation.value, hubEntry),
+                          ),
+                        ),
+                        Positioned(
+                          left: center.dx - hub / 2,
+                          top: center.dy - hub / 2,
+                          child: Opacity(
+                            opacity: hubEntry,
+                            child: Transform.scale(
+                              scale: .78 + .22 * hubEntry,
+                              child: Transform.rotate(
+                                angle: -.07,
+                                child: Container(
+                                  width: hub, height: hub,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(hub * .24),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft, end: Alignment.bottomRight,
+                                      colors: [colors.primaryContainer, colors.surfaceContainerHigh],
+                                    ),
+                                    border: Border.all(color: colors.primary.withValues(alpha: .75), width: 1.5),
+                                    boxShadow: [BoxShadow(
+                                      color: colors.primary.withValues(alpha: .26),
+                                      blurRadius: 24, spreadRadius: 2,
+                                    )],
+                                  ),
+                                  child: Center(
+                                    child: widget.centerIcon == null
+                                        ? NotesNavLogo(size: hub * .82)
+                                        : Icon(widget.centerIcon, size: hub * .48, color: colors.primary),
+                                  ),
+                                ),
+                              ),
                             ),
-                            border: Border.all(color: colors.primary.withValues(alpha: .75), width: 1.5),
-                            boxShadow: [BoxShadow(
-                              color: colors.primary.withValues(alpha: .26),
-                              blurRadius: 24, spreadRadius: 2,
-                            )],
-                          ),
-                          child: Center(
-                            child: widget.centerIcon == null
-                                ? NotesNavLogo(size: hub * .82)
-                                : Icon(widget.centerIcon, size: hub * .48, color: colors.primary),
                           ),
                         ),
-                      ),
-                    ),
-                    for (var i = 0; i < widget.features.length && i < _positions.length; i++)
-                      Positioned(
-                        left: width * _positions[i].$1,
-                        top: height * _positions[i].$2 +
-                            (i.isEven ? -6 : 6) * (t - .5),
-                        child: Transform.rotate(
-                          angle: _positions[i].$3,
-                          child: _FeatureTile(feature: widget.features[i], width: tile),
-                        ),
-                      ),
-                  ],
-                );
-              },
+                        for (var i = 0; i < count; i++)
+                          _orbitTile(i, count, orbit, tile, tileHeight,
+                              directions[i % directions.length]),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         );
       }),
     );
   }
+
+  Widget _orbitTile(int index, int count, Rect orbit, double tile,
+      double tileHeight, Offset direction) {
+    // Evenly spaced cards keep their order and their distance around the hub.
+    final theta = -math.pi / 2 - math.pi / count +
+        _turn * index / count + _rotation.value;
+    final entry = _entry(index);
+    final position = orbit.center + Offset(
+      orbit.width / 2 * math.cos(theta),
+      orbit.height / 2 * math.sin(theta),
+    ) + direction * (1 - entry);
+    return Positioned(
+      left: position.dx - tile / 2,
+      top: position.dy - tileHeight / 2,
+      child: Opacity(
+        opacity: entry,
+        child: Transform.rotate(
+          angle: .10 * math.cos(theta),
+          child: _FeatureTile(
+            key: ValueKey('onboarding-feature-$index'),
+            feature: widget.features[index], width: tile, height: tileHeight,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _FeatureTile extends StatelessWidget {
-  const _FeatureTile({required this.feature, required this.width});
+  const _FeatureTile({super.key, required this.feature, required this.width, required this.height});
   final TourFeature feature;
   final double width;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -139,69 +266,72 @@ class _FeatureTile extends StatelessWidget {
     final tint = Color.alphaBlend(feature.color.withValues(alpha: .15), colors.surfaceContainerHigh);
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 9),
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
       decoration: BoxDecoration(
         color: tint,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: feature.color.withValues(alpha: .45)),
         boxShadow: [BoxShadow(color: feature.color.withValues(alpha: .12), blurRadius: 10, offset: const Offset(0, 5))],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          Icon(feature.icon, size: width * .32, color: feature.color),
-          Text(feature.label, textAlign: TextAlign.center, maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.onSurface, fontWeight: FontWeight.w600, height: 1.2,
-            )),
-        ],
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: math.max(width - 12, 1.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              Icon(feature.icon, size: width * .32, color: feature.color),
+              Text(feature.label, textAlign: TextAlign.center, maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurface, fontWeight: FontWeight.w600, height: 1.2,
+                )),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _OrbitPainter extends CustomPainter {
-  const _OrbitPainter(this.color, this.motion);
+  const _OrbitPainter(this.color, this.orbit, this.angle, this.entrance);
   final Color color;
-  final double motion;
+  final Rect orbit;
+  final double angle;
+  final double entrance;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * .5, size.height * .48);
-    final glow = Rect.fromCircle(center: center, radius: size.width * .5);
+    final glow = Rect.fromCircle(center: orbit.center, radius: size.width * .5);
     canvas.drawRect(Offset.zero & size, Paint()..shader = RadialGradient(
-      colors: [color.withValues(alpha: .19), color.withValues(alpha: 0)],
+      colors: [color.withValues(alpha: .19 * entrance), color.withValues(alpha: 0)],
     ).createShader(glow));
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-.24);
-    final orbit = Rect.fromCenter(center: Offset.zero,
-      width: size.width * .92, height: size.height * .48);
     canvas.drawOval(orbit, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = color.withValues(alpha: .35));
-    canvas.drawArc(orbit, .3 + motion * .5, 1.4, false, Paint()
+      ..color = color.withValues(alpha: .35 * entrance));
+    canvas.drawArc(orbit, .3 + angle, 1.4, false, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
-      ..color = color.withValues(alpha: .8));
-    canvas.restore();
+      ..color = color.withValues(alpha: .8 * entrance));
     for (final point in [const Offset(.13, .40), const Offset(.88, .35), const Offset(.28, .77), const Offset(.58, .08)]) {
       final x = point.dx * size.width;
       final y = point.dy * size.height;
-      final r = 4 + motion * 2;
+      final r = 4 + entrance * 2;
       final star = Path()
         ..moveTo(x, y-r*2)..lineTo(x+r*.6, y-r*.6)..lineTo(x+r*2,y)
         ..lineTo(x+r*.6,y+r*.6)..lineTo(x,y+r*2)..lineTo(x-r*.6,y+r*.6)
         ..lineTo(x-r*2,y)..lineTo(x-r*.6,y-r*.6)..close();
-      canvas.drawPath(star, Paint()..color = color.withValues(alpha: .7));
+      canvas.drawPath(star, Paint()..color = color.withValues(alpha: .7 * entrance));
     }
   }
 
   @override
   bool shouldRepaint(covariant _OrbitPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.motion != motion;
+      oldDelegate.color != color || oldDelegate.orbit != orbit ||
+      oldDelegate.angle != angle || oldDelegate.entrance != entrance;
 }

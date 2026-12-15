@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'onboarding_screen.dart';
 
 /// Bump only for a materially new onboarding experience, not every CI build.
-const onboardingRevision = 1;
+const onboardingRevision = 2;
 const onboardingPreferenceKey = 'notesnav_onboarding_revision';
 
 class OnboardingGate extends StatefulWidget {
