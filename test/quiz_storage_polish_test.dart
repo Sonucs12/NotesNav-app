@@ -34,19 +34,25 @@ void main() {
             onSelectOption: (_) {}),
         )),
       ));
-      // Inspect the rendered RichText rather than casting the text finder
-      // result to Text: rich-text matching returns a RichText widget.
+      // Inspect the authored Text.rich widget, not Flutter's generated
+      // RichText wrapper, whose span nesting can differ by SDK version.
       final questionFinder = find.byWidgetPredicate(
-        (widget) => widget is RichText &&
-            widget.text.toPlainText().contains(question.question),
+        (widget) => widget is Text &&
+            widget.textSpan?.toPlainText().contains(question.question) == true,
       );
       expect(questionFinder, findsOneWidget);
-      final questionText = tester.widget<RichText>(questionFinder);
-      final spans = (questionText.text as TextSpan).children!;
-      final stem = spans.last as TextSpan;
+      final questionText = tester.widget<Text>(questionFinder);
+      final spans = (questionText.textSpan! as TextSpan).children!;
+      final stem = spans.whereType<TextSpan>().singleWhere(
+        (span) => span.text == question.question,
+      );
       expect(stem.style?.fontSize, 17);
       expect(stem.style?.fontWeight, FontWeight.w600);
-      final option = tester.widget<Text>(find.text(question.optionA));
+      final optionFinder = find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data == question.optionA,
+      );
+      expect(optionFinder, findsOneWidget);
+      final option = tester.widget<Text>(optionFinder);
       expect(option.style?.fontSize, 16);
       expect(option.style?.height, 1.375);
       expect(option.maxLines, isNull);
