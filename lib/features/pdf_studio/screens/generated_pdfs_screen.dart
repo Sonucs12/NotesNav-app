@@ -12,7 +12,7 @@ import '../services/studio_storage.dart';
 
 Future<void> exportStudioPdf(BuildContext context, StudioPdf pdf) async {
   try {
-    final path = await FilePicker.platform.saveFile(dialogTitle: 'Save PDF',
+    final path = await FilePicker.saveFile(dialogTitle: 'Save PDF',
       fileName: pdf.fileName, type: FileType.custom, allowedExtensions: ['pdf'],
       bytes: await File(pdf.path).readAsBytes());
     if (path != null && context.mounted) showMessage(context, 'PDF saved.');

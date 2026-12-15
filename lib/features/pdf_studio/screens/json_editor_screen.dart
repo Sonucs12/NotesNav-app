@@ -8,7 +8,7 @@ import 'dart:io';
 import '../../../ui/widgets/messages.dart';
 
 Future<String?> importStudioJson() async {
-  final picked = await FilePicker.platform.pickFiles(type: FileType.custom,
+  final picked = await FilePicker.pickFiles(type: FileType.custom,
     allowedExtensions: ['json', 'txt']);
   final path = picked?.files.single.path;
   if (path == null) return null;

@@ -44,7 +44,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
   }
 
   Future<void> _pick({bool support = false, _Figure? figure}) => _perform(() async {
-    final picked = await FilePicker.platform.pickFiles(type: FileType.custom,
+    final picked = await FilePicker.pickFiles(type: FileType.custom,
       allowedExtensions: ['png', 'jpg', 'jpeg', 'svg'], allowMultiple: !support && figure == null);
     if (picked == null) return;
     for (final item in picked.files) {
