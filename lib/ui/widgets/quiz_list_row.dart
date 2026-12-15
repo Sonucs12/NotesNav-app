@@ -59,7 +59,7 @@ class QuizListRow extends StatelessWidget {
                 spacing: 4,
                 children: [
                   Text(quiz.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: listRowTitleStyle(context)),
+                    style: materialListTitleStyle(context)),
                   if (showSubject)
                     Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),

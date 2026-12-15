@@ -161,12 +161,7 @@ class CompactNoteRow extends StatelessWidget {
       leading: leading,
       title: Text(
         title,
-        style: listRowTitleStyle(
-          context,
-          fontFamily: 'sans-serif-medium',
-          fontWeight: FontWeight.w400,
-          color: colors.onSurfaceVariant,
-        ),
+        style: materialListTitleStyle(context),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

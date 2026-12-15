@@ -32,7 +32,8 @@ void main() {
       ));
       final title = text('Offline Library').style;
       expect(title?.fontWeight, FontWeight.w500);
-      expect(title?.color, theme.colorScheme.onSurface);
+      expect(title?.color, Color.lerp(theme.colorScheme.onSurface,
+        theme.colorScheme.onSurfaceVariant, .65));
       expect(text('Mobile data for updates').style, title);
       expect(text('Download app updates without asking.').style,
         text('0 PDFs · 0 B').style);

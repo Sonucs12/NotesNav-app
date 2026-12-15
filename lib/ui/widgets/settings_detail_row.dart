@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 TextStyle? settingsDetailTitleStyle(BuildContext context) {
   final theme = Theme.of(context);
   return theme.textTheme.bodyLarge?.copyWith(
-    color: theme.colorScheme.onSurface, fontWeight: FontWeight.w500,
+    color: Color.lerp(theme.colorScheme.onSurface,
+      theme.colorScheme.onSurfaceVariant, .65),
+    fontWeight: FontWeight.w500,
   );
 }
 

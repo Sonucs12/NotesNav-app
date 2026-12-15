@@ -3,8 +3,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/widgets/list_row_style.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/quiz_list_row.dart';
+import 'package:notesnav_app/ui/widgets/note_tile.dart';
 
 void main() {
+  testWidgets('quiz and PDF catalog titles use exactly the same style', (tester) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData(brightness: brightness),
+        themeAnimationDuration: Duration.zero,
+        home: Scaffold(body: Column(children: [
+          QuizListRow(
+            quiz: const QuizMetadata(id: 'q', title: 'CN 2024 PYQs MCQ',
+              totalQuestions: 10, durationMinutes: 10),
+            onTap: () {},
+          ),
+          CompactNoteRow(
+            leading: const Icon(Icons.picture_as_pdf),
+            title: 'Computer Networks Unit 1',
+            trailing: const Icon(Icons.download),
+            onTap: () {},
+          ),
+        ])),
+      ));
+      await tester.pumpAndSettle();
+      final quizStyle = tester.widget<Text>(find.text('CN 2024 PYQs MCQ')).style;
+      final pdfStyle = tester.widget<Text>(find.text('Computer Networks Unit 1')).style;
+      expect(quizStyle, pdfStyle);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('compact quiz row shows subject, title, details and opens quiz', (tester) async {
     var opened = false;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
@@ -17,8 +45,9 @@ void main() {
     expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
     expect(find.text('Artificial Intelligence Unit 1'), findsOneWidget);
     expect(find.text('Artificial Intelligence'), findsNothing);
-    expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontWeight, FontWeight.w500);
+    expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontWeight, FontWeight.w400);
     expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.height, listRowTitleHeight);
+    expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontFamily, 'sans-serif-medium');
     expect(find.text('20 questions • 15 min • Medium'), findsOneWidget);
     await tester.tap(find.text('Artificial Intelligence Unit 1'));
     expect(opened, isTrue);

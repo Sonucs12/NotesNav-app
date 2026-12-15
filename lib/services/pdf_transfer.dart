@@ -119,7 +119,7 @@ class PdfTransfer {
     if (response.statusCode == 200 &&
         (response.headers['content-type'] ?? '').toLowerCase().contains('text/html') &&
         url.contains('drive.google.com')) {
-      final html = await response.stream.timeout(const Duration(seconds: 20)).bytesToString();
+      final html = await http.ByteStream(response.stream.timeout(const Duration(seconds: 20))).bytesToString();
       _check();
       final id = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url)?.group(1);
       if (id != null) {

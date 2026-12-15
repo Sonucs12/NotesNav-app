@@ -18,3 +18,11 @@ TextStyle listRowTitleStyle(
     fontFamily: fontFamily,
   );
 }
+
+/// Identical typography for PDF titles and quiz catalog titles.
+TextStyle materialListTitleStyle(BuildContext context) => listRowTitleStyle(
+  context,
+  fontFamily: 'sans-serif-medium',
+  fontWeight: FontWeight.w400,
+  color: Theme.of(context).colorScheme.onSurfaceVariant,
+);
