@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../features/quiz/quiz_vibration.dart';
 
 import '../../features/quiz/quiz_utils.dart';
 import '../../features/quiz/screens/quiz_result_screen.dart';
@@ -124,14 +124,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       if (_selected.containsKey(qIndex)) return;
       final isCorrect = optIndex == _questions[qIndex].correctIndex;
       if (isCorrect) {
-        HapticFeedback.lightImpact();
+        unawaited(QuizVibration.correct());
         _sprinkleBurst++;
       } else {
-        // Two-pulse haptic pattern matching [35, 40, 35] on mobile.
-        HapticFeedback.mediumImpact();
-        _revealTimers.add(
-          Timer(const Duration(milliseconds: 75), HapticFeedback.mediumImpact),
-        );
+        unawaited(QuizVibration.wrong());
         final t = Timer(const Duration(seconds: 1), () {
           if (mounted) setState(() => _revealed[qIndex] = true);
         });
@@ -254,10 +250,40 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                 fontWeight: FontWeight.w700,
               ),
         ),
-        actions: [
-          if (!_loading &&
-              _questions.isNotEmpty &&
-              _submittedAttempt == null) ...[
+      ),
+      body: Stack(
+        children: [
+          _loading
+              ? const PageBody(
+                  title: 'Loading Quiz',
+                  children: [
+                    SkeletonBox(height: 8, radius: 8),
+                    SkeletonSectionList(count: 4),
+                  ],
+                )
+              : _questions.isEmpty
+                  ? const EmptyState(
+                      Icons.quiz_outlined,
+                      'No questions found in this quiz.',
+                    )
+                  : _submittedAttempt != null
+                      ? QuizResultScreen(
+                          attempt: _submittedAttempt!,
+                          questions: _questions,
+                          quiz: widget.quiz,
+                          onRetake: () => _startAttempt(_questions),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
@@ -291,7 +317,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                 ],
               ),
             ),
-            const SizedBox(width: 6),
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: _openPalette,
@@ -312,7 +337,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 6),
             FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF059669),
@@ -329,34 +353,13 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
               icon: const Icon(Icons.send_outlined, size: 14),
               label: const Text('Submit'),
             ),
-            const SizedBox(width: 8),
-          ],
-        ],
-      ),
-      body: Stack(
-        children: [
-          _loading
-              ? const PageBody(
-                  title: 'Loading Quiz',
-                  children: [
-                    SkeletonBox(height: 8, radius: 8),
-                    SkeletonSectionList(count: 4),
-                  ],
-                )
-              : _questions.isEmpty
-                  ? const EmptyState(
-                      Icons.quiz_outlined,
-                      'No questions found in this quiz.',
-                    )
-                  : _submittedAttempt != null
-                      ? QuizResultScreen(
-                          attempt: _submittedAttempt!,
-                          questions: _questions,
-                          quiz: widget.quiz,
-                          onRetake: () => _startAttempt(_questions),
-                        )
-                      : _buildPlayerBody(context),
-          QuizSprinklesOverlay(burstKey: _sprinkleBurst),
+                                ],
+                              ),
+                            ),
+                            Expanded(child: _buildPlayerBody(context)),
+                          ],
+                        ),
+          Positioned.fill(child: QuizSprinklesOverlay(burstKey: _sprinkleBurst)),
         ],
       ),
     );
@@ -370,9 +373,9 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
   Widget _buildAllQuestions(BuildContext context) {
     return ListView.separated(
-      padding: UiSpacing.page.copyWith(bottom: 32),
+      padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
       itemCount: _questions.length + 1,
-      separatorBuilder: (_, __) => const SizedBox(height: 20),
+      separatorBuilder: (_, __) => const SizedBox(height: 24),
       itemBuilder: (_, index) {
         if (index == _questions.length) {
           return FilledButton.icon(
@@ -389,6 +392,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
           key: _questionKeys[index],
           child: QuizQuestionCard(
             question: _questions[index],
+            subject: widget.quiz.subject,
+            quizTitle: widget.quiz.title,
             index: index,
             total: _questions.length,
             selectedOption: _selected[index],
@@ -405,13 +410,15 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   Widget _buildSingleQuestion(BuildContext context) {
     final q = _questions[_current];
     return SingleChildScrollView(
-      padding: UiSpacing.page.copyWith(bottom: 32),
+      padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
           QuizQuestionCard(
             question: q,
+            subject: widget.quiz.subject,
+            quizTitle: widget.quiz.title,
             index: _current,
             total: _questions.length,
             selectedOption: _selected[_current],

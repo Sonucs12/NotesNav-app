@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/note_models.dart';
+import 'quiz_ask_ai_button.dart';
 
 enum _OptState { idle, selected, correct, wrong }
 
@@ -16,6 +17,8 @@ class QuizQuestionCard extends StatelessWidget {
     required this.onSelectOption,
     this.onClearOption,
     this.showHint = false,
+    this.subject = '',
+    this.quizTitle = '',
   });
 
   final QuizQuestionItem question;
@@ -27,6 +30,8 @@ class QuizQuestionCard extends StatelessWidget {
   final ValueChanged<int> onSelectOption;
   final VoidCallback? onClearOption;
   final bool showHint;
+  final String subject;
+  final String quizTitle;
 
   _OptState _optionState(int optIndex) {
     if (isFunMode && selectedOption != null) {
@@ -109,6 +114,9 @@ class QuizQuestionCard extends StatelessWidget {
           _FeedbackBanner(
             isCorrect: isCorrectPick,
             explanation: question.explanation,
+            question: question,
+            subject: subject,
+            quizTitle: quizTitle,
           ),
         if (showHint || canClear)
           Row(
@@ -227,10 +235,16 @@ class _FeedbackBanner extends StatelessWidget {
   const _FeedbackBanner({
     required this.isCorrect,
     required this.explanation,
+    required this.question,
+    required this.subject,
+    required this.quizTitle,
   });
 
   final bool isCorrect;
   final String explanation;
+  final QuizQuestionItem question;
+  final String subject;
+  final String quizTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +298,7 @@ class _FeedbackBanner extends StatelessWidget {
                 ],
               ),
             ),
+          QuizAskAiButton(question: question, subject: subject, quizTitle: quizTitle),
         ],
       ),
     );

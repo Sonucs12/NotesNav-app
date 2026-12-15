@@ -19,6 +19,7 @@ class NotesNavUpdateProvider : FileProvider()
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
             .setMethodCallHandler { call, result ->
                 try {

@@ -9,6 +9,7 @@ import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/page_body.dart';
 import '../quiz_utils.dart';
 import '../widgets/quiz_tags.dart';
+import '../widgets/quiz_ask_ai_button.dart';
 
 class QuizResultScreen extends StatefulWidget {
   const QuizResultScreen({
@@ -302,7 +303,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
             ],
           ),
           for (final item in reviewItems)
-            _ReviewQuestionCard(item: item, marksPerQuestion: marks),
+            _ReviewQuestionCard(item: item, marksPerQuestion: marks,
+              subject: att.subject, quizTitle: att.quizTitle),
         ],
       ],
     );
@@ -497,8 +499,12 @@ class _ReviewQuestionCard extends StatelessWidget {
   const _ReviewQuestionCard({
     required this.item,
     required this.marksPerQuestion,
+    required this.subject,
+    required this.quizTitle,
   });
 
+  final String subject;
+  final String quizTitle;
   final _ReviewItem item;
   final int marksPerQuestion;
 
@@ -680,6 +686,8 @@ class _ReviewQuestionCard extends StatelessWidget {
                   ],
                 ),
               ),
+            Align(alignment: Alignment.centerLeft, child: QuizAskAiButton(
+              question: q, subject: subject, quizTitle: quizTitle)),
           ],
         ),
       ),

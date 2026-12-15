@@ -146,7 +146,7 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
             selected: _tab, notesCount: notes.length, pyqsCount: pyqs.length,
             onChanged: (value) => setState(() => _tab = value),
           ),
-        SectionCardRows(children: [
+        SectionCardRows(topPadding: 4, children: [
           for (final item in visible)
             CompactNoteRow(
               leading: item.isPyq == null

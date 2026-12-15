@@ -28,6 +28,9 @@ class _Particle {
     required this.h,
     required this.color,
     required this.gravity,
+    required this.drag,
+    required this.terminalVelocity,
+    required this.delay,
     required this.rot,
     required this.rs,
     required this.wobble,
@@ -43,6 +46,9 @@ class _Particle {
   final double h;
   final Color color;
   final double gravity;
+  final double drag;
+  final double terminalVelocity;
+  final double delay;
   double rot;
   final double rs;
   double wobble;
@@ -56,8 +62,8 @@ class QuizSprinklesOverlay extends StatefulWidget {
   const QuizSprinklesOverlay({
     super.key,
     required this.burstKey,
-    this.quantity = 48,
-    this.duration = const Duration(milliseconds: 2200),
+    this.quantity = 130,
+    this.duration = const Duration(milliseconds: 5000),
   });
 
   /// Increment or change this value to trigger a new burst.
@@ -75,6 +81,7 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
   final _rng = math.Random();
   List<_Particle> _particles = const [];
   Size _lastSize = Size.zero;
+  double _lastElapsed = 0;
 
   @override
   void initState() {
@@ -93,6 +100,7 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
     super.didUpdateWidget(oldWidget);
     if (widget.burstKey != oldWidget.burstKey && widget.burstKey > 0) {
       _spawn(_lastSize);
+      _lastElapsed = 0;
       _controller.forward(from: 0);
     }
   }
@@ -111,31 +119,31 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
     final list = <_Particle>[];
     for (var i = 0; i < widget.quantity; i++) {
       final isLeft = i % 2 == 0;
-      final angle = _rand(60, 26) * (math.pi / 180);
-      final speed = _rand(18, 16) * (h / 700).clamp(0.8, 1.35);
+      final mobile = w < 768;
+      final angle = (mobile ? _rand(62, 24) : _rand(35, 45)) * (math.pi / 180);
+      final speed = mobile ? _rand(40, 25) * (h / 800).clamp(0.8, 1.3).toDouble() : _rand(20, 25);
       final vx = math.cos(angle) * speed * (isLeft ? 1 : -1);
       final vy = -math.sin(angle) * speed;
       final r = _rng.nextDouble();
-      final shape = r < 0.25
-          ? _Shape.circle
-          : r < 0.55
-              ? _Shape.ribbon
-              : _Shape.rect;
+      final shape = r < 0.35 ? _Shape.circle : r < 0.8 ? _Shape.rect : _Shape.ribbon;
 
       list.add(
         _Particle(
-          x: isLeft ? _rand(0, w * 0.28) : w - _rand(0, w * 0.28),
-          y: h - 20 - _rand(0, 50),
+          x: isLeft ? _rand(0, w * 0.35) : w - _rand(0, w * 0.35),
+          y: h - 20 - _rand(0, 60),
           vx: vx,
           vy: vy,
-          w: shape == _Shape.ribbon ? _rand(4, 3) : _rand(6, 5),
-          h: shape == _Shape.ribbon ? _rand(14, 10) : _rand(6, 6),
-          color: _sprinkleColors[i % _sprinkleColors.length],
-          gravity: _rand(0.45, 0.25),
+          w: _rand(6, 7),
+          h: _rand(8, 9),
+          color: _sprinkleColors[_rng.nextInt(_sprinkleColors.length)],
+          gravity: _rand(0.32, 0.14),
+          drag: _rand(0.955, 0.015),
+          terminalVelocity: _rand(3.5, 2.5),
+          delay: _rng.nextInt(3) * 180.0 + _rand(0, 160),
           rot: _rand(0, math.pi * 2),
-          rs: _rand(-0.18, 0.36),
+          rs: _rand(-6, 12) * math.pi / 180,
           wobble: _rand(0, math.pi * 2),
-          ws: _rand(0.08, 0.12),
+          ws: _rand(0.07, 0.08),
           shape: shape,
         ),
       );
@@ -144,13 +152,19 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
   }
 
   void _step() {
+    final elapsed = _controller.value * widget.duration.inMilliseconds;
+    final dt = ((elapsed - _lastElapsed) / 16.67).clamp(0.0, 2.0).toDouble();
+    _lastElapsed = elapsed;
     for (final p in _particles) {
-      p.vx *= 0.985;
-      p.vy = (p.vy * 0.985) + p.gravity;
-      p.wobble += p.ws;
-      p.x += p.vx + math.sin(p.wobble) * 0.8;
-      p.y += p.vy;
-      p.rot += p.rs;
+      if (elapsed < p.delay) continue;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      final drag = math.pow(p.drag, dt).toDouble();
+      p.vx *= drag;
+      p.vy = math.min(p.vy * drag + p.gravity * dt, p.terminalVelocity).toDouble();
+      p.wobble += p.ws * dt;
+      p.x += math.sin(p.wobble) * 1.8 * dt;
+      p.rot += p.rs * dt;
     }
   }
 
@@ -167,7 +181,8 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
               size: constraints.biggest,
               painter: _SprinklesPainter(
                 particles: _particles,
-                opacity: (1.0 - (_controller.value - 0.7).clamp(0.0, 0.3) / 0.3)
+                elapsed: _lastElapsed,
+                opacity: (1.0 - (_controller.value - 0.65).clamp(0.0, 0.35) / 0.35)
                     .clamp(0.0, 1.0),
               ),
             ),
@@ -182,32 +197,30 @@ class _SprinklesPainter extends CustomPainter {
   const _SprinklesPainter({
     required this.particles,
     required this.opacity,
+    required this.elapsed,
   });
 
   final List<_Particle> particles;
   final double opacity;
+  final double elapsed;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..style = PaintingStyle.fill;
     for (final p in particles) {
-      if (p.y > size.height + 30) continue;
+      if (elapsed < p.delay || p.y > size.height + 80) continue;
       paint.color = p.color.withValues(alpha: opacity);
       canvas.save();
       canvas.translate(p.x, p.y);
       canvas.rotate(p.rot);
+      canvas.scale(1, math.cos(p.wobble));
       switch (p.shape) {
         case _Shape.circle:
           canvas.drawCircle(Offset.zero, p.w * 0.5, paint);
-        case _Shape.rect:
         case _Shape.ribbon:
-          canvas.drawRRect(
-            RRect.fromRectAndRadius(
-              Rect.fromCenter(center: Offset.zero, width: p.w, height: p.h),
-              const Radius.circular(1.5),
-            ),
-            paint,
-          );
+          canvas.drawRect(Rect.fromLTWH(-p.w / 2, -p.h, p.w * .75, p.h * 1.5), paint);
+        case _Shape.rect:
+          canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: p.w, height: p.h), paint);
       }
       canvas.restore();
     }

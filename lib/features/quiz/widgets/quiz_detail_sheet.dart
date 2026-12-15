@@ -209,10 +209,8 @@ Future<void> showQuizDetailSheet({
                       children: [
                         Expanded(
                           child: _ModeCard(
-                            emoji: '🥲',
+                            icon: Icons.assignment_outlined,
                             title: 'Strict Mode',
-                            subtitle:
-                                'Real exam condition. Answers revealed at the end.',
                             selected: selectedMode == 'test',
                             accent: colors.primary,
                             onTap: () =>
@@ -221,10 +219,8 @@ Future<void> showQuizDetailSheet({
                         ),
                         Expanded(
                           child: _ModeCard(
-                            emoji: '😃',
+                            icon: Icons.sentiment_very_satisfied_outlined,
                             title: 'Fun Mode',
-                            subtitle:
-                                'Instant answer & feedback on every question!',
                             selected: selectedMode == 'fun',
                             accent: const Color(0xFFF59E0B),
                             onTap: () =>
@@ -333,17 +329,15 @@ class _MetricBox extends StatelessWidget {
 
 class _ModeCard extends StatelessWidget {
   const _ModeCard({
-    required this.emoji,
+    required this.icon,
     required this.title,
-    required this.subtitle,
     required this.selected,
     required this.accent,
     required this.onTap,
   });
 
-  final String emoji;
+  final IconData icon;
   final String title;
-  final String subtitle;
   final bool selected;
   final Color accent;
   final VoidCallback onTap;
@@ -373,7 +367,7 @@ class _ModeCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(emoji, style: const TextStyle(fontSize: 15)),
+                Icon(icon, size: 20, color: accent),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -395,15 +389,6 @@ class _ModeCard extends StatelessWidget {
                     ),
                   ),
               ],
-            ),
-            Text(
-              subtitle,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-                height: 1.3,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
