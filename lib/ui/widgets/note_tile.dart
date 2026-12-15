@@ -112,27 +112,30 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
         if (downloading) {
           final paused = phase == PdfTransferPhase.paused;
           final waiting = phase == PdfTransferPhase.waiting;
+          final retrying = phase == PdfTransferPhase.retrying;
           final finishing = phase == null || phase == PdfTransferPhase.finishing;
           return IconButton(
             onPressed: finishing ? null : () => OfflinePdfService.toggleDownloadPause(widget.noteId),
             iconSize: 22,
             padding: EdgeInsets.zero,
             tooltip: finishing ? 'Saving PDF…' : paused ? 'Resume download'
-                : waiting ? 'Waiting for network · pause download' : 'Pause download',
+                : waiting ? 'Waiting for internet · pause download'
+                : retrying ? 'Retrying connection · pause download' : 'Pause download',
             icon: SizedBox.square(
               dimension: 22,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   CircularProgressIndicator(
-                    value: progress ?? (paused || waiting ? 0 : null),
+                    value: progress ?? (paused || waiting || retrying ? 0 : null),
                     strokeWidth: 2,
                     backgroundColor:
                         colors.outlineVariant.withValues(alpha: 0.4),
                   ),
                   Icon(
                     finishing ? Icons.check_rounded : paused ? Icons.play_arrow_rounded
-                        : waiting ? Icons.wifi_off_rounded : Icons.pause_rounded,
+                        : waiting ? Icons.wifi_off_rounded
+                        : retrying ? Icons.refresh_rounded : Icons.pause_rounded,
                     size: 12,
                     color: colors.primary,
                   ),

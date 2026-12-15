@@ -17,8 +17,12 @@ import java.io.File
 class NotesNavUpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private var networkMonitor: NetworkMonitor? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        networkMonitor?.dispose()
+        networkMonitor = NetworkMonitor(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
@@ -43,6 +47,12 @@ class MainActivity : FlutterActivity() {
                     result.error("update", e.message, null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        networkMonitor?.dispose()
+        networkMonitor = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import 'app.dart';
 import 'services/firebase_options.dart';
+import 'services/network_monitor.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,5 +20,6 @@ Future<void> main() async {
     }
   }
 
+  await NetworkMonitor.instance.start();
   runApp(NotesNavApp(firebaseReady: firebaseReady));
 }
