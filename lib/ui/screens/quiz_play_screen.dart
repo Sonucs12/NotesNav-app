@@ -7,6 +7,7 @@ import '../../features/quiz/quiz_utils.dart';
 import '../../features/quiz/screens/quiz_result_screen.dart';
 import '../../features/quiz/widgets/quiz_palette_sheet.dart';
 import '../../features/quiz/widgets/quiz_question_card.dart';
+import '../../features/quiz/widgets/quiz_single_question_layout.dart';
 import '../../features/quiz/widgets/quiz_sprinkles.dart';
 import '../../features/quiz/widgets/quiz_submit_sheet.dart';
 import '../../models/note_models.dart';
@@ -408,50 +409,23 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
   Widget _buildSingleQuestion(BuildContext context) {
     final q = _questions[_current];
-    return SingleChildScrollView(
-      padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          QuizQuestionCard(
-            question: q,
-            subject: widget.quiz.subject,
-            quizTitle: widget.quiz.title,
-            index: _current,
-            total: _questions.length,
-            selectedOption: _selected[_current],
-            isFunMode: _isFun,
-            revealed: _revealed[_current] == true,
-            showHint: true,
-            onSelectOption: (opt) => _selectOption(_current, opt),
-          ),
-          Row(
-            spacing: 12,
-            children: [
-              if (_current > 0)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => setState(() => _current--),
-                    icon: const Icon(Icons.chevron_left),
-                    label: const Text('Previous'),
-                  ),
-                ),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _current < _questions.length - 1
-                      ? () => setState(() => _current++)
-                      : _confirmAndSubmit,
-                  child: Text(
-                    _current < _questions.length - 1
-                        ? 'Next'
-                        : 'Finish Quiz',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+    return QuizSingleQuestionLayout(
+      index: _current,
+      total: _questions.length,
+      onPrevious: () => setState(() => _current--),
+      onNext: () => setState(() => _current++),
+      onFinish: _confirmAndSubmit,
+      question: QuizQuestionCard(
+        question: q,
+        subject: widget.quiz.subject,
+        quizTitle: widget.quiz.title,
+        index: _current,
+        total: _questions.length,
+        selectedOption: _selected[_current],
+        isFunMode: _isFun,
+        revealed: _revealed[_current] == true,
+        showHint: true,
+        onSelectOption: (opt) => _selectOption(_current, opt),
       ),
     );
   }
