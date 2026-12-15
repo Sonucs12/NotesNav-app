@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -10,21 +11,25 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/note_models.dart';
 import 'app_errors.dart';
+import 'premium_pdf_cipher.dart';
 
 /// Stores downloaded PDFs inside the app's private documents directory so
 /// premium notes remain available offline inside NotesNav without creating
 /// a shareable `.pdf` file in the phone's public Downloads folder.
 class OfflinePdfService {
   OfflinePdfService({this.userId, Future<Directory> Function()? documents,
-    Future<Directory> Function()? temporary, Future<void>? previousCleanup})
+    Future<Directory> Function()? temporary, Future<void>? previousCleanup,
+    PremiumPdfCipher? cipher})
       : _documents = documents ?? getApplicationDocumentsDirectory,
         _temporary = temporary ?? getTemporaryDirectory,
-        _previousCleanup = previousCleanup ?? Future<void>.value();
+        _previousCleanup = previousCleanup ?? Future<void>.value(),
+        _cipher = cipher ?? PremiumPdfCipher.instance;
 
   final String? userId;
   final Future<Directory> Function() _documents;
   final Future<Directory> Function() _temporary;
   final Future<void> _previousCleanup;
+  final PremiumPdfCipher _cipher;
   static int _nextSession = 0;
   final String sessionTag = '${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
   final active = ValueNotifier<bool>(true);
@@ -72,7 +77,7 @@ class OfflinePdfService {
     try {
       await _previousCleanup;
       final root = await _temporary();
-      final folder = Directory(p.join(root.path, 'pdf_cache_v2', scope));
+      final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
       if (folder.existsSync()) folder.deleteSync(recursive: true);
     } catch (_) {}
   }
@@ -82,7 +87,7 @@ class OfflinePdfService {
     await _previousCleanup;
     final root = await _temporary();
     requireActive();
-    final folder = Directory(p.join(root.path, 'pdf_cache_v2', scope));
+    final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
     folder.createSync(recursive: true);
     pruneTemporary(folder);
     return folder;
@@ -94,7 +99,7 @@ class OfflinePdfService {
     final now = DateTime.now();
     final files = <({File file, FileStat stat})>[];
     for (final entity in folder.listSync(followLinks: false)) {
-      if (entity is! File || !entity.path.endsWith('.pdf')) continue;
+      if (entity is! File || !(entity.path.endsWith('.pdf') || entity.path.endsWith('.npdf'))) continue;
       final stat = entity.statSync();
       if (entity.path != keep && now.difference(stat.modified) >= _tempLifetime) {
         entity.deleteSync();
@@ -117,8 +122,10 @@ class OfflinePdfService {
   static Future<void> clearLegacyTemporary() async {
     try {
       final root = await getTemporaryDirectory();
-      final legacy = Directory(p.join(root.path, 'pdf_cache'));
-      if (legacy.existsSync()) legacy.deleteSync(recursive: true);
+      for (final name in ['pdf_cache', 'pdf_cache_v2']) {
+        final legacy = Directory(p.join(root.path, name));
+        if (legacy.existsSync()) legacy.deleteSync(recursive: true);
+      }
     } catch (_) {}
   }
 
@@ -193,13 +200,77 @@ class OfflinePdfService {
     return null;
   }
 
-  Future<OfflineNoteMeta> saveNoteOffline(PdfNote note) async {
+  void _requirePremiumOwner() {
+    requireActive();
+    if (userId == null) throw const AppFailure('Sign in to open premium notes.');
+  }
+
+  /// New premium cache files contain only authenticated ciphertext.
+  Future<void> writePremiumFile(File file, String noteId, Uint8List bytes) async {
+    _requirePremiumOwner();
+    final encrypted = await _cipher.encrypt(bytes, scope, noteId);
+    requireActive();
+    final part = File('${file.path}.$sessionTag.encrypted.part');
+    try {
+      part.writeAsBytesSync(encrypted, flush: true);
+      part.renameSync(file.path);
+    } finally {
+      if (part.existsSync()) part.deleteSync();
+    }
+  }
+
+  Future<Uint8List> readPremiumFile(File file, String noteId,
+      {bool migrateLegacy = false}) async {
+    _requirePremiumOwner();
+    if (migrateLegacy) {
+      final idx = await _indexFile();
+      requireActive();
+      final indexed = _readIndex(idx).any((item) => item.id == noteId &&
+          p.equals(item.filePath, file.path) && _allowed(item));
+      if (!indexed) throw const AppFailure('This saved PDF does not belong to this account.');
+    } else {
+      final root = await _temporary();
+      requireActive();
+      final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
+      if (!p.isWithin(folder.path, file.path)) {
+        throw const AppFailure('This cached PDF does not belong to this account.');
+      }
+    }
+    if (await file.length() > PremiumPdfCipher.maxPdfBytes + PremiumPdfCipher.overhead) {
+      throw const AppFailure('Premium PDF exceeds the 32 MB viewer limit.');
+    }
+    final bytes = await file.readAsBytes();
+    requireActive();
+    if (migrateLegacy && PremiumPdfCipher.isPdf(bytes)) {
+      // Existing account-scoped files are converted atomically on first open.
+      await writePremiumFile(file, noteId, bytes);
+      requireActive();
+      return bytes;
+    }
+    final plain = await _cipher.decrypt(bytes, scope, noteId);
+    requireActive();
+    return plain;
+  }
+
+  Future<OfflineNoteMeta> saveNoteOffline(PdfNote note, {Uint8List? premiumBytes}) async {
     requireActive();
     if (note.isPremium && (userId == null || _entitled == null ||
         !(_entitled!.contains(note.id) || _entitled!.contains(note.originalPdfId)))) {
       throw const AppFailure('Sign in with the account that purchased this PDF.');
     }
     if (isDownloading(note.id)) throw const AppFailure('This PDF is already downloading.');
+    if (note.isPremium && premiumBytes != null) {
+      _setProgress(note.id, null);
+      try {
+        final dir = await _dir();
+        final safeId = sha256.convert(utf8.encode(note.id)).toString();
+        final file = File(p.join(dir.path, '$safeId.npdf'));
+        await writePremiumFile(file, note.id, premiumBytes);
+        return _recordSaved(note, file, premiumBytes.length);
+      } finally {
+        if (active.value) _clearProgress(note.id);
+      }
+    }
     final url = note.resolvedPdfUrl;
     if (url == null || url.isEmpty) {
       throw const AppFailure('This note has no downloadable PDF.');
@@ -248,12 +319,13 @@ class OfflinePdfService {
 
       final dir = await _dir();
       final safeId = sha256.convert(utf8.encode(note.id)).toString();
-      final outFile = File(p.join(dir.path, '$safeId.pdf'));
+      final outFile = File(p.join(dir.path, note.isPremium ? '$safeId.npdf' : '$safeId.pdf'));
       final partFile = File('${outFile.path}.$sessionTag.part');
       partial = partFile;
       if (await partFile.exists()) await partFile.delete();
 
-      final sink = partFile.openWrite();
+      final premiumBuffer = note.isPremium ? BytesBuilder(copy: false) : null;
+      final sink = note.isPremium ? null : partFile.openWrite();
       final headerBytes = <int>[];
       var received = 0;
       var lastUi = DateTime.fromMillisecondsSinceEpoch(0);
@@ -272,7 +344,11 @@ class OfflinePdfService {
               );
             }
           }
-          sink.add(chunk);
+          if (premiumBuffer != null && received + chunk.length > PremiumPdfCipher.maxPdfBytes) {
+            throw const AppFailure('Premium PDF exceeds the 32 MB viewer limit.');
+          }
+          premiumBuffer?.add(chunk);
+          sink?.add(chunk);
           received += chunk.length;
 
           final now = DateTime.now();
@@ -284,10 +360,10 @@ class OfflinePdfService {
             );
           }
         }
-        await sink.flush();
-        await sink.close();
+        await sink?.flush();
+        await sink?.close();
       } catch (e) {
-        await sink.close();
+        await sink?.close();
         if (await partFile.exists()) await partFile.delete();
         rethrow;
       }
@@ -301,31 +377,34 @@ class OfflinePdfService {
       }
 
       requireActive();
-      final idx = File(p.join(dir.path, _indexName));
-      if (outFile.existsSync()) outFile.deleteSync();
-      partFile.renameSync(outFile.path);
-
-      final meta = OfflineNoteMeta(
-        id: note.id,
-        title: note.title,
-        isPremium: note.isPremium,
-        filePath: outFile.path,
-        sizeBytes: received,
-        savedAtIso: DateTime.now().toIso8601String(),
-      ).withNote(note);
-
-      final existing = _readIndex(idx)
-          .where((item) => item.id != note.id)
-          .toList();
-      existing.insert(0, meta);
-
-      _writeIndex(idx, existing);
-      return meta;
+      if (premiumBuffer != null) {
+        await writePremiumFile(outFile, note.id, premiumBuffer.takeBytes());
+      } else {
+        if (outFile.existsSync()) outFile.deleteSync();
+        partFile.renameSync(outFile.path);
+      }
+      return _recordSaved(note, outFile, received);
     } finally {
       closeClient(client);
       try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
       if (active.value) _clearProgress(note.id);
     }
+  }
+
+  OfflineNoteMeta _recordSaved(PdfNote note, File outFile, int size) {
+    requireActive();
+    final idx = File(p.join(outFile.parent.path, _indexName));
+    final previous = _readIndex(idx);
+    final meta = OfflineNoteMeta(
+      id: note.id, title: note.title, isPremium: note.isPremium,
+      filePath: outFile.path, sizeBytes: size,
+      savedAtIso: DateTime.now().toIso8601String(),
+    ).withNote(note);
+    _writeIndex(idx, [meta, ...previous.where((item) => item.id != note.id)]);
+    for (final item in previous.where((item) => item.id == note.id && item.filePath != outFile.path)) {
+      try { File(item.filePath).deleteSync(); } catch (_) {}
+    }
+    return meta;
   }
 
   /// Enrich only existing index records; never redownload or resurrect files.

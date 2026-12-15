@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
+import '../../services/premium_pdf_cipher.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/pdf_page_counter.dart';
@@ -36,6 +38,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final PdfViewerController _viewerController = PdfViewerController();
   String? _localPath;
   String? _tempPath;
+  Uint8List? _premiumBytes;
   bool _loadingPdf = false;
   int _downloadedBytes = 0;
   int? _totalBytes;
@@ -89,7 +92,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void _accountChanged() {
     if (!widget.offlineService.active.value) {
       _httpClient?.close();
-      if (mounted) setState(() { _localPath = null; _tempPath = null; });
+      if (mounted) setState(() { _localPath = null; _tempPath = null; _premiumBytes = null; });
     }
   }
 
@@ -104,16 +107,37 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   Future<void> _initPdf() async {
-    final meta = await widget.offlineService.getOfflineNote(widget.note.id);
     if (!mounted || !widget.offlineService.active.value) return;
-    if (meta != null) {
-      setState(() => _localPath = meta.filePath);
-      return;
+    try {
+      final meta = await widget.offlineService.getOfflineNote(widget.note.id);
+      if (!mounted || !widget.offlineService.active.value) return;
+      if (meta != null) {
+        if (meta.isPremium || widget.note.isPremium) {
+          setState(() { _loadingPdf = true; _errorMsg = null; });
+          final bytes = await widget.offlineService.readPremiumFile(
+            File(meta.filePath), meta.id, migrateLegacy: true,
+          );
+          if (!mounted || !widget.offlineService.active.value) return;
+          setState(() {
+            _premiumBytes = bytes;
+            _localPath = meta.filePath;
+            _loadingPdf = false;
+          });
+        } else {
+          setState(() { _localPath = meta.filePath; _loadingPdf = false; _errorMsg = null; });
+        }
+        return;
+      }
+      final url = widget.note.resolvedPdfUrl;
+      if (url == null || url.isEmpty) return;
+      await _fetchToTempCache(url);
+    } catch (e) {
+      if (!mounted || !widget.offlineService.active.value) return;
+      setState(() {
+        _loadingPdf = false;
+        _errorMsg = 'Could not open the saved PDF. Its device key or file may be unavailable. Remove the offline copy and download it again if retry fails.';
+      });
     }
-
-    final url = widget.note.resolvedPdfUrl;
-    if (url == null || url.isEmpty) return;
-    await _fetchToTempCache(url);
   }
 
   Future<void> _fetchToTempCache(String url) async {
@@ -132,9 +156,21 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     try {
       final cacheDir = await widget.offlineService.temporaryDirectory();
       final safeId = sha256.convert(utf8.encode(widget.note.id)).toString();
-      final cacheFile = File(p.join(cacheDir.path, '$safeId.pdf'));
+      final premium = widget.note.isPremium;
+      final cacheFile = File(p.join(cacheDir.path, premium ? '$safeId.npdf' : '$safeId.pdf'));
 
-      if (await cacheFile.exists() && await cacheFile.length() > 4) {
+      if (premium && cacheFile.existsSync()) {
+        try {
+          final bytes = await widget.offlineService.readPremiumFile(cacheFile, widget.note.id);
+          if (!mounted || !widget.offlineService.active.value) return;
+          setState(() { _premiumBytes = bytes; _tempPath = cacheFile.path; _loadingPdf = false; });
+          return;
+        } catch (_) {
+          widget.offlineService.requireActive();
+          if (cacheFile.existsSync()) cacheFile.deleteSync();
+        }
+      }
+      if (!premium && await cacheFile.exists() && await cacheFile.length() > 4) {
         final head = await cacheFile.openRead(0, 4).first;
         if (String.fromCharCodes(head) == '%PDF') {
           if (mounted) {
@@ -190,7 +226,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       partial = partFile;
       widget.offlineService.requireActive();
       if (await partFile.exists()) await partFile.delete();
-      final sink = partFile.openWrite();
+      final premiumBuffer = premium ? BytesBuilder(copy: false) : null;
+      final sink = premium ? null : partFile.openWrite();
       final headerBytes = <int>[];
       var received = 0;
 
@@ -205,7 +242,11 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
               throw const FormatException('Not a valid PDF file');
             }
           }
-          sink.add(chunk);
+          if (premiumBuffer != null && received + chunk.length > PremiumPdfCipher.maxPdfBytes) {
+            throw const FormatException('Premium PDF exceeds the 32 MB viewer limit.');
+          }
+          premiumBuffer?.add(chunk);
+          sink?.add(chunk);
           received += chunk.length;
 
           final now = DateTime.now();
@@ -218,10 +259,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
             });
           }
         }
-        await sink.flush();
-        await sink.close();
+        await sink?.flush();
+        await sink?.close();
       } catch (e) {
-        await sink.close();
+        await sink?.close();
         if (await partFile.exists()) await partFile.delete();
         rethrow;
       }
@@ -232,19 +273,26 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       }
 
       widget.offlineService.requireActive();
-      if (cacheFile.existsSync()) cacheFile.deleteSync();
-      partFile.renameSync(cacheFile.path);
+      final bytes = premiumBuffer?.takeBytes();
+      if (bytes != null) {
+        await widget.offlineService.writePremiumFile(cacheFile, widget.note.id, bytes);
+      } else {
+        if (cacheFile.existsSync()) cacheFile.deleteSync();
+        partFile.renameSync(cacheFile.path);
+      }
+      widget.offlineService.requireActive();
       widget.offlineService.pruneTemporary(cacheDir, keep: cacheFile.path);
 
       if (mounted) {
         setState(() {
           _downloadedBytes = received;
+          _premiumBytes = bytes;
           _tempPath = cacheFile.path;
           _loadingPdf = false;
         });
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !widget.offlineService.active.value) return;
       final msg = _friendlyError(e);
       setState(() {
         _loadingPdf = false;
@@ -272,11 +320,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     if (error is TimeoutException || error.toString().contains('TimeoutException')) {
       return 'PDF took too long to load. Check your internet and tap Retry.';
     }
+    if (error is FormatException && error.message.contains('32 MB')) return error.message;
     return 'Could not load this PDF. Check sharing access or tap Retry.';
   }
 
   Future<void> _toggleOffline() async {
-    if (_saving) return;
+    if (_saving || !widget.offlineService.active.value) return;
     setState(() => _saving = true);
     try {
       if (_localPath != null) {
@@ -286,7 +335,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           showMessage(context, 'Removed from offline storage.');
         }
       } else {
-        final saved = await widget.offlineService.saveNoteOffline(widget.note);
+        final saved = await widget.offlineService.saveNoteOffline(widget.note, premiumBytes: _premiumBytes);
         if (mounted) {
           setState(() => _localPath = saved.filePath);
           showMessage(context, 'Saved offline inside NotesNav.');
@@ -308,7 +357,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     }
     final activePath = _localPath ?? _tempPath;
     final hasLocalOffline = _localPath != null;
-    final url = widget.note.resolvedPdfUrl;
+    final hasDocument = _premiumBytes != null || activePath != null;
     final colors = Theme.of(context).colorScheme;
 
     final header = AppBar(
@@ -335,7 +384,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
             )
           else
             IconButton(
-              onPressed: _toggleOffline,
+              onPressed: _loadingPdf || _errorMsg != null ? null : _toggleOffline,
               icon: Icon(
                 hasLocalOffline
                     ? Icons.offline_pin
@@ -412,7 +461,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                         ),
                         FilledButton.icon(
                           onPressed: () {
-                            if (url != null) _fetchToTempCache(url);
+                            _initPdf();
                           },
                           icon: const Icon(Icons.refresh),
                           label: const Text('Retry'),
@@ -421,14 +470,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                     ),
                   ),
                 )
-              : activePath != null
+              : hasDocument
                   ? PdfPageCounter(
                       key: ValueKey('file-$activePath-$_reloadNonce'),
                       visible: _controlsVisible,
-                      builder: (onReady, onPageChanged) => PdfViewer.file(
-                        activePath,
-                        controller: _viewerController,
-                        params: PdfViewerParams(
+                      builder: (onReady, onPageChanged) {
+                        final params = PdfViewerParams(
                           onViewerReady: (document, controller) {
                             onReady(document, controller);
                             _viewerMoved();
@@ -530,14 +577,21 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             ),
                           );
                         },
-                        ),
-                      ),
+                        );
+                        final bytes = _premiumBytes;
+                        if (bytes != null) {
+                          return PdfViewer.data(bytes,
+                            sourceName: 'premium-${widget.offlineService.sessionTag}-${widget.note.id}-${identityHashCode(this)}-$_reloadNonce',
+                            controller: _viewerController, params: params);
+                        }
+                        return PdfViewer.file(activePath!, controller: _viewerController, params: params);
+                      },
                     )
                   : const EmptyState(
                       Icons.file_present_outlined,
                       'No PDF link is attached to this note.',
                     );
-    final fullscreen = _fullscreen && activePath != null && !_loadingPdf && _errorMsg == null;
+    final fullscreen = _fullscreen && hasDocument && !_loadingPdf && _errorMsg == null;
     const duration = Duration(milliseconds: 220);
     return Scaffold(
       body: SafeArea(
