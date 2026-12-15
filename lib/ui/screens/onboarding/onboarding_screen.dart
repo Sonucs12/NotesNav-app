@@ -12,8 +12,10 @@ import 'intro_features.dart';
 
 /// Header-free onboarding with animated page changes and real shared controls.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.onFinished});
+  const OnboardingScreen({super.key, required this.onFinished, this.graphicsOnly = false});
   final VoidCallback onFinished;
+  /// Returning users see the feature tour without repeating account setup.
+  final bool graphicsOnly;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -22,7 +24,8 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _login = 4;
   static const _course = 5;
-  static const _total = 6;
+  int get _total => widget.graphicsOnly ? _login : 6;
+  bool get _lastPage => _page == _total - 1;
   int _page = 0;
   bool _forward = true;
   bool _authBusy = false;
@@ -44,6 +47,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _next() {
+    if (widget.graphicsOnly && _lastPage) {
+      widget.onFinished();
+      return;
+    }
     if (_page < _login) {
       if (_page == _login - 1) _user = FirebaseAuth.instance.currentUser;
       _go(_page + 1);
@@ -171,6 +178,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 8,
                       children: [
+                        if (widget.graphicsOnly)
+                          TextButton(
+                            onPressed: widget.onFinished,
+                            child: const Text('Skip'),
+                          ),
                         if (_page == _login && _user == null)
                           TextButton(
                             onPressed: locked ? null : widget.onFinished,
@@ -221,14 +233,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 spacing: 9,
                                 children: [
-                                  Text(_saving ? 'Saving…' : _page == _course ? 'Finish' : 'Next'),
+                                  Text(_saving ? 'Saving…' : _lastPage ? 'Finish' : 'Next'),
                                   if (_saving)
                                     const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
                                   else
                                     AnimatedSwitcher(
                                       duration: duration,
-                                      child: Icon(_page == _course ? Icons.check_rounded : Icons.arrow_forward_rounded,
-                                        key: ValueKey(_page == _course), size: 22),
+                                      child: Icon(_lastPage ? Icons.check_rounded : Icons.arrow_forward_rounded,
+                                        key: ValueKey(_lastPage), size: 22),
                                     ),
                                 ],
                               ),

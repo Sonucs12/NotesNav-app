@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../services/update_service.dart' show appBuild;
 import 'onboarding_screen.dart';
 
-/// Bump only for a materially new onboarding experience, not every CI build.
+/// Track both the welcome content revision and the installed release build.
 const onboardingRevision = 5;
 const onboardingPreferenceKey = 'notesnav_onboarding_revision';
+const onboardingBuildPreferenceKey = 'notesnav_onboarding_build';
 
 class OnboardingGate extends StatefulWidget {
-  const OnboardingGate({super.key, required this.child, this.tourBuilder});
+  const OnboardingGate({super.key, required this.child, this.tourBuilder,
+    this.buildNumber = appBuild});
   final Widget child;
+  final int buildNumber;
   final Widget Function(VoidCallback finish)? tourBuilder;
 
   @override
@@ -18,6 +22,7 @@ class OnboardingGate extends StatefulWidget {
 
 class _OnboardingGateState extends State<OnboardingGate> {
   bool? _completed;
+  bool _returningUser = false;
 
   @override
   void initState() {
@@ -29,7 +34,11 @@ class _OnboardingGateState extends State<OnboardingGate> {
     var completed = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      completed = (prefs.getInt(onboardingPreferenceKey) ?? 0) >= onboardingRevision;
+      final revision = prefs.getInt(onboardingPreferenceKey) ?? 0;
+      final completedBuild = prefs.getInt(onboardingBuildPreferenceKey);
+      _returningUser = revision > 0 || completedBuild != null;
+      completed = revision >= onboardingRevision &&
+          completedBuild == widget.buildNumber;
     } catch (_) {
       // A preference failure must not prevent access to the app.
     }
@@ -46,6 +55,7 @@ class _OnboardingGateState extends State<OnboardingGate> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(onboardingPreferenceKey, onboardingRevision);
+      await prefs.setInt(onboardingBuildPreferenceKey, widget.buildNumber);
     } catch (_) {
       // Continue this session even if local storage is unavailable.
     }
@@ -57,6 +67,8 @@ class _OnboardingGateState extends State<OnboardingGate> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     if (_completed!) return widget.child;
-    return widget.tourBuilder?.call(_finish) ?? OnboardingScreen(onFinished: _finish);
+    return widget.tourBuilder?.call(_finish) ?? OnboardingScreen(
+      onFinished: _finish, graphicsOnly: _returningUser,
+    );
   }
 }

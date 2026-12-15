@@ -70,10 +70,69 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getInt(onboardingPreferenceKey), onboardingRevision);
+    expect(prefs.getInt(onboardingBuildPreferenceKey), isNotNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Finish tour'), findsNothing);
+  });
+  testWidgets('new installed build replays graphics once without account setup', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      onboardingPreferenceKey: onboardingRevision,
+      onboardingBuildPreferenceKey: 79,
+    });
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Widget app(int build) => MaterialApp(
+      theme: appTheme(Brightness.dark),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: OnboardingGate(buildNumber: build,
+          child: const Scaffold(body: Text('Home'))),
+    );
+    await tester.pumpWidget(app(80));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Welcome to', findRichText: true), findsOneWidget);
+    expect(find.text('Skip'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('Even offline', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(onboardingBuildPreferenceKey), 80);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(80));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.byType(OnboardingScreen), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app(81));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingScreen), findsOneWidget);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(prefs.getInt(onboardingBuildPreferenceKey), 81);
+  });
+
+  testWidgets('legacy completed onboarding migrates to build-based graphics only', (tester) async {
+    SharedPreferences.setMockInitialValues({onboardingPreferenceKey: onboardingRevision});
+    await tester.pumpWidget(MaterialApp(home: OnboardingGate(
+      buildNumber: 80, child: const Scaffold(body: Text('Home')),
+    )));
+    await tester.pumpAndSettle();
+    expect(tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).graphicsOnly, isTrue);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
   });
 }
