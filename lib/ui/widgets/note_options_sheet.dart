@@ -34,7 +34,8 @@ Future<void> showNoteOptionsSheet({
             ),
           ),
           ListTile(
-            leading: Icon(isUnlocked ? Icons.picture_as_pdf_outlined : Icons.lock_outline),
+            leading: Icon(isUnlocked ? Icons.picture_as_pdf_outlined : Icons.lock_outline,
+                color: isUnlocked ? null : Colors.amber.shade700),
             title: Text(isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})'),
             onTap: () {
               Navigator.pop(ctx);

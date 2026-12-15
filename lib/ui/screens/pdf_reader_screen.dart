@@ -187,6 +187,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       }
 
       if (!mounted || !widget.offlineService.active.value) return;
+      await widget.offlineService.requireDownloadNetwork();
+      if (!mounted || !widget.offlineService.active.value) return;
       final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.${identityHashCode(this)}.part');
       partial = partFile;
       late final PdfTransfer job;
@@ -325,8 +327,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final transfer = _viewerTransfer;
     final waiting = transfer?.phase == PdfTransferPhase.waiting;
     final retrying = transfer?.phase == PdfTransferPhase.retrying;
-    final downloadingLabel = waiting ? 'Waiting for internet…'
-        : retrying ? 'Retrying connection…' : 'Loading PDF…';
+    final downloadingLabel = waiting ? 'Waiting for internet…' : 'Loading PDF…';
     final content = _loadingPdf
           ? Center(
               child: Padding(
@@ -370,8 +371,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       if (waiting)
                         Icon(Icons.wifi_off_outlined,
                           size: 32, color: colors.primary)
-                      else if (retrying)
-                        Icon(Icons.refresh_rounded, size: 32, color: colors.primary)
                       else
                         const CircularProgressIndicator(),
                       Text(

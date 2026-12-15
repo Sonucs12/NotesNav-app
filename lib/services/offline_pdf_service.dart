@@ -13,6 +13,7 @@ import '../models/note_models.dart';
 import 'app_errors.dart';
 import 'premium_pdf_cipher.dart';
 import 'pdf_transfer.dart';
+import 'network_monitor.dart';
 
 /// Stores downloaded PDFs inside the app's private documents directory so
 /// premium notes remain available offline inside NotesNav without creating
@@ -20,17 +21,25 @@ import 'pdf_transfer.dart';
 class OfflinePdfService {
   OfflinePdfService({this.userId, Future<Directory> Function()? documents,
     Future<Directory> Function()? temporary, Future<void>? previousCleanup,
-    PremiumPdfCipher? cipher})
+    PremiumPdfCipher? cipher, Future<bool?> Function()? checkNetwork})
       : _documents = documents ?? getApplicationDocumentsDirectory,
         _temporary = temporary ?? getTemporaryDirectory,
         _previousCleanup = previousCleanup ?? Future<void>.value(),
-        _cipher = cipher ?? PremiumPdfCipher.instance;
+        _cipher = cipher ?? PremiumPdfCipher.instance,
+        _checkNetwork = checkNetwork ?? NetworkMonitor.instance.refresh;
 
   final String? userId;
   final Future<Directory> Function() _documents;
   final Future<Directory> Function() _temporary;
   final Future<void> _previousCleanup;
   final PremiumPdfCipher _cipher;
+  final Future<bool?> Function() _checkNetwork;
+
+  Future<void> requireDownloadNetwork() async {
+    final online = await _checkNetwork();
+    requireActive();
+    if (online == false) throw const AppFailure('No internet connection.');
+  }
   static int _nextSession = 0;
   final String sessionTag = '${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
   final active = ValueNotifier<bool>(true);
@@ -287,7 +296,7 @@ class OfflinePdfService {
         if (active.value) _clearProgress(note.id);
         return cached;
       }
-      requireActive();
+      await requireDownloadNetwork();
     } catch (_) {
       if (active.value) _clearProgress(note.id);
       rethrow;

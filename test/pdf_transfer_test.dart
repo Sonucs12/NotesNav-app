@@ -149,28 +149,90 @@ void main() {
     expect(await file.readAsBytes(), bytes);
   });
 
-  test('online server errors stop after bounded retries', () async {
+  test('online server errors wait without discarding the transfer after bounded retries', () async {
     final root = await Directory.systemTemp.createTemp('pdf-server-retry-');
     addTearDown(() => root.delete(recursive: true));
     final network = ValueNotifier<bool?>(true);
     addTearDown(network.dispose);
     var requests = 0;
-    final job = PdfTransfer(
+    final waiting = Completer<void>();
+    final bytes = '%PDF-1.7\nexample'.codeUnits;
+    late final PdfTransfer job;
+    job = PdfTransfer(
       network: network,
       openClient: () => _Client((request) async {
         requests++;
-        return http.StreamedResponse(const Stream<List<int>>.empty(), 503);
+        if (requests <= 3) {
+          return http.StreamedResponse(const Stream<List<int>>.empty(), 503);
+        }
+        return http.StreamedResponse(Stream.value(bytes), 200,
+            contentLength: bytes.length);
       }),
       closeClient: (client) => client.close(),
       requireActive: () {},
-      onChanged: () {},
+      onChanged: () {
+        if (job.phase == PdfTransferPhase.waiting && !waiting.isCompleted) waiting.complete();
+      },
       retryDelay: Duration.zero,
       maxRetries: 2,
     );
-    await expectLater(job.download('https://example.com/test.pdf',
-        partial: File('${root.path}/file.part'), premium: false), throwsA(anything));
+    final future = job.download('https://example.com/test.pdf',
+        partial: File('${root.path}/file.part'), premium: false);
+    await waiting.future;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(requests, 3);
-    expect(job.phase, PdfTransferPhase.retrying);
+    expect(job.phase, PdfTransferPhase.waiting);
+    network.value = false;
+    network.value = true;
+    expect((await future.timeout(const Duration(seconds: 3))).length, bytes.length);
+    expect(requests, 4);
+  });
+
+  test('socket fails before offline callback, waits for reconnect without polling', () async {
+    final root = await Directory.systemTemp.createTemp('pdf-callback-delay-');
+    addTearDown(() => root.delete(recursive: true));
+    final network = ValueNotifier<bool?>(true);
+    addTearDown(network.dispose);
+    final waiting = Completer<void>();
+    final bytes = '%PDF-1.7\nexample'.codeUnits;
+    final file = File('${root.path}/file.part');
+    var requests = 0;
+    late final PdfTransfer job;
+    job = PdfTransfer(
+      network: network,
+      openClient: () => _Client((request) async {
+        requests++;
+        if (requests == 1) {
+          Stream<List<int>> body() async* {
+            yield bytes.take(8).toList();
+            throw const SocketException('disconnected before callback');
+          }
+          return http.StreamedResponse(body(), 200, contentLength: bytes.length,
+              headers: {'etag': '"stable"'});
+        }
+        expect(request.headers['range'], 'bytes=8-');
+        return http.StreamedResponse(Stream.value(bytes.skip(8).toList()), 206,
+            headers: {'etag': '"stable"',
+              'content-range': 'bytes 8-${bytes.length - 1}/${bytes.length}'});
+      }),
+      closeClient: (client) => client.close(),
+      requireActive: () {},
+      onChanged: () {
+        if (job.phase == PdfTransferPhase.waiting && !waiting.isCompleted) waiting.complete();
+      },
+      retryDelay: Duration.zero,
+    );
+    final future = job.download('https://example.com/test.pdf', partial: file, premium: false);
+    await waiting.future;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(requests, 1);
+    expect(job.received, 8);
+    network.value = false;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(requests, 1);
+    network.value = true;
+    expect((await future.timeout(const Duration(seconds: 3))).length, bytes.length);
+    expect(await file.readAsBytes(), bytes);
   });
 
   test('cancel while offline wakes the transfer without a request', () async {

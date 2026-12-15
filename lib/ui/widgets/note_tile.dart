@@ -29,7 +29,6 @@ class NoteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final locked = note.isPremium && !isUnlocked;
 
     return CompactNoteRow(
@@ -38,7 +37,7 @@ class NoteTile extends StatelessWidget {
           : const NoteTypeIcon.notes(),
       title: note.title,
       trailing: locked
-          ? Icon(Icons.lock_outline, color: colors.onSurfaceVariant,
+          ? Icon(Icons.lock_outline, color: Colors.amber.shade700,
               size: 22, semanticLabel: 'Locked note')
           : PdfDownloadIconButton(
               noteId: note.id,
@@ -120,7 +119,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
             padding: EdgeInsets.zero,
             tooltip: finishing ? 'Saving PDF…' : paused ? 'Resume download'
                 : waiting ? 'Waiting for internet · pause download'
-                : retrying ? 'Retrying connection · pause download' : 'Pause download',
+                : 'Pause download',
             icon: SizedBox.square(
               dimension: 22,
               child: Stack(
@@ -135,7 +134,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
                   Icon(
                     finishing ? Icons.check_rounded : paused ? Icons.play_arrow_rounded
                         : waiting ? Icons.wifi_off_rounded
-                        : retrying ? Icons.refresh_rounded : Icons.pause_rounded,
+                        : Icons.pause_rounded,
                     size: 12,
                     color: colors.primary,
                   ),

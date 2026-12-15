@@ -22,7 +22,8 @@ class PdfTransfer {
     this.retryDelay = const Duration(seconds: 2),
     this.maxRetries = 4,
     ValueListenable<bool?>? network,
-  }) : network = network ?? NetworkMonitor.instance.online;
+  }) : network = network ?? NetworkMonitor.instance.online,
+       _refreshNetwork = network == null ? NetworkMonitor.instance.refresh : null;
 
   final http.Client Function() openClient;
   final void Function(http.Client) closeClient;
@@ -31,6 +32,7 @@ class PdfTransfer {
   final Duration retryDelay;
   final int maxRetries;
   final ValueListenable<bool?> network;
+  final Future<bool?> Function()? _refreshNetwork;
   PdfTransferPhase phase = PdfTransferPhase.downloading;
   int received = 0;
   int? total;
@@ -38,6 +40,7 @@ class PdfTransfer {
   bool _cancelled = false;
   bool _waitingForNetwork = false;
   bool _retrying = false;
+  bool _blocked = false;
   int _networkEpoch = 0;
   bool get _offline => network.value == false;
   http.Client? _client;
@@ -70,6 +73,12 @@ class PdfTransfer {
 
   void togglePause() {
     if (_cancelled || phase == PdfTransferPhase.finishing) return;
+    if (_blocked && !_offline && !_manual) {
+      // The waiting icon doubles as a manual retry when internet is available.
+      _blocked = false;
+      _signal();
+      return;
+    }
     _manual = !_manual;
     if (_manual) {
       // Keep the live response: await-for backpressure suspends reads
@@ -107,6 +116,7 @@ class PdfTransfer {
 
   void _networkChanged() {
     if (_cancelled || phase == PdfTransferPhase.finishing) return;
+    _blocked = false;
     if (_offline) {
       _networkEpoch++;
       _waitingForNetwork = true;
@@ -129,11 +139,11 @@ class PdfTransfer {
   Future<void> _waitUntilReady() async {
     while (true) {
       _check();
-      if (!_manual && !_offline) return;
+      if (!_manual && !_offline && !_blocked) return;
       final next = _manual ? PdfTransferPhase.paused : PdfTransferPhase.waiting;
-      if (_offline) _waitingForNetwork = true;
+      if (_offline || _blocked) _waitingForNetwork = true;
       if (phase != next) _notify(next);
-      if (_manual || _offline) await _wait(null);
+      if (_manual || _offline || _blocked) await _wait(null);
     }
   }
 
@@ -235,6 +245,7 @@ class PdfTransfer {
         final offset = received;
         http.Client? client;
         RandomAccessFile? output;
+        Object? failure;
         try {
           _checkAttempt(epoch);
           client = openClient();
@@ -243,11 +254,11 @@ class PdfTransfer {
           await _waitWhilePaused(epoch);
           final code = response.statusCode;
           if (code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504) {
-            throw const _RetryTransfer();
+            throw const _RetryTransfer(server: true);
           }
           if (code == 416 && offset > 0) {
             await reset();
-            throw const _RetryTransfer();
+            throw const _RetryTransfer(restart: true);
           }
           if (code != 200 && code != 206) {
             throw const AppFailure('Could not download this PDF. Check access and try again.');
@@ -271,7 +282,7 @@ class PdfTransfer {
                 end < offset || end >= full || (total != null && total != full)) {
               if (offset == 0) throw const AppFailure('Invalid PDF download response.');
               await reset();
-              throw const _RetryTransfer();
+              throw const _RetryTransfer(restart: true);
             }
             total = full;
           } else {
@@ -334,6 +345,7 @@ class PdfTransfer {
           requireActive();
           if (_cancelled) rethrow;
           if (epoch == _networkEpoch && !_offline && !_networkError(error)) rethrow;
+          failure = error;
         } finally {
           try {
             await output?.close();
@@ -342,14 +354,32 @@ class PdfTransfer {
           }
         }
         _check();
+        // A socket can fail before Android delivers the callback. Query the
+        // OS once locally, never poll or send an internet probe.
+        if (epoch == _networkEpoch && !_offline) await _refreshNetwork?.call();
+        _check();
         if (_offline || epoch != _networkEpoch) {
           // A real disconnect never spends a retry or starts a timer.
           _waitingForNetwork = true;
           failures = 0;
           continue;
         }
-        if (failures >= maxRetries) {
-          throw const AppFailure('Could not download this PDF after several attempts. Try again.');
+        final retry = failure is _RetryTransfer ? failure : null;
+        final serverFailure = retry?.server == true;
+        final safeRestart = retry?.restart == true;
+        // A known Android connection failure waits for an OS network event
+        // immediately. Only genuine server errors, safe range restarts and
+        // platforms with unknown connectivity use bounded recovery.
+        if (failures >= maxRetries ||
+            (network.value != null && !serverFailure && !safeRestart)) {
+          _blocked = true;
+          _waitingForNetwork = true;
+          _retrying = false;
+          failures = 0;
+          if (!_manual && phase != PdfTransferPhase.waiting) {
+            _notify(PdfTransferPhase.waiting);
+          }
+          continue;
         }
         _waitingForNetwork = false;
         _retrying = true;
@@ -372,5 +402,7 @@ class PdfTransfer {
 }
 
 class _RetryTransfer implements Exception {
-  const _RetryTransfer();
+  const _RetryTransfer({this.server = false, this.restart = false});
+  final bool server;
+  final bool restart;
 }

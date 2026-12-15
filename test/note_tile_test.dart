@@ -44,6 +44,7 @@ void main() {
     expect(tester.widget<Text>(find.text('Unit 1')).style?.height, listRowTitleHeight);
     expect(icons.last.labelColor, const Color(0xFFFFD54F));
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    expect(tester.widget<Icon>(find.byIcon(Icons.lock_outline)).color, Colors.amber.shade700);
     expect(find.text('Free PDF'), findsNothing);
     expect(find.textContaining('Premium'), findsNothing);
     expect(tester.takeException(), isNull);
