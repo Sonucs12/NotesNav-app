@@ -135,7 +135,7 @@ class OfflinePdfService {
       final root = await getTemporaryDirectory();
       for (final name in ['pdf_cache', 'pdf_cache_v2']) {
         final legacy = Directory(p.join(root.path, name));
-        if (legacy.existsSync()) legacy.deleteSync(recursive: true);
+        if (await legacy.exists()) await legacy.delete(recursive: true);
       }
     } catch (_) {}
   }
@@ -329,7 +329,7 @@ class OfflinePdfService {
       }
       return _recordSaved(note, outFile, result.length);
     } finally {
-      try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
+      try { if (partial != null && await partial.exists()) await partial.delete(); } catch (_) {}
       _ownedTransfers.remove(note.id);
       if (identical(_transfers[note.id], transfer)) {
         _transfers.remove(note.id);

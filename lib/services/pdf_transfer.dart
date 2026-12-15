@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_errors.dart';
+import 'network_monitor.dart';
 import 'premium_pdf_cipher.dart';
 
-enum PdfTransferPhase { downloading, paused, waiting, finishing }
+enum PdfTransferPhase { downloading, paused, waiting, retrying, finishing }
 
 /// A resumable transfer for both the reader cache and offline downloads.
 /// Free PDF partials stay in private storage; premium plaintext stays in memory.
@@ -18,19 +20,26 @@ class PdfTransfer {
     required this.requireActive,
     required this.onChanged,
     this.retryDelay = const Duration(seconds: 2),
-  });
+    this.maxRetries = 4,
+    ValueListenable<bool?>? network,
+  }) : network = network ?? NetworkMonitor.instance.online;
 
   final http.Client Function() openClient;
   final void Function(http.Client) closeClient;
   final void Function() requireActive;
   final void Function() onChanged;
   final Duration retryDelay;
+  final int maxRetries;
+  final ValueListenable<bool?> network;
   PdfTransferPhase phase = PdfTransferPhase.downloading;
   int received = 0;
   int? total;
   bool _manual = false;
   bool _cancelled = false;
   bool _waitingForNetwork = false;
+  bool _retrying = false;
+  int _networkEpoch = 0;
+  bool get _offline => network.value == false;
   http.Client? _client;
   Completer<void>? _wake;
 
@@ -68,7 +77,8 @@ class PdfTransfer {
       _notify(PdfTransferPhase.paused);
       _signal();
     } else {
-      _notify(_waitingForNetwork ? PdfTransferPhase.waiting : PdfTransferPhase.downloading);
+      _notify(_offline || _waitingForNetwork ? PdfTransferPhase.waiting
+          : _retrying ? PdfTransferPhase.retrying : PdfTransferPhase.downloading);
       _signal();
     }
   }
@@ -95,13 +105,46 @@ class PdfTransfer {
     }
   }
 
-  Future<void> _waitWhilePaused() async {
-    while (_manual) {
-      _check();
-      if (phase != PdfTransferPhase.paused) _notify(PdfTransferPhase.paused);
-      if (_manual) await _wait(null);
+  void _networkChanged() {
+    if (_cancelled || phase == PdfTransferPhase.finishing) return;
+    if (_offline) {
+      _networkEpoch++;
+      _waitingForNetwork = true;
+      _retrying = false;
+      // Abort an active socket or backoff; committed bytes remain untouched.
+      _abort();
+      if (!_manual && phase != PdfTransferPhase.waiting) {
+        _notify(PdfTransferPhase.waiting);
+      }
+    } else {
+      _signal();
     }
+  }
+
+  void _checkAttempt(int epoch) {
     _check();
+    if (_offline || epoch != _networkEpoch) throw const _RetryTransfer();
+  }
+
+  Future<void> _waitUntilReady() async {
+    while (true) {
+      _check();
+      if (!_manual && !_offline) return;
+      final next = _manual ? PdfTransferPhase.paused : PdfTransferPhase.waiting;
+      if (_offline) _waitingForNetwork = true;
+      if (phase != next) _notify(next);
+      if (_manual || _offline) await _wait(null);
+    }
+  }
+
+  Future<void> _waitWhilePaused(int epoch) async {
+    _checkAttempt(epoch);
+    while (_manual) {
+      if (phase != PdfTransferPhase.paused) _notify(PdfTransferPhase.paused);
+      _checkAttempt(epoch);
+      if (_manual) await _wait(null);
+      _checkAttempt(epoch);
+    }
   }
 
   // A sufficiently old Last-Modified date can be a strong HTTP validator
@@ -138,14 +181,15 @@ class PdfTransfer {
   }
 
   Future<http.StreamedResponse> _response(http.Client client, String url,
-      int offset, String? validator) async {
+      int offset, String? validator, int epoch) async {
+    _checkAttempt(epoch);
     var response = await _request(client, Uri.parse(url), offset, validator);
-    _check();
+    _checkAttempt(epoch);
     if (response.statusCode == 200 &&
         (response.headers['content-type'] ?? '').toLowerCase().contains('text/html') &&
         url.contains('drive.google.com')) {
       final html = await http.ByteStream(response.stream.timeout(const Duration(seconds: 20))).bytesToString();
-      _check();
+      _checkAttempt(epoch);
       final id = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url)?.group(1);
       if (id != null) {
         final confirm = RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html)?.group(1) ?? 't';
@@ -154,6 +198,7 @@ class PdfTransfer {
           'id': id, 'export': 'download', 'confirm': confirm,
           if (uuid != null) 'uuid': uuid,
         });
+        _checkAttempt(epoch);
         response = await _request(client, uri, offset, validator);
       }
     }
@@ -170,38 +215,38 @@ class PdfTransfer {
     var failures = 0;
     var lastUi = DateTime.fromMillisecondsSinceEpoch(0);
 
-    void reset() {
+    Future<void> reset() async {
       received = 0;
       total = null;
       validator = null;
       buffer?.clear();
       header.clear();
-      if (partial.existsSync()) partial.deleteSync();
+      if (await partial.exists()) await partial.delete();
       onChanged();
     }
 
+    network.addListener(_networkChanged);
     try {
-      reset();
+      await reset();
       while (true) {
-        requireActive();
-        if (_cancelled) throw const AppFailure('PDF download closed.');
-        await _waitWhilePaused();
-        // Leave the waiting state visible throughout reconnection attempts.
-        // Only actual incoming bytes transition it back to downloading.
+        await _waitUntilReady();
+        final epoch = _networkEpoch;
+        // Keep the waiting/retry state visible until actual incoming bytes.
         final offset = received;
         http.Client? client;
         RandomAccessFile? output;
         try {
+          _checkAttempt(epoch);
           client = openClient();
           _client = client;
-          final response = await _response(client, url, offset, validator);
-          await _waitWhilePaused();
+          final response = await _response(client, url, offset, validator, epoch);
+          await _waitWhilePaused(epoch);
           final code = response.statusCode;
-          if (code == 408 || code == 429 || code == 502 || code == 503 || code == 504) {
+          if (code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504) {
             throw const _RetryTransfer();
           }
           if (code == 416 && offset > 0) {
-            reset();
+            await reset();
             throw const _RetryTransfer();
           }
           if (code != 200 && code != 206) {
@@ -225,12 +270,12 @@ class PdfTransfer {
                 start != offset || end == null || full == null ||
                 end < offset || end >= full || (total != null && total != full)) {
               if (offset == 0) throw const AppFailure('Invalid PDF download response.');
-              reset();
+              await reset();
               throw const _RetryTransfer();
             }
             total = full;
           } else {
-            if (offset > 0) reset();
+            if (offset > 0) await reset();
             validator = identity ? strong : null;
             total = identity && (response.contentLength ?? 0) > 0
                 ? response.contentLength : null;
@@ -242,9 +287,10 @@ class PdfTransfer {
           if (!premium) {
             output = await partial.open(mode: FileMode.append);
           }
-          if (!_waitingForNetwork) onChanged();
+          _checkAttempt(epoch);
+          if (!_waitingForNetwork && !_retrying) onChanged();
           await for (final chunk in response.stream.timeout(const Duration(seconds: 20))) {
-            await _waitWhilePaused();
+            await _waitWhilePaused(epoch);
             if (header.length < 4) {
               header.addAll(chunk.take(4 - header.length));
               if (header.length == 4 && String.fromCharCodes(header) != '%PDF') {
@@ -261,20 +307,22 @@ class PdfTransfer {
             buffer?.add(chunk);
             if (output != null) await output.writeFrom(chunk);
             received += chunk.length;
-            if (chunk.isNotEmpty && _waitingForNetwork) {
+            _checkAttempt(epoch);
+            if (chunk.isNotEmpty && (_waitingForNetwork || _retrying)) {
               _waitingForNetwork = false;
+              _retrying = false;
               if (!_manual) _notify(PdfTransferPhase.downloading);
             }
-            failures = 0;
+            if (chunk.isNotEmpty) failures = 0;
             final now = DateTime.now();
             if (now.difference(lastUi).inMilliseconds >= 250 && !_manual) {
               lastUi = now;
               onChanged();
             }
           }
-          await _waitWhilePaused();
+          await _waitWhilePaused(epoch);
           if (output != null) await output.flush();
-          await _waitWhilePaused();
+          await _waitWhilePaused(epoch);
           if (total != null && received != total) throw const _RetryTransfer();
           if (end != null && received != end + 1) throw const _RetryTransfer();
           if (header.length < 4 || String.fromCharCodes(header) != '%PDF') {
@@ -285,7 +333,7 @@ class PdfTransfer {
         } catch (error) {
           requireActive();
           if (_cancelled) rethrow;
-          if (!_networkError(error)) rethrow;
+          if (epoch == _networkEpoch && !_offline && !_networkError(error)) rethrow;
         } finally {
           try {
             await output?.close();
@@ -293,14 +341,29 @@ class PdfTransfer {
             if (client != null) _release(client);
           }
         }
-        _waitingForNetwork = true;
-        if (_manual) continue;
-        if (phase != PdfTransferPhase.waiting) _notify(PdfTransferPhase.waiting);
+        _check();
+        if (_offline || epoch != _networkEpoch) {
+          // A real disconnect never spends a retry or starts a timer.
+          _waitingForNetwork = true;
+          failures = 0;
+          continue;
+        }
+        if (failures >= maxRetries) {
+          throw const AppFailure('Could not download this PDF after several attempts. Try again.');
+        }
+        _waitingForNetwork = false;
+        _retrying = true;
         final multiplier = [1, 2, 4, 8][failures.clamp(0, 3).toInt()];
         failures++;
-        await _wait(retryDelay * multiplier);
+        if (_manual) continue;
+        if (phase != PdfTransferPhase.retrying) _notify(PdfTransferPhase.retrying);
+        _check();
+        if (!_offline && !_manual && epoch == _networkEpoch) {
+          await _wait(retryDelay * multiplier);
+        }
       }
     } finally {
+      network.removeListener(_networkChanged);
       buffer?.clear();
       final client = _client;
       if (client != null) _release(client);

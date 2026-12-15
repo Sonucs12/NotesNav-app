@@ -236,7 +236,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       });
       showMessage(context, msg, error: true);
     } finally {
-      try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
+      try { if (partial != null && await partial.exists()) await partial.delete(); } catch (_) {}
       if (identical(_viewerTransfer, transfer)) _viewerTransfer = null;
     }
   }
@@ -324,7 +324,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       );
     final transfer = _viewerTransfer;
     final waiting = transfer?.phase == PdfTransferPhase.waiting;
-    final downloadingLabel = waiting ? 'Waiting for network…' : 'Loading PDF…';
+    final retrying = transfer?.phase == PdfTransferPhase.retrying;
+    final downloadingLabel = waiting ? 'Waiting for internet…'
+        : retrying ? 'Retrying connection…' : 'Loading PDF…';
     final content = _loadingPdf
           ? Center(
               child: Padding(
@@ -355,7 +357,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       SizedBox(
                         width: 240,
                         child: LinearProgressIndicator(minHeight: 6,
-                          value: waiting ? 0 : null),
+                          value: waiting || retrying ? 0 : null),
                       ),
                       Text(
                         '$downloadingLabel ${_formatBytes(_downloadedBytes)}',
@@ -368,10 +370,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       if (waiting)
                         Icon(Icons.wifi_off_outlined,
                           size: 32, color: colors.primary)
+                      else if (retrying)
+                        Icon(Icons.refresh_rounded, size: 32, color: colors.primary)
                       else
                         const CircularProgressIndicator(),
                       Text(
-                        waiting ? downloadingLabel : 'Loading PDF...',
+                        downloadingLabel,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
