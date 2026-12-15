@@ -41,6 +41,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('rear tiles are subtly smaller than near tiles', (tester) async {
+    await tester.pumpWidget(demo(reduced: true));
+    await tester.pumpAndSettle();
+    final rear = tester.getRect(find.byKey(const ValueKey('onboarding-feature-0')));
+    final near = tester.getRect(find.byKey(const ValueKey('onboarding-feature-3')));
+    expect(near.width, greaterThan(rear.width));
+    expect(rear.width / near.width, greaterThan(.80));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('fling rotates cards with momentum, then stops', (tester) async {
     await tester.pumpWidget(demo());
     await tester.pumpAndSettle();

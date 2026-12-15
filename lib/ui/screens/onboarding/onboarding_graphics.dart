@@ -29,8 +29,9 @@ class OnboardingGraphics extends StatefulWidget {
 class _OnboardingGraphicsState extends State<OnboardingGraphics>
     with TickerProviderStateMixin {
   static const _turn = 2 * math.pi;
+  static const _tilt = -.24;
   late final AnimationController _entrance = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 880),
+    vsync: this, duration: const Duration(milliseconds: 1250),
   );
   late final AnimationController _rotation = AnimationController.unbounded(
     vsync: this, animationBehavior: AnimationBehavior.preserve,
@@ -62,10 +63,18 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
 
   // Normalize into the ellipse's own coordinate space. One full drag around
   // its path makes one full turn, regardless of screen size or aspect ratio.
-  Offset _normalized(Offset point, Rect orbit) => Offset(
-    (point.dx - orbit.center.dx) / orbit.width * 2,
-    (point.dy - orbit.center.dy) / orbit.height * 2,
+  Offset _rotate(Offset point, double angle) => Offset(
+    point.dx * math.cos(angle) - point.dy * math.sin(angle),
+    point.dx * math.sin(angle) + point.dy * math.cos(angle),
   );
+
+  Offset _normalizeVector(Offset vector, Rect orbit) {
+    final flat = _rotate(vector, -_tilt);
+    return Offset(flat.dx * 2 / orbit.width, flat.dy * 2 / orbit.height);
+  }
+
+  Offset _normalized(Offset point, Rect orbit) =>
+      _normalizeVector(point - orbit.center, orbit);
 
   void _stopGlide() {
     _rotation.stop();
@@ -97,9 +106,9 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
     _previous = null;
     _dragging = false;
     if (_reduceMotion || point == null || point.distance < .25) return;
-    final v = velocity.pixelsPerSecond;
-    final vx = v.dx / (orbit.width / 2);
-    final vy = v.dy / (orbit.height / 2);
+    final v = _normalizeVector(velocity.pixelsPerSecond, orbit);
+    final vx = v.dx;
+    final vy = v.dy;
     // The angular component of the actual fling, not the radial component.
     final omega = ((point.dx * vy - point.dy * vx) /
         point.distanceSquared).clamp(-10.0, 10.0).toDouble();
@@ -121,9 +130,9 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
   }
 
   double _entry(int index) {
-    final delay = index * .065;
-    final progress = ((_entrance.value - delay) / .73).clamp(0.0, 1.0).toDouble();
-    return Curves.easeOutCubic.transform(progress);
+    final delay = index * .055;
+    final progress = ((_entrance.value - delay) / .78).clamp(0.0, 1.0).toDouble();
+    return Curves.easeInOutCubic.transform(progress);
   }
 
   @override
@@ -136,12 +145,12 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
         final height = width * (widget.compact ? .90 : .98);
         final tile = width * .25;
         final tileHeight = math.max(tile * .88, 60.0);
-        final hub = width * (widget.compact ? .32 : .36);
+        final hub = width * (widget.compact ? .30 : .32);
         final center = Offset(width / 2, height / 2);
         final orbit = Rect.fromCenter(
           center: center,
           width: math.max(width - tile - 16, 1.0),
-          height: math.max(height - tileHeight - 16, 1.0),
+          height: math.max(width * .52, 1.0),
         );
         final count = widget.features.length;
         final directions = [
@@ -169,15 +178,21 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                 child: AnimatedBuilder(
                   animation: Listenable.merge([_entrance, _rotation]),
                   builder: (context, _) {
-                    final hubEntry = Curves.easeOutCubic.transform(_entrance.value);
+                    final hubEntry = Curves.easeInOutCubic.transform(_entrance.value);
+                    final order = List<int>.generate(count, (i) => i)
+                      ..sort((a, b) => _depth(a, count).compareTo(_depth(b, count)));
                     return Stack(
                       clipBehavior: Clip.hardEdge,
                       children: [
                         Positioned.fill(
                           child: CustomPaint(
-                            painter: _OrbitPainter(colors.primary, orbit, _rotation.value, hubEntry),
+                            painter: _OrbitPainter(colors.primary, orbit, _rotation.value, hubEntry, _tilt),
                           ),
                         ),
+                        for (final i in order)
+                          if (_depth(i, count) < 0)
+                            _orbitTile(i, count, orbit, tile, tileHeight,
+                                directions[i % directions.length]),
                         Positioned(
                           left: center.dx - hub / 2,
                           top: center.dy - hub / 2,
@@ -211,9 +226,10 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                             ),
                           ),
                         ),
-                        for (var i = 0; i < count; i++)
-                          _orbitTile(i, count, orbit, tile, tileHeight,
-                              directions[i % directions.length]),
+                        for (final i in order)
+                          if (_depth(i, count) >= 0)
+                            _orbitTile(i, count, orbit, tile, tileHeight,
+                                directions[i % directions.length]),
                       ],
                     );
                   },
@@ -226,26 +242,36 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
     );
   }
 
+  double _theta(int index, int count) =>
+      -math.pi / 2 - math.pi / count + _turn * index / count + _rotation.value;
+
+  double _depth(int index, int count) => math.sin(_theta(index, count));
+
   Widget _orbitTile(int index, int count, Rect orbit, double tile,
       double tileHeight, Offset direction) {
     // Evenly spaced cards keep their order and their distance around the hub.
-    final theta = -math.pi / 2 - math.pi / count +
-        _turn * index / count + _rotation.value;
+    final theta = _theta(index, count);
     final entry = _entry(index);
-    final position = orbit.center + Offset(
+    final depth = (math.sin(theta) + 1) / 2;
+    final scale = .85 + .15 * depth;
+    final position = orbit.center + _rotate(Offset(
       orbit.width / 2 * math.cos(theta),
       orbit.height / 2 * math.sin(theta),
-    ) + direction * (1 - entry);
+    ), _tilt) + direction * (1 - entry);
     return Positioned(
+      key: ValueKey('orbit-position-$index'),
       left: position.dx - tile / 2,
       top: position.dy - tileHeight / 2,
       child: Opacity(
         opacity: entry,
-        child: Transform.rotate(
-          angle: .10 * math.cos(theta),
-          child: _FeatureTile(
-            key: ValueKey('onboarding-feature-$index'),
-            feature: widget.features[index], width: tile, height: tileHeight,
+        child: Transform.scale(
+          scale: scale * (.94 + .06 * entry),
+          child: Transform.rotate(
+            angle: .10 * math.cos(theta),
+            child: _FeatureTile(
+              key: ValueKey('onboarding-feature-$index'),
+              feature: widget.features[index], width: tile, height: tileHeight,
+            ),
           ),
         ),
       ),
@@ -297,11 +323,12 @@ class _FeatureTile extends StatelessWidget {
 }
 
 class _OrbitPainter extends CustomPainter {
-  const _OrbitPainter(this.color, this.orbit, this.angle, this.entrance);
+  const _OrbitPainter(this.color, this.orbit, this.angle, this.entrance, this.tilt);
   final Color color;
   final Rect orbit;
   final double angle;
   final double entrance;
+  final double tilt;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -309,15 +336,20 @@ class _OrbitPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..shader = RadialGradient(
       colors: [color.withValues(alpha: .19 * entrance), color.withValues(alpha: 0)],
     ).createShader(glow));
-    canvas.drawOval(orbit, Paint()
+    canvas.save();
+    canvas.translate(orbit.center.dx, orbit.center.dy);
+    canvas.rotate(tilt);
+    final ellipse = orbit.shift(-orbit.center);
+    canvas.drawOval(ellipse, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = color.withValues(alpha: .35 * entrance));
-    canvas.drawArc(orbit, .3 + angle, 1.4, false, Paint()
+    canvas.drawArc(ellipse, .3 + angle, 1.4, false, Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..strokeCap = StrokeCap.round
       ..color = color.withValues(alpha: .8 * entrance));
+    canvas.restore();
     for (final point in [const Offset(.13, .40), const Offset(.88, .35), const Offset(.28, .77), const Offset(.58, .08)]) {
       final x = point.dx * size.width;
       final y = point.dy * size.height;
@@ -333,5 +365,5 @@ class _OrbitPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _OrbitPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.orbit != orbit ||
-      oldDelegate.angle != angle || oldDelegate.entrance != entrance;
+      oldDelegate.angle != angle || oldDelegate.entrance != entrance || oldDelegate.tilt != tilt;
 }

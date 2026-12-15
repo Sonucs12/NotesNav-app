@@ -15,6 +15,8 @@ import '../../services/premium_pdf_cipher.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/pdf_page_counter.dart';
+import '../widgets/note_tile.dart';
+import '../widgets/pdf_double_tap_zoom.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
@@ -36,6 +38,7 @@ class PdfReaderScreen extends StatefulWidget {
 
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final PdfViewerController _viewerController = PdfViewerController();
+  final _doubleTapZoom = PdfDoubleTapZoom();
   String? _localPath;
   String? _tempPath;
   Uint8List? _premiumBytes;
@@ -324,26 +327,26 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     return 'Could not load this PDF. Check sharing access or tap Retry.';
   }
 
-  Future<void> _toggleOffline() async {
-    if (_saving || !widget.offlineService.active.value) return;
+  Future<void> _saveOffline() async {
+    if (_saving || _loadingPdf || _errorMsg != null ||
+        !widget.offlineService.active.value ||
+        OfflinePdfService.isDownloading(widget.note.id)) return;
+    if (_localPath != null) {
+      showMessage(context, 'Already saved in Offline Library.');
+      return;
+    }
     setState(() => _saving = true);
     try {
-      if (_localPath != null) {
-        await widget.offlineService.removeOfflineNote(widget.note.id);
-        if (mounted) {
-          setState(() => _localPath = null);
-          showMessage(context, 'Removed from offline storage.');
-        }
-      } else {
-        final saved = await widget.offlineService.saveNoteOffline(widget.note, premiumBytes: _premiumBytes);
-        if (mounted) {
-          setState(() => _localPath = saved.filePath);
-          showMessage(context, 'Saved offline inside NotesNav.');
-        }
+      final saved = await widget.offlineService.saveNoteOffline(
+        widget.note, premiumBytes: _premiumBytes,
+      );
+      if (mounted && widget.offlineService.active.value) {
+        setState(() => _localPath = saved.filePath);
+        showMessage(context, 'Saved offline inside NotesNav.');
       }
       widget.onOfflineChanged?.call();
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not change offline storage. Try again.');
+      if (mounted) showError(context, e, fallback: 'Could not save this PDF offline. Try again.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -355,7 +358,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       return Scaffold(appBar: AppBar(title: const Text('PDF')),
         body: const Center(child: Text('Account changed. Open the PDF again.')));
     }
-    final activePath = _localPath ?? _tempPath;
+    final activePath = _tempPath ?? _localPath;
     final hasLocalOffline = _localPath != null;
     final hasDocument = _premiumBytes != null || activePath != null;
     final colors = Theme.of(context).colorScheme;
@@ -374,24 +377,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
         actions: [
-          if (_saving)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 14),
-              child: SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          else
-            IconButton(
-              onPressed: _loadingPdf || _errorMsg != null ? null : _toggleOffline,
-              icon: Icon(
-                hasLocalOffline
-                    ? Icons.offline_pin
-                    : Icons.download_for_offline_outlined,
-              ),
-              tooltip: hasLocalOffline ? 'Remove offline copy' : 'Save offline in app',
-            ),
+          PdfDownloadIconButton(
+            noteId: widget.note.id,
+            isSavedOffline: hasLocalOffline,
+            onPressed: _saving || _loadingPdf || _errorMsg != null
+                ? null : _saveOffline,
+          ),
         ],
       );
     final content = _loadingPdf
@@ -477,14 +468,33 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       builder: (onReady, onPageChanged) {
                         final params = PdfViewerParams(
                           onViewerReady: (document, controller) {
+                            _doubleTapZoom.reset();
                             onReady(document, controller);
                             _viewerMoved();
                           },
                           onPageChanged: onPageChanged,
                           onGeneralTap: (context, controller, details) {
-                            if (details.type != PdfViewerGeneralTapType.tap) return false;
-                            _toggleFullscreen();
-                            return true;
+                            if (details.type == PdfViewerGeneralTapType.doubleTap) {
+                              if (controller.isReady) {
+                                final zoom = _doubleTapZoom.next(
+                                  current: controller.currentZoom,
+                                  minimum: controller.minScale,
+                                  maximum: controller.maxScale,
+                                );
+                                unawaited(controller.zoomOnLocalPosition(
+                                  localPosition: details.localPosition,
+                                  newZoom: zoom,
+                                  duration: MediaQuery.disableAnimationsOf(context)
+                                      ? Duration.zero : const Duration(milliseconds: 220),
+                                ));
+                              }
+                              return true;
+                            }
+                            if (details.type == PdfViewerGeneralTapType.tap) {
+                              _toggleFullscreen();
+                              return true;
+                            }
+                            return false;
                           },
                           onInteractionStart: (_) => _showControls(),
                           onInteractionUpdate: (_) => _showControls(),
