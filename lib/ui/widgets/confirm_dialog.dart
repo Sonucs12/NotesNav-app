@@ -14,8 +14,7 @@ Future<bool> showConfirmDialog({
       content: Text(message),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
+        FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(confirmLabel),
         ),

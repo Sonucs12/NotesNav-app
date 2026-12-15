@@ -93,20 +93,18 @@ class QuizQuestionCard extends StatelessWidget {
           ),
             )),
             if (reserveClear)
-              Visibility(
-                visible: canClear,
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: IconButton(
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: canClear ? IconButton(
                   tooltip: 'Clear selection',
-                  onPressed: canClear ? onClearOption : null,
+                  onPressed: onClearOption,
                   icon: const Icon(Icons.close, size: 20),
                   color: colors.error,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                   visualDensity: VisualDensity.compact,
-                ),
+                ) : null,
               ),
           ],
         ),
@@ -207,15 +205,36 @@ class _OptionRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 22,
-                child: statusIcon != null
-                    ? Icon(statusIcon, size: 20, color: badgeColor)
-                    : Text(
-                        '$letter)',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: badgeColor,
+                // Keep the marker's text metrics in every state, including
+                // large accessibility fonts. Swapping a letter for an icon
+                // must never change the height of the option row.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 20),
+                  child: Stack(
+                    alignment: Alignment.topLeft,
+                    children: [
+                      ExcludeSemantics(
+                        excluding: statusIcon != null,
+                        child: Opacity(
+                          opacity: statusIcon == null ? 1 : 0,
+                          child: Text(
+                            '$letter)',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: badgeColor,
+                            ),
+                          ),
                         ),
                       ),
+                      if (statusIcon != null)
+                        Positioned(top: 0, left: 0,
+                          child: Icon(statusIcon, size: 20, color: badgeColor)),
+                    ],
+                  ),
+                ),
               ),
               Expanded(
                 child: Text(

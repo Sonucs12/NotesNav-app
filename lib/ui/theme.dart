@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'widgets/ui_spacing.dart';
@@ -5,6 +6,8 @@ import 'widgets/ui_spacing.dart';
 const _seed = Color(0xFF00897B);
 
 ThemeData appTheme(Brightness brightness) {
+  final mobile = defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
   final colors = ColorScheme.fromSeed(
     seedColor: _seed,
     brightness: brightness,
@@ -32,11 +35,19 @@ ThemeData appTheme(Brightness brightness) {
       ),
     ),
     dialogTheme: DialogThemeData(
-      titleTextStyle: text.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w700, color: colors.onSurface,
+      insetPadding: mobile
+          ? const EdgeInsets.symmetric(horizontal: 24, vertical: 24)
+          : null,
+      constraints: mobile
+          ? const BoxConstraints(minWidth: 320, maxWidth: 480)
+          : null,
+      titleTextStyle: text.titleMedium?.copyWith(
+        color: colors.onSurface,
+        fontWeight: FontWeight.w700,
+        height: 1.3,
       ),
       contentTextStyle: text.bodyMedium?.copyWith(
-        color: colors.onSurfaceVariant, height: 1.4,
+        color: colors.onSurfaceVariant,
       ),
     ),
     cardTheme: CardThemeData(

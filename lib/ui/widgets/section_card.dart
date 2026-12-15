@@ -26,6 +26,7 @@ class SectionCard extends StatelessWidget {
       child: Padding(
         padding: fullWidthRows ? const EdgeInsets.only(top: 12) : UiSpacing.card,
         child: Column(
+          mainAxisSize: fullWidthRows ? MainAxisSize.min : MainAxisSize.max,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
