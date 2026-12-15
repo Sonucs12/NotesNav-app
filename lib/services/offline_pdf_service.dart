@@ -184,7 +184,7 @@ class OfflinePdfService {
         filePath: outFile.path,
         sizeBytes: received,
         savedAtIso: DateTime.now().toIso8601String(),
-      );
+      ).withNote(note);
 
       final existing = (await listOfflineNotes())
           .where((item) => item.id != note.id)
@@ -201,6 +201,18 @@ class OfflinePdfService {
       client.close();
       _clearProgress(note.id);
     }
+  }
+
+  /// Enrich only existing index records; never redownload or resurrect files.
+  Future<void> updateOfflineMetadata(Map<String, PdfNote> notes) async {
+    if (notes.isEmpty) return;
+    final idx = await _indexFile();
+    final existing = await listOfflineNotes();
+    final updated = [
+      for (final item in existing)
+        notes.containsKey(item.id) ? item.withNote(notes[item.id]!) : item,
+    ];
+    idx.writeAsStringSync(jsonEncode(updated.map((e) => e.toJson()).toList()), flush: true);
   }
 
   Future<void> removeOfflineNote(String noteId) async {

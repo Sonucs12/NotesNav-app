@@ -4,7 +4,8 @@ import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
 import '../widgets/note_tile.dart';
-import '../widgets/ui_spacing.dart';
+import '../widgets/note_type_icon.dart';
+import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
 
 String _formatBytes(int bytes) {
@@ -13,65 +14,154 @@ String _formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-class OfflineScreen extends StatelessWidget {
+String shortSemester(String? value) {
+  final text = value?.trim() ?? '';
+  final match = RegExp(r'^\s*(?:semester\s*)?(\d+)(?:st|nd|rd|th)?\s*(?:semester|sem)?\s*$', caseSensitive: false).firstMatch(text);
+  if (match == null) return text.replaceAll(RegExp('semester', caseSensitive: false), 'sem');
+  final n = int.parse(match.group(1)!);
+  final suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' :
+      switch (n % 10) {1 => 'st', 2 => 'nd', 3 => 'rd', _ => 'th'};
+  return '$n$suffix sem';
+}
+
+class OfflineScreen extends StatefulWidget {
   const OfflineScreen({
     super.key,
     required this.items,
     required this.onOpenOffline,
     required this.onRemoveOffline,
+    required this.reload,
   });
 
   final List<OfflineNoteMeta> items;
-  final void Function(OfflineNoteMeta item) onOpenOffline;
-  final void Function(OfflineNoteMeta item) onRemoveOffline;
+  final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onOpenOffline;
+  final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onRemoveOffline;
+  final Future<List<OfflineNoteMeta>> Function() reload;
+
+  @override
+  State<OfflineScreen> createState() => _OfflineScreenState();
+}
+
+class _OfflineScreenState extends State<OfflineScreen> {
+  late List<OfflineNoteMeta> _items = widget.items;
+  bool _working = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final items = await widget.reload();
+      if (mounted && !_working) setState(() => _items = items);
+    } catch (_) {}
+  }
+
+  Future<void> _run(Future<List<OfflineNoteMeta>> Function() action) async {
+    if (_working) return;
+    _working = true;
+    try {
+      final items = await action();
+      if (mounted) setState(() => _items = items);
+    } catch (_) {
+      // Keep the existing offline list if metadata recovery fails.
+    } finally {
+      _working = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
+    final groups = <(String, String, String), List<OfflineNoteMeta>>{};
+    for (final item in _items) {
+      final name = item.subjectName?.trim() ?? '';
+      final semester = shortSemester(item.semesterName);
+      final key = (item.subjectId ?? name, name.isEmpty ? 'Other saved PDFs' : name, semester);
+      (groups[key] ??= []).add(item);
+    }
     return PageBody(
       title: 'Offline Library',
+      showTitle: false,
       children: [
-        SectionCard(
-          icon: Icons.offline_pin_outlined,
-          title: 'Saved in App (${items.length})',
-          children: [
-            if (items.isEmpty)
-              const EmptyState(
-                Icons.download_for_offline_outlined,
-                'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.',
-              )
-            else
-              SectionCardRows(
-                children: items
-                    .map(
-                      (item) => CompactNoteRow(
-                        leading: SizedBox.square(
-                          dimension: UiSpacing.noteIconSize,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
-                            ),
-                            child: Icon(Icons.offline_pin, color: colors.primary),
-                          ),
-                        ),
-                        title: item.title,
-                        subtitle: '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
-                        trailing: IconButton(
-                          onPressed: () => onRemoveOffline(item),
-                          icon: const Icon(Icons.delete_outline),
-                          iconSize: 22,
-                          padding: EdgeInsets.zero,
-                          tooltip: 'Remove offline copy',
-                        ),
-                        onTap: () => onOpenOffline(item),
-                      ),
-                    )
-                    .toList(),
+        if (_items.isEmpty)
+          const SectionCard(
+            icon: Icons.offline_pin_outlined,
+            title: 'Saved in App',
+            children: [
+              EmptyState(Icons.download_for_offline_outlined,
+                'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
+            ],
+          ),
+        for (final group in groups.entries)
+          _OfflineSubjectCard(
+            key: ValueKey(group.key),
+            subject: group.key.$2,
+            semester: group.key.$3,
+            items: group.value,
+            onOpen: (item) => _run(() => widget.onOpenOffline(item)),
+            onRemove: (item) => _run(() => widget.onRemoveOffline(item)),
+          ),
+      ],
+    );
+  }
+}
+
+class _OfflineSubjectCard extends StatefulWidget {
+  const _OfflineSubjectCard({
+    super.key, required this.subject, required this.semester,
+    required this.items, required this.onOpen, required this.onRemove,
+  });
+  final String subject;
+  final String semester;
+  final List<OfflineNoteMeta> items;
+  final ValueChanged<OfflineNoteMeta> onOpen;
+  final ValueChanged<OfflineNoteMeta> onRemove;
+
+  @override
+  State<_OfflineSubjectCard> createState() => _OfflineSubjectCardState();
+}
+
+class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
+  String _tab = 'notes';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final notes = widget.items.where((item) => item.isPyq != true).toList();
+    final pyqs = widget.items.where((item) => item.isPyq == true).toList();
+    final both = notes.isNotEmpty && pyqs.isNotEmpty;
+    final visible = both ? (_tab == 'notes' ? notes : pyqs) : widget.items;
+    return SectionCard(
+      icon: Icons.book_outlined,
+      title: widget.subject,
+      trailing: widget.semester.isEmpty ? null : Text(
+        widget.semester, maxLines: 1, style: theme.textTheme.bodyMedium,
+      ),
+      children: [
+        if (both)
+          NotesPyqTabs(
+            selected: _tab, notesCount: notes.length, pyqsCount: pyqs.length,
+            onChanged: (value) => setState(() => _tab = value),
+          ),
+        SectionCardRows(children: [
+          for (final item in visible)
+            CompactNoteRow(
+              leading: item.isPyq == null
+                  ? const Icon(Icons.picture_as_pdf_outlined)
+                  : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
+              title: item.title,
+              subtitle: '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
+              trailing: IconButton(
+                onPressed: () => widget.onRemove(item),
+                icon: const Icon(Icons.delete_outline),
+                iconSize: 22, padding: EdgeInsets.zero,
+                tooltip: 'Remove offline copy',
               ),
-          ],
-        ),
+              onTap: () => widget.onOpen(item),
+            ),
+        ]),
       ],
     );
   }

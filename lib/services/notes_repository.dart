@@ -199,6 +199,31 @@ class NotesRepository {
     );
   }
 
+  /// Recover metadata for a previously saved PDF without downloading its bytes.
+  Future<PdfNote?> resolveOfflineNote(String id) async {
+    final doc = await _db.collection('pdfNotes').doc(id).get();
+    final data = doc.data();
+    if (data == null) return null;
+    final merged = Map<String, dynamic>.from(data);
+    final ids = data['subjectIds'];
+    final subjectId = data['subjectId'] as String? ??
+        (ids is List && ids.length == 1 && ids.first is String ? ids.first as String : null);
+    if (subjectId != null && subjectId.isNotEmpty) {
+      merged['subjectId'] = subjectId;
+      final subject = (await _db.collection('subjects').doc(subjectId).get()).data();
+      if (subject != null) {
+        merged['subjectName'] = subject['name'] ?? merged['subjectName'];
+        merged['semesterId'] = subject['semesterId'] ?? merged['semesterId'];
+      }
+    }
+    final semesterId = merged['semesterId'] as String?;
+    if (semesterId != null && semesterId.isNotEmpty) {
+      final semester = (await _db.collection('semesters').doc(semesterId).get()).data();
+      merged['semesterName'] = semester?['name'] ?? merged['semesterName'];
+    }
+    return PdfNote.fromMap(id, merged);
+  }
+
   /// Mirrors `useAllPurchases` (`["user-purchases", uid]`) and returns full
   /// note metadata in one cached pipeline so callers don't double-query.
   Future<List<PdfNote>> getPurchasedNotes(

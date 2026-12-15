@@ -140,7 +140,12 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         setState(() {
           _semId = sem.id;
           _subjects = subjects;
-          _items = notes;
+          _items = notes.map((note) => PdfNote.fromJson({
+            ...note.toJson(),
+            'subjectName': subjects.where((s) => s.id == note.subjectId).firstOrNull?.name ?? note.subjectName,
+            'semesterId': sem.id,
+            'semesterName': sem.name,
+          })).toList();
         });
       }
     } catch (e) {

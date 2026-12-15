@@ -8,10 +8,12 @@ class SectionCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.children,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
+  final Widget? trailing;
   final List<Widget> children;
 
   @override
@@ -34,6 +36,8 @@ class SectionCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title,
+                    maxLines: trailing == null ? null : 1,
+                    overflow: trailing == null ? null : TextOverflow.ellipsis,
                     textAlign: TextAlign.start,
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -41,6 +45,7 @@ class SectionCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (trailing != null) trailing!,
               ],
             ),
             ),

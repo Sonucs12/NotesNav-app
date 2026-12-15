@@ -130,7 +130,15 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getNotesBySubject(id);
-      if (mounted) setState(() => _notes = list);
+      if (mounted && _subjectId == id) {
+        setState(() => _notes = list.map((note) => PdfNote.fromJson({
+          ...note.toJson(),
+          'subjectId': id,
+          'subjectName': _subjects.where((s) => s.id == id).firstOrNull?.name ?? note.subjectName,
+          'semesterId': _semesterId,
+          'semesterName': _semesters.where((s) => s.id == _semesterId).firstOrNull?.name ?? note.semesterName,
+        })).toList());
+      }
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load notes. Try again.');
     } finally {

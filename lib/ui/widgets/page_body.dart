@@ -9,9 +9,11 @@ class PageBody extends StatelessWidget {
     super.key,
     required this.title,
     required this.children,
+    this.showTitle = true,
   });
 
   final String title;
+  final bool showTitle;
   final List<Widget> children;
 
   @override
@@ -32,7 +34,8 @@ class PageBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: UiSpacing.pageGap,
                 children: [
-                  Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
+                  if (showTitle)
+                    Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
                   ...children,
                 ],
               ),

@@ -43,16 +43,53 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   String? _errorMsg;
   bool _saving = false;
   int _reloadNonce = 0;
+  final _controlsVisible = ValueNotifier<bool>(false);
+  Timer? _hideControls;
+  bool _fullscreen = false;
+  bool _activityScheduled = false;
+
+  void _showControls() {
+    if (!mounted || _fullscreen) return;
+    _controlsVisible.value = true;
+    _hideControls?.cancel();
+    _hideControls = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) _controlsVisible.value = false;
+    });
+  }
+
+  void _viewerMoved() {
+    if (_activityScheduled || _fullscreen || !mounted) return;
+    _activityScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _activityScheduled = false;
+      if (mounted) _showControls();
+    });
+  }
+
+  void _toggleFullscreen() {
+    if (!mounted) return;
+    setState(() => _fullscreen = !_fullscreen);
+    if (_fullscreen) {
+      _hideControls?.cancel();
+      _controlsVisible.value = false;
+    } else {
+      _showControls();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _viewerController.addListener(_viewerMoved);
     _localPath = widget.localFilePath;
     _initPdf();
   }
 
   @override
   void dispose() {
+    _hideControls?.cancel();
+    _viewerController.removeListener(_viewerMoved);
+    _controlsVisible.dispose();
     _httpClient?.close();
     super.dispose();
   }
@@ -260,8 +297,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final url = widget.note.resolvedPdfUrl;
     final colors = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
+    final header = AppBar(
         titleSpacing: 4,
         title: Tooltip(
           message: widget.note.title,
@@ -294,8 +330,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
               tooltip: hasLocalOffline ? 'Remove offline copy' : 'Save offline in app',
             ),
         ],
-      ),
-      body: _loadingPdf
+      );
+    final content = _loadingPdf
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -374,13 +410,37 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
               : activePath != null
                   ? PdfPageCounter(
                       key: ValueKey('file-$activePath-$_reloadNonce'),
+                      visible: _controlsVisible,
                       builder: (onReady, onPageChanged) => PdfViewer.file(
                         activePath,
                         controller: _viewerController,
                         params: PdfViewerParams(
-                          onViewerReady: onReady,
+                          onViewerReady: (document, controller) {
+                            onReady(document, controller);
+                            _viewerMoved();
+                          },
                           onPageChanged: onPageChanged,
+                          onGeneralTap: (context, controller, details) {
+                            if (details.type != PdfViewerGeneralTapType.tap) return false;
+                            _toggleFullscreen();
+                            return true;
+                          },
+                          onInteractionStart: (_) => _showControls(),
+                          onInteractionUpdate: (_) => _showControls(),
+                          onInteractionEnd: (_) => _showControls(),
                           viewerOverlayBuilder: (context, size, handleLinkTap) => [
+                            Positioned.fill(
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: _controlsVisible,
+                                builder: (context, visible, child) => IgnorePointer(
+                                  ignoring: !visible,
+                                  child: AnimatedOpacity(
+                                    opacity: visible ? 1 : 0,
+                                    duration: const Duration(milliseconds: 180),
+                                    child: child,
+                                  ),
+                                ),
+                                child: Stack(children: [
                             PdfViewerScrollThumb(
                               controller: _viewerController,
                               orientation: ScrollbarOrientation.right,
@@ -424,6 +484,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                 ),
                               ),
                             ),
+                                ]),
+                              ),
+                            ),
                           ],
                         // Use normal platform fling physics, not the viewer's
                         // short default InteractiveViewer inertia. Swipe speed
@@ -459,7 +522,36 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                   : const EmptyState(
                       Icons.file_present_outlined,
                       'No PDF link is attached to this note.',
-                    ),
+                    );
+    final fullscreen = _fullscreen && activePath != null && !_loadingPdf && _errorMsg == null;
+    const duration = Duration(milliseconds: 220);
+    return Scaffold(
+      body: SafeArea(
+        child: ClipRect(
+          child: Stack(
+            children: [
+              AnimatedPositioned(
+                duration: duration, curve: Curves.easeInOut,
+                top: fullscreen ? 0 : kToolbarHeight,
+                left: 0, right: 0, bottom: 0,
+                child: Listener(
+                  onPointerDown: (_) => _showControls(),
+                  onPointerSignal: (_) => _showControls(),
+                  child: content,
+                ),
+              ),
+              AnimatedPositioned(
+                duration: duration, curve: Curves.easeInOut,
+                top: fullscreen ? -kToolbarHeight : 0,
+                left: 0, right: 0, height: kToolbarHeight,
+                child: IgnorePointer(ignoring: fullscreen,
+                  child: ExcludeSemantics(excluding: fullscreen, child: header),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

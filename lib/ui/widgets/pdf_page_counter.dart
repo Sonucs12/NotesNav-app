@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 /// A lightweight, non-interactive page counter for the PDF viewer.
 class PdfPageCounter extends StatefulWidget {
-  const PdfPageCounter({super.key, required this.builder});
+  const PdfPageCounter({super.key, required this.builder, this.visible});
+
+  final ValueListenable<bool>? visible;
 
   final Widget Function(
     void Function(PdfDocument, PdfViewerController) onReady,
@@ -56,17 +59,41 @@ class _PdfPageCounterState extends State<PdfPageCounter> {
         bottom: 12,
         child: IgnorePointer(
           child: Center(
-            child: ValueListenableBuilder<({int current, int total})?>(
+            child: _Visibility(
+              visible: widget.visible,
+              child: ValueListenableBuilder<({int current, int total})?>(
               valueListenable: _pages,
               builder: (context, pages, child) => pages == null
                   ? const SizedBox.shrink()
                   : PdfPageLabel(current: pages.current, total: pages.total),
+              ),
             ),
           ),
         ),
       ),
     ],
   );
+}
+
+class _Visibility extends StatelessWidget {
+  const _Visibility({required this.visible, required this.child});
+  final ValueListenable<bool>? visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = visible;
+    if (value == null) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: value,
+      child: child,
+      builder: (_, show, child) => AnimatedOpacity(
+        opacity: show ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: child,
+      ),
+    );
+  }
 }
 
 class PdfPageLabel extends StatelessWidget {

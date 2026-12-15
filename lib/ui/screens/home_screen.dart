@@ -264,37 +264,56 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _openOfflineLibrary() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Offline Library')),
+          appBar: AppBar(
+            title: Text('Offline Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontSize: 20, color: Theme.of(context).colorScheme.onSurface,
+            )),
+          ),
           body: OfflineScreen(
             items: _offlineItems,
-            onOpenOffline: (item) {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PdfReaderScreen(
-                    note: PdfNote(
-                      id: item.id,
-                      title: item.title,
-                      isPremium: item.isPremium,
-                    ),
-                    offlineService: _offline,
-                    localFilePath: item.filePath,
-                    onOfflineChanged: _loadOffline,
+            reload: () async {
+              final items = await _offline.listOfflineNotes();
+              final resolved = <String, PdfNote>{};
+              // Best effort: older downloads never depend on the network.
+              await Future.wait(items.where((item) => item.needsMetadata).map((item) async {
+                try {
+                  final note = await _repo.resolveOfflineNote(item.id)
+                      .timeout(const Duration(seconds: 5));
+                  if (note != null) resolved[item.id] = note;
+                } catch (_) {}
+              }));
+              if (resolved.isNotEmpty) await _offline.updateOfflineMetadata(resolved);
+              await _loadOffline();
+              return _offline.listOfflineNotes();
+            },
+            onOpenOffline: (item) async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => PdfReaderScreen(
+                  note: PdfNote(
+                    id: item.id, title: item.title, isPremium: item.isPremium,
+                    subjectId: item.subjectId, subjectName: item.subjectName,
+                    semesterId: item.semesterId, semesterName: item.semesterName,
+                    isPyq: item.isPyq ?? false,
                   ),
+                  offlineService: _offline,
+                  localFilePath: item.filePath,
+                  onOfflineChanged: _loadOffline,
                 ),
-              );
+              ));
+              await _loadOffline();
+              return _offline.listOfflineNotes();
             },
             onRemoveOffline: (item) async {
               try {
                 await _offline.removeOfflineNote(item.id);
                 await _loadOffline();
-                if (mounted) {
-                  showMessage(context, 'Removed "${item.title}" from offline storage.');
-                }
+                if (mounted) showMessage(context, 'Removed "${item.title}" from offline storage.');
               } catch (e) {
                 if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
               }
+              return _offline.listOfflineNotes();
             },
           ),
         ),

@@ -179,6 +179,11 @@ class OfflineNoteMeta {
     required this.filePath,
     required this.sizeBytes,
     required this.savedAtIso,
+    this.subjectId,
+    this.subjectName,
+    this.semesterId,
+    this.semesterName,
+    this.isPyq,
   });
 
   final String id;
@@ -187,6 +192,24 @@ class OfflineNoteMeta {
   final String filePath;
   final int sizeBytes;
   final String savedAtIso;
+  final String? subjectId;
+  final String? subjectName;
+  final String? semesterId;
+  final String? semesterName;
+  final bool? isPyq;
+
+  bool get needsMetadata => subjectName?.isNotEmpty != true ||
+      semesterName?.isNotEmpty != true || isPyq == null;
+
+  OfflineNoteMeta withNote(PdfNote note) => OfflineNoteMeta(
+    id: id, title: title, isPremium: isPremium, filePath: filePath,
+    sizeBytes: sizeBytes, savedAtIso: savedAtIso,
+    subjectId: note.subjectId ?? subjectId,
+    subjectName: note.subjectName ?? subjectName,
+    semesterId: note.semesterId ?? semesterId,
+    semesterName: note.semesterName ?? semesterName,
+    isPyq: note.isPyq,
+  );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -195,6 +218,11 @@ class OfflineNoteMeta {
         'filePath': filePath,
         'sizeBytes': sizeBytes,
         'savedAtIso': savedAtIso,
+        'subjectId': subjectId,
+        'subjectName': subjectName,
+        'semesterId': semesterId,
+        'semesterName': semesterName,
+        'isPyq': isPyq,
       };
 
   factory OfflineNoteMeta.fromJson(Map<String, dynamic> json) {
@@ -205,6 +233,11 @@ class OfflineNoteMeta {
       filePath: json['filePath'] as String,
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       savedAtIso: json['savedAtIso'] as String? ?? '',
+      subjectId: json['subjectId'] as String?,
+      subjectName: json['subjectName'] as String?,
+      semesterId: json['semesterId'] as String?,
+      semesterName: json['semesterName'] as String?,
+      isPyq: json['isPyq'] as bool?,
     );
   }
 }

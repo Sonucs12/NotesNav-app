@@ -5,11 +5,13 @@ class AppTabItem<T> {
     required this.value,
     required this.label,
     this.activeColor,
+    this.count,
   });
 
   final T value;
   final String label;
   final Color? activeColor;
+  final int? count;
 }
 
 /// Shared segmented control matching the native Theme selector.
@@ -21,22 +23,61 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onChanged,
+    this.compact = false,
   });
 
   final List<AppTabItem<T>> items;
   final T selected;
   final ValueChanged<T> onChanged;
+  final bool compact;
 
-  double _segmentWidth(BuildContext context, String label, TextStyle? style) {
+  double _segmentWidth(BuildContext context, AppTabItem<T> item, TextStyle? style) {
     final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
+      text: TextSpan(text: item.label, style: style),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final width = (painter.width.ceilToDouble() + 24).clamp(64.0, double.infinity).toDouble();
+    final count = item.count;
+    double badgeWidth = 0;
+    if (count != null) {
+      final badge = TextPainter(
+        text: TextSpan(text: '$count', style: style?.copyWith(fontSize: 11)),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      badgeWidth = (badge.width + 8).clamp(20.0, double.infinity).toDouble() + 6;
+      badge.dispose();
+    }
+    final width = (painter.width.ceilToDouble() + badgeWidth + 32).clamp(64.0, double.infinity).toDouble();
     painter.dispose();
     return width;
+  }
+
+  Widget _label(BuildContext context, AppTabItem<T> item, {TextStyle? style}) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Text(item.label, maxLines: 1, softWrap: false, style: style),
+        if (item.count != null)
+          Container(
+            constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(
+              color: colors.primary,
+              borderRadius: BorderRadius.circular(100),
+            ),
+            child: Text(
+              '${item.count}',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.onPrimary, fontSize: 11,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -46,7 +87,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final colors = theme.colorScheme;
     final textStyle = theme.textTheme.labelLarge;
     final widths = [
-      for (final item in items) _segmentWidth(context, item.label, textStyle),
+      for (final item in items) _segmentWidth(context, item, textStyle),
     ];
     final widest = widths.reduce((a, b) => a > b ? a : b);
     Color? activeColor;
@@ -63,17 +104,19 @@ class AppSegmentedTabs<T> extends StatelessWidget {
           return SegmentedButton<T>(
             segments: [
               for (final item in items)
-                ButtonSegment<T>(value: item.value, label: Text(item.label)),
+                ButtonSegment<T>(value: item.value, label: _label(context, item)),
             ],
             selected: {selected},
             showSelectedIcon: false,
             expandedInsets: constraints.hasBoundedWidth ? EdgeInsets.zero : null,
-            style: selectedColor == null ? null : ButtonStyle(
+            style: !compact && selectedColor == null ? null : ButtonStyle(
+              minimumSize: compact ? const WidgetStatePropertyAll(Size(0, 36)) : null,
+              visualDensity: compact ? const VisualDensity(vertical: -1) : null,
               backgroundColor: WidgetStateProperty.resolveWith<Color?>(
                 (states) => states.contains(WidgetState.selected) ? selectedColor : null,
               ),
               foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-                (states) => states.contains(WidgetState.selected) ? Colors.white : null,
+                (states) => selectedColor != null && states.contains(WidgetState.selected) ? Colors.white : null,
               ),
             ),
             onSelectionChanged: (values) {
@@ -122,16 +165,13 @@ class AppSegmentedTabs<T> extends StatelessWidget {
                                 child: InkWell(
                                   onTap: () => onChanged(items[i].value),
                                   child: ConstrainedBox(
-                                    constraints: const BoxConstraints(minHeight: 40),
+                                    constraints: BoxConstraints(minHeight: compact ? 36 : 40),
                                     child: Center(
                                       child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 8,
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: compact ? 6 : 8,
                                         ),
-                                        child: Text(
-                                          items[i].label,
-                                          maxLines: 1,
-                                          softWrap: false,
+                                        child: _label(context, items[i],
                                           style: textStyle?.copyWith(
                                             color: items[i].value == selected
                                                 ? items[i].activeColor != null

@@ -57,7 +57,7 @@ class PdfDownloadIconButton extends StatelessWidget {
     required this.noteId,
     required this.isSavedOffline,
     required this.onPressed,
-    this.savedIcon = Icons.offline_pin_outlined,
+    this.savedIcon = Icons.offline_pin,
     this.savedTooltip = 'Saved in app',
   });
 
@@ -108,6 +108,7 @@ class PdfDownloadIconButton extends StatelessWidget {
           padding: EdgeInsets.zero,
           icon: Icon(
             isSavedOffline ? savedIcon : Icons.download_for_offline_outlined,
+            color: isSavedOffline ? colors.primary : null,
           ),
           tooltip: isSavedOffline ? savedTooltip : 'Save offline in app',
         );
