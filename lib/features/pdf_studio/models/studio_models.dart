@@ -11,12 +11,12 @@ class StudioDraft {
   StudioDraft({Map<String, String>? form, this.json = '', Map<String, String>? images,
       this.supportPath, Map<String, dynamic>? options})
       : form = form ?? {}, images = images ?? {},
-        options = options ?? Map.of(defaultOptions);
+        options = {...defaultOptions, ...?options}..remove('compress');
 
   static const defaultOptions = <String, dynamic>{
     'fontFamily': 'Carlito', 'fontSize': 16, 'boxDefinition': true,
     'boxExample': true, 'showAnswers': true, 'showExplanations': true,
-    'showPromoPage': true, 'autoPlaceImages': true, 'compress': true,
+    'showPromoPage': true, 'autoPlaceImages': true,
   };
   final Map<String, String> form;
   String json;

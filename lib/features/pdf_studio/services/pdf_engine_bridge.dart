@@ -73,7 +73,7 @@ class PdfEngineBridge {
 
 Future<void> _writeRequest(Map<String, dynamic> payload) async {
   final paths = Map<String, String>.from(payload.remove('images') as Map);
-  final options = Map<String, dynamic>.from(payload['options'] as Map);
+  final options = Map<String, dynamic>.from(payload['options'] as Map)..remove('compress');
   var total = 0;
   Future<String> encodeImage(String path) async {
     final file = File(path);

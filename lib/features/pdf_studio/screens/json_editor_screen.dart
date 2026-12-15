@@ -8,9 +8,9 @@ import 'dart:io';
 import '../../../ui/widgets/messages.dart';
 
 Future<String?> importStudioJson() async {
-  final picked = await FilePicker.pickFiles(type: FileType.custom,
+  final picked = await FilePicker.pickFile(type: FileType.custom,
     allowedExtensions: ['json', 'txt']);
-  final path = picked?.files.single.path;
+  final path = picked?.path;
   if (path == null) return null;
   final file = File(path);
   if (await file.length() > 6 * 1024 * 1024) throw const FormatException('JSON file is too large.');

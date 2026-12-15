@@ -40,7 +40,6 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
           toggle('autoPlaceImages', 'Auto-place figures'),
         ],
         toggle('showPromoPage', 'Include NotesNav promotional page'),
-        toggle('compress', 'Compress PDF'),
         TextButton(onPressed: () {
           setSheetState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
           changed();

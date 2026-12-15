@@ -16,6 +16,13 @@ void main() {
     expect(restored.options['boxDefinition'], true);
   });
 
+  test('legacy compression overrides are discarded', () {
+    final restored = StudioDraft.fromJson({'options': {'compress': false, 'fontSize': 14}});
+    expect(restored.options.containsKey('compress'), isFalse);
+    expect(restored.options['fontSize'], 14);
+    expect(StudioDraft.defaultOptions.containsKey('compress'), isFalse);
+  });
+
   test('JSON formatting preserves document contents', () {
     expect(prettyJson('{"sections":[]}'), '{\n  "sections": []\n}');
   });

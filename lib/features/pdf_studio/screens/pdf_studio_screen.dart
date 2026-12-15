@@ -8,6 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
+import '../../../ui/widgets/app_action_row.dart';
+import '../../../ui/widgets/app_select.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
@@ -293,16 +295,21 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             const SizedBox(height: 10), _field(_mode.areaKey, _mode.areaLabel, lines: 4),
           ], trailing: TextButton(onPressed: _busy ? null : _sample, child: const Text('Sample'))),
           const SizedBox(height: 12),
-          _section('AI prompt', [
-            const Text('Copy the prompt into your AI chat, then paste the returned JSON below.'),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton.icon(onPressed: _busy ? null : () => _prompt(), icon: const Icon(Icons.copy), label: const Text('Copy prompt')),
-              OutlinedButton(onPressed: _busy ? null : () => _prompt(show: true), child: const Text('Show prompt')),
-              OutlinedButton(onPressed: _busy ? null : () => _prompt(mcp: true), child: const Text('NotesNav MCP')),
-              TextButton(onPressed: _busy ? null : () => _prompt(launch: 'https://chatgpt.com'), child: const Text('ChatGPT ↗')),
-              TextButton(onPressed: _busy ? null : () => _prompt(launch: 'https://claude.ai'), child: const Text('Claude ↗')),
-            ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+            child: Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium),
+          ),
+          AppSelectGroup(children: [
+            AppActionRow(icon: Icons.copy_outlined, title: 'Copy prompt',
+              onTap: _busy ? null : () => _prompt()),
+            AppActionRow(icon: Icons.visibility_outlined, title: 'Show prompt',
+              onTap: _busy ? null : () => _prompt(show: true)),
+            AppActionRow(icon: Icons.auto_awesome_outlined, title: 'NotesNav MCP',
+              onTap: _busy ? null : () => _prompt(mcp: true)),
+            AppActionRow(icon: Icons.chat_bubble_outline, title: 'Copy & open ChatGPT',
+              onTap: _busy ? null : () => _prompt(launch: 'https://chatgpt.com')),
+            AppActionRow(icon: Icons.wb_sunny_outlined, title: 'Copy & open Claude',
+              onTap: _busy ? null : () => _prompt(launch: 'https://claude.ai')),
           ]),
           const SizedBox(height: 12),
           _section('JSON editor', [

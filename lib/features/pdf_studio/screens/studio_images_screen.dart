@@ -44,10 +44,16 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
   }
 
   Future<void> _pick({bool support = false, _Figure? figure}) => _perform(() async {
-    final picked = await FilePicker.pickFiles(type: FileType.custom,
-      allowedExtensions: ['png', 'jpg', 'jpeg', 'svg'], allowMultiple: !support && figure == null);
-    if (picked == null) return;
-    for (final item in picked.files) {
+    const extensions = ['png', 'jpg', 'jpeg', 'svg'];
+    final List<PlatformFile> picked;
+    if (support || figure != null) {
+      final item = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: extensions);
+      picked = item == null ? [] : [item];
+    } else {
+      picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: extensions);
+    }
+    if (picked.isEmpty) return;
+    for (final item in picked) {
       if (item.path == null) continue;
       final file = await widget.storage.importImage(item.path!, item.name);
       if (support) { draft.supportPath = file; }
