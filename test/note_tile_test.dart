@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
+import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
   testWidgets('notes and PYQs have distinct icons without pricing labels', (tester) async {
@@ -30,6 +31,9 @@ void main() {
         ),
       ),
     );
+    for (final row in tester.widgetList<ListTile>(find.byType(ListTile))) {
+      expect(row.minVerticalPadding, UiSpacing.rowInner);
+    }
     expect(find.byIcon(Icons.description_outlined), findsNWidgets(2));
     final icons = tester.widgetList<NoteTypeIcon>(find.byType(NoteTypeIcon)).toList();
     expect(icons.map((icon) => icon.label), ['NOTES', 'PYQ']);

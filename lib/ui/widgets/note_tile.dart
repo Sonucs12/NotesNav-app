@@ -145,7 +145,8 @@ class CompactNoteRow extends StatelessWidget {
       minLeadingWidth: UiSpacing.noteIconSize,
       horizontalTitleGap: 10,
       minTileHeight: 52,
-      minVerticalPadding: 4,
+      // Match the inner horizontal inset inside the rounded hover area.
+      minVerticalPadding: UiSpacing.rowInner,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(UiSpacing.rowRadius)),
       mouseCursor: SystemMouseCursors.click,
       hoverColor: colors.onSurface.withValues(alpha: 0.08),

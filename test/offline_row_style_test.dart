@@ -32,6 +32,7 @@ void main() {
     expect(find.byType(SectionCardRows), findsOneWidget);
     final tile = tester.widget<ListTile>(find.byType(ListTile));
     expect(tile.contentPadding, const EdgeInsets.only(left: UiSpacing.rowInner));
+    expect(tile.minVerticalPadding, UiSpacing.rowInner.toDouble());
     expect(find.byIcon(Icons.delete_outline), findsNothing);
     await tester.tap(find.text('Artificial Intelligence Unit 1'));
     await tester.pumpAndSettle();
