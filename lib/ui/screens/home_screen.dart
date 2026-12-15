@@ -457,6 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
         offlineService: _offline,
         offlineItems: _offlineItems,
         onOfflineChanged: _loadOffline,
+        onExplore: () => setState(() => _index = 1),
       ),
     ];
 

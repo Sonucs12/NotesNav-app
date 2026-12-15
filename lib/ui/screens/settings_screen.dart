@@ -9,6 +9,7 @@ import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/settings_detail_row.dart';
 import '../widgets/update_card.dart';
+import 'about_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -18,6 +19,7 @@ class SettingsScreen extends StatelessWidget {
     required this.offlineService,
     required this.offlineItems,
     required this.onOfflineChanged,
+    required this.onExplore,
   });
 
   final SettingsController settings;
@@ -25,6 +27,14 @@ class SettingsScreen extends StatelessWidget {
   final OfflinePdfService offlineService;
   final List<OfflineNoteMeta> offlineItems;
   final Future<void> Function() onOfflineChanged;
+  final VoidCallback onExplore;
+
+  Future<void> _openAbout(BuildContext context) async {
+    final explore = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const AboutScreen()),
+    );
+    if (explore == true && context.mounted) onExplore();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +87,24 @@ class SettingsScreen extends StatelessWidget {
           service: offlineService,
           revision: offlineItems,
           onChanged: onOfflineChanged,
+        ),
+        SectionCard(
+          icon: Icons.info_outline,
+          title: 'About',
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _openAbout(context),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: SettingsDetailRow(
+                  title: 'About NotesNav',
+                  subtitle: 'Learn about the app and its purpose.',
+                  trailing: Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
+          ],
         ),
         UpdateCard(updates: updates),
       ],
