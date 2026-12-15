@@ -241,14 +241,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        titleSpacing: 4,
         title: Text(
           widget.quiz.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
         ),
       ),
       body: Stack(

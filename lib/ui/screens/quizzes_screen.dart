@@ -178,32 +178,46 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           SectionCard(
             icon: Icons.history,
             title: 'Recent Attempts (${_attempts.length})',
-            children: [
-              if (_attempts.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      await _attemptService.clearAttempts();
-                      await _reloadAttempts();
-                    },
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('Clear History'),
+            trailing: _attempts.isEmpty ? null : IconButton(
+              tooltip: 'Clear history',
+              onPressed: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Clear quiz history?'),
+                    content: const Text('All saved quiz attempts will be removed.'),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear')),
+                    ],
                   ),
-                ),
+                );
+                if (confirmed != true || !mounted) return;
+                await _attemptService.clearAttempts();
+                await _reloadAttempts();
+              },
+              icon: const Icon(Icons.delete_outline, size: 22),
+              padding: EdgeInsets.zero,
+            ),
+            children: [
               if (_attempts.isEmpty)
                 const EmptyState(Icons.history, 'No quiz attempts recorded yet.')
               else
-                Column(
+                SectionCardRows(
+                  rowGap: 6,
                   children: _attempts
                       .map(
                         (a) => ListTile(
                           leading: const Icon(Icons.check_circle_outline,
                               color: Color(0xFF10B981)),
+                          minVerticalPadding: 8,
                           title: Text(a.quizTitle,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: Theme.of(context).colorScheme.onSurface),
+                              maxLines: 2, overflow: TextOverflow.ellipsis),
                           subtitle: Text(
-                            '${formatAttemptDate(a.completedAtIso)} • ${a.resolvedCorrectCount}/${a.total} Correct (${a.resolvedPercentage}%)',
+                            '${formatAttemptDate(a.completedAtIso)}\n${a.resolvedCorrectCount}/${a.total} correct · ${a.resolvedPercentage}%',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -254,6 +268,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
               else
                 SectionCardRows(
+                  rowGap: 6,
                   children: [
                     for (final q in filtered)
                       QuizListRow(

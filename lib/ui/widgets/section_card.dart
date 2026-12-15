@@ -64,11 +64,12 @@ class SectionCard extends StatelessWidget {
 /// Rows use eight pixels of the card's outer space for their rounded hover
 /// background and eight pixels inside the row, retaining the 16px text inset.
 class SectionCardRows extends StatelessWidget {
-  const SectionCardRows({super.key, required this.children, this.dividers = false, this.topPadding = 0});
+  const SectionCardRows({super.key, required this.children, this.dividers = false, this.topPadding = 0, this.rowGap = 0});
 
   final List<Widget> children;
   final bool dividers;
   final double topPadding;
+  final double rowGap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -76,6 +77,7 @@ class SectionCardRows extends StatelessWidget {
     children: [
       if (topPadding > 0) SizedBox(height: topPadding),
       for (var i = 0; i < children.length; i++) ...[
+        if (i > 0 && rowGap > 0) SizedBox(height: rowGap),
         if (dividers && i > 0)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),

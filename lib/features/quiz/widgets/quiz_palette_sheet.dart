@@ -18,6 +18,7 @@ Future<void> showQuizPaletteSheet({
   required ValueChanged<int> onJumpToQuestion,
   required VoidCallback onProceedToSubmit,
 }) {
+  var selectedViewAll = viewAll;
   return showAppBottomSheet<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -67,10 +68,10 @@ Future<void> showQuizPaletteSheet({
                 ),
                 // View toggle: All questions vs One by one
                 AppSegmentedTabs<bool>(
-                  selected: viewAll,
+                  selected: selectedViewAll,
                   onChanged: (all) {
+                    setModalState(() => selectedViewAll = all);
                     onViewModeChanged(all);
-                    setModalState(() {});
                   },
                   items: const [
                     AppTabItem(value: true, label: 'All questions'),
@@ -228,7 +229,6 @@ Future<void> showQuizPaletteSheet({
                     },
                   ),
                 ),
-                const Divider(height: 1),
                 // Legend
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

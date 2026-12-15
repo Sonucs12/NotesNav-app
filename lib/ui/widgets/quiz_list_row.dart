@@ -22,6 +22,8 @@ class QuizListRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final subject = quiz.subject.trim();
+    final showSubject = subject.isNotEmpty &&
+        !quiz.title.toLowerCase().contains(subject.toLowerCase());
     final difficulty = quiz.difficulty.trim();
     final details = [
       '${quiz.totalQuestions} questions',
@@ -53,16 +55,16 @@ class QuizListRow extends StatelessWidget {
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 3,
+                spacing: 4,
                 children: [
-                  if (subject.isNotEmpty)
-                    Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),
                   Text(quiz.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colors.onSurfaceVariant, fontWeight: FontWeight.w400,
-                      height: 1.25,
+                      color: colors.onSurface, fontWeight: FontWeight.w500,
+                      height: 1.3,
                     )),
+                  if (showSubject)
+                    Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),
                   Text(details, style: theme.textTheme.bodySmall),
                   if (bestAttempt != null)
                     Row(

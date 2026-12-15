@@ -112,44 +112,37 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
 
     return PageBody(
       title: 'Quiz Results',
+      titleTrailing: widget.onRetake == null ? null : OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: colors.surfaceContainerHigh,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+        ),
+        onPressed: widget.onRetake,
+        child: const Text('Retake Quiz'),
+      ),
       children: [
-        if (widget.onRetake != null)
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: widget.onRetake,
-              icon: const Icon(Icons.refresh, size: 17),
-              label: const Text('Retake Quiz'),
-            ),
-          ),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: colors.outlineVariant),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                award.color.withValues(alpha: 0.14),
-                colors.surfaceContainerLow,
-              ],
-            ),
+            color: colors.surfaceContainerHigh,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             spacing: 12,
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.secondaryContainer,
+                  foregroundColor: colors.onSecondaryContainer,
                   shape: const StadiumBorder(),
                   visualDensity: VisualDensity.compact,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 ),
                 onPressed: shareScoreCard,
-                icon: const Icon(Icons.share_outlined,
-                    size: 16, color: Color(0xFF6366F1)),
+                icon: const Icon(Icons.share_outlined, size: 16),
                 label: const Text('Share Score Card'),
               ),
               _ScoreRing(
@@ -166,35 +159,12 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                   color: colors.onSurfaceVariant,
                 ),
               ),
-              Wrap(
+              QuizTagsRow(
                 alignment: WrapAlignment.center,
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  QuizTagChip(
-                    label: award.badge,
-                    color: award.color,
-                    icon: Icons.workspace_premium_outlined,
-                  ),
-                  if (subject.isNotEmpty)
-                    QuizTagChip(
-                      label: subject,
-                      color: const Color(0xFF6366F1),
-                      icon: Icons.menu_book_outlined,
-                    ),
-                  if (semester.isNotEmpty)
-                    QuizTagChip(
-                      label: semester,
-                      color: const Color(0xFF8B5CF6),
-                      icon: Icons.layers_outlined,
-                    ),
-                  if (branch.isNotEmpty)
-                    QuizTagChip(
-                      label: branch,
-                      color: const Color(0xFF0EA5E9),
-                      icon: Icons.school_outlined,
-                    ),
-                ],
+                subject: subject,
+                semester: semester,
+                branch: branch,
+                leading: QuizTagChip(label: award.badge, icon: Icons.workspace_premium_outlined),
               ),
               Text(
                 att.quizTitle,
@@ -432,9 +402,9 @@ class _ResultStatBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,11 +488,6 @@ class _ReviewQuestionCard extends StatelessWidget {
     const emerald = Color(0xFF10B981);
     const rose = Color(0xFFF43F5E);
 
-    final badgeColor = switch (item.status) {
-      QuizFilterStatus.correct => emerald,
-      QuizFilterStatus.wrong => rose,
-      _ => colors.onSurfaceVariant,
-    };
     final badgeText = switch (item.status) {
       QuizFilterStatus.correct => '+$marksPerQuestion Marks',
       QuizFilterStatus.wrong => '0 Marks',
@@ -549,7 +514,6 @@ class _ReviewQuestionCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 QuizTagChip(
                   label: badgeText,
-                  color: badgeColor,
                   icon: item.status == QuizFilterStatus.correct
                       ? Icons.check
                       : item.status == QuizFilterStatus.wrong

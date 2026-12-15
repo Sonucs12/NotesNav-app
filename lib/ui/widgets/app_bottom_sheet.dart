@@ -154,7 +154,7 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
 }
 
 /// Consistent leading outline icon and left-aligned title in modal sheets.
-/// Uses the caller's original text size (titleLarge or titleMedium).
+/// All sheet titles use the same typography as the app bar.
 class SheetHeading extends StatelessWidget {
   const SheetHeading({
     super.key,
@@ -172,15 +172,14 @@ class SheetHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final style = compact
-        ? theme.textTheme.titleMedium?.copyWith(fontSize: 18)
-        : theme.textTheme.titleLarge;
+    final style = theme.appBarTheme.titleTextStyle ??
+        theme.textTheme.titleLarge?.copyWith(fontSize: 20);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: 10,
       children: [
         if (icon != null)
-          Icon(icon, color: theme.colorScheme.primary, size: 24),
+          Icon(icon, color: theme.colorScheme.primary, size: compact ? 20 : 24),
         Expanded(
           child: Text(
             title,

@@ -15,6 +15,8 @@ void main() {
     ))));
     expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
     expect(find.text('Artificial Intelligence Unit 1'), findsOneWidget);
+    expect(find.text('Artificial Intelligence'), findsNothing);
+    expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontWeight, FontWeight.w500);
     expect(find.text('20 questions • 15 min • Medium'), findsOneWidget);
     await tester.tap(find.text('Artificial Intelligence Unit 1'));
     expect(opened, isTrue);

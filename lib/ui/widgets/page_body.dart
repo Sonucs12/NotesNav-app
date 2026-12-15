@@ -10,10 +10,12 @@ class PageBody extends StatelessWidget {
     required this.title,
     required this.children,
     this.showTitle = true,
+    this.titleTrailing,
   });
 
   final String title;
   final bool showTitle;
+  final Widget? titleTrailing;
   final List<Widget> children;
 
   @override
@@ -35,7 +37,17 @@ class PageBody extends StatelessWidget {
                 spacing: UiSpacing.pageGap,
                 children: [
                   if (showTitle)
-                    Text(title, style: text.headlineMedium, textAlign: TextAlign.start),
+                    if (titleTrailing == null)
+                      Text(title, style: text.headlineMedium, textAlign: TextAlign.start)
+                    else
+                      Row(
+                        spacing: 8,
+                        children: [
+                          Expanded(child: Text(title, style: text.headlineMedium,
+                            textAlign: TextAlign.start)),
+                          titleTrailing!,
+                        ],
+                      ),
                   ...children,
                 ],
               ),

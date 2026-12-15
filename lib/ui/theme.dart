@@ -28,7 +28,7 @@ ThemeData appTheme(Brightness brightness) {
     appBarTheme: AppBarTheme(
       centerTitle: false,
       titleTextStyle: text.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700, color: colors.onSurface,
+        fontSize: 20, fontWeight: FontWeight.w700, height: 1.3, color: colors.onSurface,
       ),
     ),
     dialogTheme: DialogThemeData(
