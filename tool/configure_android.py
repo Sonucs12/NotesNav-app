@@ -34,6 +34,17 @@ if 'NotesNavUpdateProvider' not in text:
         '    </provider>\n    </application>',
         1,
     )
+if 'NotesNavShareProvider' not in text:
+    text = text.replace(
+        '</application>',
+        '    <provider android:name=".NotesNavShareProvider" '
+        'android:authorities="${applicationId}.share" android:exported="false" '
+        'android:grantUriPermissions="true">\n'
+        '        <meta-data android:name="android.support.FILE_PROVIDER_PATHS" '
+        'android:resource="@xml/share_paths"/>\n'
+        '    </provider>\n    </application>',
+        1,
+    )
 manifest.write_text(text, encoding="utf-8")
 
 kotlin = pathlib.Path("android/app/src/main/kotlin/com/example/notesnav_app")
@@ -47,6 +58,13 @@ update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / "update_paths.xml").write_text(
     '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
     '    <external-files-path name="updates" path="updates/"/>\n'
+    '</paths>\n',
+    encoding="utf-8",
+)
+
+(update_xml / "share_paths.xml").write_text(
+    '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
+    '    <cache-path name="shared_apks" path="share_apk/"/>\n'
     '</paths>\n',
     encoding="utf-8",
 )

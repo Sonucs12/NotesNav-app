@@ -8,6 +8,7 @@ import '../widgets/offline_storage_card.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/settings_detail_row.dart';
+import '../widgets/share_app_sheet.dart';
 import '../widgets/update_card.dart';
 import 'about_screen.dart';
 
@@ -101,6 +102,18 @@ class SettingsScreen extends StatelessWidget {
                   title: 'About NotesNav',
                   subtitle: 'Learn about the app and its purpose.',
                   trailing: Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => showShareAppSheet(context),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: SettingsDetailRow(
+                  title: 'Share NotesNav',
+                  subtitle: 'Share the app with your classmates.',
+                  trailing: Icon(Icons.share_outlined),
                 ),
               ),
             ),

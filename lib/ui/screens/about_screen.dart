@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/share_app_sheet.dart';
 import 'onboarding/onboarding_graphics.dart';
 
 /// Native About page, based on the NotesNav website's About and dashboard
@@ -122,12 +123,17 @@ class AboutScreen extends StatelessWidget {
                   description: 'Use your NotesNav Google account and select your course to personalize study material.'),
               ],
             ),
-            const SectionCard(
+            SectionCard(
               icon: Icons.people_outline,
               title: 'Learn and share',
               children: [
-                _AboutText(
+                const _AboutText(
                   'Share useful notes with classmates, contribute your own material on the website, and leave **student feedback** if the notes helped you prepare for an exam.',
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => showShareAppSheet(context),
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Share NotesNav'),
                 ),
               ],
             ),
