@@ -34,10 +34,15 @@ void main() {
             onSelectOption: (_) {}),
         )),
       ));
-      final questionText = tester.widget<Text>(
-        find.textContaining(question.question, findRichText: true),
+      // Inspect the rendered RichText rather than casting the text finder
+      // result to Text: rich-text matching returns a RichText widget.
+      final questionFinder = find.byWidgetPredicate(
+        (widget) => widget is RichText &&
+            widget.text.toPlainText().contains(question.question),
       );
-      final spans = (questionText.textSpan! as TextSpan).children!;
+      expect(questionFinder, findsOneWidget);
+      final questionText = tester.widget<RichText>(questionFinder);
+      final spans = (questionText.text as TextSpan).children!;
       final stem = spans.last as TextSpan;
       expect(stem.style?.fontSize, 17);
       expect(stem.style?.fontWeight, FontWeight.w600);
