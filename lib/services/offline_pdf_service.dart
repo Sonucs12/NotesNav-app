@@ -420,6 +420,33 @@ class OfflinePdfService {
     _writeIndex(idx, updated);
   }
 
+  /// Count the actual saved PDF bytes for this account only, including
+  /// encrypted files and any orphaned PDFs. Viewer cache is separate.
+  Future<({int count, int bytes})> storageUsage() async {
+    final folder = await _dir();
+    requireActive();
+    var count = 0;
+    var bytes = 0;
+    for (final entity in folder.listSync(followLinks: false)) {
+      if (entity is File && (entity.path.endsWith('.pdf') || entity.path.endsWith('.npdf'))) {
+        count++;
+        bytes += entity.lengthSync();
+      }
+    }
+    return (count: count, bytes: bytes);
+  }
+
+  /// Delete only this account's saved-download directory. Reject clearing
+  /// during active downloads, so no in-flight save can recreate deleted files.
+  Future<void> clearOfflineNotes() async {
+    final folder = await _dir();
+    requireActive();
+    if (downloadProgress.value.isNotEmpty) {
+      throw const AppFailure('Finish active downloads before clearing storage.');
+    }
+    folder.deleteSync(recursive: true);
+  }
+
   Future<void> removeOfflineNote(String noteId) async {
     final idx = await _indexFile();
     requireActive();

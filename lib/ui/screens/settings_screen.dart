@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
+import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
+import '../widgets/offline_storage_card.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/update_card.dart';
@@ -11,10 +14,16 @@ class SettingsScreen extends StatelessWidget {
     super.key,
     required this.settings,
     required this.updates,
+    required this.offlineService,
+    required this.offlineItems,
+    required this.onOfflineChanged,
   });
 
   final SettingsController settings;
   final UpdateController updates;
+  final OfflinePdfService offlineService;
+  final List<OfflineNoteMeta> offlineItems;
+  final Future<void> Function() onOfflineChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +86,12 @@ class SettingsScreen extends StatelessWidget {
               ],
             );
           },
+        ),
+        OfflineStorageCard(
+          key: ObjectKey(offlineService),
+          service: offlineService,
+          revision: offlineItems,
+          onChanged: onOfflineChanged,
         ),
         UpdateCard(updates: updates),
       ],

@@ -10,6 +10,8 @@ import '../widgets/app_segmented_tabs.dart';
 import '../widgets/education_select_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
+import '../widgets/confirm_dialog.dart';
+import '../widgets/quiz_attempt_row.dart';
 import '../widgets/page_body.dart';
 import '../widgets/quiz_sheets.dart';
 import '../widgets/quiz_list_row.dart';
@@ -178,21 +180,17 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           SectionCard(
             icon: Icons.history,
             title: 'Recent Attempts (${_attempts.length})',
+            fullWidthRows: _attempts.isNotEmpty,
             trailing: _attempts.isEmpty ? null : IconButton(
               tooltip: 'Clear history',
               onPressed: () async {
-                final confirmed = await showDialog<bool>(
+                final confirmed = await showConfirmDialog(
                   context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Clear quiz history?'),
-                    content: const Text('All saved quiz attempts will be removed.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                      TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Clear')),
-                    ],
-                  ),
+                  title: 'Clear quiz history?',
+                  message: 'All saved quiz attempts will be removed.',
+                  confirmLabel: 'Clear',
                 );
-                if (confirmed != true || !mounted) return;
+                if (!confirmed || !mounted) return;
                 await _attemptService.clearAttempts();
                 await _reloadAttempts();
               },
@@ -204,24 +202,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 const EmptyState(Icons.history, 'No quiz attempts recorded yet.')
               else
                 SectionCardRows(
-                  rowGap: 6,
                   children: _attempts
                       .map(
-                        (a) => ListTile(
-                          leading: const Icon(Icons.check_circle_outline,
-                              color: Color(0xFF10B981)),
-                          minVerticalPadding: 8,
-                          title: Text(a.quizTitle,
-                              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                fontWeight: FontWeight.w500,
-                                color: Theme.of(context).colorScheme.onSurface),
-                              maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                            '${formatAttemptDate(a.completedAtIso)}\n${a.resolvedCorrectCount}/${a.total} correct · ${a.resolvedPercentage}%',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
+                        (a) => QuizAttemptRow(
+                          attempt: a,
                           onTap: () => _openAttemptReview(a),
                         ),
                       )

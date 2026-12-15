@@ -9,11 +9,13 @@ class SectionCard extends StatelessWidget {
     required this.title,
     required this.children,
     this.trailing,
+    this.fullWidthRows = false,
   });
 
   final IconData icon;
   final String title;
   final Widget? trailing;
+  final bool fullWidthRows;
   final List<Widget> children;
 
   @override
@@ -22,13 +24,13 @@ class SectionCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: UiSpacing.card,
+        padding: fullWidthRows ? const EdgeInsets.only(top: 12) : UiSpacing.card,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+              padding: EdgeInsets.symmetric(horizontal: fullWidthRows ? UiSpacing.rowOuter + UiSpacing.rowInner : UiSpacing.rowOuter),
               child: Row(
               spacing: 8,
               children: [
@@ -53,7 +55,7 @@ class SectionCard extends StatelessWidget {
               if (child is SectionCardRows)
                 child
               else
-                Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter), child: child),
+                Padding(padding: EdgeInsets.symmetric(horizontal: fullWidthRows ? UiSpacing.rowOuter + UiSpacing.rowInner : UiSpacing.rowOuter), child: child),
           ],
         ),
       ),

@@ -438,6 +438,9 @@ class _HomeScreenState extends State<HomeScreen> {
       SettingsScreen(
         settings: widget.settings,
         updates: _updates,
+        offlineService: _offline,
+        offlineItems: _offlineItems,
+        onOfflineChanged: _loadOffline,
       ),
     ];
 

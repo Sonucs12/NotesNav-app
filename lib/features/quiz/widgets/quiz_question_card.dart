@@ -55,13 +55,17 @@ class QuizQuestionCard extends StatelessWidget {
     final locked = isFunMode && selectedOption != null;
     final isCorrectPick = selectedOption == question.correctIndex;
     final showFeedback = locked && (isCorrectPick || revealed);
-    final canClear = !isFunMode && selectedOption != null && onClearOption != null;
+    final reserveClear = !isFunMode && onClearOption != null;
+    final canClear = reserveClear && selectedOption != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 12,
+      spacing: reserveClear ? 6 : 12,
       children: [
-        Text.rich(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: Text.rich(
           TextSpan(
             children: [
               TextSpan(
@@ -87,6 +91,24 @@ class QuizQuestionCard extends StatelessWidget {
               ),
             ],
           ),
+            )),
+            if (reserveClear)
+              Visibility(
+                visible: canClear,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: IconButton(
+                  tooltip: 'Clear selection',
+                  onPressed: canClear ? onClearOption : null,
+                  icon: const Icon(Icons.close, size: 20),
+                  color: colors.error,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+          ],
         ),
         Container(
           decoration: BoxDecoration(
@@ -118,31 +140,12 @@ class QuizQuestionCard extends StatelessWidget {
             subject: subject,
             quizTitle: quizTitle,
           ),
-        if (showHint || canClear)
-          Row(
-            children: [
-              Expanded(
-                child: showHint
-                    ? Text(
-                        locked
-                            ? '✅ Answer recorded. Review above or move to Next.'
-                            : '💡 Tap an option to select',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              if (canClear)
-                TextButton(
-                  onPressed: onClearOption,
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFF43F5E),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: const Text('Clear'),
-                ),
-            ],
+        if (showHint)
+          Text(
+            locked
+                ? '✅ Answer recorded. Review above or move to Next.'
+                : '💡 Tap an option to select',
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           ),
       ],
     );
