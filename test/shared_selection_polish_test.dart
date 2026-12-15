@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/app_select.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 
@@ -21,7 +22,7 @@ void main() {
   });
 
   testWidgets('selector hover spans full card width with no gaps between rows', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSelectGroup(children: [
+    await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(body: AppSelectGroup(children: [
       for (final label in ['University', 'Branch', 'Subject'])
         AppSelectRow<String>(label: label, value: 'a',
           options: const [SelectOption(value: 'a', label: 'Option A')],
