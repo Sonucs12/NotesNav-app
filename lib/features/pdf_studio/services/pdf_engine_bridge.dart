@@ -1,0 +1,99 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../models/studio_models.dart';
+
+typedef EngineProgress = ({String step, double fraction});
+
+class PdfEngineBridge {
+  PdfEngineBridge() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'progress' && !_disposed) {
+        final map = call.arguments as Map;
+        progress.value = (step: map['step'].toString(),
+          fraction: ((map['percent'] as num).toDouble() / 100).clamp(0.0, 1.0).toDouble());
+      }
+    });
+  }
+
+  static const _channel = MethodChannel('notesnav/pdf_studio');
+  final progress = ValueNotifier<EngineProgress?>(null);
+  bool _disposed = false;
+  bool _running = false;
+  int _id = 0;
+
+  Future<({Map<String, dynamic> data, Directory directory})> run(
+      StudioMode mode, StudioDraft draft, String op, {bool mcp = false}) async {
+    if (_disposed || _running) throw StateError('PDF engine is busy.');
+    if (!Platform.isAndroid) throw StateError('Offline PDF Studio is available on Android.');
+    if (draft.json.length > 1500000) throw const FormatException('JSON exceeds the 1.5 million character limit.');
+    _running = true;
+    Directory? dir;
+    try {
+      final temp = await getTemporaryDirectory();
+      dir = await Directory(p.join(temp.path, 'pdf_studio_engine',
+        '${DateTime.now().microsecondsSinceEpoch}-${_id++}')).create(recursive: true);
+      final request = File(p.join(dir.path, 'request.json'));
+      final payload = <String, dynamic>{
+        'op': op, 'mode': mode.name, 'form': Map.of(draft.form),
+        'json': draft.json, 'mcp': mcp, 'options': Map.of(draft.options),
+        'images': op == 'generate' || op == 'autoPlace' ? Map.of(draft.images) : <String, String>{},
+        'supportPath': op == 'generate' ? draft.supportPath : null, 'requestPath': request.path,
+      };
+      await compute(_writeRequest, payload);
+      if (_disposed) throw StateError('PDF Studio closed.');
+      final raw = await _channel.invokeMethod<String>('run', request.path);
+      if (raw == null) throw StateError('PDF engine returned no result.');
+      final data = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      return (data: data, directory: dir);
+    } catch (_) {
+      if (dir != null && await dir.exists()) await dir.delete(recursive: true);
+      rethrow;
+    } finally {
+      _running = false;
+      if (!_disposed) progress.value = null;
+    }
+  }
+
+  Future<String?> pasteImage() => _channel.invokeMethod<String>('pasteImage');
+
+  void dispose() {
+    _disposed = true;
+    _channel.setMethodCallHandler(null);
+    unawaited(_channel.invokeMethod<void>('close').catchError((Object _) {}));
+    progress.dispose();
+  }
+}
+
+Future<void> _writeRequest(Map<String, dynamic> payload) async {
+  final paths = Map<String, String>.from(payload.remove('images') as Map);
+  final options = Map<String, dynamic>.from(payload['options'] as Map);
+  var total = 0;
+  Future<String> encodeImage(String path) async {
+    final file = File(path);
+    final size = await file.length();
+    total += size;
+    if (size > 12 * 1024 * 1024 || total > 40 * 1024 * 1024) {
+      throw const FormatException('Images exceed the 40 MB document limit.');
+    }
+    final ext = p.extension(path).toLowerCase();
+    final type = ext == '.svg' ? 'image/svg+xml' : ext == '.png' ? 'image/png' : 'image/jpeg';
+    return 'data:$type;base64,${base64Encode(await file.readAsBytes())}';
+  }
+  final images = <String, String>{};
+  for (final entry in paths.entries) {
+    if (await File(entry.value).exists()) images[entry.key] = await encodeImage(entry.value);
+  }
+  options['imageFiles'] = images;
+  final support = payload.remove('supportPath') as String?;
+  if (support != null && await File(support).exists()) options['supportImageData'] = await encodeImage(support);
+  payload['options'] = options;
+  final path = payload.remove('requestPath') as String;
+  await File(path).writeAsString(jsonEncode(payload), flush: true);
+}

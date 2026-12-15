@@ -18,11 +18,14 @@ class NotesNavUpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
     private var networkMonitor: NetworkMonitor? = null
+    private var pdfEngine: PdfStudioEngine? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         networkMonitor?.dispose()
         networkMonitor = NetworkMonitor(this, flutterEngine.dartExecutor.binaryMessenger)
+        pdfEngine?.dispose()
+        pdfEngine = PdfStudioEngine(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
@@ -52,6 +55,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         networkMonitor?.dispose()
         networkMonitor = null
+        pdfEngine?.dispose()
+        pdfEngine = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

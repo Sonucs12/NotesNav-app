@@ -1,0 +1,49 @@
+enum StudioMode {
+  notes('Notes', 'unit', 'Unit', 'syllabus', 'Syllabus / topics'),
+  pyq('PYQs', 'year', 'Exam year / code', 'questions', 'Questions / paper'),
+  lab('Lab manual', 'labName', 'Lab title / code', 'experiments', 'Experiments');
+
+  const StudioMode(this.label, this.detailKey, this.detailLabel, this.areaKey, this.areaLabel);
+  final String label, detailKey, detailLabel, areaKey, areaLabel;
+}
+
+class StudioDraft {
+  StudioDraft({Map<String, String>? form, this.json = '', Map<String, String>? images,
+      this.supportPath, Map<String, dynamic>? options})
+      : form = form ?? {}, images = images ?? {},
+        options = options ?? Map.of(defaultOptions);
+
+  static const defaultOptions = <String, dynamic>{
+    'fontFamily': 'Carlito', 'fontSize': 16, 'boxDefinition': true,
+    'boxExample': true, 'showAnswers': true, 'showExplanations': true,
+    'showPromoPage': true, 'autoPlaceImages': true, 'compress': true,
+  };
+  final Map<String, String> form;
+  String json;
+  final Map<String, String> images;
+  String? supportPath;
+  final Map<String, dynamic> options;
+
+  factory StudioDraft.fromJson(Map<String, dynamic> data) => StudioDraft(
+    form: Map<String, String>.from(data['form'] as Map? ?? {}),
+    json: data['json'] as String? ?? '',
+    images: Map<String, String>.from(data['images'] as Map? ?? {}),
+    supportPath: data['supportPath'] as String?,
+    options: {...defaultOptions, ...Map<String, dynamic>.from(data['options'] as Map? ?? {})},
+  );
+
+  Map<String, dynamic> toJson() => {
+    'form': Map.of(form), 'json': json, 'images': Map.of(images),
+    'supportPath': supportPath, 'options': Map.of(options),
+  };
+}
+
+class StudioPdf {
+  const StudioPdf({required this.id, required this.mode, required this.fileName,
+    required this.path, required this.pages, required this.size, required this.json,
+    required this.createdAt, required this.draft});
+  final String id, fileName, path, json;
+  final StudioMode mode;
+  final int pages, size, createdAt;
+  final StudioDraft draft;
+}

@@ -1,0 +1,362 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../../core/utils/file_size.dart';
+import '../../../ui/widgets/messages.dart';
+import '../models/studio_models.dart';
+import '../services/pdf_engine_bridge.dart';
+import '../services/studio_storage.dart';
+import '../widgets/studio_settings.dart';
+import 'generated_pdfs_screen.dart';
+import 'json_editor_screen.dart';
+import 'studio_images_screen.dart';
+
+class PdfStudioScreen extends StatefulWidget {
+  const PdfStudioScreen({super.key, this.userId});
+  final String? userId;
+  @override
+  State<PdfStudioScreen> createState() => _PdfStudioScreenState();
+}
+
+class _PdfStudioScreenState extends State<PdfStudioScreen> {
+  late final _storage = StudioStorage(widget.userId);
+  final _engine = PdfEngineBridge();
+  final _drafts = {for (final mode in StudioMode.values) mode: StudioDraft()};
+  StudioMode _mode = StudioMode.notes;
+  StudioDraft get _draft => _drafts[_mode]!;
+  bool _loading = true, _busy = false, _generating = false;
+  Timer? _saveTimer, _validationTimer;
+  Map<String, dynamic>? _validation;
+  StudioPdf? _output;
+  String? _outputSnapshot;
+  String? _error;
+  int _formRevision = 0;
+  int _validationEpoch = 0;
+  bool _childOpen = false;
+
+  String get _snapshot => jsonEncode(_draft.toJson());
+  bool get _stale => _output != null && _outputSnapshot != _snapshot;
+
+  @override
+  void initState() { super.initState(); unawaited(_load()); }
+
+  Future<void> _load() async {
+    final drafts = await _storage.loadDrafts();
+    if (!mounted) return;
+    setState(() { _drafts.addAll(drafts); _loading = false; });
+    _scheduleValidation();
+  }
+
+  void _persist() {
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 450), () {
+      unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
+    });
+  }
+
+  void _scheduleValidation() {
+    _validationTimer?.cancel();
+    final epoch = ++_validationEpoch;
+    if (_draft.json.trim().isEmpty) return;
+    _validationTimer = Timer(const Duration(milliseconds: 500), () {
+      if (!mounted || _busy || _childOpen || epoch != _validationEpoch) return;
+      unawaited(_validate(epoch));
+    });
+  }
+
+  void _changed({bool validate = true}) {
+    _persist();
+    if (validate) _scheduleValidation();
+    if (mounted) setState(() { if (validate) _validation = null; _error = null; });
+  }
+
+  @override
+  void dispose() {
+    _saveTimer?.cancel(); _validationTimer?.cancel();
+    if (!_loading) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
+    _engine.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
+    if (_busy || !mounted) return;
+    _validationTimer?.cancel();
+    setState(() { _busy = true; _generating = generate; _error = null; });
+    try { await task(); }
+    catch (e) {
+      if (mounted) setState(() {
+        _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
+          : e is FormatException ? e.message : 'Could not complete this operation. Try again.';
+      });
+    } finally {
+      if (mounted) setState(() { _busy = false; _generating = false; });
+    }
+  }
+
+  Future<Map<String, dynamic>> _engineData(String op, {bool mcp = false}) async {
+    final response = await _engine.run(_mode, _draft, op, mcp: mcp);
+    try { return response.data; }
+    finally { await response.directory.delete(recursive: true); }
+  }
+
+  Future<void> _validate(int epoch) => _run(() async {
+    final result = await _engineData('validate');
+    if (mounted && epoch == _validationEpoch) setState(() => _validation = result);
+  });
+
+  void _replaceJson(String json) {
+    _draft.json = json;
+    _changed();
+  }
+
+  Future<void> _paste() async {
+    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (mounted && text != null) _replaceJson(text);
+  }
+
+  Future<void> _import() => _run(() async {
+    final text = await importStudioJson();
+    if (mounted && text != null) _replaceJson(text);
+  });
+
+  Future<void> _sample() => _run(() async {
+    final result = await _engineData('sample');
+    if (!mounted) return;
+    final json = result['json'] as String? ?? '';
+    _replaceJson(json);
+    try {
+      final meta = (jsonDecode(json) as Map)['meta'] as Map;
+      final form = _draft.form;
+      form['subject'] = (meta['subject'] ?? '').toString();
+      form['branch'] = (meta['branch'] ?? '').toString();
+      form['semester'] = (meta['semester'] ?? '').toString();
+      form[_mode.detailKey] = (meta[_mode.detailKey] ?? meta['title'] ?? '').toString();
+      setState(() => _formRevision++);
+      _persist();
+    } catch (_) {}
+  });
+
+  Future<void> _prompt({bool mcp = false, String? launch, bool show = false}) => _run(() async {
+    if (_draft.form['subject']?.trim().isNotEmpty != true ||
+        _draft.form[_mode.detailKey]?.trim().isNotEmpty != true) {
+      if (mounted) showMessage(context, 'Enter subject and ${_mode.detailLabel.toLowerCase()}.', error: true);
+      return;
+    }
+    final data = await _engineData('prompt', mcp: mcp);
+    final text = data['text'] as String;
+    if (!mounted) return;
+    if (show) {
+      await showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
+        builder: (ctx) => SafeArea(child: FractionallySizedBox(heightFactor: .85, child: Padding(
+          padding: const EdgeInsets.all(16), child: Column(children: [
+            Text(mcp ? 'NotesNav MCP prompt' : 'AI prompt', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 10),
+            Expanded(child: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
+            FilledButton.icon(onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: text));
+              if (ctx.mounted) Navigator.pop(ctx);
+            }, icon: const Icon(Icons.copy), label: const Text('Copy prompt')),
+          ])))));
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) showMessage(context, 'Prompt copied. Paste it in your AI chat.');
+    if (launch != null) await launchUrl(Uri.parse(launch), mode: LaunchMode.externalApplication);
+  });
+
+  Future<void> _editor() async {
+    _validationTimer?.cancel();
+    _childOpen = true;
+    try {
+      final text = await Navigator.push<String>(context, MaterialPageRoute(
+        builder: (_) => JsonEditorScreen(initial: _draft.json)));
+      if (mounted && text != null) _replaceJson(text);
+    } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
+  }
+
+  Future<void> _images() async {
+    _validationTimer?.cancel();
+    _childOpen = true;
+    try {
+      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StudioImagesScreen(
+        draft: _draft, mode: _mode, storage: _storage, engine: _engine, onChanged: _persist)));
+    } finally { _childOpen = false; if (mounted) _changed(); }
+  }
+
+  Future<void> _saved() async {
+    _validationTimer?.cancel();
+    _childOpen = true;
+    try {
+      final item = await Navigator.push<StudioPdf>(context, MaterialPageRoute(
+        builder: (_) => GeneratedPdfsScreen(storage: _storage)));
+      if (mounted && item != null) {
+        setState(() { _mode = item.mode; _drafts[_mode] = StudioDraft.fromJson(item.draft.toJson());
+          _formRevision++; _output = item; _outputSnapshot = _snapshot; });
+        _changed();
+      }
+    } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
+  }
+
+  Future<void> _generate() => _run(() async {
+    final mode = _mode;
+    final draft = StudioDraft.fromJson(_draft.toJson());
+    final snapshot = jsonEncode(draft.toJson());
+    final result = await _engine.run(mode, draft, 'generate');
+    try {
+      final data = result.data;
+      if (!mounted) return;
+      setState(() => _validation = data);
+      if (data['ok'] != true) return;
+      final file = File('${result.directory.path}/output.pdf');
+      if (!await file.exists() || await file.length() != data['size']) {
+        throw const FormatException('PDF output is incomplete.');
+      }
+      final header = await file.openRead(0, 4).first;
+      if (String.fromCharCodes(header) != '%PDF') throw const FormatException('Invalid PDF output.');
+      final pdf = await _storage.savePdf(source: file, mode: mode, draft: draft,
+        fileName: data['fileName']?.toString() ?? 'NotesNav.pdf',
+        pages: (data['pages'] as num?)?.toInt() ?? 0);
+      if (!mounted) return;
+      setState(() { _output = pdf; _outputSnapshot = snapshot; });
+      await previewStudioPdf(context, pdf);
+    } finally { await result.directory.delete(recursive: true); }
+  }, generate: true);
+
+  Widget _field(String key, String label, {int lines = 1}) => TextFormField(
+    key: ValueKey('${_mode.name}-$_formRevision-$key'),
+    initialValue: _draft.form[key] ?? '',
+    enabled: !_busy,
+    maxLines: lines,
+    decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1,
+      border: const OutlineInputBorder()),
+    onChanged: (value) { _draft.form[key] = value; _persist(); },
+  );
+
+  Widget _section(String title, List<Widget> children, {Widget? trailing}) => Card(
+    margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          if (trailing != null) trailing]),
+        const SizedBox(height: 10),
+        ...children,
+      ])));
+
+  Widget _issues() {
+    final data = _validation;
+    final errors = (data?['errors'] as List? ?? []).map((e) => e.toString()).toList();
+    final warnings = (data?['warnings'] as List? ?? []).map((e) => e.toString()).toList();
+    final colors = Theme.of(context).colorScheme;
+    if (data == null && _error == null) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_error != null) ListTile(leading: Icon(Icons.error_outline, color: colors.error), title: Text(_error!)),
+      if (data != null) ListTile(contentPadding: EdgeInsets.zero,
+        leading: Icon(data['ok'] == true ? Icons.check_circle_outline : Icons.error_outline,
+          color: data['ok'] == true ? Colors.green : colors.error),
+        title: Text(data['ok'] == true ? 'JSON validated' : 'Fix JSON errors')),
+      if (errors.isNotEmpty) ExpansionTile(initiallyExpanded: true,
+        title: Text('${errors.length} errors'), children: [
+          for (final error in errors.take(100)) ListTile(dense: true, title: Text(error)),
+        ]),
+      if (warnings.isNotEmpty) ExpansionTile(title: Text('${warnings.length} warnings'), children: [
+        for (final warning in warnings.take(100)) ListTile(dense: true, title: Text(warning)),
+      ]),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final output = _output;
+    return Scaffold(
+      appBar: AppBar(title: const Text('PDF Studio'), actions: [
+        IconButton(tooltip: 'Saved PDFs', onPressed: _busy || _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
+        IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
+          () => showStudioSettings(context, _mode, _draft, () => _changed(validate: false)), icon: const Icon(Icons.settings_outlined)),
+      ]),
+      body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
+        padding: const EdgeInsets.all(12), children: [
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: SegmentedButton<StudioMode>(
+            segments: [for (final mode in StudioMode.values) ButtonSegment(value: mode, label: Text(mode.label))],
+            selected: {_mode}, onSelectionChanged: _busy ? null : (value) {
+              setState(() { _mode = value.first; _output = null; _outputSnapshot = null; _formRevision++; });
+              _changed();
+            })),
+          const SizedBox(height: 12),
+          _section('Document details', [
+            _field('subject', 'Subject *'), const SizedBox(height: 10),
+            _field(_mode.detailKey, '${_mode.detailLabel} *'), const SizedBox(height: 10),
+            Row(children: [Expanded(child: _field('branch', 'Branch')), const SizedBox(width: 8), Expanded(child: _field('semester', 'Semester'))]),
+            const SizedBox(height: 10), _field(_mode.areaKey, _mode.areaLabel, lines: 4),
+          ], trailing: TextButton(onPressed: _busy ? null : _sample, child: const Text('Sample'))),
+          const SizedBox(height: 12),
+          _section('AI prompt', [
+            const Text('Copy the prompt into your AI chat, then paste the returned JSON below.'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton.icon(onPressed: _busy ? null : () => _prompt(), icon: const Icon(Icons.copy), label: const Text('Copy prompt')),
+              OutlinedButton(onPressed: _busy ? null : () => _prompt(show: true), child: const Text('Show prompt')),
+              OutlinedButton(onPressed: _busy ? null : () => _prompt(mcp: true), child: const Text('NotesNav MCP')),
+              TextButton(onPressed: _busy ? null : () => _prompt(launch: 'https://chatgpt.com'), child: const Text('ChatGPT ↗')),
+              TextButton(onPressed: _busy ? null : () => _prompt(launch: 'https://claude.ai'), child: const Text('Claude ↗')),
+            ]),
+          ]),
+          const SizedBox(height: 12),
+          _section('JSON editor', [
+            InkWell(onTap: _busy ? null : _editor, borderRadius: BorderRadius.circular(8),
+              child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+                child: Text(_draft.json.isEmpty ? 'Paste or import NotesNav JSON' :
+                  _draft.json.substring(0, _draft.json.length.clamp(0, 600).toInt()),
+                  maxLines: 8, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)))),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, children: [
+              TextButton.icon(onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste), label: const Text('Paste')),
+              TextButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.file_open_outlined), label: const Text('Import')),
+              TextButton.icon(onPressed: _busy ? null : _editor, icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
+              TextButton(onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _validate(++_validationEpoch),
+                child: const Text('Validate')),
+            ]),
+            _issues(),
+          ]),
+          const SizedBox(height: 12),
+          Card(margin: EdgeInsets.zero, child: ListTile(
+            leading: const Icon(Icons.image_outlined), title: const Text('Figures & diagrams'),
+            subtitle: Text('${_draft.images.length} images attached'), trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : _images)),
+          if (output != null) ...[
+            const SizedBox(height: 12),
+            Card(margin: EdgeInsets.zero, child: ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(output.fileName),
+              subtitle: Text(_stale ? 'Content changed · Regenerate' : '${output.pages} pages · ${formatFileSize(output.size)}'),
+              onTap: _busy ? null : () => previewStudioPdf(context, output),
+              trailing: IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined),
+                onPressed: _busy ? null : () => shareStudioPdf(context, output)))),
+          ],
+          const SizedBox(height: 16),
+        ]),
+      bottomNavigationBar: _loading ? null : SafeArea(child: Padding(padding: const EdgeInsets.all(12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_generating) ValueListenableBuilder<EngineProgress?>(valueListenable: _engine.progress,
+            builder: (context, progress, _) => Padding(padding: const EdgeInsets.only(bottom: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(progress == null ? 'Preparing PDF…' : '${progress.step} · ${(progress.fraction * 100).round()}%'),
+                const SizedBox(height: 6), LinearProgressIndicator(value: progress?.fraction),
+              ]))),
+          if (_busy && !_generating) const LinearProgressIndicator(),
+          Row(children: [
+            if (output != null && !_stale) ...[
+              Expanded(child: OutlinedButton(onPressed: _busy ? null : () => previewStudioPdf(context, output), child: const Text('Preview'))),
+              const SizedBox(width: 8),
+              Expanded(child: FilledButton.icon(onPressed: _busy ? null : () => exportStudioPdf(context, output),
+                icon: const Icon(Icons.download), label: const Text('Download'))),
+            ] else Expanded(child: FilledButton.icon(onPressed: _busy || _draft.json.trim().isEmpty ? null : _generate,
+              icon: const Icon(Icons.picture_as_pdf_outlined), label: Text(output == null ? 'Generate PDF' : 'Regenerate PDF'))),
+          ]),
+        ]))),
+    );
+  }
+}

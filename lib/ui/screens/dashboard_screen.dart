@@ -18,6 +18,7 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenOffline,
     required this.onOpenMyNotes,
     required this.onOpenProfile,
+    this.onOpenPdfStudio,
   });
 
   final String? userEmail;
@@ -30,6 +31,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenOffline;
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenProfile;
+  final VoidCallback? onOpenPdfStudio;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +62,19 @@ class DashboardScreen extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenQuickSearch,
             ),
+            if (onOpenPdfStudio != null)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
+                minTileHeight: 52,
+                leading: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: theme.colorScheme.primaryContainer,
+                  child: Icon(Icons.auto_awesome_outlined, color: theme.colorScheme.onPrimaryContainer),
+                ),
+                title: const Text('Generate Notes & PDFs'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onOpenPdfStudio,
+              ),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
               minTileHeight: 52,

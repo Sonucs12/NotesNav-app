@@ -1,1 +1,7 @@
 .dart_tool/
+
+/assets/pdf_engine/engine.js
+/assets/pdf_engine/worker.js
+/assets/pdf_engine/app-logo.png
+/assets/pdf_engine/manifest.json
+/assets/pdf_engine/index.html

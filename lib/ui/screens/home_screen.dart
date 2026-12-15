@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
 import '../../features/home/widgets/lazy_tab_stack.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
@@ -430,6 +431,9 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenOffline: _openOfflineLibrary,
         onOpenMyNotes: () => setState(() => _index = 2),
         onOpenProfile: () => setState(() => _index = 5),
+        onOpenPdfStudio: () => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => PdfStudioScreen(userId: _user?.uid),
+        )),
       ),
       QuickSearchScreen(
         repo: _repo,
