@@ -4,6 +4,7 @@ import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/note_options_sheet.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
@@ -154,10 +155,23 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
               title: item.title,
               subtitle: '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
               trailing: IconButton(
-                onPressed: () => widget.onRemove(item),
-                icon: const Icon(Icons.delete_outline),
+                onPressed: () => showNoteOptionsSheet(
+                  context: context,
+                  note: PdfNote(
+                    id: item.id,
+                    title: item.title,
+                    isPremium: item.isPremium,
+                    isPyq: item.isPyq ?? false,
+                  ),
+                  isUnlocked: true,
+                  isSavedOffline: true,
+                  removeLabel: 'Delete offline file',
+                  onOpen: () => widget.onOpen(item),
+                  onToggleOffline: () => widget.onRemove(item),
+                ),
+                icon: const Icon(Icons.more_vert),
                 iconSize: 22, padding: EdgeInsets.zero,
-                tooltip: 'Remove offline copy',
+                tooltip: 'File options',
               ),
               onTap: () => widget.onOpen(item),
             ),

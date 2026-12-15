@@ -12,6 +12,7 @@ Future<void> showNoteOptionsSheet({
   required bool isSavedOffline,
   required VoidCallback onOpen,
   required VoidCallback onToggleOffline,
+  String removeLabel = 'Remove offline copy',
 }) {
   return showAppBottomSheet<void>(
     context: context,
@@ -48,7 +49,7 @@ Future<void> showNoteOptionsSheet({
                     : Icons.download_for_offline_outlined,
               ),
               title: Text(
-                isSavedOffline ? 'Remove offline copy' : 'Save offline',
+                isSavedOffline ? removeLabel : 'Save offline',
               ),
               onTap: () {
                 Navigator.pop(ctx);
