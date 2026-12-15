@@ -8,6 +8,7 @@ import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/offline_pdf_service.dart';
+import '../../services/profile_photo_cache.dart';
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
@@ -99,6 +100,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _syncAccount(User? user) {
     if (!mounted) return Future<void>.value();
     if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
+    if (user == null || _user?.uid != user.uid) {
+      unawaited(ProfilePhotoCache.instance.clear());
+    }
     setState(() {
       _user = user;
       _profile = const UserProfileData();

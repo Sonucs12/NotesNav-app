@@ -56,11 +56,16 @@ class _CachedProfileAvatarState extends State<CachedProfileAvatar> {
       builder: (context, snapshot) {
         final file = snapshot.data;
         if (file == null) return fallback;
+        final provider = ResizeImage.resizeIfNeeded(
+          (56 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+          null,
+          FileImage(file),
+        );
+        ProfilePhotoCache.instance.trackImage(file, provider);
         return ClipOval(
-          child: Image.file(
-            file,
+          child: Image(
+            image: provider,
             width: 56, height: 56, fit: BoxFit.cover,
-            cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context)).ceil(),
             errorBuilder: (_, __, ___) => fallback,
           ),
         );
