@@ -4,6 +4,7 @@ import '../../services/offline_pdf_service.dart';
 import 'confirm_dialog.dart';
 import 'messages.dart';
 import 'section_card.dart';
+import 'settings_detail_row.dart';
 
 class OfflineStorageCard extends StatefulWidget {
   const OfflineStorageCard({super.key, required this.service, required this.revision,
@@ -72,7 +73,6 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return SectionCard(
       icon: Icons.storage_outlined,
       title: 'Storage',
@@ -81,31 +81,20 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
           future: _usage,
           builder: (context, snapshot) {
             final usage = snapshot.data;
-            return Row(
-              spacing: 8,
-              children: [
-                Expanded(child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    Text('Offline Library', style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurface, fontWeight: FontWeight.w500)),
-                    Text(snapshot.hasError ? 'Storage unavailable'
-                      : usage == null ? 'Calculating storage…'
-                      : '${usage.count} PDFs · ${_format(usage.bytes)}',
-                      style: theme.textTheme.bodyMedium),
-                  ],
-                )),
-                ValueListenableBuilder<Map<String, double?>>(
-                  valueListenable: OfflinePdfService.downloadProgress,
-                  builder: (context, downloads, _) => IconButton(
-                    tooltip: 'Delete all offline PDFs',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: _clearing || downloads.isNotEmpty || (usage?.count ?? 0) == 0
-                        ? null : _clear,
-                  ),
+            return SettingsDetailRow(
+              title: 'Offline Library',
+              subtitle: snapshot.hasError ? 'Storage unavailable'
+                  : usage == null ? 'Calculating storage…'
+                  : '${usage.count} PDFs · ${_format(usage.bytes)}',
+              trailing: ValueListenableBuilder<Map<String, double?>>(
+                valueListenable: OfflinePdfService.downloadProgress,
+                builder: (context, downloads, _) => IconButton(
+                  tooltip: 'Delete all offline PDFs',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _clearing || downloads.isNotEmpty || (usage?.count ?? 0) == 0
+                      ? null : _clear,
                 ),
-              ],
+              ),
             );
           },
         ),
