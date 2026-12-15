@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/note_models.dart';
 import 'app_errors.dart';
 import 'premium_pdf_cipher.dart';
+import 'pdf_transfer.dart';
 
 /// Stores downloaded PDFs inside the app's private documents directory so
 /// premium notes remain available offline inside NotesNav without creating
@@ -34,6 +35,8 @@ class OfflinePdfService {
   final String sessionTag = '${DateTime.now().microsecondsSinceEpoch}-${_nextSession++}';
   final active = ValueNotifier<bool>(true);
   final _clients = <http.Client>{};
+  final _ownedTransfers = <String, PdfTransfer>{};
+  static final _transfers = <String, PdfTransfer>{};
   Set<String>? _entitled;
   static const _folderName = 'offline_notes';
   static const _tempLimit = 100 * 1024 * 1024;
@@ -70,6 +73,14 @@ class OfflinePdfService {
   Future<void> deactivate() async {
     if (!active.value) return;
     active.value = false;
+    for (final entry in _ownedTransfers.entries) {
+      entry.value.cancel();
+      if (identical(_transfers[entry.key], entry.value)) {
+        _transfers.remove(entry.key);
+        _clearProgress(entry.key);
+      }
+    }
+    _ownedTransfers.clear();
     for (final client in _clients.toList()) {
       closeClient(client);
     }
@@ -135,6 +146,10 @@ class OfflinePdfService {
   /// content length is known, or `null` while connecting / unknown length.
   static final ValueNotifier<Map<String, double?>> downloadProgress =
       ValueNotifier<Map<String, double?>>(const {});
+
+  static PdfTransferPhase? downloadPhase(String noteId) => _transfers[noteId]?.phase;
+
+  static void toggleDownloadPause(String noteId) => _transfers[noteId]?.togglePause();
 
   static bool isDownloading(String noteId) =>
       downloadProgress.value.containsKey(noteId);
@@ -276,118 +291,43 @@ class OfflinePdfService {
       throw const AppFailure('This note has no downloadable PDF.');
     }
 
+    late final PdfTransfer transfer;
+    transfer = PdfTransfer(
+      openClient: openClient,
+      closeClient: closeClient,
+      requireActive: requireActive,
+      onChanged: () {
+        if (active.value && identical(_transfers[note.id], transfer)) {
+          _setProgress(note.id, transfer.progress);
+        }
+      },
+    );
+    _ownedTransfers[note.id] = transfer;
+    _transfers[note.id] = transfer;
     _setProgress(note.id, null);
-    final client = openClient();
     File? partial;
     try {
-      var uri = Uri.parse(url);
-      var streamed = await client
-          .send(http.Request('GET', uri))
-          .timeout(const Duration(seconds: 30));
-
-      final contentType = streamed.headers['content-type']?.toLowerCase() ?? '';
-      if (streamed.statusCode >= 200 &&
-          streamed.statusCode < 300 &&
-          contentType.contains('text/html') &&
-          url.contains('drive.google.com')) {
-        final html = await streamed.stream.bytesToString();
-        final confirmMatch =
-            RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
-        final uuidMatch = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html);
-        final idMatch = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url);
-        if (idMatch != null) {
-          final confirm = confirmMatch?.group(1) ?? 't';
-          final uuidPart =
-              uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
-          uri = Uri.parse(
-            'https://drive.usercontent.google.com/download?id=${idMatch.group(1)}&export=download&confirm=$confirm$uuidPart',
-          );
-          streamed = await client
-              .send(http.Request('GET', uri))
-              .timeout(const Duration(seconds: 30));
-        }
-      }
-
-      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-        throw const AppFailure(
-          'Could not download this PDF. Check access and try again.',
-        );
-      }
-
-      final total = streamed.contentLength;
-      final totalBytes = (total != null && total > 0) ? total : null;
-
       final dir = await _dir();
       final safeId = sha256.convert(utf8.encode(note.id)).toString();
       final outFile = File(p.join(dir.path, note.isPremium ? '$safeId.npdf' : '$safeId.pdf'));
       final partFile = File('${outFile.path}.$sessionTag.part');
       partial = partFile;
-      if (await partFile.exists()) await partFile.delete();
-
-      final premiumBuffer = note.isPremium ? BytesBuilder(copy: false) : null;
-      final sink = note.isPremium ? null : partFile.openWrite();
-      final headerBytes = <int>[];
-      var received = 0;
-      var lastUi = DateTime.fromMillisecondsSinceEpoch(0);
-
-      try {
-        await for (final chunk
-            in streamed.stream.timeout(const Duration(seconds: 30))) {
-          requireActive();
-          if (headerBytes.length < 4) {
-            final need = 4 - headerBytes.length;
-            headerBytes.addAll(chunk.take(need));
-            if (headerBytes.length >= 4 &&
-                String.fromCharCodes(headerBytes.sublist(0, 4)) != '%PDF') {
-              throw const AppFailure(
-                'This PDF cannot be saved offline from its current link.',
-              );
-            }
-          }
-          if (premiumBuffer != null && received + chunk.length > PremiumPdfCipher.maxPdfBytes) {
-            throw const AppFailure('Premium PDF exceeds the 32 MB viewer limit.');
-          }
-          premiumBuffer?.add(chunk);
-          sink?.add(chunk);
-          received += chunk.length;
-
-          final now = DateTime.now();
-          if (now.difference(lastUi).inMilliseconds >= 100) {
-            lastUi = now;
-            _setProgress(
-              note.id,
-              totalBytes != null ? (received / totalBytes).clamp(0.0, 1.0) : null,
-            );
-          }
-        }
-        await sink?.flush();
-        await sink?.close();
-      } catch (e) {
-        await sink?.close();
-        if (await partFile.exists()) await partFile.delete();
-        rethrow;
-      }
-
-      if (headerBytes.length < 4 ||
-          String.fromCharCodes(headerBytes.sublist(0, 4)) != '%PDF') {
-        if (await partFile.exists()) await partFile.delete();
-        throw const AppFailure(
-          'This PDF cannot be saved offline from its current link.',
-        );
-      }
-
+      final result = await transfer.download(url, partial: partFile, premium: note.isPremium);
       requireActive();
-      if (premiumBuffer != null) {
-        await writePremiumFile(outFile, note.id, premiumBuffer.takeBytes());
+      if (result.bytes != null) {
+        await writePremiumFile(outFile, note.id, result.bytes!);
       } else {
         if (outFile.existsSync()) outFile.deleteSync();
         partFile.renameSync(outFile.path);
       }
-      return _recordSaved(note, outFile, received);
+      return _recordSaved(note, outFile, result.length);
     } finally {
-      closeClient(client);
       try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
-      if (active.value) _clearProgress(note.id);
+      _ownedTransfers.remove(note.id);
+      if (identical(_transfers[note.id], transfer)) {
+        _transfers.remove(note.id);
+        if (active.value) _clearProgress(note.id);
+      }
     }
   }
 

@@ -31,6 +31,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Share download link'), findsOneWidget);
       expect(find.text('Share APK file'), findsOneWidget);
+      expect(find.text('Share your installed app without internet.'), findsNothing);
+      expect(tester.widget<Text>(find.text('Share APK file')).style?.fontWeight, FontWeight.w500);
       await tester.tap(find.text(entry.$1));
       await tester.pumpAndSettle();
       expect(calls.last, entry.$2);

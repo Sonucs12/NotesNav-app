@@ -4,7 +4,10 @@ import '../../services/app_errors.dart';
 
 /// Shared short bottom notice, matching DeviceStream. Replace old messages
 /// instead of building up a queue of stale toasts.
-void showMessage(BuildContext context, String message, {bool error = false}) {
+void showMessage(BuildContext context, String message, {
+  bool error = false, SnackBarAction? action,
+  Duration duration = const Duration(seconds: 4),
+}) {
   if (!context.mounted) return;
   final colors = Theme.of(context).colorScheme;
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -16,7 +19,8 @@ void showMessage(BuildContext context, String message, {bool error = false}) {
       SnackBar(
         content: Text(message, style: error ? TextStyle(color: colors.onError) : null),
         backgroundColor: error ? colors.error : null,
-        duration: const Duration(seconds: 4),
+        duration: duration,
+        action: action,
       ),
     );
 }

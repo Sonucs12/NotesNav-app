@@ -9,6 +9,7 @@ import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/settings_detail_row.dart';
 import '../widgets/share_app_sheet.dart';
+import '../widgets/ui_spacing.dart';
 import '../widgets/update_card.dart';
 import 'about_screen.dart';
 
@@ -97,7 +98,7 @@ class SettingsScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               onTap: () => _openAbout(context),
               child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+                padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
                 child: SettingsDetailRow(
                   title: 'About NotesNav',
                   subtitle: 'Learn about the app and its purpose.',
@@ -109,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               onTap: () => showShareAppSheet(context),
               child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+                padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
                 child: SettingsDetailRow(
                   title: 'Share NotesNav',
                   subtitle: 'Share the app with your classmates.',

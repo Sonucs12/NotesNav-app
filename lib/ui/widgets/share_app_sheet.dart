@@ -5,6 +5,7 @@ import '../../services/app_share.dart';
 import 'app_bottom_sheet.dart';
 import 'app_select.dart';
 import 'messages.dart';
+import 'settings_detail_row.dart';
 
 enum _ShareChoice { link, apk }
 
@@ -26,21 +27,11 @@ Future<void> showShareAppSheet(BuildContext context) async {
           children: [
             const SheetHeading(title: 'Share NotesNav'),
             AppSelectGroup(children: [
-              ListTile(
-                leading: const Icon(Icons.link),
-                title: const Text('Share download link'),
-                subtitle: const Text('Share the latest version online.'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.pop(ctx, _ShareChoice.link),
-              ),
+              _ShareTile(icon: Icons.link, title: 'Share download link',
+                onTap: () => Navigator.pop(ctx, _ShareChoice.link)),
               if (AppShare.supportsApk)
-                ListTile(
-                  leading: const Icon(Icons.android),
-                  title: const Text('Share APK file'),
-                  subtitle: const Text('Share your installed app without internet.'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(ctx, _ShareChoice.apk),
-                ),
+                _ShareTile(icon: Icons.android, title: 'Share APK file',
+                  onTap: () => Navigator.pop(ctx, _ShareChoice.apk)),
             ]),
           ],
         ),
@@ -68,4 +59,22 @@ Future<void> showShareAppSheet(BuildContext context) async {
   } finally {
     _sharing = false;
   }
+}
+
+/// The enclosing card clips only its outer corners, not the middle rows.
+class _ShareTile extends StatelessWidget {
+  const _ShareTile({required this.icon, required this.title, required this.onTap});
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    shape: const RoundedRectangleBorder(),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+    title: Text(title, style: settingsDetailTitleStyle(context)),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
 }

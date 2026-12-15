@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+TextStyle? settingsDetailTitleStyle(BuildContext context) {
+  final theme = Theme.of(context);
+  return theme.textTheme.bodyLarge?.copyWith(
+    color: theme.colorScheme.onSurface, fontWeight: FontWeight.w500,
+  );
+}
+
 /// Consistent title, description and trailing control for settings cards.
 class SettingsDetailRow extends StatelessWidget {
   const SettingsDetailRow({
@@ -25,10 +32,7 @@ class SettingsDetailRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 4,
             children: [
-              Text(title, style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurface,
-                fontWeight: FontWeight.w500,
-              )),
+              Text(title, style: settingsDetailTitleStyle(context)),
               Text(subtitle, style: theme.textTheme.bodyMedium),
             ],
           ),

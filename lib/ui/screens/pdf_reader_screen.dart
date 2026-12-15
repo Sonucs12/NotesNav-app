@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
@@ -11,7 +10,8 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
-import '../../services/premium_pdf_cipher.dart';
+import '../../services/pdf_transfer.dart';
+import '../../services/app_errors.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/pdf_page_counter.dart';
@@ -25,12 +25,14 @@ class PdfReaderScreen extends StatefulWidget {
     required this.offlineService,
     this.localFilePath,
     this.onOfflineChanged,
+    this.onSaved,
   });
 
   final PdfNote note;
   final OfflinePdfService offlineService;
   final String? localFilePath;
   final VoidCallback? onOfflineChanged;
+  final ValueChanged<OfflineNoteMeta>? onSaved;
 
   @override
   State<PdfReaderScreen> createState() => _PdfReaderScreenState();
@@ -45,8 +47,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   bool _loadingPdf = false;
   int _downloadedBytes = 0;
   int? _totalBytes;
-  DateTime _lastProgressUi = DateTime.fromMillisecondsSinceEpoch(0);
-  http.Client? _httpClient;
+  PdfTransfer? _viewerTransfer;
   String? _errorMsg;
   bool _saving = false;
   int _reloadNonce = 0;
@@ -94,7 +95,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   void _accountChanged() {
     if (!widget.offlineService.active.value) {
-      _httpClient?.close();
+      _viewerTransfer?.cancel();
       if (mounted) setState(() { _localPath = null; _tempPath = null; _premiumBytes = null; });
     }
   }
@@ -105,7 +106,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _hideControls?.cancel();
     _viewerController.removeListener(_viewerMoved);
     _controlsVisible.dispose();
-    _httpClient?.close();
+    _viewerTransfer?.cancel();
     super.dispose();
   }
 
@@ -151,9 +152,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _totalBytes = null;
       _errorMsg = null;
     });
-    _httpClient?.close();
-    final client = widget.offlineService.openClient();
-    _httpClient = client;
+    _viewerTransfer?.cancel();
+    PdfTransfer? transfer;
     File? partial;
 
     try {
@@ -186,97 +186,30 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         }
       }
 
-      var uri = Uri.parse(url);
-      var streamed = await client
-          .send(http.Request('GET', uri))
-          .timeout(const Duration(seconds: 30));
-
-      // Handle Google Drive virus-scan confirmation HTML page for larger PDFs.
-      final contentType = streamed.headers['content-type']?.toLowerCase() ?? '';
-      if (streamed.statusCode >= 200 &&
-          streamed.statusCode < 300 &&
-          contentType.contains('text/html') &&
-          url.contains('drive.google.com')) {
-        final html = await streamed.stream.bytesToString();
-        final confirmMatch =
-            RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html);
-        final uuidMatch = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html);
-        final idMatch = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url);
-        if (idMatch != null) {
-          final confirm = confirmMatch?.group(1) ?? 't';
-          final uuidPart =
-              uuidMatch != null ? '&uuid=${uuidMatch.group(1)}' : '';
-          uri = Uri.parse(
-            'https://drive.usercontent.google.com/download?id=${idMatch.group(1)}&export=download&confirm=$confirm$uuidPart',
-          );
-          streamed = await client
-              .send(http.Request('GET', uri))
-              .timeout(const Duration(seconds: 30));
-        }
-      }
-
-      if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-        throw HttpException('HTTP ${streamed.statusCode}');
-      }
-
-      final total = streamed.contentLength;
-      final totalBytes = (total != null && total > 0) ? total : null;
-      if (mounted) {
-        setState(() => _totalBytes = totalBytes);
-      }
-
-      final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.part');
+      if (!mounted || !widget.offlineService.active.value) return;
+      final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.${identityHashCode(this)}.part');
       partial = partFile;
-      widget.offlineService.requireActive();
-      if (await partFile.exists()) await partFile.delete();
-      final premiumBuffer = premium ? BytesBuilder(copy: false) : null;
-      final sink = premium ? null : partFile.openWrite();
-      final headerBytes = <int>[];
-      var received = 0;
-
-      try {
-        await for (final chunk
-            in streamed.stream.timeout(const Duration(seconds: 30))) {
-          widget.offlineService.requireActive();
-          if (headerBytes.length < 4) {
-            final need = 4 - headerBytes.length;
-            headerBytes.addAll(chunk.take(need));
-            if (headerBytes.length >= 4 && !_looksLikePdf(headerBytes)) {
-              throw const FormatException('Not a valid PDF file');
-            }
-          }
-          if (premiumBuffer != null && received + chunk.length > PremiumPdfCipher.maxPdfBytes) {
-            throw const FormatException('Premium PDF exceeds the 32 MB viewer limit.');
-          }
-          premiumBuffer?.add(chunk);
-          sink?.add(chunk);
-          received += chunk.length;
-
-          final now = DateTime.now();
-          if (mounted &&
-              now.difference(_lastProgressUi).inMilliseconds >= 100) {
-            _lastProgressUi = now;
+      late final PdfTransfer job;
+      job = PdfTransfer(
+        openClient: widget.offlineService.openClient,
+        closeClient: widget.offlineService.closeClient,
+        requireActive: widget.offlineService.requireActive,
+        onChanged: () {
+          if (mounted && widget.offlineService.active.value &&
+              identical(_viewerTransfer, job)) {
             setState(() {
-              _downloadedBytes = received;
-              _totalBytes = totalBytes;
+              _downloadedBytes = job.received;
+              _totalBytes = job.total;
             });
           }
-        }
-        await sink?.flush();
-        await sink?.close();
-      } catch (e) {
-        await sink?.close();
-        if (await partFile.exists()) await partFile.delete();
-        rethrow;
-      }
-
-      if (!_looksLikePdf(headerBytes)) {
-        if (await partFile.exists()) await partFile.delete();
-        throw const FormatException('Not a valid PDF file');
-      }
-
+        },
+      );
+      transfer = job;
+      _viewerTransfer = job;
+      final result = await job.download(url, partial: partFile, premium: premium);
       widget.offlineService.requireActive();
-      final bytes = premiumBuffer?.takeBytes();
+      if (!mounted) return;
+      final bytes = result.bytes;
       if (bytes != null) {
         await widget.offlineService.writePremiumFile(cacheFile, widget.note.id, bytes);
       } else {
@@ -288,7 +221,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
       if (mounted) {
         setState(() {
-          _downloadedBytes = received;
+          _downloadedBytes = result.length;
           _premiumBytes = bytes;
           _tempPath = cacheFile.path;
           _loadingPdf = false;
@@ -303,9 +236,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       });
       showMessage(context, msg, error: true);
     } finally {
-      widget.offlineService.closeClient(client);
       try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
-      if (_httpClient == client) _httpClient = null;
+      if (identical(_viewerTransfer, transfer)) _viewerTransfer = null;
     }
   }
 
@@ -316,10 +248,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  static bool _looksLikePdf(List<int> bytes) =>
-      bytes.length >= 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF';
-
   String _friendlyError(Object error) {
+    if (error is AppFailure) return error.message;
     if (error is TimeoutException || error.toString().contains('TimeoutException')) {
       return 'PDF took too long to load. Check your internet and tap Retry.';
     }
@@ -342,9 +272,16 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       );
       if (mounted && widget.offlineService.active.value) {
         setState(() => _localPath = saved.filePath);
-        showMessage(context, 'Saved offline inside NotesNav.');
       }
-      widget.onOfflineChanged?.call();
+      if (widget.offlineService.active.value) {
+        final onSaved = widget.onSaved;
+        if (onSaved != null) {
+          onSaved(saved);
+        } else {
+          widget.onOfflineChanged?.call();
+          if (mounted) showMessage(context, 'Downloaded "${saved.title}"');
+        }
+      }
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not save this PDF offline. Try again.');
     } finally {
@@ -385,6 +322,11 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ],
       );
+    final transfer = _viewerTransfer;
+    final paused = transfer?.phase == PdfTransferPhase.paused;
+    final waiting = transfer?.phase == PdfTransferPhase.waiting;
+    final downloadingLabel = paused ? 'Download paused' : waiting
+        ? 'Waiting for network…' : 'Downloading PDF…';
     final content = _loadingPdf
           ? Center(
               child: Padding(
@@ -405,33 +347,44 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                         ),
                       ),
                       Text(
-                        'Downloading PDF... ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${_formatBytes(_downloadedBytes)} / ${_formatBytes(_totalBytes!)})',
+                        '$downloadingLabel ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${_formatBytes(_downloadedBytes)} / ${_formatBytes(_totalBytes!)})',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                       ),
                     ] else if (_downloadedBytes > 0) ...[
-                      const SizedBox(
+                      SizedBox(
                         width: 240,
-                        child: LinearProgressIndicator(minHeight: 6),
+                        child: LinearProgressIndicator(minHeight: 6,
+                          value: paused || waiting ? 0 : null),
                       ),
                       Text(
-                        'Downloading PDF... ${_formatBytes(_downloadedBytes)}',
+                        '$downloadingLabel ${_formatBytes(_downloadedBytes)}',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                       ),
                     ] else ...[
-                      const CircularProgressIndicator(),
+                      if (paused || waiting)
+                        Icon(paused ? Icons.pause_circle_outline : Icons.wifi_off_outlined,
+                          size: 32, color: colors.primary)
+                      else
+                        const CircularProgressIndicator(),
                       Text(
-                        'Loading PDF...',
+                        paused || waiting ? downloadingLabel : 'Loading PDF...',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                       ),
                     ],
+                    if (transfer != null && transfer.phase != PdfTransferPhase.finishing)
+                      OutlinedButton.icon(
+                        onPressed: transfer.togglePause,
+                        icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                        label: Text(paused ? 'Resume' : 'Pause'),
+                      ),
                   ],
                 ),
               ),

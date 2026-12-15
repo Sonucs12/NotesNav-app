@@ -39,6 +39,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a newer welcome revision is shown after updating', (tester) async {
+    SharedPreferences.setMockInitialValues({onboardingPreferenceKey: onboardingRevision - 1});
+    await tester.pumpWidget(MaterialApp(home: OnboardingGate(
+      child: const Scaffold(body: Text('Home')),
+      tourBuilder: (finish) => Scaffold(body: TextButton(
+        onPressed: finish, child: const Text('Updated tour'),
+      )),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Updated tour'), findsOneWidget);
+    await tester.tap(find.text('Updated tour'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+  });
+
   testWidgets('completion is stored locally and the same tour does not repeat', (tester) async {
     SharedPreferences.setMockInitialValues({});
     Widget app() => MaterialApp(home: OnboardingGate(

@@ -6,6 +6,7 @@ import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/share_app_sheet.dart';
 import 'onboarding/onboarding_graphics.dart';
+import 'onboarding/intro_features.dart';
 
 /// Native About page, based on the NotesNav website's About and dashboard
 /// About pages, with the existing app's vector illustration and features.
@@ -57,16 +58,7 @@ class AboutScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: 12,
                     children: [
-                      const OnboardingGraphics(
-                        compact: true,
-                        features: [
-                          TourFeature(Icons.menu_book_rounded, 'Notes', Color(0xFF6398F5)),
-                          TourFeature(Icons.picture_as_pdf_rounded, 'PYQs', Color(0xFFE37891)),
-                          TourFeature(Icons.quiz_rounded, 'Quizzes', Color(0xFF9A83EE)),
-                          TourFeature(Icons.download_rounded, 'Offline', Color(0xFF26BFAF)),
-                          TourFeature(Icons.school_rounded, 'Study', Color(0xFFD5A83E)),
-                        ],
-                      ),
+                      OnboardingGraphics(compact: true, features: introFeatures.first.features),
                       Text('Built for engineering students',
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: colors.primary, fontWeight: FontWeight.w600)),
@@ -107,20 +99,20 @@ class AboutScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SectionCard(
+            SectionCard(
               icon: Icons.apps_outlined,
               title: 'What you can do',
               children: [
-                _Feature(icon: Icons.menu_book_outlined, title: 'Notes & PYQs',
-                  description: 'Read free notes and previous-year papers, or purchase detailed study notes.'),
-                _Feature(icon: Icons.search, title: 'Quick Search',
-                  description: 'Find notes by subject or title without searching through every semester.'),
-                _Feature(icon: Icons.library_books_outlined, title: 'Offline Library',
-                  description: 'Save available PDFs in the app and read them without internet.'),
-                _Feature(icon: Icons.quiz_outlined, title: 'Quizzes & Practice',
-                  description: 'Practice in Strict or Fun mode, review answers and revisit your attempts.'),
-                _Feature(icon: Icons.person_outline, title: 'Your course & account',
-                  description: 'Use your NotesNav Google account and select your course to personalize study material.'),
+                for (final (index, title) in const [
+                  (1, 'Study material & Quick Search'),
+                  (2, 'Quizzes & Practice'),
+                  (3, 'Offline Library'),
+                  (4, 'Your account & purchases'),
+                  (5, 'Your course'),
+                ]) ...[
+                  if (index > 1) const Divider(height: 16),
+                  _FeatureIntro(title: title, feature: introFeatures[index]),
+                ],
               ],
             ),
             SectionCard(
@@ -141,15 +133,20 @@ class AboutScreen extends StatelessWidget {
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontStyle: FontStyle.italic, color: colors.onSurfaceVariant)),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).pop(true),
-              icon: const Icon(Icons.arrow_forward_rounded),
-              label: const Text('Explore Now'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => _visitWebsite(context),
-              icon: const Icon(Icons.language),
-              label: const Text('Visit Website'),
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Explore'),
+                )),
+                IconButton.outlined(
+                  tooltip: 'Visit Website',
+                  onPressed: () => _visitWebsite(context),
+                  icon: const Icon(Icons.language),
+                ),
+              ],
             ),
           ],
         ),
@@ -182,34 +179,26 @@ class _AboutText extends StatelessWidget {
   }
 }
 
-class _Feature extends StatelessWidget {
-  const _Feature({required this.icon, required this.title, required this.description});
-  final IconData icon;
+class _FeatureIntro extends StatelessWidget {
+  const _FeatureIntro({required this.title, required this.feature});
   final String title;
-  final String description;
+  final IntroFeature feature;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 10,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, color: theme.colorScheme.primary, size: 22),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Text(title, style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-              Text(description, style: theme.textTheme.bodyMedium?.copyWith(height: 1.4)),
-            ],
-          ),
-        ),
+        Text(title, style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+        _AboutText(feature.description),
+        if (title == 'Study material & Quick Search')
+          const _AboutText('Read **free notes** or purchase detailed study notes.'),
+        if (title == 'Offline Library')
+          const _AboutText('**Pause and resume downloads** and keep studying without internet.'),
+        OnboardingGraphics(compact: true, centerIcon: feature.center, features: feature.features),
       ],
     );
   }

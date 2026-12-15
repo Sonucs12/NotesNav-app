@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
+import '../../services/pdf_transfer.dart';
 import 'note_type_icon.dart';
 import 'ui_spacing.dart';
 import 'list_row_style.dart';
@@ -77,24 +78,30 @@ class PdfDownloadIconButton extends StatelessWidget {
         final downloading = progressMap.containsKey(noteId);
         if (downloading) {
           final progress = progressMap[noteId];
+          final phase = OfflinePdfService.downloadPhase(noteId);
+          final paused = phase == PdfTransferPhase.paused;
+          final waiting = phase == PdfTransferPhase.waiting;
+          final finishing = phase == null || phase == PdfTransferPhase.finishing;
           return IconButton(
-            onPressed: null,
+            onPressed: finishing ? null : () => OfflinePdfService.toggleDownloadPause(noteId),
             iconSize: 22,
             padding: EdgeInsets.zero,
-            tooltip: 'Downloading...',
+            tooltip: finishing ? 'Saving PDF…' : paused ? 'Resume download'
+                : waiting ? 'Waiting for network · pause download' : 'Pause download',
             icon: SizedBox.square(
               dimension: 22,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   CircularProgressIndicator(
-                    value: progress,
+                    value: progress ?? (paused || waiting ? 0 : null),
                     strokeWidth: 2,
                     backgroundColor:
                         colors.outlineVariant.withValues(alpha: 0.4),
                   ),
                   Icon(
-                    Icons.arrow_downward_rounded,
+                    finishing ? Icons.check_rounded : paused ? Icons.play_arrow_rounded
+                        : waiting ? Icons.wifi_off_rounded : Icons.pause_rounded,
                     size: 12,
                     color: colors.primary,
                   ),

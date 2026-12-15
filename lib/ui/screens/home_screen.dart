@@ -266,8 +266,27 @@ class _HomeScreenState extends State<HomeScreen> {
           note: note,
           offlineService: service,
           onOfflineChanged: _loadOffline,
+          onSaved: (saved) => unawaited(_offlineSaved(service, saved)),
         ),
       ),
+    );
+  }
+
+  Future<void> _offlineSaved(OfflinePdfService service, OfflineNoteMeta saved) async {
+    if (!mounted || !identical(service, _offline) || !service.active.value) return;
+    try {
+      await _loadOffline();
+    } catch (_) {
+      // The PDF was saved successfully; allow the library to reload on open.
+    }
+    if (!mounted || !identical(service, _offline) || !service.active.value) return;
+    showMessage(context, 'Downloaded "${saved.title}"',
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(label: 'View', onPressed: () {
+        if (mounted && identical(service, _offline) && service.active.value) {
+          _openOfflineLibrary();
+        }
+      }),
     );
   }
 
@@ -290,9 +309,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     showMessage(context, 'Saving "${note.title}" offline...');
     try {
-      await service.saveNoteOffline(note);
-      await _loadOffline();
-      if (mounted && identical(service, _offline)) showMessage(context, 'Saved offline inside NotesNav.');
+      final saved = await service.saveNoteOffline(note);
+      await _offlineSaved(service, saved);
     } catch (e) {
       if (mounted && identical(service, _offline)) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
     }
@@ -347,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   offlineService: service,
                   localFilePath: current.filePath,
                   onOfflineChanged: _loadOffline,
+                  onSaved: (saved) => unawaited(_offlineSaved(service, saved)),
                 ),
               ));
               await _loadOffline();
