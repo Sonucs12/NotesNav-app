@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
 import 'ui_spacing.dart';
+import 'list_row_style.dart';
 
 /// Compact quiz list item based on the NotesNav web dashboard's list structure.
 /// The card and hover styling remain native to the app.
@@ -58,10 +59,7 @@ class QuizListRow extends StatelessWidget {
                 spacing: 4,
                 children: [
                   Text(quiz.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colors.onSurface, fontWeight: FontWeight.w500,
-                      height: 1.3,
-                    )),
+                    style: listRowTitleStyle(context)),
                   if (showSubject)
                     Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),

@@ -4,6 +4,7 @@ import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
 import 'note_type_icon.dart';
 import 'ui_spacing.dart';
+import 'list_row_style.dart';
 
 /// Matches DeviceStream's EntryTile style: ListTile inside a Material 3 list,
 /// with ripple tap and a trailing action button.
@@ -138,8 +139,7 @@ class CompactNoteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return ListTile(
       contentPadding: const EdgeInsets.only(left: UiSpacing.rowInner),
       minLeadingWidth: UiSpacing.noteIconSize,
@@ -154,10 +154,10 @@ class CompactNoteRow extends StatelessWidget {
       leading: leading,
       title: Text(
         title,
-        style: theme.textTheme.bodyLarge?.copyWith(
+        style: listRowTitleStyle(
+          context,
           fontFamily: 'sans-serif-medium',
           fontWeight: FontWeight.w400,
-          height: 1.25,
           color: colors.onSurfaceVariant,
         ),
         maxLines: 2,

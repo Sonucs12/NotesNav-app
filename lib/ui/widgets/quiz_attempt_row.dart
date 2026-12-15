@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../features/quiz/quiz_utils.dart';
 import '../../models/note_models.dart';
 import 'ui_spacing.dart';
+import 'list_row_style.dart';
 
 /// Full-bleed rectangular hover. The arrow belongs to the title row only.
 class QuizAttemptRow extends StatelessWidget {
@@ -30,9 +31,7 @@ class QuizAttemptRow extends StatelessWidget {
               children: [
                 Expanded(child: Text(attempt.quizTitle,
                   maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w500, color: colors.onSurface,
-                  ),
+                  style: listRowTitleStyle(context),
                 )),
                 Icon(Icons.chevron_right, size: 20, color: colors.onSurfaceVariant),
               ],

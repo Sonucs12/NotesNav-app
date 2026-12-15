@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/ui/widgets/list_row_style.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
@@ -40,6 +41,7 @@ void main() {
     expect(icons.first.labelColor, const Color(0xFFC62828));
     expect(icons.first.size, 38);
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w400);
+    expect(tester.widget<Text>(find.text('Unit 1')).style?.height, listRowTitleHeight);
     expect(icons.last.labelColor, const Color(0xFFFFD54F));
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(find.text('Free PDF'), findsNothing);

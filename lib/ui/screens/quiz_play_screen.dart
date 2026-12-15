@@ -391,42 +391,35 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         }
         return KeyedSubtree(
           key: _questionKeys[index],
-          child: QuizQuestionCard(
-            question: _questions[index],
-            subject: widget.quiz.subject,
-            quizTitle: widget.quiz.title,
-            index: index,
-            total: _questions.length,
-            selectedOption: _selected[index],
-            isFunMode: _isFun,
-            revealed: _revealed[index] == true,
-            onSelectOption: (opt) => _selectOption(index, opt),
-          ),
+          child: _buildQuestionCard(index),
         );
       },
     );
   }
 
   Widget _buildSingleQuestion(BuildContext context) {
-    final q = _questions[_current];
     return QuizSingleQuestionLayout(
       index: _current,
       total: _questions.length,
       onPrevious: () => setState(() => _current--),
       onNext: () => setState(() => _current++),
       onFinish: _confirmAndSubmit,
-      question: QuizQuestionCard(
-        question: q,
-        subject: widget.quiz.subject,
-        quizTitle: widget.quiz.title,
-        index: _current,
-        total: _questions.length,
-        selectedOption: _selected[_current],
-        isFunMode: _isFun,
-        revealed: _revealed[_current] == true,
-        showHint: true,
-        onSelectOption: (opt) => _selectOption(_current, opt),
-      ),
+      question: _buildQuestionCard(_current, showHint: true),
+    );
+  }
+
+  Widget _buildQuestionCard(int index, {bool showHint = false}) {
+    return QuizQuestionCard(
+      question: _questions[index],
+      subject: widget.quiz.subject,
+      quizTitle: widget.quiz.title,
+      index: index,
+      total: _questions.length,
+      selectedOption: _selected[index],
+      isFunMode: _isFun,
+      revealed: _revealed[index] == true,
+      showHint: showHint,
+      onSelectOption: (opt) => _selectOption(index, opt),
     );
   }
 }

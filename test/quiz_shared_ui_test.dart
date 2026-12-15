@@ -13,7 +13,7 @@ const question = QuizQuestionItem(question: '2+2?', optionA: '3', optionB: '4',
   optionC: '5', optionD: '6', correct: 'B');
 
 void main() {
-  testWidgets('palette selection updates within the open sheet in both directions', (tester) async {
+  testWidgets('palette closes when view mode changes and reopens with the current mode', (tester) async {
     var all = true;
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(body: Builder(
       builder: (context) => TextButton(
@@ -31,10 +31,17 @@ void main() {
     await tester.tap(find.text('One by one'));
     await tester.pumpAndSettle();
     expect(all, false);
+    expect(find.byType(AppSegmentedTabs<bool>), findsNothing);
+    expect(find.text('Open palette'), findsOneWidget);
+    await tester.tap(find.text('Open palette'));
+    await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<bool>>(find.byType(AppSegmentedTabs<bool>)).selected, false);
     await tester.tap(find.text('All questions'));
     await tester.pumpAndSettle();
     expect(all, true);
+    expect(find.byType(AppSegmentedTabs<bool>), findsNothing);
+    await tester.tap(find.text('Open palette'));
+    await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<bool>>(find.byType(AppSegmentedTabs<bool>)).selected, true);
     expect(tester.takeException(), isNull);
   });

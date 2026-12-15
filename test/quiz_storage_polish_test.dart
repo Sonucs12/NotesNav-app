@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/ui/widgets/list_row_style.dart';
 import 'package:notesnav_app/features/quiz/widgets/quiz_question_card.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/offline_pdf_service.dart';
@@ -87,6 +88,7 @@ void main() {
         )])],
       )),
     ))));
+    expect(tester.widget<Text>(find.text(title)).style?.height, listRowTitleHeight);
     final row = find.byType(QuizAttemptRow);
     final card = find.byType(Card);
     expect(tester.getRect(row).left, closeTo(tester.getRect(card).left, 0.1));
