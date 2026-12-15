@@ -9,6 +9,21 @@ Built with the **DeviceStream** Material 3 UI (`#00897B` Teal seed, `CardThemeDa
 - **In-App PDF Reader**: Renders PDFs via `pdfrx`.
 - **Premium Unlock Sheet**: Shows UPI payment details, UPI deep-link button, and WhatsApp / Email contact buttons.
 
+## Install on Android (no ZIP)
+
+Download the signed APK directly from the latest GitHub Release:
+
+- [ARM64 APK — recommended for most modern Android phones](https://github.com/Sonucs12/NotesNav-app/releases/latest/download/NotesNav-arm64.apk)
+- [ARMv7 APK — older 32-bit Android devices](https://github.com/Sonucs12/NotesNav-app/releases/latest/download/NotesNav-armv7.apk)
+- [Universal APK — if you are unsure which architecture to use](https://github.com/Sonucs12/NotesNav-app/releases/latest/download/NotesNav.apk)
+- [x86-64 APK — supported Intel/AMD Android devices](https://github.com/Sonucs12/NotesNav-app/releases/latest/download/NotesNav-x64.apk)
+
+Open the downloaded APK and approve Android's installation prompt. If Android asks, allow your browser or file manager to install this app. The ZIP under Actions is for build artifacts, not normal installation. Do not extract it for a regular install.
+
+### App updates
+
+Open **Settings → App update → Download update**. Android downloads the appropriate APK in the background and shows a system notification. The download can continue while you use other screens or leave the app, subject to Android's network and background restrictions. Reopen NotesNav to recover the existing download; when complete, tap **Install update** and confirm Android's installer. Downloading on mobile data still requires permission unless you enabled it in Settings. Updates are signed with the same permanent key and preserve your account and offline library when installed over the existing app.
+
 ## Setup (Local or CI)
 Since Flutter SDK was not installed on this machine when scaffolding, run these commands once Flutter is installed:
 

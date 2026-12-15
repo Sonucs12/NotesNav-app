@@ -56,11 +56,13 @@ class DownloadProgress {
     required this.receivedBytes,
     required this.totalBytes,
     required this.progress,
+    this.waitingForNetwork = false,
   });
 
   final int receivedBytes;
   final int totalBytes;
   final double progress;
+  final bool waitingForNetwork;
 }
 
 Future<UpdateInfo?> findUpdate() async {
@@ -129,9 +131,25 @@ Future<File> downloadUpdate(
 }) async {
   final cached = await cachedUpdate(update);
   if (cached != null) return cached;
-  final file = await _updateFile();
   final id = await UpdateBridge.startDownload(update.url.toString(), mobileData: mobileData);
-  var waiting = 0;
+  return _monitorDownload(update, id, onProgress);
+}
+
+/// Reattach to a system-owned download without enqueueing a new request or
+/// changing the metered-data permission granted when it was started.
+Future<File?> resumeUpdate(
+  UpdateInfo update,
+  void Function(DownloadProgress) onProgress,
+) async {
+  final id = await UpdateBridge.existingDownload(update.url.toString());
+  if (id == null) return null;
+  return _monitorDownload(update, id, onProgress);
+}
+
+Future<File> _monitorDownload(
+  UpdateInfo update, int id, void Function(DownloadProgress) onProgress,
+) async {
+  final file = await _updateFile();
   var missing = 0;
   var complete = false;
   try {
@@ -155,13 +173,8 @@ Future<File> downloadUpdate(
       if (state == 'failed') {
         throw AppFailure(updateDownloadError(data['reason'] as int?));
       }
-      if (state == 'pending' || state == 'paused') {
-        if (++waiting >= 240) {
-          throw const AppFailure('Waiting for a network took too long. Check your connection and try again.');
-        }
-      } else {
-        waiting = 0;
-      }
+      // Let Android wait for Wi-Fi or retry transient network failures.
+      // Do not discard a background download simply because it is paused.
       final received = (data['received'] as int? ?? 0).clamp(0, 1 << 53).toInt();
       final reported = data['total'] as int? ?? 0;
       final total = reported > 0 ? reported : update.size;
@@ -169,6 +182,7 @@ Future<File> downloadUpdate(
         receivedBytes: received,
         totalBytes: total,
         progress: total > 0 ? (received / total).clamp(0.0, 1.0).toDouble() : 0,
+        waitingForNetwork: state == 'paused' || state == 'pending',
       ));
     }
   } finally {

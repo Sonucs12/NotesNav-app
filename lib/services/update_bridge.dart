@@ -20,6 +20,11 @@ class UpdateBridge {
     return id;
   }
 
+  static Future<int?> existingDownload(String url) async {
+    if (!Platform.isAndroid) return null;
+    return _channel.invokeMethod<int>('existingDownload', url);
+  }
+
   static Future<Map<Object?, Object?>> downloadState(int id) async =>
       await _channel.invokeMapMethod<Object?, Object?>('downloadState', id) ??
       const {};

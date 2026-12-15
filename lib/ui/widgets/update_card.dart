@@ -77,7 +77,7 @@ class UpdateCard extends StatelessWidget {
         UpdateStatus.preparing => 'Preparing…',
         UpdateStatus.downloading => 'Downloading…',
         UpdateStatus.installing => 'Opening installer…',
-        _ => downloaded ? 'Install update' : 'Update now',
+        _ => downloaded ? 'Install update' : 'Download update',
       };
       return SectionCard(
         icon: Icons.system_update_outlined,
@@ -94,6 +94,9 @@ class UpdateCard extends StatelessWidget {
           else if (downloaded && !downloading)
             const Text('Download complete. Ready to install.'),
           if (downloading) ...[
+            Text(dp?.waitingForNetwork == true
+                ? 'Waiting for an allowed network…'
+                : 'Downloading in background. You can leave this screen.'),
             LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)
               Text(
@@ -105,6 +108,7 @@ class UpdateCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: updates.busy ? null : () => _run(context, () => updates.install(
                 confirmMobileData: (update) => _confirm(context, update),
+                downloadOnly: !downloaded,
               )),
               icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),
               label: Text(label),

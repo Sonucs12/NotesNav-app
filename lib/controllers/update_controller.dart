@@ -14,6 +14,10 @@ enum UpdateStatus {
 
 enum UpdateDataConsent { cancel, once, always }
 
+typedef UpdateResumer = Future<File?> Function(
+  UpdateInfo update, void Function(DownloadProgress) onProgress,
+);
+
 typedef UpdateDownloader = Future<File> Function(
   UpdateInfo update, void Function(DownloadProgress) onProgress,
   {required bool mobileData}
@@ -27,12 +31,14 @@ class UpdateController extends ChangeNotifier {
     bool? updatesEnabled,
     UpdateDownloader? downloader,
     Future<File?> Function(UpdateInfo)? cacheLookup,
+    UpdateResumer? resumer,
     Future<bool> Function(String)? apkInstaller,
   }) : _isMetered = isMetered ?? UpdateBridge.isMetered,
        _download = downloader ?? downloadUpdate,
        _lookup = updateLookup ?? findUpdate,
        _enabled = updatesEnabled ?? (appBuild != 0 && githubRepo.isNotEmpty),
        _cacheLookup = cacheLookup ?? cachedUpdate,
+       _resume = resumer ?? resumeUpdate,
        _installApk = apkInstaller ?? UpdateBridge.installApk;
 
   final SettingsController _settings;
@@ -47,6 +53,7 @@ class UpdateController extends ChangeNotifier {
     return notice;
   }
   final Future<File?> Function(UpdateInfo) _cacheLookup;
+  final UpdateResumer _resume;
   final Future<bool> Function(String) _installApk;
   File? _downloadedFile;
   UpdateInfo? _downloadedUpdate;
@@ -109,8 +116,15 @@ class UpdateController extends ChangeNotifier {
       if (next != null && !hasDownloadedUpdate) {
         final cached = await _cacheLookup(next);
         if (_disposed) return;
-        if (cached != null) {
-          _downloadedFile = cached;
+        final recovered = cached ?? await _resume(next, (dp) {
+          if (_disposed) return;
+          downloadProgress = dp;
+          progress = dp.progress;
+          _set(UpdateStatus.downloading);
+        });
+        if (_disposed) return;
+        if (recovered != null) {
+          _downloadedFile = recovered;
           _downloadedUpdate = next;
           progress = 1;
         }
@@ -128,6 +142,7 @@ class UpdateController extends ChangeNotifier {
 
   Future<void> install({
     required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
+    bool downloadOnly = false,
   }) async {
     if (busy || _disposed || !_enabled) return;
     if (!await _checkLatest(quiet: false)) return;
@@ -147,6 +162,16 @@ class UpdateController extends ChangeNotifier {
         }
       }
       file ??= await _cacheLookup(next);
+      if (file == null) {
+        // Recover the existing request before asking for metered-data consent.
+        file = await _resume(next, (dp) {
+          if (_disposed) return;
+          downloadProgress = dp;
+          progress = dp.progress;
+          _set(UpdateStatus.downloading);
+        });
+      }
+      if (_disposed) return;
       if (file == null) {
         _downloadedFile = null;
         _downloadedUpdate = null;
@@ -179,6 +204,10 @@ class UpdateController extends ChangeNotifier {
       _downloadedFile = file;
       _downloadedUpdate = next;
       progress = 1;
+      if (downloadOnly) {
+        _set(UpdateStatus.readyToInstall, 'Download complete. Tap Install update when ready.');
+        return;
+      }
       _set(UpdateStatus.installing);
       final started = await _installApk(file.path);
       _set(

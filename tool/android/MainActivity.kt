@@ -29,6 +29,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("url") ?: error("Missing URL"),
                             call.argument<Boolean>("mobileData") == true
                         ))
+                        "existingDownload" -> result.success(existingDownload(call.arguments as String))
                         "downloadState" -> result.success(downloadState((call.arguments as Number).toLong()))
                         "cancelDownload" -> {
                             downloads().remove((call.arguments as Number).toLong())
@@ -60,9 +61,31 @@ class MainActivity : FlutterActivity() {
         return File(dir, "NotesNav.apk")
     }
 
+    // DownloadManager owns the request even if Flutter is closed. Match the
+    // exact release URL so reopening the app never restarts that transfer.
+    private fun existingDownload(url: String): Long? {
+        downloads().query(DownloadManager.Query())?.use { cursor ->
+            val id = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val title = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)
+            val uri = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_URI)
+            val status = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+            while (cursor.moveToNext()) {
+                if (cursor.getString(title) == "NotesNav update" &&
+                    cursor.getString(uri) == url &&
+                    cursor.getInt(status) != DownloadManager.STATUS_FAILED) {
+                    if (cursor.getInt(status) == DownloadManager.STATUS_SUCCESSFUL &&
+                        !updateFile().isFile) continue
+                    return cursor.getLong(id)
+                }
+            }
+        }
+        return null
+    }
+
     private fun startDownload(url: String, mobileData: Boolean): Long {
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.host == "github.com") { "Invalid update URL" }
+        existingDownload(url)?.let { return it }
         val manager = downloads()
         // Only remove prior update requests created by this app, not other downloads.
         manager.query(DownloadManager.Query())?.use { cursor ->
@@ -80,7 +103,7 @@ class MainActivity : FlutterActivity() {
             .setTitle("NotesNav update")
             .setDescription("Downloading the new version")
             .setMimeType("application/vnd.android.package-archive")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, null, "updates/NotesNav.apk")
         if (!mobileData) {
             request.setAllowedOverMetered(false)

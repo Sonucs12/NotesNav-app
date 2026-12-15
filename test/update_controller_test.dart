@@ -13,7 +13,7 @@ void main() {
   late SettingsController settings;
   late UpdateController updates;
   late int downloads, prompts, installs;
-  late bool permission, metered, cached, lookupFails;
+  late bool permission, metered, cached, lookupFails, pending;
   late UpdateInfo? latest;
   late int lookups;
   late int? downloadedBuild;
@@ -26,7 +26,7 @@ void main() {
     apk = await File('${dir.path}/NotesNav.apk').writeAsString('test');
     settings = SettingsController();
     downloads = prompts = installs = 0;
-    permission = cached = lookupFails = false;
+    permission = cached = lookupFails = pending = false;
     latest = info;
     lookups = 0;
     downloadedBuild = null;
@@ -41,6 +41,11 @@ void main() {
         return latest;
       },
       cacheLookup: (_) async => cached ? apk : null,
+      resumer: (_, progress) async {
+        if (!pending) return null;
+        progress(const DownloadProgress(receivedBytes: 2, totalBytes: 4, progress: .5));
+        return apk;
+      },
       downloader: (release, progress, {required mobileData}) async {
         downloadedBuild = release.build;
         downloads++;
@@ -129,6 +134,36 @@ void main() {
     expect(downloads, 0);
     expect(prompts, 0);
     expect(installs, 1);
+  });
+  test('background download finishes without opening installer', () async {
+    await updates.install(confirmMobileData: once, downloadOnly: true);
+    expect(downloads, 1);
+    expect(installs, 0);
+    expect(updates.status, UpdateStatus.readyToInstall);
+    permission = true;
+    await updates.install(confirmMobileData: once);
+    expect(downloads, 1);
+    expect(installs, 1);
+  });
+  test('startup resumes existing native download without prompt or install', () async {
+    pending = true;
+    final states = <UpdateStatus>[];
+    updates.addListener(() => states.add(updates.status));
+    await updates.check(quiet: true);
+    expect(states, contains(UpdateStatus.downloading));
+    expect(updates.hasDownloadedUpdate, isTrue);
+    expect(updates.status, UpdateStatus.readyToInstall);
+    expect(downloads, 0);
+    expect(prompts, 0);
+    expect(installs, 0);
+  });
+  test('install recovers a pending download without asking for data again', () async {
+    pending = true;
+    await updates.install(confirmMobileData: once, downloadOnly: true);
+    expect(updates.hasDownloadedUpdate, isTrue);
+    expect(downloads, 0);
+    expect(prompts, 0);
+    expect(installs, 0);
   });
   test('unmetered download does not prompt', () async {
     metered = false;
