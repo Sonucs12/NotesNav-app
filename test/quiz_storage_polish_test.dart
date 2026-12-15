@@ -14,15 +14,14 @@ const q = QuizQuestionItem(question: 'What is 2 + 2?', optionA: 'Three',
   optionB: 'Four', optionC: 'Five', optionD: 'Six', correct: 'B');
 
 void main() {
-  testWidgets('strict clear selection does not move options or next question', (tester) async {
+  testWidgets('strict options toggle without moving the next question', (tester) async {
     int? selected;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
       builder: (context, setState) => Column(
         children: [
           QuizQuestionCard(question: q, index: 0, total: 2,
             selectedOption: selected, isFunMode: false, revealed: false,
-            onSelectOption: (value) => setState(() => selected = value),
-            onClearOption: () => setState(() => selected = null)),
+            onSelectOption: (value) => setState(() => selected = value)),
           const Text('Next question'),
         ],
       ),
@@ -30,20 +29,49 @@ void main() {
     final option = tester.getTopLeft(find.text('Four'));
     final next = tester.getTopLeft(find.text('Next question'));
     expect(find.text('Clear selection'), findsNothing);
+    expect(tester.getTopLeft(find.text('Next question')).dy -
+      tester.getBottomLeft(find.text('Six')).dy, lessThan(36));
     await tester.tap(find.text('Four'));
     await tester.pumpAndSettle();
     expect(selected, 1);
-    expect(find.widgetWithText(TextButton, 'Clear selection'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Clear selection')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Six')).dy));
-    expect(tester.getBottomLeft(find.text('Clear selection')).dy, lessThan(next.dy));
+    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     expect(tester.getTopLeft(find.text('Four')), option);
     expect(tester.getTopLeft(find.text('Next question')), next);
-    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.tap(find.text('Four'));
     await tester.pumpAndSettle();
     expect(selected, isNull);
+    expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+    await tester.tap(find.text('Three'));
+    await tester.pumpAndSettle();
+    expect(selected, 0);
+    await tester.tap(find.text('Four'));
+    await tester.pumpAndSettle();
+    expect(selected, 1);
     expect(find.text('Clear selection'), findsNothing);
     expect(tester.getTopLeft(find.text('Next question')), next);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('fun mode still locks an answered question', (tester) async {
+    var taps = 0;
+    int? selected;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, setState) => QuizQuestionCard(
+        question: q, index: 0, total: 1,
+        selectedOption: selected, isFunMode: true, revealed: true,
+        onSelectOption: (value) => setState(() {
+          taps++;
+          selected = value;
+        }),
+      ),
+    ))));
+    await tester.tap(find.text('Four'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Four'));
+    await tester.tap(find.text('Three'));
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+    expect(selected, 1);
     expect(tester.takeException(), isNull);
   });
 

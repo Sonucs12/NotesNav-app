@@ -15,7 +15,6 @@ class QuizQuestionCard extends StatelessWidget {
     required this.isFunMode,
     required this.revealed,
     required this.onSelectOption,
-    this.onClearOption,
     this.showHint = false,
     this.subject = '',
     this.quizTitle = '',
@@ -27,8 +26,8 @@ class QuizQuestionCard extends StatelessWidget {
   final int? selectedOption;
   final bool isFunMode;
   final bool revealed;
-  final ValueChanged<int> onSelectOption;
-  final VoidCallback? onClearOption;
+  /// Null means the current strict-mode answer was deselected.
+  final ValueChanged<int?> onSelectOption;
   final bool showHint;
   final String subject;
   final String quizTitle;
@@ -55,12 +54,10 @@ class QuizQuestionCard extends StatelessWidget {
     final locked = isFunMode && selectedOption != null;
     final isCorrectPick = selectedOption == question.correctIndex;
     final showFeedback = locked && (isCorrectPick || revealed);
-    final reserveClear = !isFunMode && onClearOption != null;
-    final canClear = reserveClear && selectedOption != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: reserveClear ? 6 : 12,
+      spacing: isFunMode ? 12 : 8,
       children: [
         Text.rich(
           TextSpan(
@@ -105,36 +102,14 @@ class QuizQuestionCard extends StatelessWidget {
                   text: question.options[i],
                   state: _optionState(i),
                   disabled: locked,
-                  onTap: () => onSelectOption(i),
+                  onTap: () => onSelectOption(
+                    !isFunMode && selectedOption == i ? null : i,
+                  ),
                 ),
               ],
             ],
           ),
         ),
-        // Reserve the same compact footer whether or not an answer is
-        // selected. The question title always has its full available width.
-        if (reserveClear)
-          SizedBox(
-            height: 36,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: canClear ? Tooltip(
-                message: 'Clear selection',
-                child: TextButton.icon(
-                  onPressed: onClearOption,
-                  icon: const Icon(Icons.close, size: 16),
-                  label: const Text('Clear selection'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.error,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-              ) : null,
-            ),
-          ),
         if (showFeedback)
           _FeedbackBanner(
             isCorrect: isCorrectPick,
@@ -147,7 +122,9 @@ class QuizQuestionCard extends StatelessWidget {
           Text(
             locked
                 ? '✅ Answer recorded. Review above or move to Next.'
-                : '💡 Tap an option to select',
+                : isFunMode
+                    ? '💡 Tap an option to select'
+                    : 'Tap an option to select or tap it again to clear.',
             style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           ),
       ],

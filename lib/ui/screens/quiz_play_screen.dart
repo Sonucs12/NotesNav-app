@@ -118,8 +118,17 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     }
   }
 
-  void _selectOption(int qIndex, int optIndex) {
+  void _selectOption(int qIndex, int? optIndex) {
     if (_submittedAttempt != null) return;
+    if (optIndex == null) {
+      if (!_isFun) {
+        setState(() {
+          _selected.remove(qIndex);
+          _current = qIndex;
+        });
+      }
+      return;
+    }
     if (_isFun) {
       if (_selected.containsKey(qIndex)) return;
       final isCorrect = optIndex == _questions[qIndex].correctIndex;
@@ -138,11 +147,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       _selected[qIndex] = optIndex;
       _current = qIndex;
     });
-  }
-
-  void _clearOption(int qIndex) {
-    if (_isFun || _submittedAttempt != null) return;
-    setState(() => _selected.remove(qIndex));
   }
 
   Future<void> _confirmAndSubmit() async {
@@ -371,7 +375,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     return ListView.separated(
       padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
       itemCount: _questions.length + 1,
-      separatorBuilder: (_, __) => SizedBox(height: _isFun ? 24 : 10),
+      separatorBuilder: (_, __) => SizedBox(height: _isFun ? 24 : 18),
       itemBuilder: (_, index) {
         if (index == _questions.length) {
           return FilledButton.icon(
@@ -396,7 +400,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
             isFunMode: _isFun,
             revealed: _revealed[index] == true,
             onSelectOption: (opt) => _selectOption(index, opt),
-            onClearOption: () => _clearOption(index),
           ),
         );
       },
@@ -422,7 +425,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
             revealed: _revealed[_current] == true,
             showHint: true,
             onSelectOption: (opt) => _selectOption(_current, opt),
-            onClearOption: () => _clearOption(_current),
           ),
           Row(
             spacing: 12,
