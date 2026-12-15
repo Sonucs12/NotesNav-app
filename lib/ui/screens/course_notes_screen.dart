@@ -9,7 +9,8 @@ import '../widgets/note_tile.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
-import '../widgets/profile_edit_sheet.dart';
+import '../widgets/education_select_sheet.dart';
+import '../widgets/course_selection_row.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
 
@@ -42,15 +43,15 @@ class CourseNotesScreen extends StatefulWidget {
 }
 
 class _CourseNotesScreenState extends State<CourseNotesScreen> {
-  static const _searchThreshold = 8;
-
   bool _loading = false;
   bool _courseNotFound = false;
-  String? _semId;
   List<HierarchyItem> _subjects = const [];
   List<PdfNote> _items = const [];
   String _search = '';
   String _lastCourseKey = '';
+  int _loadGeneration = 0;
+
+  bool _isCurrent(int generation) => mounted && generation == _loadGeneration;
 
   @override
   void initState() {
@@ -81,12 +82,13 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       widget.profile.semester.trim().isNotEmpty;
 
   Future<void> _resolveAndLoad() async {
-    _lastCourseKey = _courseKey(widget.userEmail, widget.profile);
+    final generation = ++_loadGeneration;
+    final profile = widget.profile;
+    _lastCourseKey = _courseKey(widget.userEmail, profile);
     if (widget.userEmail == null || !_profileComplete) {
       setState(() {
         _loading = false;
         _courseNotFound = false;
-        _semId = null;
         _subjects = const [];
         _items = const [];
       });
@@ -96,7 +98,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     setState(() {
       _loading = true;
       _courseNotFound = false;
-      _semId = null;
       _subjects = const [];
       _items = const [];
       _search = '';
@@ -104,41 +105,44 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
 
     try {
       final unis = await widget.repo.getUniversities();
+      if (!_isCurrent(generation)) return;
       final uni = unis
-          .where((u) => _sameName(u.name, widget.profile.university))
+          .where((u) => _sameName(u.name, profile.university))
           .firstOrNull;
       if (uni == null) {
-        if (mounted) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
         return;
       }
 
       final branches = await widget.repo.getBranches(uni.id);
+      if (!_isCurrent(generation)) return;
       final branch = branches
-          .where((b) => _sameName(b.name, widget.profile.branch))
+          .where((b) => _sameName(b.name, profile.branch))
           .firstOrNull;
       if (branch == null) {
-        if (mounted) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
         return;
       }
 
       final sems = await widget.repo.getSemesters(branch.id);
+      if (!_isCurrent(generation)) return;
       final sem = sems
-          .where((s) => _sameName(s.name, widget.profile.semester))
+          .where((s) => _sameName(s.name, profile.semester))
           .firstOrNull;
       if (sem == null) {
-        if (mounted) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
         return;
       }
 
       final subjects = await widget.repo.getSubjects(sem.id);
+      if (!_isCurrent(generation)) return;
       final notes = await widget.repo.getCourseNotesAndPyqs(
         sem.id,
         subjects.map((s) => s.id).toList(),
       );
 
-      if (mounted) {
+      if (_isCurrent(generation)) {
         setState(() {
-          _semId = sem.id;
           _subjects = subjects;
           _items = notes.map((note) => PdfNote.fromJson({
             ...note.toJson(),
@@ -149,9 +153,9 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         });
       }
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load course notes. Try again.');
+      if (_isCurrent(generation)) showError(context, e, fallback: 'Could not load course notes. Try again.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (_isCurrent(generation)) setState(() => _loading = false);
     }
   }
 
@@ -166,7 +170,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   }
 
   Future<void> _openCourseEditor() async {
-    await showProfileEditSheet(
+    await showEducationSelectSheet(
+      title: 'Change Course',
       context: context,
       initial: widget.profile,
       repo: widget.repo,
@@ -196,6 +201,14 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     return PageBody(
       title: 'Course Material',
       children: [
+        if (widget.userEmail != null && _profileComplete) ...[
+          AppSearchField(
+            key: ValueKey(_lastCourseKey),
+            hintText: 'Filter by subject or note title...',
+            onChanged: (v) => setState(() => _search = v),
+          ),
+          CourseSelectionRow(profile: widget.profile, onChangeTap: _openCourseEditor),
+        ],
         if (widget.userEmail == null)
           SectionCard(
             icon: Icons.login,
@@ -248,11 +261,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
             children: [SkeletonSectionList(count: 5)],
           )
         else ...[
-          if (_items.length > _searchThreshold)
-            AppSearchField(
-              hintText: 'Filter by subject or note title...',
-              onChanged: (v) => setState(() => _search = v),
-            ),
           if (grouped.isEmpty)
             const SectionCard(
               icon: Icons.menu_book_outlined,
@@ -274,7 +282,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
                 buildRow: (n) => _buildNoteRow(context, n),
               ),
             ),
-          if (_semId != null) const SizedBox.shrink(),
         ],
       ],
     );

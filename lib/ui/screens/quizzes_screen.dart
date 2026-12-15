@@ -8,6 +8,7 @@ import '../../services/quiz_attempt_service.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/education_select_sheet.dart';
+import '../widgets/course_selection_row.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/confirm_dialog.dart';
@@ -162,7 +163,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           ],
         ),
         if (_tab != 'history')
-          _PersonalizeBanner(
+          CourseSelectionRow(
             profile: widget.profile,
             onChangeTap: () => showEducationSelectSheet(
               context: context,
@@ -282,91 +283,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             ],
           ),
       ],
-    );
-  }
-}
-
-class _PersonalizeBanner extends StatelessWidget {
-  const _PersonalizeBanner({
-    required this.profile,
-    required this.onChangeTap,
-  });
-
-  final UserProfileData profile;
-  final VoidCallback onChangeTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    const indigo = Color(0xFF6366F1);
-
-    final parts = [
-      if (profile.branch.trim().isNotEmpty) profile.branch.trim(),
-      if (profile.semester.trim().isNotEmpty) profile.semester.trim(),
-      if (profile.university.trim().isNotEmpty) profile.university.trim(),
-    ];
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: indigo.withValues(alpha: isDark ? 0.12 : 0.07),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: indigo.withValues(alpha: isDark ? 0.38 : 0.25),
-        ),
-      ),
-      child: Row(
-        spacing: 10,
-        children: [
-          const Icon(Icons.school_outlined, size: 18, color: indigo),
-          Expanded(
-            child: parts.isNotEmpty
-                ? Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Quizzes personalized for ',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        TextSpan(
-                          text: parts.join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : Text(
-                    'Set your branch, semester & university for personalized quizzes.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-          ),
-          TextButton(
-            onPressed: onChangeTap,
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              parts.isNotEmpty ? 'Change' : 'Set',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: indigo,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

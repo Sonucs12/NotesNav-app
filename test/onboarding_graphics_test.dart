@@ -7,7 +7,7 @@ const features = [
   TourFeature(Icons.picture_as_pdf, 'PYQs', Colors.red),
   TourFeature(Icons.quiz, 'Quiz', Colors.purple),
   TourFeature(Icons.download, 'Offline', Colors.teal),
-  TourFeature(Icons.school, 'Study', Colors.amber),
+  TourFeature(Icons.school, 'Semester', Colors.amber),
 ];
 
 Widget demo({bool reduced = false, bool compact = false}) => MaterialApp(
@@ -47,7 +47,10 @@ void main() {
     final rear = tester.getRect(find.byKey(const ValueKey('onboarding-feature-0')));
     final near = tester.getRect(find.byKey(const ValueKey('onboarding-feature-3')));
     expect(near.width, greaterThan(rear.width));
-    expect(rear.width / near.width, greaterThan(.80));
+    expect(rear.width / near.width, inInclusiveRange(.70, .89));
+    final label = tester.widget<Text>(find.text('Semester'));
+    expect(label.maxLines, 1);
+    expect(label.softWrap, false);
     expect(tester.takeException(), isNull);
   });
 

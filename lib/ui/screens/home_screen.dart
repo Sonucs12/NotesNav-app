@@ -156,6 +156,22 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) setState(() => _profile = updated);
   }
 
+  Future<void> _saveEducation(UserProfileData updated) async {
+    final uid = _user?.uid;
+    if (uid == null) throw StateError('Sign in to save your course.');
+    final next = _profile.copyWith(
+      university: updated.university,
+      branch: updated.branch,
+      semester: updated.semester,
+    );
+    await _repo.updateUserEducation(uid, next);
+    if (mounted && _user?.uid == uid) {
+      setState(() => _profile = _profile.copyWith(
+        university: next.university, branch: next.branch, semester: next.semester,
+      ));
+    }
+  }
+
   Future<void> _loadPurchases() async {
     final uid = _user?.uid;
     if (uid == null) {
@@ -408,7 +424,7 @@ class _HomeScreenState extends State<HomeScreen> {
         repo: _repo,
         purchasedIds: _purchasedIds,
         offlineIds: _offlineIds,
-        onSaveProfile: _saveProfile,
+        onSaveProfile: _saveEducation,
         onOpenLogin: () => _openAuth(),
         onOpenNote: _openNote,
         onToggleOffline: _toggleOffline,
@@ -416,7 +432,7 @@ class _HomeScreenState extends State<HomeScreen> {
       QuizzesScreen(
         repo: _repo,
         profile: _profile,
-        onSaveProfile: _saveProfile,
+        onSaveProfile: _saveEducation,
       ),
       PurchasesScreen(
         userEmail: _user?.email,

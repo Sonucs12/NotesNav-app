@@ -150,7 +150,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
         final orbit = Rect.fromCenter(
           center: center,
           width: math.max(width - tile - 16, 1.0),
-          height: math.max(width * .52, 1.0),
+          height: math.max(width * .60, 1.0),
         );
         final count = widget.features.length;
         final directions = [
@@ -253,7 +253,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
     final theta = _theta(index, count);
     final entry = _entry(index);
     final depth = (math.sin(theta) + 1) / 2;
-    final scale = .85 + .15 * depth;
+    final scale = .76 + .24 * depth;
     final position = orbit.center + _rotate(Offset(
       orbit.width / 2 * math.cos(theta),
       orbit.height / 2 * math.sin(theta),
@@ -309,11 +309,14 @@ class _FeatureTile extends StatelessWidget {
             spacing: 4,
             children: [
               Icon(feature.icon, size: width * .32, color: feature.color),
-              Text(feature.label, textAlign: TextAlign.center, maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurface, fontWeight: FontWeight.w600, height: 1.2,
-                )),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(feature.label, textAlign: TextAlign.center,
+                  maxLines: 1, softWrap: false,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurface, fontWeight: FontWeight.w600, height: 1.2,
+                  )),
+              ),
             ],
           ),
         ),
@@ -350,16 +353,7 @@ class _OrbitPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..color = color.withValues(alpha: .8 * entrance));
     canvas.restore();
-    for (final point in [const Offset(.13, .40), const Offset(.88, .35), const Offset(.28, .77), const Offset(.58, .08)]) {
-      final x = point.dx * size.width;
-      final y = point.dy * size.height;
-      final r = 4 + entrance * 2;
-      final star = Path()
-        ..moveTo(x, y-r*2)..lineTo(x+r*.6, y-r*.6)..lineTo(x+r*2,y)
-        ..lineTo(x+r*.6,y+r*.6)..lineTo(x,y+r*2)..lineTo(x-r*.6,y+r*.6)
-        ..lineTo(x-r*2,y)..lineTo(x-r*.6,y-r*.6)..close();
-      canvas.drawPath(star, Paint()..color = color.withValues(alpha: .7 * entrance));
-    }
+
   }
 
   @override
