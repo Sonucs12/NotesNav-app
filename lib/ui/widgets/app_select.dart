@@ -10,6 +10,17 @@ class SelectOption<T> {
   final String label;
 }
 
+/// Resolve the icon centrally so existing selectors need no caller changes.
+IconData? _selectionIcon(String title) {
+  return switch (title.trim().toLowerCase()) {
+    'university' => Icons.account_balance_outlined,
+    'branch' => Icons.account_tree_outlined,
+    'semester' => Icons.calendar_today_outlined,
+    'subject' => Icons.menu_book_outlined,
+    _ => null,
+  };
+}
+
 /// Opens a swipe-to-close bottom sheet picker matching NotesNav's clean select UI.
 Future<T?> showAppSelectSheet<T>({
   required BuildContext context,
@@ -22,6 +33,7 @@ Future<T?> showAppSelectSheet<T>({
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
+      final icon = _selectionIcon(title);
 
       return ConstrainedBox(
         constraints: BoxConstraints(
@@ -33,7 +45,7 @@ Future<T?> showAppSelectSheet<T>({
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: SheetHeading(title: title, icon: Icons.list_alt_outlined, compact: true),
+              child: SheetHeading(title: title, compact: true),
             ),
             const Divider(height: 1),
             Flexible(
@@ -46,12 +58,18 @@ Future<T?> showAppSelectSheet<T>({
                   final isSelected = opt.value == selected;
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                    minLeadingWidth: 24,
+                    horizontalTitleGap: 12,
+                    leading: icon == null ? null : Icon(
+                      icon, size: 22,
+                      color: isSelected ? colors.primary : colors.onSurfaceVariant,
+                    ),
                     title: Text(
                       opt.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w400,
+                        fontWeight: FontWeight.w600,
                         fontSize: 15,
-                        color: isSelected ? colors.primary : colors.onSurfaceVariant,
+                        color: isSelected ? colors.primary : colors.onSurface,
                       ),
                     ),
                     trailing: isSelected

@@ -6,6 +6,7 @@ import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
+import '../widgets/cached_profile_avatar.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
 
@@ -90,17 +91,10 @@ class ProfileScreen extends StatelessWidget {
             Row(
               spacing: 14,
               children: [
-                CircleAvatar(
-                  radius: 28,
-                  backgroundImage: activeUser.photoURL != null
-                      ? NetworkImage(activeUser.photoURL!)
-                      : null,
-                  child: activeUser.photoURL == null
-                      ? Text(
-                          displayName.characters.first.toUpperCase(),
-                          style: theme.textTheme.titleLarge,
-                        )
-                      : null,
+                CachedProfileAvatar(
+                  userId: activeUser.uid,
+                  photoUrl: activeUser.photoURL,
+                  displayName: displayName,
                 ),
                 Expanded(
                   child: Column(

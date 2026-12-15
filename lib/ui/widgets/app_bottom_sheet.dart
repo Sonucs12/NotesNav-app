@@ -58,13 +58,13 @@ class SheetHeading extends StatelessWidget {
   const SheetHeading({
     super.key,
     required this.title,
-    required this.icon,
+    this.icon,
     this.compact = false,
     this.maxLines,
   });
 
   final String title;
-  final IconData icon;
+  final IconData? icon;
   final bool compact;
   final int? maxLines;
 
@@ -78,7 +78,8 @@ class SheetHeading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       spacing: 10,
       children: [
-        Icon(icon, color: theme.colorScheme.primary, size: 24),
+        if (icon != null)
+          Icon(icon, color: theme.colorScheme.primary, size: 24),
         Expanded(
           child: Text(
             title,
