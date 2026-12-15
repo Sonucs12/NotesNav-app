@@ -227,7 +227,8 @@ class OfflinePdfService {
     requireActive();
     final part = File('${file.path}.$sessionTag.encrypted.part');
     try {
-      part.writeAsBytesSync(encrypted, flush: true);
+      await part.writeAsBytes(encrypted, flush: true);
+      requireActive();
       part.renameSync(file.path);
     } finally {
       if (part.existsSync()) part.deleteSync();
@@ -274,20 +275,26 @@ class OfflinePdfService {
       throw const AppFailure('Sign in with the account that purchased this PDF.');
     }
     if (isDownloading(note.id)) throw const AppFailure('This PDF is already downloading.');
-    if (note.isPremium && premiumBytes != null) {
-      _setProgress(note.id, null);
-      try {
-        final dir = await _dir();
-        final safeId = sha256.convert(utf8.encode(note.id)).toString();
-        final file = File(p.join(dir.path, '$safeId.npdf'));
-        await writePremiumFile(file, note.id, premiumBytes);
-        return _recordSaved(note, file, premiumBytes.length);
-      } finally {
+    _setProgress(note.id, null);
+    try {
+      final existing = await getOfflineNote(note.id);
+      if (existing != null) {
         if (active.value) _clearProgress(note.id);
+        return existing;
       }
+      final cached = await _saveCachedCopy(note, premiumBytes);
+      if (cached != null) {
+        if (active.value) _clearProgress(note.id);
+        return cached;
+      }
+      requireActive();
+    } catch (_) {
+      if (active.value) _clearProgress(note.id);
+      rethrow;
     }
     final url = note.resolvedPdfUrl;
     if (url == null || url.isEmpty) {
+      if (active.value) _clearProgress(note.id);
       throw const AppFailure('This note has no downloadable PDF.');
     }
 
@@ -328,6 +335,47 @@ class OfflinePdfService {
         _transfers.remove(note.id);
         if (active.value) _clearProgress(note.id);
       }
+    }
+  }
+
+  /// Reuse a complete account-scoped viewer cache. Never promote partials
+  /// or write premium plaintext to disk.
+  Future<OfflineNoteMeta?> _saveCachedCopy(PdfNote note, Uint8List? premiumBytes) async {
+    final safeId = sha256.convert(utf8.encode(note.id)).toString();
+    final filename = note.isPremium ? '$safeId.npdf' : '$safeId.pdf';
+    final root = await _temporary();
+    requireActive();
+    final cached = File(p.join(root.path, 'pdf_cache_v3', scope, filename));
+    final dir = await _dir();
+    final out = File(p.join(dir.path, filename));
+    final part = File('${out.path}.$sessionTag.cache.part');
+    try {
+      if (note.isPremium && premiumBytes != null) {
+        await writePremiumFile(out, note.id, premiumBytes);
+        return _recordSaved(note, out, premiumBytes.length);
+      }
+      if (!await cached.exists()) return null;
+      int size;
+      if (note.isPremium) {
+        try {
+          size = (await readPremiumFile(cached, note.id)).length;
+        } catch (_) {
+          requireActive();
+          return null;
+        }
+      } else {
+        size = await cached.length();
+        if (size < 4) return null;
+        final head = await cached.openRead(0, 4).first;
+        if (!PremiumPdfCipher.isPdf(head)) return null;
+      }
+      requireActive();
+      await cached.copy(part.path);
+      requireActive();
+      part.renameSync(out.path);
+      return _recordSaved(note, out, size);
+    } finally {
+      if (await part.exists()) await part.delete();
     }
   }
 

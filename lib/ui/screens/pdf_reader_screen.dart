@@ -323,10 +323,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         ],
       );
     final transfer = _viewerTransfer;
-    final paused = transfer?.phase == PdfTransferPhase.paused;
     final waiting = transfer?.phase == PdfTransferPhase.waiting;
-    final downloadingLabel = paused ? 'Download paused' : waiting
-        ? 'Waiting for network…' : 'Downloading PDF…';
+    final downloadingLabel = waiting ? 'Waiting for network…' : 'Loading PDF…';
     final content = _loadingPdf
           ? Center(
               child: Padding(
@@ -357,7 +355,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       SizedBox(
                         width: 240,
                         child: LinearProgressIndicator(minHeight: 6,
-                          value: paused || waiting ? 0 : null),
+                          value: waiting ? 0 : null),
                       ),
                       Text(
                         '$downloadingLabel ${_formatBytes(_downloadedBytes)}',
@@ -367,24 +365,18 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             ),
                       ),
                     ] else ...[
-                      if (paused || waiting)
-                        Icon(paused ? Icons.pause_circle_outline : Icons.wifi_off_outlined,
+                      if (waiting)
+                        Icon(Icons.wifi_off_outlined,
                           size: 32, color: colors.primary)
                       else
                         const CircularProgressIndicator(),
                       Text(
-                        paused || waiting ? downloadingLabel : 'Loading PDF...',
+                        waiting ? downloadingLabel : 'Loading PDF...',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                       ),
                     ],
-                    if (transfer != null && transfer.phase != PdfTransferPhase.finishing)
-                      OutlinedButton.icon(
-                        onPressed: transfer.togglePause,
-                        icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
-                        label: Text(paused ? 'Resume' : 'Pause'),
-                      ),
                   ],
                 ),
               ),

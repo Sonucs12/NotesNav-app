@@ -27,7 +27,7 @@ void main() {
         filePath: '/a.pdf', sizeBytes: 1024, savedAtIso: '', subjectId: 'ai',
         subjectName: 'Artificial Intelligence', semesterName: '5th Semester', isPyq: false),
       const OfflineNoteMeta(id: 'b', title: 'AI 2025', isPremium: false,
-        filePath: '/b.pdf', sizeBytes: 1024, savedAtIso: '', subjectId: 'ai',
+        filePath: '/b.pdf', sizeBytes: 1024, savedAtIso: '', subjectId: 'ai-other-branch',
         subjectName: 'Artificial Intelligence', semesterName: '5th Semester', isPyq: true),
       const OfflineNoteMeta(id: 'c', title: 'Networks Unit 1', isPremium: false,
         filePath: '/c.pdf', sizeBytes: 1024, savedAtIso: '', subjectId: 'cn',
@@ -41,6 +41,7 @@ void main() {
     expect(find.text('Offline Library'), findsNothing);
     expect(find.byType(NotesPyqTabs), findsOneWidget);
     expect(find.text('5th sem'), findsOneWidget);
+    expect(find.text('Artificial Intelligence'), findsOneWidget);
     expect(find.text('AI Unit 1'), findsOneWidget);
     expect(find.text('AI 2025'), findsNothing);
     await tester.tap(find.text('PYQs'));

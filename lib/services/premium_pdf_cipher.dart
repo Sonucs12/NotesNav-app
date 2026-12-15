@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Authenticated envelope: versioned magic, nonce, tag, ciphertext.
@@ -67,25 +68,40 @@ class PremiumPdfCipher {
       throw const FormatException('Unsupported premium PDF');
     }
     final key = await _key(scope, create: true);
-    final box = await _algorithm.encrypt(bytes, secretKey: key,
-      aad: _aad(scope, noteId));
-    return (BytesBuilder(copy: false)
-      ..add(_magic)..add(box.nonce)..add(box.mac.bytes)..add(box.cipherText)).takeBytes();
+    return compute(_encryptPdf, (bytes: bytes, key: await key.extractBytes(),
+      aad: _aad(scope, noteId)));
   }
 
   Future<Uint8List> decrypt(Uint8List bytes, String scope, String noteId) async {
     if (bytes.length < overhead || bytes.length > maxPdfBytes + overhead ||
         !isEncrypted(bytes)) throw const FormatException('Invalid encrypted PDF');
     final key = await _key(scope, create: false);
-    final start = _magic.length;
-    final box = SecretBox(
-      Uint8List.sublistView(bytes, overhead),
-      nonce: Uint8List.sublistView(bytes, start, start + _nonceSize),
-      mac: Mac(Uint8List.sublistView(bytes, start + _nonceSize, overhead)),
-    );
-    final plain = Uint8List.fromList(await _algorithm.decrypt(box,
-      secretKey: key, aad: _aad(scope, noteId)));
-    if (!isPdf(plain)) throw const FormatException('Invalid PDF data');
-    return plain;
+    return compute(_decryptPdf, (bytes: bytes, key: await key.extractBytes(),
+      aad: _aad(scope, noteId)));
   }
+}
+
+// Crypto runs in a worker isolate; secure key storage stays on the main isolate.
+typedef _PdfCryptoInput = ({Uint8List bytes, List<int> key, List<int> aad});
+
+Future<Uint8List> _encryptPdf(_PdfCryptoInput input) async {
+  final box = await AesGcm.with256bits().encrypt(input.bytes,
+    secretKey: SecretKey(input.key), aad: input.aad);
+  return (BytesBuilder(copy: false)
+    ..add(PremiumPdfCipher._magic)..add(box.nonce)..add(box.mac.bytes)
+    ..add(box.cipherText)).takeBytes();
+}
+
+Future<Uint8List> _decryptPdf(_PdfCryptoInput input) async {
+  final start = PremiumPdfCipher._magic.length;
+  const overhead = PremiumPdfCipher.overhead;
+  final box = SecretBox(
+    Uint8List.sublistView(input.bytes, overhead),
+    nonce: Uint8List.sublistView(input.bytes, start, start + PremiumPdfCipher._nonceSize),
+    mac: Mac(Uint8List.sublistView(input.bytes, start + PremiumPdfCipher._nonceSize, overhead)),
+  );
+  final plain = Uint8List.fromList(await AesGcm.with256bits().decrypt(box,
+    secretKey: SecretKey(input.key), aad: input.aad));
+  if (!PremiumPdfCipher.isPdf(plain)) throw const FormatException('Invalid PDF data');
+  return plain;
 }

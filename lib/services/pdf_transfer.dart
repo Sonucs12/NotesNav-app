@@ -30,7 +30,7 @@ class PdfTransfer {
   int? total;
   bool _manual = false;
   bool _cancelled = false;
-  bool _interrupted = false;
+  bool _waitingForNetwork = false;
   http.Client? _client;
   Completer<void>? _wake;
 
@@ -63,25 +63,24 @@ class PdfTransfer {
     if (_cancelled || phase == PdfTransferPhase.finishing) return;
     _manual = !_manual;
     if (_manual) {
-      _interrupted = true;
+      // Keep the live response: await-for backpressure suspends reads
+      // without throwing away bytes or requiring a Range-capable server.
       _notify(PdfTransferPhase.paused);
-      _abort();
+      _signal();
     } else {
-      _notify(PdfTransferPhase.downloading);
+      _notify(_waitingForNetwork ? PdfTransferPhase.waiting : PdfTransferPhase.downloading);
       _signal();
     }
   }
 
   void cancel() {
     _cancelled = true;
-    _interrupted = true;
     _abort();
   }
 
   void _check() {
     requireActive();
     if (_cancelled) throw const AppFailure('PDF download closed.');
-    if (_interrupted) throw const _RetryTransfer();
   }
 
   Future<void> _wait(Duration? delay) async {
@@ -94,6 +93,32 @@ class PdfTransfer {
       timer?.cancel();
       if (identical(_wake, wake)) _wake = null;
     }
+  }
+
+  Future<void> _waitWhilePaused() async {
+    while (_manual) {
+      _check();
+      if (phase != PdfTransferPhase.paused) _notify(PdfTransferPhase.paused);
+      if (_manual) await _wait(null);
+    }
+    _check();
+  }
+
+  // A sufficiently old Last-Modified date can be a strong HTTP validator
+  // when no entity tag exists. Never append an unvalidated partial response.
+  static String? _validator(Map<String, String> headers) {
+    final etag = headers['etag'];
+    if (etag != null && etag.startsWith('"') && etag.endsWith('"')) return etag;
+    if (etag != null) return null;
+    final modified = headers['last-modified'];
+    final date = headers['date'];
+    if (modified == null || date == null) return null;
+    try {
+      if (HttpDate.parse(date).difference(HttpDate.parse(modified)).inSeconds >= 60) {
+        return modified;
+      }
+    } catch (_) {}
+    return null;
   }
 
   static bool _networkError(Object error) =>
@@ -160,14 +185,9 @@ class PdfTransfer {
       while (true) {
         requireActive();
         if (_cancelled) throw const AppFailure('PDF download closed.');
-        if (_manual) {
-          _notify(PdfTransferPhase.paused);
-          await _wait(null);
-          continue;
-        }
-        _interrupted = false;
-        _notify(PdfTransferPhase.downloading);
-        if (received > 0 && validator == null) reset();
+        await _waitWhilePaused();
+        // Leave the waiting state visible throughout reconnection attempts.
+        // Only actual incoming bytes transition it back to downloading.
         final offset = received;
         http.Client? client;
         RandomAccessFile? output;
@@ -175,7 +195,7 @@ class PdfTransfer {
           client = openClient();
           _client = client;
           final response = await _response(client, url, offset, validator);
-          _check();
+          await _waitWhilePaused();
           final code = response.statusCode;
           if (code == 408 || code == 429 || code == 502 || code == 503 || code == 504) {
             throw const _RetryTransfer();
@@ -190,8 +210,9 @@ class PdfTransfer {
 
           final encoding = response.headers['content-encoding'];
           final identity = encoding == null || encoding.toLowerCase() == 'identity';
-          final etag = response.headers['etag'];
-          final strong = etag != null && etag.startsWith('"') && etag.endsWith('"') ? etag : null;
+          final strong = _validator(response.headers);
+          final returnedValidator = validator?.startsWith('"') == true
+              ? response.headers['etag'] : response.headers['last-modified'];
           int? end;
           if (code == 206) {
             final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$')
@@ -200,7 +221,7 @@ class PdfTransfer {
             end = int.tryParse(range?.group(2) ?? '');
             final full = int.tryParse(range?.group(3) ?? '');
             if (offset == 0 || validator == null || !identity ||
-                (etag != null && etag != validator) ||
+                (returnedValidator != null && returnedValidator != validator) ||
                 start != offset || end == null || full == null ||
                 end < offset || end >= full || (total != null && total != full)) {
               if (offset == 0) throw const AppFailure('Invalid PDF download response.');
@@ -221,9 +242,9 @@ class PdfTransfer {
           if (!premium) {
             output = await partial.open(mode: FileMode.append);
           }
-          onChanged();
+          if (!_waitingForNetwork) onChanged();
           await for (final chunk in response.stream.timeout(const Duration(seconds: 20))) {
-            _check();
+            await _waitWhilePaused();
             if (header.length < 4) {
               header.addAll(chunk.take(4 - header.length));
               if (header.length == 4 && String.fromCharCodes(header) != '%PDF') {
@@ -240,16 +261,20 @@ class PdfTransfer {
             buffer?.add(chunk);
             if (output != null) await output.writeFrom(chunk);
             received += chunk.length;
+            if (chunk.isNotEmpty && _waitingForNetwork) {
+              _waitingForNetwork = false;
+              if (!_manual) _notify(PdfTransferPhase.downloading);
+            }
             failures = 0;
             final now = DateTime.now();
-            if (now.difference(lastUi).inMilliseconds >= 100) {
+            if (now.difference(lastUi).inMilliseconds >= 250 && !_manual) {
               lastUi = now;
               onChanged();
             }
           }
-          _check();
+          await _waitWhilePaused();
           if (output != null) await output.flush();
-          _check();
+          await _waitWhilePaused();
           if (total != null && received != total) throw const _RetryTransfer();
           if (end != null && received != end + 1) throw const _RetryTransfer();
           if (header.length < 4 || String.fromCharCodes(header) != '%PDF') {
@@ -260,7 +285,7 @@ class PdfTransfer {
         } catch (error) {
           requireActive();
           if (_cancelled) rethrow;
-          if (!_interrupted && !_networkError(error)) rethrow;
+          if (!_networkError(error)) rethrow;
         } finally {
           try {
             await output?.close();
@@ -268,8 +293,9 @@ class PdfTransfer {
             if (client != null) _release(client);
           }
         }
-        if (_manual || _interrupted) continue;
-        _notify(PdfTransferPhase.waiting);
+        _waitingForNetwork = true;
+        if (_manual) continue;
+        if (phase != PdfTransferPhase.waiting) _notify(PdfTransferPhase.waiting);
         final multiplier = [1, 2, 4, 8][failures.clamp(0, 3).toInt()];
         failures++;
         await _wait(retryDelay * multiplier);

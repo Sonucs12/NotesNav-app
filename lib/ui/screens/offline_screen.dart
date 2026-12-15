@@ -75,11 +75,14 @@ class _OfflineScreenState extends State<OfflineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = <(String, String, String), List<OfflineNoteMeta>>{};
+    final groups = <(String, String), List<OfflineNoteMeta>>{};
     for (final item in _items) {
       final name = item.subjectName?.trim() ?? '';
       final semester = shortSemester(item.semesterName);
-      final key = (item.subjectId ?? name, name.isEmpty ? 'Other saved PDFs' : name, semester);
+      // Different course branches can have separate IDs for the same subject.
+      // Group by the visible subject and semester, not by database document ID.
+      final key = (name.isEmpty ? 'unknown:${item.subjectId ?? ''}'
+          : name.toLowerCase().replaceAll(RegExp(r'\s+'), ' '), semester.toLowerCase());
       (groups[key] ??= []).add(item);
     }
     return PageBody(
@@ -98,8 +101,9 @@ class _OfflineScreenState extends State<OfflineScreen> {
         for (final group in groups.entries)
           _OfflineSubjectCard(
             key: ValueKey(group.key),
-            subject: group.key.$2,
-            semester: group.key.$3,
+            subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
+                ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
+            semester: shortSemester(group.value.first.semesterName),
             items: group.value,
             onOpen: (item) => _run(() => widget.onOpenOffline(item)),
             onRemove: (item) => _run(() => widget.onRemoveOffline(item)),

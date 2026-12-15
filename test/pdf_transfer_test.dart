@@ -51,10 +51,12 @@ void main() {
     expect(file.readAsBytesSync(), bytes);
     expect(requests, 2);
     expect(phases, contains(PdfTransferPhase.waiting));
+    final waiting = phases.indexOf(PdfTransferPhase.waiting);
+    expect(phases.skip(waiting + 1).first, PdfTransferPhase.downloading);
     expect(job.phase, PdfTransferPhase.finishing);
   });
 
-  test('manual pause during a transfer restarts safely when range is unsupported', () async {
+  test('manual pause retains live response when range is unsupported', () async {
     final root = await Directory.systemTemp.createTemp('pdf-pause-range-');
     addTearDown(() => root.delete(recursive: true));
     final file = File('${root.path}/file.part');
@@ -86,9 +88,11 @@ void main() {
     await paused.future;
     expect(job.phase, PdfTransferPhase.paused);
     expect(requests, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    expect(job.received, 8);
     job.togglePause();
     final result = await future;
-    expect(requests, 2);
+    expect(requests, 1);
     expect(result.length, bytes.length);
     expect(file.readAsBytesSync(), bytes);
   });

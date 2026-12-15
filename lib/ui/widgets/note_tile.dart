@@ -53,7 +53,7 @@ class NoteTile extends StatelessWidget {
 
 /// Shared download / offline-saved icon button with an in-place circular
 /// progress ring while downloading (keeps the exact 22x22 icon footprint).
-class PdfDownloadIconButton extends StatelessWidget {
+class PdfDownloadIconButton extends StatefulWidget {
   const PdfDownloadIconButton({
     super.key,
     required this.noteId,
@@ -70,20 +70,51 @@ class PdfDownloadIconButton extends StatelessWidget {
   final String savedTooltip;
 
   @override
+  State<PdfDownloadIconButton> createState() => _PdfDownloadIconButtonState();
+}
+
+class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
+  (bool, double?, PdfTransferPhase?) _snapshot() {
+    final map = OfflinePdfService.downloadProgress.value;
+    return (map.containsKey(widget.noteId), map[widget.noteId],
+      OfflinePdfService.downloadPhase(widget.noteId));
+  }
+  late (bool, double?, PdfTransferPhase?) _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = _snapshot();
+    OfflinePdfService.downloadProgress.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant PdfDownloadIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.noteId != widget.noteId) _status = _snapshot();
+  }
+
+  void _changed() {
+    final next = _snapshot();
+    if (next != _status && mounted) setState(() => _status = next);
+  }
+
+  @override
+  void dispose() {
+    OfflinePdfService.downloadProgress.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ValueListenableBuilder<Map<String, double?>>(
-      valueListenable: OfflinePdfService.downloadProgress,
-      builder: (_, progressMap, __) {
-        final downloading = progressMap.containsKey(noteId);
+    final (downloading, progress, phase) = _status;
         if (downloading) {
-          final progress = progressMap[noteId];
-          final phase = OfflinePdfService.downloadPhase(noteId);
           final paused = phase == PdfTransferPhase.paused;
           final waiting = phase == PdfTransferPhase.waiting;
           final finishing = phase == null || phase == PdfTransferPhase.finishing;
           return IconButton(
-            onPressed: finishing ? null : () => OfflinePdfService.toggleDownloadPause(noteId),
+            onPressed: finishing ? null : () => OfflinePdfService.toggleDownloadPause(widget.noteId),
             iconSize: 22,
             padding: EdgeInsets.zero,
             tooltip: finishing ? 'Saving PDF…' : paused ? 'Resume download'
@@ -111,17 +142,15 @@ class PdfDownloadIconButton extends StatelessWidget {
           );
         }
         return IconButton(
-          onPressed: onPressed,
+          onPressed: widget.onPressed,
           iconSize: 22,
           padding: EdgeInsets.zero,
           icon: Icon(
-            isSavedOffline ? savedIcon : Icons.download_for_offline_outlined,
-            color: isSavedOffline ? colors.primary : null,
+            widget.isSavedOffline ? widget.savedIcon : Icons.download_for_offline_outlined,
+            color: widget.isSavedOffline ? colors.primary : null,
           ),
-          tooltip: isSavedOffline ? savedTooltip : 'Save offline in app',
+          tooltip: widget.isSavedOffline ? widget.savedTooltip : 'Save offline in app',
         );
-      },
-    );
   }
 }
 
