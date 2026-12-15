@@ -184,6 +184,7 @@ class OfflineNoteMeta {
     this.semesterId,
     this.semesterName,
     this.isPyq,
+    this.originalPdfId,
   });
 
   final String id;
@@ -197,6 +198,7 @@ class OfflineNoteMeta {
   final String? semesterId;
   final String? semesterName;
   final bool? isPyq;
+  final String? originalPdfId;
 
   bool get needsMetadata => subjectName?.isNotEmpty != true ||
       semesterName?.isNotEmpty != true || isPyq == null;
@@ -209,6 +211,7 @@ class OfflineNoteMeta {
     semesterId: note.semesterId ?? semesterId,
     semesterName: note.semesterName ?? semesterName,
     isPyq: note.isPyq,
+    originalPdfId: note.originalPdfId ?? originalPdfId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -223,6 +226,7 @@ class OfflineNoteMeta {
         'semesterId': semesterId,
         'semesterName': semesterName,
         'isPyq': isPyq,
+        'originalPdfId': originalPdfId,
       };
 
   factory OfflineNoteMeta.fromJson(Map<String, dynamic> json) {
@@ -238,6 +242,7 @@ class OfflineNoteMeta {
       semesterId: json['semesterId'] as String?,
       semesterName: json['semesterName'] as String?,
       isPyq: json['isPyq'] as bool?,
+      originalPdfId: json['originalPdfId'] as String?,
     );
   }
 }

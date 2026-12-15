@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../models/note_models.dart';
@@ -81,12 +82,20 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void initState() {
     super.initState();
     _viewerController.addListener(_viewerMoved);
-    _localPath = widget.localFilePath;
+    widget.offlineService.active.addListener(_accountChanged);
     _initPdf();
+  }
+
+  void _accountChanged() {
+    if (!widget.offlineService.active.value) {
+      _httpClient?.close();
+      if (mounted) setState(() { _localPath = null; _tempPath = null; });
+    }
   }
 
   @override
   void dispose() {
+    widget.offlineService.active.removeListener(_accountChanged);
     _hideControls?.cancel();
     _viewerController.removeListener(_viewerMoved);
     _controlsVisible.dispose();
@@ -95,13 +104,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   Future<void> _initPdf() async {
-    if (_localPath == null) {
-      final meta = await widget.offlineService.getOfflineNote(widget.note.id);
-      if (mounted && meta != null) {
-        setState(() => _localPath = meta.filePath);
-        return;
-      }
-    } else {
+    final meta = await widget.offlineService.getOfflineNote(widget.note.id);
+    if (!mounted || !widget.offlineService.active.value) return;
+    if (meta != null) {
+      setState(() => _localPath = meta.filePath);
       return;
     }
 
@@ -111,6 +117,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   Future<void> _fetchToTempCache(String url) async {
+    if (!mounted || !widget.offlineService.active.value) return;
     setState(() {
       _loadingPdf = true;
       _downloadedBytes = 0;
@@ -118,16 +125,13 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _errorMsg = null;
     });
     _httpClient?.close();
-    final client = http.Client();
+    final client = widget.offlineService.openClient();
     _httpClient = client;
+    File? partial;
 
     try {
-      final tmpDir = await getTemporaryDirectory();
-      final cacheDir = Directory(p.join(tmpDir.path, 'pdf_cache'));
-      if (!await cacheDir.exists()) {
-        await cacheDir.create(recursive: true);
-      }
-      final safeId = widget.note.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+      final cacheDir = await widget.offlineService.temporaryDirectory();
+      final safeId = sha256.convert(utf8.encode(widget.note.id)).toString();
       final cacheFile = File(p.join(cacheDir.path, '$safeId.pdf'));
 
       if (await cacheFile.exists() && await cacheFile.length() > 4) {
@@ -182,7 +186,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         setState(() => _totalBytes = totalBytes);
       }
 
-      final partFile = File('${cacheFile.path}.part');
+      final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.part');
+      partial = partFile;
+      widget.offlineService.requireActive();
       if (await partFile.exists()) await partFile.delete();
       final sink = partFile.openWrite();
       final headerBytes = <int>[];
@@ -191,6 +197,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       try {
         await for (final chunk
             in streamed.stream.timeout(const Duration(seconds: 30))) {
+          widget.offlineService.requireActive();
           if (headerBytes.length < 4) {
             final need = 4 - headerBytes.length;
             headerBytes.addAll(chunk.take(need));
@@ -224,8 +231,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         throw const FormatException('Not a valid PDF file');
       }
 
-      if (await cacheFile.exists()) await cacheFile.delete();
-      await partFile.rename(cacheFile.path);
+      widget.offlineService.requireActive();
+      if (cacheFile.existsSync()) cacheFile.deleteSync();
+      partFile.renameSync(cacheFile.path);
+      widget.offlineService.pruneTemporary(cacheDir, keep: cacheFile.path);
 
       if (mounted) {
         setState(() {
@@ -243,7 +252,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       });
       showMessage(context, msg, error: true);
     } finally {
-      client.close();
+      widget.offlineService.closeClient(client);
+      try { if (partial?.existsSync() == true) partial!.deleteSync(); } catch (_) {}
       if (_httpClient == client) _httpClient = null;
     }
   }
@@ -292,6 +302,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.offlineService.active.value) {
+      return Scaffold(appBar: AppBar(title: const Text('PDF')),
+        body: const Center(child: Text('Account changed. Open the PDF again.')));
+    }
     final activePath = _localPath ?? _tempPath;
     final hasLocalOffline = _localPath != null;
     final url = widget.note.resolvedPdfUrl;

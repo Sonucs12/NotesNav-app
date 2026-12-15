@@ -51,7 +51,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
-  final _offline = OfflinePdfService();
+  late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
@@ -74,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     unawaited(_updates.check(quiet: true));
+    unawaited(OfflinePdfService.clearLegacyTemporary());
     _loadOffline();
     // Firebase sends the initial session and later sign-in/sign-out changes.
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
@@ -89,8 +90,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadOffline() async {
-    final items = await _offline.listOfflineNotes();
-    if (!mounted) return;
+    final service = _offline;
+    final items = await service.listOfflineNotes();
+    if (!mounted || !identical(service, _offline)) return;
     setState(() {
       _offlineItems = items;
       _offlineIds = items.map((e) => e.id).toSet();
@@ -100,10 +102,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _syncAccount(User? user) {
     if (!mounted) return Future<void>.value();
     if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
-    if (user == null || _user?.uid != user.uid) {
+    final changed = _user?.uid != user?.uid;
+    if (user == null || changed) {
       unawaited(ProfilePhotoCache.instance.clear());
     }
+    if (changed) {
+      final cleanup = _offline.deactivate();
+      _offline = OfflinePdfService(userId: user?.uid, previousCleanup: cleanup);
+    }
     setState(() {
+      if (changed) {
+        _offlineItems = const [];
+        _offlineIds = const {};
+      }
       _user = user;
       _profile = const UserProfileData();
       _purchasedIds = const {};
@@ -112,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadingPurchases = false;
       _loadingPosts = false;
     });
+    if (changed) unawaited(_loadOffline());
     return _accountLoad = _loadUserData();
   }
 
@@ -157,10 +169,12 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final notes = await _repo.getPurchasedNotes(uid);
       if (mounted && _user?.uid == uid) {
+        _offline.setEntitlements(notes);
         setState(() {
           _purchasedNotes = notes;
           _purchasedIds = notes.map((n) => n.id).toSet();
         });
+        await _loadOffline();
       }
     } catch (e) {
       if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load purchases. Try again.');
@@ -229,11 +243,12 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
+    final service = _offline;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PdfReaderScreen(
           note: note,
-          offlineService: _offline,
+          offlineService: service,
           onOfflineChanged: _loadOffline,
         ),
       ),
@@ -241,6 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _toggleOffline(PdfNote note) async {
+    final service = _offline;
     if (OfflinePdfService.isDownloading(note.id)) return;
     if (!_isUnlocked(note)) {
       _openNote(note);
@@ -248,25 +264,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (_offlineIds.contains(note.id)) {
       try {
-        await _offline.removeOfflineNote(note.id);
+        await service.removeOfflineNote(note.id);
         await _loadOffline();
-        if (mounted) showMessage(context, 'Removed "${note.title}" from offline storage.');
+        if (mounted && identical(service, _offline)) showMessage(context, 'Removed "${note.title}" from offline storage.');
       } catch (e) {
-        if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
+        if (mounted && identical(service, _offline)) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
       }
       return;
     }
     showMessage(context, 'Saving "${note.title}" offline...');
     try {
-      await _offline.saveNoteOffline(note);
+      await service.saveNoteOffline(note);
       await _loadOffline();
-      if (mounted) showMessage(context, 'Saved offline inside NotesNav.');
+      if (mounted && identical(service, _offline)) showMessage(context, 'Saved offline inside NotesNav.');
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
+      if (mounted && identical(service, _offline)) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
     }
   }
 
   void _openOfflineLibrary() {
+    final service = _offline;
+    final initialItems = _offlineItems;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
@@ -275,10 +293,15 @@ class _HomeScreenState extends State<HomeScreen> {
               fontSize: 20, color: Theme.of(context).colorScheme.onSurface,
             )),
           ),
-          body: OfflineScreen(
-            items: _offlineItems,
+          body: ValueListenableBuilder<bool>(
+            valueListenable: service.active,
+            builder: (_, active, _) => !active
+                ? const Center(child: Text('Account changed. Reopen Offline Library.'))
+                : OfflineScreen(
+            items: initialItems,
             reload: () async {
-              final items = await _offline.listOfflineNotes();
+              if (!service.active.value) return <OfflineNoteMeta>[];
+              final items = await service.listOfflineNotes();
               final resolved = <String, PdfNote>{};
               // Best effort: older downloads never depend on the network.
               await Future.wait(items.where((item) => item.needsMetadata).map((item) async {
@@ -288,11 +311,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (note != null) resolved[item.id] = note;
                 } catch (_) {}
               }));
-              if (resolved.isNotEmpty) await _offline.updateOfflineMetadata(resolved);
+              if (!service.active.value) return <OfflineNoteMeta>[];
+              if (resolved.isNotEmpty) await service.updateOfflineMetadata(resolved);
               await _loadOffline();
-              return _offline.listOfflineNotes();
+              return service.listOfflineNotes();
             },
             onOpenOffline: (item) async {
+              final current = await service.getOfflineNote(item.id);
+              if (!mounted || current == null || !service.active.value) return service.listOfflineNotes();
               await Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => PdfReaderScreen(
                   note: PdfNote(
@@ -300,25 +326,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     subjectId: item.subjectId, subjectName: item.subjectName,
                     semesterId: item.semesterId, semesterName: item.semesterName,
                     isPyq: item.isPyq ?? false,
+                    originalPdfId: item.originalPdfId,
                   ),
-                  offlineService: _offline,
-                  localFilePath: item.filePath,
+                  offlineService: service,
+                  localFilePath: current.filePath,
                   onOfflineChanged: _loadOffline,
                 ),
               ));
               await _loadOffline();
-              return _offline.listOfflineNotes();
+              return service.listOfflineNotes();
             },
             onRemoveOffline: (item) async {
               try {
-                await _offline.removeOfflineNote(item.id);
+                await service.removeOfflineNote(item.id);
                 await _loadOffline();
                 if (mounted) showMessage(context, 'Removed "${item.title}" from offline storage.');
               } catch (e) {
                 if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
               }
-              return _offline.listOfflineNotes();
+              return service.listOfflineNotes();
             },
+          ),
           ),
         ),
       ),
