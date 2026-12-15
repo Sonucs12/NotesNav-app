@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/file_size.dart';
+
 import '../../controllers/update_controller.dart';
 import '../../services/update_service.dart';
 import 'section_card.dart';
 import 'messages.dart';
 
-String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
 class UpdateCard extends StatelessWidget {
   const UpdateCard({super.key, required this.updates});
   final UpdateController updates;
@@ -31,7 +32,7 @@ class UpdateCard extends StatelessWidget {
             spacing: 8,
             children: [
               Text(update.size > 0
-                  ? 'This update is ${_formatMb(update.size)} MB and may use your data plan.'
+                  ? 'This update is ${formatMegabytes(update.size)} MB and may use your data plan.'
                   : 'This update may use your data plan.'),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -86,7 +87,7 @@ class UpdateCard extends StatelessWidget {
           Text(appBuild == 0 ? 'This is a local build.'
               : next == null ? 'Installed: build $appBuild'
               : 'Build ${next.build} is ready'
-                '${next.size > 0 ? ' (${_formatMb(next.size)} MB)' : ''}. You have $appBuild.'),
+                '${next.size > 0 ? ' (${formatMegabytes(next.size)} MB)' : ''}. You have $appBuild.'),
           if (updates.status == UpdateStatus.current)
             const Text('You have the latest version.'),
           if (updates.message != null)
@@ -100,8 +101,8 @@ class UpdateCard extends StatelessWidget {
             LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)
               Text(
-                '${_formatMb(dp.receivedBytes)} MB'
-                '${dp.totalBytes > 0 ? " of ${_formatMb(dp.totalBytes)} MB · $pct%" : ""}',
+                '${formatMegabytes(dp.receivedBytes)} MB'
+                '${dp.totalBytes > 0 ? " of ${formatMegabytes(dp.totalBytes)} MB · $pct%" : ""}',
               ),
           ],
           if (next != null)

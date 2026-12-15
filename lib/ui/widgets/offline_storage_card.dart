@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/file_size.dart';
+
 import '../../services/offline_pdf_service.dart';
 import 'confirm_dialog.dart';
 import 'messages.dart';
@@ -34,13 +36,6 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
         !identical(oldWidget.revision, widget.revision)) {
       _usage = widget.service.storageUsage();
     }
-  }
-
-  String _format(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   Future<void> _clear() async {
@@ -85,7 +80,7 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
               title: 'Offline Library',
               subtitle: snapshot.hasError ? 'Storage unavailable'
                   : usage == null ? 'Calculating storage…'
-                  : '${usage.count} PDFs · ${_format(usage.bytes)}',
+                  : '${usage.count} PDFs · ${formatFileSize(usage.bytes, allowGb: true)}',
               trailing: ValueListenableBuilder<Map<String, double?>>(
                 valueListenable: OfflinePdfService.downloadProgress,
                 builder: (context, downloads, _) => IconButton(

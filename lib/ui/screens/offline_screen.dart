@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/utils/file_size.dart';
+
 import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/page_body.dart';
@@ -8,12 +10,6 @@ import '../widgets/note_options_sheet.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
-
-String _formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-}
 
 String shortSemester(String? value) {
   final text = value?.trim() ?? '';
@@ -157,7 +153,7 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
                   ? const Icon(Icons.picture_as_pdf_outlined)
                   : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
               title: item.title,
-              subtitle: '${item.isPremium ? "Premium" : "Free"} • ${_formatBytes(item.sizeBytes)}',
+              subtitle: '${item.isPremium ? "Premium" : "Free"} • ${formatFileSize(item.sizeBytes)}',
               trailing: IconButton(
                 onPressed: () => showNoteOptionsSheet(
                   context: context,

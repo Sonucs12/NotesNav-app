@@ -28,12 +28,14 @@ class SettingsController extends ValueNotifier<AppSettings> {
   }
 
   Future<void> setTheme(String theme) async {
+    if (value.theme == theme) return;
     value = value.copyWith(theme: theme);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_themeKey, theme);
   }
 
   Future<void> setMobileDataForUpdates(bool allowed) async {
+    if (value.mobileDataForUpdates == allowed) return;
     value = value.copyWith(mobileDataForUpdates: allowed);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_updateDataKey, allowed);

@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Authenticated envelope: versioned magic, nonce, tag, ciphertext.
-/// The account and note ID are authenticated along with the PDF bytes.
 class PremiumPdfCipher {
   PremiumPdfCipher({Future<String?> Function(String)? readKey,
     Future<void> Function(String, String)? writeKey})

@@ -4,8 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// One shared native subscription. Null means the platform cannot report
-/// validated connectivity; transfers then use bounded transport retries.
+/// One shared native subscription.
 class NetworkMonitor {
   NetworkMonitor._();
   static final instance = NetworkMonitor._();

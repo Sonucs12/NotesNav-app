@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../features/home/widgets/lazy_tab_stack.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
@@ -534,10 +535,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       .toList(),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: IndexedStack(sizing: StackFit.expand, index: _index, children: pages)),
+                Expanded(child: LazyTabStack(index: _index, children: pages)),
               ],
             )
-          : IndexedStack(sizing: StackFit.expand, index: _index, children: pages),
+          : LazyTabStack(index: _index, children: pages),
       bottomNavigationBar: wide
           ? null
           : _ScrollableBottomNav(

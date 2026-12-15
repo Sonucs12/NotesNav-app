@@ -37,7 +37,10 @@ class _NotesNavAppState extends State<NotesNavApp> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: _settings,
-      builder: (context, _) => MaterialApp(
+      child: widget.firebaseReady
+          ? OnboardingGate(child: HomeScreen(settings: _settings))
+          : _SetupRequiredScreen(),
+      builder: (context, child) => MaterialApp(
         title: 'NotesNav',
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
@@ -48,9 +51,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         },
-        home: widget.firebaseReady
-            ? OnboardingGate(child: HomeScreen(settings: _settings))
-            : _SetupRequiredScreen(),
+        home: child,
       ),
     );
   }

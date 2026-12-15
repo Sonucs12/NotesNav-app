@@ -6,6 +6,7 @@ import '../../features/quiz/quiz_vibration.dart';
 import '../../features/quiz/quiz_utils.dart';
 import '../../features/quiz/screens/quiz_result_screen.dart';
 import '../../features/quiz/widgets/quiz_palette_sheet.dart';
+import '../../features/quiz/widgets/quiz_clock.dart';
 import '../../features/quiz/widgets/quiz_question_card.dart';
 import '../../features/quiz/widgets/quiz_single_question_layout.dart';
 import '../../features/quiz/widgets/quiz_sprinkles.dart';
@@ -50,7 +51,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   final List<Timer> _revealTimers = [];
   int _sprinkleBurst = 0;
   QuizAttemptRecord? _submittedAttempt;
-  int _secondsLeft = 0;
+  final _secondsLeft = ValueNotifier<int>(0);
   DateTime _startedAt = DateTime.now();
   Timer? _timer;
 
@@ -65,6 +66,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _secondsLeft.dispose();
     for (final t in _revealTimers) {
       t.cancel();
     }
@@ -104,16 +106,16 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       _revealed.clear();
       _submittedAttempt = null;
       _startedAt = DateTime.now();
-      _secondsLeft = durationMins * 60;
+      _secondsLeft.value = durationMins * 60;
     });
 
     if (list.isNotEmpty) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted || _submittedAttempt != null) return;
-        if (_secondsLeft <= 1) {
+        if (_secondsLeft.value <= 1) {
           _finishQuiz(isAutoSubmit: true);
         } else {
-          setState(() => _secondsLeft--);
+          _secondsLeft.value--;
         }
       });
     }
@@ -242,7 +244,6 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final urgent = _secondsLeft < quizUrgentSeconds;
 
     return Scaffold(
       appBar: AppBar(
@@ -285,39 +286,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: urgent
-                    ? const Color(0xFFF43F5E).withValues(alpha: 0.14)
-                    : colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color:
-                      urgent ? const Color(0xFFF43F5E) : colors.outlineVariant,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 4,
-                children: [
-                  Icon(
-                    Icons.schedule,
-                    size: 13,
-                    color: urgent ? const Color(0xFFF43F5E) : colors.primary,
-                  ),
-                  Text(
-                    formatQuizClock(_secondsLeft),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: urgent
-                              ? const Color(0xFFF43F5E)
-                              : colors.onSurface,
-                        ),
-                  ),
-                ],
-              ),
-            ),
+            QuizClock(secondsLeft: _secondsLeft),
             InkWell(
               borderRadius: BorderRadius.circular(8),
               onTap: _openPalette,

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+
+import '../../core/utils/file_size.dart';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
@@ -243,13 +245,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     }
   }
 
-  static String _formatBytes(int bytes) {
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    }
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
   String _friendlyError(Object error) {
     if (error is AppFailure) return error.message;
     if (error is TimeoutException || error.toString().contains('TimeoutException')) {
@@ -348,7 +343,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                         ),
                       ),
                       Text(
-                        '$downloadingLabel ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${_formatBytes(_downloadedBytes)} / ${_formatBytes(_totalBytes!)})',
+                        '$downloadingLabel ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${formatFileSize(_downloadedBytes, kbDecimals: 0, showBytes: false)} / ${formatFileSize(_totalBytes!, kbDecimals: 0, showBytes: false)})',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
@@ -361,7 +356,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           value: waiting || retrying ? 0 : null),
                       ),
                       Text(
-                        '$downloadingLabel ${_formatBytes(_downloadedBytes)}',
+                        '$downloadingLabel ${formatFileSize(_downloadedBytes, kbDecimals: 0, showBytes: false)}',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,

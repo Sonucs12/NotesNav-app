@@ -2,11 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Lightweight SWR (Stale-While-Revalidate) cache for NotesNav mobile:
-/// 1. In-memory cache with TTL.
-/// 2. In-flight request deduplication (concurrent callers share one Firestore read).
-/// 3. Persistent SharedPreferences cache so app restarts don't re-read Firestore
-///    within the TTL window (protects Firebase free-tier quota).
+/// Lightweight SWR (Stale-While-Revalidate) cache for NotesNav mobile: 1.
 class SwrCache {
   SwrCache._();
   static final SwrCache instance = SwrCache._();

@@ -7,8 +7,7 @@ import 'note_type_icon.dart';
 import 'ui_spacing.dart';
 import 'list_row_style.dart';
 
-/// Matches DeviceStream's EntryTile style: ListTile inside a Material 3 list,
-/// with ripple tap and a trailing action button.
+/// Matches DeviceStream's EntryTile style: ListTile inside a Material 3 list, with ripple tap and a trailing action button.
 class NoteTile extends StatelessWidget {
   const NoteTile({
     super.key,
