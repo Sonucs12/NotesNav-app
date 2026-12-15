@@ -371,7 +371,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     return ListView.separated(
       padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
       itemCount: _questions.length + 1,
-      separatorBuilder: (_, __) => SizedBox(height: _isFun ? 24 : 18),
+      separatorBuilder: (_, __) => SizedBox(height: _isFun ? 24 : 10),
       itemBuilder: (_, index) {
         if (index == _questions.length) {
           return FilledButton.icon(

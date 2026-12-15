@@ -62,10 +62,7 @@ class QuizQuestionCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: reserveClear ? 6 : 12,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(child: Text.rich(
+        Text.rich(
           TextSpan(
             children: [
               TextSpan(
@@ -91,22 +88,6 @@ class QuizQuestionCard extends StatelessWidget {
               ),
             ],
           ),
-            )),
-            if (reserveClear)
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: canClear ? IconButton(
-                  tooltip: 'Clear selection',
-                  onPressed: onClearOption,
-                  icon: const Icon(Icons.close, size: 20),
-                  color: colors.error,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                  visualDensity: VisualDensity.compact,
-                ) : null,
-              ),
-          ],
         ),
         Container(
           decoration: BoxDecoration(
@@ -130,6 +111,30 @@ class QuizQuestionCard extends StatelessWidget {
             ],
           ),
         ),
+        // Reserve the same compact footer whether or not an answer is
+        // selected. The question title always has its full available width.
+        if (reserveClear)
+          SizedBox(
+            height: 36,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: canClear ? Tooltip(
+                message: 'Clear selection',
+                child: TextButton.icon(
+                  onPressed: onClearOption,
+                  icon: const Icon(Icons.close, size: 16),
+                  label: const Text('Clear selection'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.error,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ) : null,
+            ),
+          ),
         if (showFeedback)
           _FeedbackBanner(
             isCorrect: isCorrectPick,

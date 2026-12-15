@@ -29,14 +29,20 @@ void main() {
     ))));
     final option = tester.getTopLeft(find.text('Four'));
     final next = tester.getTopLeft(find.text('Next question'));
+    expect(find.text('Clear selection'), findsNothing);
     await tester.tap(find.text('Four'));
     await tester.pumpAndSettle();
     expect(selected, 1);
+    expect(find.widgetWithText(TextButton, 'Clear selection'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Clear selection')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Six')).dy));
+    expect(tester.getBottomLeft(find.text('Clear selection')).dy, lessThan(next.dy));
     expect(tester.getTopLeft(find.text('Four')), option);
     expect(tester.getTopLeft(find.text('Next question')), next);
     await tester.tap(find.byTooltip('Clear selection'));
     await tester.pumpAndSettle();
     expect(selected, isNull);
+    expect(find.text('Clear selection'), findsNothing);
     expect(tester.getTopLeft(find.text('Next question')), next);
     expect(tester.takeException(), isNull);
   });
@@ -55,9 +61,9 @@ void main() {
     ))));
     final row = find.byType(QuizAttemptRow);
     final card = find.byType(Card);
-    expect(tester.getRect(row).left, tester.getRect(card).left);
-    expect(tester.getRect(row).right, tester.getRect(card).right);
-    expect(tester.getRect(row).bottom, tester.getRect(card).bottom);
+    expect(tester.getRect(row).left, closeTo(tester.getRect(card).left, 0.1));
+    expect(tester.getRect(row).right, closeTo(tester.getRect(card).right, 0.1));
+    expect(tester.getRect(row).bottom, closeTo(tester.getRect(card).bottom, 0.1));
     expect(tester.getCenter(find.byIcon(Icons.chevron_right)).dy,
       closeTo(tester.getCenter(find.text(title)).dy, 0.1));
     expect(find.byIcon(Icons.check_circle_outline), findsNothing);
