@@ -69,10 +69,15 @@ class AppSegmentedTabs<T> extends StatelessWidget {
               color: colors.primary,
               borderRadius: BorderRadius.circular(100),
             ),
-            child: Text(
-              '${item.count}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.onPrimary, fontSize: 11,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text(
+                '${item.count}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colors.onPrimary, fontSize: 11,
+                ),
               ),
             ),
           ),

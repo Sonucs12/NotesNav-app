@@ -1,55 +1,156 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 Future<T?> showAppBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
-}) {
+}) async {
   final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
-  var closing = false;
-  var startedAtTop = false;
-  var pullDown = 0.0;
-
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    enableDrag: true,
-    isDismissible: true,
-    constraints: BoxConstraints(maxHeight: maxHeight),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (closing) return false;
-        if (notification is ScrollStartNotification) {
-          // Only allow pull-to-dismiss when the gesture begins at the top,
-          // so swiping down to scroll back up stops at the top like Android.
-          startedAtTop = notification.metrics.pixels <= 0.5;
-          pullDown = 0.0;
-        } else if (notification is OverscrollNotification &&
-            startedAtTop &&
-            notification.overscroll < 0 &&
-            notification.dragDetails != null) {
-          pullDown += -notification.overscroll;
-          if (pullDown >= 110) {
-            closing = true;
-            Navigator.of(ctx).maybePop();
-          }
-        } else if (notification is ScrollEndNotification) {
-          if (startedAtTop && pullDown >= 64) {
-            closing = true;
-            Navigator.of(ctx).maybePop();
-          }
-          startedAtTop = false;
-          pullDown = 0.0;
-        }
-        return false;
+  // Use the route's animation for both native header drags and scroll pulls.
+  final controller = BottomSheet.createAnimationController(Navigator.of(context));
+  ModalRoute<dynamic>? route;
+  try {
+    return await showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      enableDrag: true,
+      isDismissible: true,
+      transitionAnimationController: controller,
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (ctx) {
+        route = ModalRoute.of(ctx);
+        return _SheetScrollDrag(controller: controller, child: builder(ctx));
       },
-      child: builder(ctx),
-    ),
-  );
+    );
+  } finally {
+    // The result future completes when popped, before the exit animation.
+    // Keep the externally-owned controller alive until the route is removed.
+    final completed = route?.completed;
+    if (completed != null) await completed;
+    controller.dispose();
+  }
+}
+
+/// Only a deliberate downward touch drag beginning at the top of a vertical
+/// scrollable can move the sheet. Reaching the top during a fling never closes it.
+class _SheetScrollDrag extends StatefulWidget {
+  const _SheetScrollDrag({required this.controller, required this.child});
+  final AnimationController controller;
+  final Widget child;
+
+  @override
+  State<_SheetScrollDrag> createState() => _SheetScrollDragState();
+}
+
+class _SheetScrollDragState extends State<_SheetScrollDrag> {
+  int? _pointer;
+  VelocityTracker? _velocity;
+  bool _startedAtTop = false;
+  bool _dragging = false;
+  bool _closing = false;
+  double _height = 1;
+  double _distance = 0;
+
+  void _down(PointerDownEvent event) {
+    if (_pointer != null || _closing ||
+        event.kind != PointerDeviceKind.touch) return;
+    _pointer = event.pointer;
+    _velocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer == _pointer) {
+      _velocity?.addPosition(event.timeStamp, event.position);
+    }
+  }
+
+  void _finish({required bool cancelled, double velocity = 0}) {
+    final dragged = _dragging;
+    _pointer = null;
+    _velocity = null;
+    _startedAtTop = false;
+    _dragging = false;
+    _distance = 0;
+    if (!dragged || _closing || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent != true) return;
+    // Match the native BottomSheet: half the sheet or a downward fling.
+    final shouldClose = !cancelled && (velocity > 700 ||
+        (velocity >= -700 && widget.controller.value < 0.5));
+    if (shouldClose) {
+      _closing = true;
+      Navigator.of(context).pop();
+    } else {
+      widget.controller.forward();
+    }
+  }
+
+  void _up(PointerUpEvent event) {
+    if (event.pointer != _pointer) return;
+    _velocity?.addPosition(event.timeStamp, event.position);
+    final velocity = _velocity?.getVelocity().pixelsPerSecond.dy ?? 0;
+    _finish(cancelled: false, velocity: velocity);
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (_closing || notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification) {
+      _startedAtTop = _pointer != null && notification.dragDetails != null &&
+          notification.metrics.pixels <= notification.metrics.minScrollExtent + 0.5 &&
+          widget.controller.isCompleted;
+    } else if (notification is OverscrollNotification &&
+        _startedAtTop && _pointer != null &&
+        notification.dragDetails != null && notification.overscroll < 0) {
+      if (!_dragging) {
+        _height = ((context.size?.height ?? 1) + 48).clamp(1.0, double.infinity).toDouble();
+        _distance = 0;
+        _dragging = true;
+      }
+      _distance = (_distance - notification.overscroll).clamp(0.0, _height).toDouble();
+      widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
+    } else if (notification is ScrollUpdateNotification &&
+        _dragging && _pointer != null && notification.dragDetails != null &&
+        (notification.scrollDelta ?? 0) > 0) {
+      // Reversing direction restores the sheet instead of committing a close.
+      _distance = (_distance - notification.scrollDelta!).clamp(0.0, _height).toDouble();
+      widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
+    } else if (notification is ScrollEndNotification && !_dragging) {
+      _startedAtTop = false;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: _up,
+      onPointerCancel: (event) {
+        if (event.pointer == _pointer) _finish(cancelled: true);
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ScrollConfiguration(
+          // Clamp only inside sheets so even short lists can hand a downward
+          // touch pull to the route rather than bounce and auto-dismiss.
+          behavior: ScrollConfiguration.of(context).copyWith(
+            physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+            overscroll: false,
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
 }
 
 /// Consistent leading outline icon and left-aligned title in modal sheets.

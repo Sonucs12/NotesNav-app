@@ -57,17 +57,18 @@ Future<T?> showAppSelectSheet<T>({
                   final opt = options[i];
                   final isSelected = opt.value == selected;
                   return ListTile(
+                    shape: const RoundedRectangleBorder(),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                     minLeadingWidth: 24,
                     horizontalTitleGap: 12,
                     leading: icon == null ? null : Icon(
                       icon, size: 22,
-                      color: isSelected ? colors.primary : colors.onSurfaceVariant,
+                      color: colors.primary,
                     ),
                     title: Text(
                       opt.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w500,
                         fontSize: 15,
                         color: isSelected ? colors.primary : colors.onSurface,
                       ),
@@ -110,10 +111,8 @@ class AppSelectRow<T> extends StatelessWidget {
     final colors = theme.colorScheme;
     final current = options.where((o) => o.value == value).firstOrNull;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter, vertical: 2),
-      child: InkWell(
-      borderRadius: BorderRadius.circular(12),
+    return InkWell(
+      borderRadius: BorderRadius.zero,
       mouseCursor: options.isEmpty ? SystemMouseCursors.basic : SystemMouseCursors.click,
       onTap: options.isEmpty
           ? null
@@ -127,7 +126,9 @@ class AppSelectRow<T> extends StatelessWidget {
               if (picked != null && context.mounted) onChanged(picked);
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: UiSpacing.rowOuter + UiSpacing.rowInner, vertical: 10,
+        ),
         child: Row(
           children: [
             Expanded(
@@ -170,7 +171,6 @@ class AppSelectRow<T> extends StatelessWidget {
           ],
         ),
       ),
-      ),
     );
   }
 }
@@ -187,17 +187,14 @@ class AppSelectGroup extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) Divider(height: 1, color: colors.outlineVariant),
-              children[i],
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: colors.outlineVariant),
+            children[i],
           ],
-        ),
+        ],
       ),
     );
   }

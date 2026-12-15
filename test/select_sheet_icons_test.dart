@@ -30,8 +30,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(entry.key), findsOneWidget);
       expect(find.byIcon(entry.value), findsNWidgets(2));
+      final tiles = tester.widgetList<ListTile>(find.byType(ListTile));
+      expect(tiles.every((tile) => tile.shape == const RoundedRectangleBorder()), isTrue);
+      final icon = tester.widget<Icon>(find.byIcon(entry.value).first);
+      expect(icon.color, Theme.of(tester.element(find.byIcon(entry.value).first)).colorScheme.primary);
       expect(find.byIcon(Icons.list_alt_outlined), findsNothing);
-      expect(tester.widget<Text>(find.text('Option A')).style?.fontWeight, FontWeight.w600);
+      expect(tester.widget<Text>(find.text('Option A')).style?.fontWeight, FontWeight.w500);
       expect(find.byIcon(Icons.check), findsOneWidget);
       await tester.tap(find.text('Option B'));
       await tester.pumpAndSettle();
