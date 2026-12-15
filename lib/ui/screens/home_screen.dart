@@ -295,7 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           body: ValueListenableBuilder<bool>(
             valueListenable: service.active,
-            builder: (_, active, _) => !active
+            builder: (context, active, child) => !active
                 ? const Center(child: Text('Account changed. Reopen Offline Library.'))
                 : OfflineScreen(
             items: initialItems,
