@@ -9,6 +9,7 @@ void main() {
       final theme = appTheme(brightness);
       await tester.pumpWidget(MaterialApp(
         theme: theme,
+        themeAnimationDuration: Duration.zero,
         home: Scaffold(body: Center(child: SizedBox(width: 320, child: Column(
           children: [
             SettingsDetailRow(
@@ -24,6 +25,8 @@ void main() {
           ],
         )))),
       ));
+      // Theme changes are animated by default; assert after the final frame.
+      await tester.pumpAndSettle();
       Text text(String value) => tester.widget<Text>(find.byWidgetPredicate(
         (widget) => widget is Text && widget.data == value,
       ));
