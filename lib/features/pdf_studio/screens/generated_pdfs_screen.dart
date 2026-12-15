@@ -1,22 +1,16 @@
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
 import '../models/studio_models.dart';
 import '../services/studio_storage.dart';
+import '../services/studio_files.dart';
 
 Future<void> exportStudioPdf(BuildContext context, StudioPdf pdf) async {
   try {
-    final path = await FilePicker.saveFileFromStream(dialogTitle: 'Save PDF',
-      fileName: pdf.fileName, mimeType: 'application/pdf',
-      data: File(pdf.path).openRead().map((bytes) => Uint8List.fromList(bytes)));
-    if (path != null && context.mounted) showMessage(context, 'PDF saved.');
+    final saved = await StudioFiles.exportPdf(pdf.path, pdf.fileName);
+    if (saved && context.mounted) showMessage(context, 'PDF saved.');
   } catch (e) {
     if (context.mounted) showError(context, e, fallback: 'Could not export PDF.');
   }
@@ -24,7 +18,7 @@ Future<void> exportStudioPdf(BuildContext context, StudioPdf pdf) async {
 
 Future<void> shareStudioPdf(BuildContext context, StudioPdf pdf) async {
   try {
-    await Share.shareXFiles([XFile(pdf.path, mimeType: 'application/pdf')], subject: pdf.fileName);
+    await StudioFiles.sharePdf(pdf.path);
   } catch (e) {
     if (context.mounted) showError(context, e, fallback: 'Could not share PDF.');
   }

@@ -65,6 +65,7 @@ update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / "share_paths.xml").write_text(
     '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
     '    <cache-path name="shared_apks" path="share_apk/"/>\n'
+    '    <cache-path name="studio_shared" path="studio_shared/"/>\n'
     '</paths>\n',
     encoding="utf-8",
 )

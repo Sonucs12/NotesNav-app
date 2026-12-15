@@ -25,12 +25,13 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: flutter create --platforms=android --project-name notesnav_app .
+      - run: flutter create --no-pub --platforms=android --project-name notesnav_app .
       - run: rm -f test/widget_test.dart
       - run: python3 tool/configure_android.py
       - name: Bundle offline PDF engine
         run: python3 tool/fetch_pdf_engine.py
-      - run: flutter pub get
+      - name: Resolve dependencies
+        run: flutter pub get
       - name: Analyze Dart code
         run: |
           set -o pipefail
@@ -41,7 +42,7 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
-      - name: Test UI and updater
+      - name: Test UI, PDF Studio and updater
         run: flutter test
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
@@ -84,6 +85,8 @@ jobs:
           # migration asset so they can upgrade on any previously supported ABI.
           build_apk 2>&1 | tee build-universal.log
           cp build/app/outputs/flutter-apk/app-release.apk release-apks/NotesNav.apk
+      - name: Verify APK contents
+        run: python3 tool/verify_studio_apks.py
       - name: Sign with permanent key
         id: sign
         env:

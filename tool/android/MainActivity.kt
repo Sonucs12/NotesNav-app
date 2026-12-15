@@ -19,6 +19,7 @@ class NotesNavUpdateProvider : FileProvider()
 class MainActivity : FlutterActivity() {
     private var networkMonitor: NetworkMonitor? = null
     private var pdfEngine: PdfStudioEngine? = null
+    private var studioFiles: StudioFiles? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +27,8 @@ class MainActivity : FlutterActivity() {
         networkMonitor = NetworkMonitor(this, flutterEngine.dartExecutor.binaryMessenger)
         pdfEngine?.dispose()
         pdfEngine = PdfStudioEngine(this, flutterEngine.dartExecutor.binaryMessenger)
+        studioFiles?.dispose()
+        studioFiles = StudioFiles(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
@@ -57,7 +60,15 @@ class MainActivity : FlutterActivity() {
         networkMonitor = null
         pdfEngine?.dispose()
         pdfEngine = null
+        studioFiles?.dispose()
+        studioFiles = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    @Deprecated("Android activity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        studioFiles?.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

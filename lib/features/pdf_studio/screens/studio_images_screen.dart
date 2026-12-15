@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -11,6 +10,7 @@ import '../../../ui/widgets/messages.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
+import '../services/studio_files.dart';
 
 class StudioImagesScreen extends StatefulWidget {
   const StudioImagesScreen({super.key, required this.draft, required this.mode,
@@ -44,26 +44,22 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
   }
 
   Future<void> _pick({bool support = false, _Figure? figure}) => _perform(() async {
-    const extensions = ['png', 'jpg', 'jpeg', 'svg'];
-    final List<PlatformFile> picked;
-    if (support || figure != null) {
-      final item = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: extensions);
-      picked = item == null ? [] : [item];
-    } else {
-      picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: extensions);
-    }
+    final picked = await StudioFiles.pick(images: true, multiple: !support && figure == null);
     if (picked.isEmpty) return;
-    for (final item in picked) {
-      if (item.path == null) continue;
-      final file = await widget.storage.importImage(item.path!, item.name);
-      if (support) { draft.supportPath = file; }
-      else {
-        final name = _uniqueName(item.name);
-        draft.images[name] = file;
-        if (figure != null) _attach(figure, name);
+    try {
+      for (final item in picked) {
+        final file = await widget.storage.importImage(item.path, item.name);
+        if (support) { draft.supportPath = file; }
+        else {
+          final name = _uniqueName(item.name);
+          draft.images[name] = file;
+          if (figure != null) _attach(figure, name);
+        }
       }
+    } finally {
+      for (final item in picked) { await StudioFiles.release(item); }
+      _changed();
     }
-    _changed();
   });
 
   String _uniqueName(String name) {
