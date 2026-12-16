@@ -20,7 +20,6 @@ Future<void> showQuizPaletteSheet({
 }) async {
   final nextMode = await showAppBottomSheet<bool>(
     context: context,
-    initialHeight: 650,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;

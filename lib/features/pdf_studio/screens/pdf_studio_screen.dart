@@ -155,12 +155,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     final text = data['text'] as String;
     if (!mounted) return;
     if (show) {
-      await showAppBottomSheet<void>(context: context, initialHeight: 740, initialLimit: .85,
+      await showAppBottomSheet<void>(context: context,
         builder: (ctx) => SafeArea(child: Padding(
-          padding: const EdgeInsets.all(16), child: Column(children: [
+          padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, children: [
             SheetHeading(title: mcp ? 'NotesNav MCP prompt' : 'AI prompt'),
             const SizedBox(height: 10),
-            Expanded(child: SingleChildScrollView(primary: true, child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
+            Flexible(child: SingleChildScrollView(primary: true, child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
             FilledButton.icon(onPressed: () async {
               await Clipboard.setData(ClipboardData(text: text));
               if (ctx.mounted) Navigator.pop(ctx);

@@ -17,7 +17,6 @@ Future<void> showEducationSelectSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
-    initialHeight: 430,
     builder: (ctx) => _EducationSelectBody(
       initial: initial,
       repo: repo,

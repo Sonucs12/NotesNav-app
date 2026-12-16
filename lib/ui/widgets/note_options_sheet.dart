@@ -16,7 +16,6 @@ Future<void> showNoteOptionsSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
-    initialHeight: 320,
     builder: (ctx) => SingleChildScrollView(
         primary: true,
       child: Padding(

@@ -18,7 +18,6 @@ Future<void> showQuizDetailSheet({
 
   return showAppBottomSheet<void>(
     context: context,
-    initialHeight: 640,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) {
         final theme = Theme.of(ctx);

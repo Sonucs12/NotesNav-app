@@ -13,7 +13,6 @@ Future<bool> showQuizSubmitSheet({
 
   final confirmed = await showAppBottomSheet<bool>(
     context: context,
-    initialHeight: 390,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;

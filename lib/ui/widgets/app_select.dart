@@ -30,17 +30,15 @@ Future<T?> showAppSelectSheet<T>({
 }) {
   return showAppBottomSheet<T>(
     context: context,
-    initialHeight: 56.0 * options.length + 100,
-    allowExpansion: false,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
       final icon = _selectionIcon(title);
 
-      // A single scrollable can shrink all the way to zero during dismissal.
-      // A fixed header plus Flexible list overflows at the end of the snap.
+      // Include the header in the same content-sized scrollable.
       return ListView.separated(
         primary: true,
+        shrinkWrap: true,
         padding: EdgeInsets.zero,
         itemCount: options.length + 1,
         separatorBuilder: (_, __) => const Divider(height: 1),

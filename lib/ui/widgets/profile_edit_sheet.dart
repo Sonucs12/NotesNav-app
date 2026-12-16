@@ -19,7 +19,6 @@ Future<void> showProfileEditSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
-    initialHeight: 740,
     builder: (ctx) => _ProfileEditSheetBody(
       initial: initial,
       repo: repo,

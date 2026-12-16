@@ -6,7 +6,7 @@ import '../models/studio_models.dart';
 
 Future<void> showStudioSettings(BuildContext context, StudioMode mode,
     StudioDraft draft, VoidCallback changed) => showAppBottomSheet<void>(
-  context: context, initialHeight: 580,
+  context: context,
   builder: (context) => StatefulBuilder(builder: (context, setSheetState) {
     void update(String key, dynamic value) {
       setSheetState(() => draft.options[key] = value);

@@ -17,7 +17,6 @@ Future<void> showPremiumLockSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
-    initialHeight: 600,
     builder: (ctx) => _PremiumLockSheetBody(
       note: note,
       repo: repo,
