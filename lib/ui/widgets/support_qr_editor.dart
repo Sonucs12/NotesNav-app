@@ -40,14 +40,14 @@ class SupportQrEditor extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
-      Text('UPI QR Code', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+      Text('UPI QR code', style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0)),
       Center(child: RepaintBoundary(child: ListenableBuilder(
         listenable: Listenable.merge([controller, busy]),
         builder: (context, _) {
           final url = controller.text.trim();
           final uploading = busy.value;
           final enabled = !disabled && !uploading;
-          return SizedBox.square(dimension: 140, child: Stack(
+          return SizedBox.square(dimension: 120, child: Stack(
             children: [
               Positioned.fill(child: Material(
                 color: colors.surfaceContainerHighest,
@@ -57,10 +57,10 @@ class SupportQrEditor extends StatelessWidget {
                 child: uploading
                   ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
                   : url.isNotEmpty
-                    ? Center(child: CachedQrImage(key: ValueKey(url), url: url, size: 130))
+                    ? Center(child: CachedQrImage(key: ValueKey(url), url: url, size: 110))
                     : InkWell(onTap: enabled ? () => _upload(context) : null,
                         child: Stack(alignment: Alignment.center, children: [
-                          Icon(Icons.qr_code_2, size: 112, color: colors.onSurfaceVariant.withValues(alpha: .18)),
+                          Icon(Icons.qr_code_2, size: 96, color: colors.onSurfaceVariant.withValues(alpha: .18)),
                           Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                             decoration: BoxDecoration(color: colors.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(8)),

@@ -9,6 +9,7 @@ import '../widgets/page_body.dart';
 import '../widgets/cached_profile_avatar.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
+import '../widgets/ui_spacing.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -87,69 +88,65 @@ class ProfileScreen extends StatelessWidget {
     return PageBody(
       title: 'Profile',
       children: [
-        SectionCard(
-          icon: Icons.person_outline,
-          title: 'NotesNav Account',
-          children: [
-            Row(
-              spacing: 14,
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: UiSpacing.cardGap,
               children: [
-                CachedProfileAvatar(
-                  userId: activeUser.uid,
-                  photoUrl: activeUser.photoURL,
-                  displayName: displayName,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: [
-                      Text(displayName, style: theme.textTheme.titleMedium),
-                      Text(
-                        activeUser.email ?? activeUser.uid,
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            _ProfileFieldRow(label: 'University', value: p.university),
-            _ProfileFieldRow(label: 'Branch', value: p.branch),
-            _ProfileFieldRow(label: 'Semester', value: p.semester),
-            Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => _openEditor(context),
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Edit Profile'),
-                  ),
-                ),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      foregroundColor: Colors.white,
+                Row(
+                  spacing: 12,
+                  children: [
+                    CachedProfileAvatar(
+                      userId: activeUser.uid,
+                      photoUrl: activeUser.photoURL,
+                      displayName: displayName,
                     ),
-                    onPressed: () => _signOut(context),
-                    icon: const Icon(Icons.logout),
-                    label: const Text('Sign Out'),
-                  ),
+                    Expanded(child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [
+                        Text(displayName, style: theme.textTheme.titleMedium,
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                        Text(activeUser.email ?? activeUser.uid,
+                          style: theme.textTheme.bodySmall,
+                          maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                    )),
+                  ],
+                ),
+                Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                _ProfileFieldRow(icon: Icons.school_outlined, label: 'University', value: p.university),
+                _ProfileFieldRow(icon: Icons.menu_book_outlined, label: 'Branch', value: p.branch),
+                _ProfileFieldRow(icon: Icons.layers_outlined, label: 'Semester', value: p.semester),
+                FilledButton(
+                  onPressed: () => _openEditor(context),
+                  child: const Text('Edit profile'),
                 ),
               ],
             ),
-          ],
+          ),
         ),
         shortcuts,
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+            leading: Icon(Icons.logout, color: theme.colorScheme.error),
+            title: Text('Sign out', style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.error, fontWeight: FontWeight.w500)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _signOut(context),
+          ),
+        ),
       ],
     );
   }
 }
 
 class _ProfileFieldRow extends StatelessWidget {
-  const _ProfileFieldRow({required this.label, required this.value});
+  const _ProfileFieldRow({required this.icon, required this.label, required this.value});
+  final IconData icon;
 
   final String label;
   final String value;
@@ -158,23 +155,22 @@ class _ProfileFieldRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
+    return Row(
+      spacing: 12,
       children: [
-        Text(
-          label,
-          style: theme.textTheme.bodySmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-        Text(
-          value.isNotEmpty ? value : 'Not set',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: value.isNotEmpty ? colors.onSurface : colors.onSurfaceVariant,
-          ),
-        ),
+        Icon(icon, size: 22, color: colors.onSurfaceVariant),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(label, style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant, letterSpacing: 0)),
+            Text(value.isNotEmpty ? value : 'Not set',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500, letterSpacing: 0,
+                color: value.isNotEmpty ? colors.onSurface : colors.onSurfaceVariant)),
+          ],
+        )),
       ],
     );
   }
