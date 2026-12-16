@@ -260,7 +260,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                     for (final q in filtered)
                       QuizListRow(
                         quiz: q,
-                        bestAttempt: _bestById[q.id],
                         onTap: () => showQuizDetailSheet(
                           context: context,
                           quiz: q,

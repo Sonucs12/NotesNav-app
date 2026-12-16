@@ -34,7 +34,7 @@ void main() {
     }
   });
 
-  testWidgets('compact quiz row shows subject, title, details and opens quiz', (tester) async {
+  testWidgets('compact quiz row shows only title and subject and opens quiz', (tester) async {
     var opened = false;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
       child: SizedBox(width: 280, child: QuizListRow(
@@ -45,11 +45,12 @@ void main() {
     ))));
     expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
     expect(find.text('Artificial Intelligence Unit 1'), findsOneWidget);
-    expect(find.text('Artificial Intelligence'), findsNothing);
+    expect(find.text('Artificial Intelligence'), findsOneWidget);
     expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontWeight, FontWeight.w400);
     expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.height, listRowTitleHeight);
     expect(tester.widget<Text>(find.text('Artificial Intelligence Unit 1')).style?.fontFamily, 'sans-serif-medium');
-    expect(find.text('20 questions • 15 min • Medium'), findsOneWidget);
+    expect(find.text('20 questions • 15 min • Medium'), findsNothing);
+    expect(find.byType(Text), findsNWidgets(2));
     await tester.tap(find.text('Artificial Intelligence Unit 1'));
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);

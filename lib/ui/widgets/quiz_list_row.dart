@@ -11,27 +11,16 @@ class QuizListRow extends StatelessWidget {
     super.key,
     required this.quiz,
     required this.onTap,
-    this.bestAttempt,
   });
 
   final QuizMetadata quiz;
   final VoidCallback onTap;
-  final QuizAttemptRecord? bestAttempt;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final subject = quiz.subject.trim();
-    final showSubject = subject.isNotEmpty &&
-        !quiz.title.toLowerCase().contains(subject.toLowerCase());
-    final difficulty = quiz.difficulty.trim();
-    final details = [
-      '${quiz.totalQuestions} questions',
-      '${quiz.durationMinutes} min',
-      if (difficulty.isNotEmpty)
-        '${difficulty[0].toUpperCase()}${difficulty.substring(1)}',
-    ].join(' • ');
     return InkWell(
       borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
       onTap: onTap,
@@ -60,32 +49,9 @@ class QuizListRow extends StatelessWidget {
                 children: [
                   Text(quiz.title, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: materialListTitleStyle(context)),
-                  if (showSubject)
+                  if (subject.isNotEmpty)
                     Text(subject, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),
-                  Text(details, style: theme.textTheme.bodySmall),
-                  if (bestAttempt != null)
-                    Row(
-                      spacing: 4,
-                      children: [
-                        const Icon(
-                          Icons.check_circle_outline,
-                          size: 13,
-                          color: Color(0xFF10B981),
-                        ),
-                        Expanded(
-                          child: Text(
-                            'Best ${bestAttempt!.score}/${bestAttempt!.resolvedTotalMarks} (${bestAttempt!.resolvedPercentage}%)',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: const Color(0xFF10B981),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
                 ],
               ),
             ),
