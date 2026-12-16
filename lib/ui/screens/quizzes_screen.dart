@@ -18,6 +18,7 @@ import '../widgets/quiz_sheets.dart';
 import '../widgets/quiz_list_row.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/ui_spacing.dart';
 import 'quiz_play_screen.dart';
 
 class QuizzesScreen extends StatefulWidget {
@@ -43,11 +44,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   List<QuizAttemptRecord> _attempts = const [];
   bool _loading = true;
 
-  String _tab = 'all'; // 'for_you' | 'all' | 'history'
-  String _search = '';
-  String _semester = 'all';
-  String _branch = 'all';
-  String _difficulty = 'all';
+  final _tab = ValueNotifier('all');
+  final _filters = ValueNotifier((query: '', semester: 'all', branch: 'all', difficulty: 'all'));
+
+  @override
+  void dispose() {
+    _tab.dispose();
+    _filters.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -58,8 +63,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final list = await widget.repo.getQuizzes();
-      final attempts = await _attemptService.getAttempts();
+      final results = await (widget.repo.getQuizzes(), _attemptService.getAttempts()).wait;
+      final (list, attempts) = results;
       if (mounted) {
         setState(() {
           _quizzes = list;
@@ -120,49 +125,72 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     }
   }
 
+  List<QuizMetadata>? _indexedQuizzes;
+  List<QuizAttemptRecord>? _indexedAttempts;
+  late List<String> _semesters;
+  late List<String> _branches;
+  late Map<String, QuizAttemptRecord> _bestById;
+  (String, String, String)? _profileKey;
+  ({String query, String semester, String branch, String difficulty})? _indexedFilters;
+  List<QuizMetadata> _all = const [];
+  List<QuizMetadata> _forYou = const [];
+
+  void _indexResults() {
+    final filters = _filters.value;
+    final profileKey = (widget.profile.university, widget.profile.branch, widget.profile.semester);
+    final changed = !identical(_indexedQuizzes, _quizzes);
+    if (changed) {
+      _indexedQuizzes = _quizzes;
+      _semesters = _quizzes.map((q) => q.semester).where((s) => s.isNotEmpty).toSet().toList()..sort();
+      _branches = _quizzes.map((q) => q.branch).where((s) => s.isNotEmpty).toSet().toList()..sort();
+    }
+    if (!identical(_indexedAttempts, _attempts)) {
+      _indexedAttempts = _attempts;
+      _bestById = bestAttemptByQuizId(_attempts);
+    }
+    if (changed || filters != _indexedFilters) {
+      _indexedFilters = filters;
+      final query = filters.query.trim().toLowerCase();
+      _all = _quizzes.where((q) =>
+        (filters.semester == 'all' || q.semester == filters.semester) &&
+        (filters.branch == 'all' || q.branch == filters.branch) &&
+        (filters.difficulty == 'all' || q.difficulty == filters.difficulty) &&
+        (query.isEmpty || q.title.toLowerCase().contains(query) ||
+          q.subject.toLowerCase().contains(query))).toList();
+      _profileKey = null;
+    }
+    if (profileKey != _profileKey) {
+      _profileKey = profileKey;
+      _forYou = _all.where(_matchesProfile).toList();
+    }
+  }
+
+  void _searchChanged(String value) {
+    final f = _filters.value;
+    _filters.value = (query: value, semester: f.semester, branch: f.branch, difficulty: f.difficulty);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final semesters = _quizzes
-        .map((q) => q.semester)
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-    final branches = _quizzes
-        .map((q) => q.branch)
-        .where((b) => b.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-
-    final bestById = bestAttemptByQuizId(_attempts);
-    final query = _search.trim().toLowerCase();
-    final filtered = _quizzes.where((q) {
-      if (_tab == 'for_you' && !_matchesProfile(q)) return false;
-      if (_semester != 'all' && q.semester != _semester) return false;
-      if (_branch != 'all' && q.branch != _branch) return false;
-      if (_difficulty != 'all' && q.difficulty != _difficulty) return false;
-      if (query.isNotEmpty &&
-          !q.title.toLowerCase().contains(query) &&
-          !q.subject.toLowerCase().contains(query)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
+    _indexResults();
     return PageBody(
       title: 'Quizzes & Practice',
       children: [
-        AppSegmentedTabs<String>(
-          selected: _tab,
-          onChanged: (v) => setState(() => _tab = v),
+        ValueListenableBuilder<String>(
+          valueListenable: _tab,
+          builder: (context, selected, _) => AppSegmentedTabs<String>(
+          selected: selected,
+          onChanged: (v) => _tab.value = v,
           items: const [
             AppTabItem(value: 'for_you', label: 'For You'),
             AppTabItem(value: 'all', label: 'All'),
             AppTabItem(value: 'history', label: 'History'),
           ],
-        ),
-        if (_tab != 'history')
+        )),
+        ValueListenableBuilder<String>(
+          valueListenable: _tab,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: UiSpacing.courseResultsGap, children: [
           CourseSelectionRow(
             profile: widget.profile,
             onChangeTap: () => showEducationSelectSheet(
@@ -177,8 +205,92 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               },
             ),
           ),
-        if (_tab == 'history')
-          SectionCard(
+          ValueListenableBuilder(
+            valueListenable: _filters,
+            builder: (context, filters, _) {
+              _indexResults();
+              return ValueListenableBuilder<String>(
+                valueListenable: _tab,
+                builder: (context, tab, _) {
+                  final filtered = tab == 'for_you' ? _forYou : _all;
+                  return SectionCard(
+            icon: Icons.quiz_outlined,
+            title: 'Quizzes (${filtered.length})',
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: AppSearchField(
+                      hintText: 'Search quiz or subject...',
+                      compact: true,
+                      initialText: _filters.value.query,
+                      onChanged: _searchChanged,
+                    ),
+                  ),
+                  SizedBox.square(dimension: UiSpacing.compactSearchHeight,
+                    child: IconButton.filledTonal(
+                    style: IconButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size.square(UiSpacing.compactSearchHeight)),
+                    onPressed: () {
+                      final current = _filters.value;
+                      showQuizFilterSheet(
+                      context: context,
+                      semesters: _semesters,
+                      branches: _branches,
+                      selectedSemester: current.semester,
+                      selectedBranch: current.branch,
+                      selectedDifficulty: current.difficulty,
+                      onApply: (sem, br, diff) => _filters.value = (
+                        query: _filters.value.query, semester: sem, branch: br, difficulty: diff),
+                    );
+                    },
+                    icon: const Icon(Icons.tune),
+                    tooltip: 'Filter quizzes',
+                  )),
+                ],
+              ),
+              if (_loading)
+                const SkeletonSectionList()
+              else if (filtered.isEmpty)
+                const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
+              else
+                SectionCardRows(
+                  rowGap: 6,
+                  children: [
+                    for (final q in filtered)
+                      QuizListRow(
+                        quiz: q,
+                        bestAttempt: _bestById[q.id],
+                        onTap: () => showQuizDetailSheet(
+                          context: context,
+                          quiz: q,
+                          bestAttempt: _bestById[q.id],
+                          onStartQuiz: (mode) {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => QuizPlayScreen(
+                                  quiz: q,
+                                  mode: mode,
+                                  repo: widget.repo,
+                                  attempts: _attemptService,
+                                  onCompleted: _reloadAttempts,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          );
+                },
+              );
+            },
+          ),
+          ]),
+          builder: (context, tab, catalog) => tab == 'history'
+            ?           SectionCard(
             icon: Icons.history,
             title: 'Recent Attempts (${_attempts.length})',
             fullWidthRows: _attempts.isNotEmpty,
@@ -214,74 +326,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 ),
             ],
           )
-        else
-          SectionCard(
-            icon: Icons.quiz_outlined,
-            title: 'Quizzes (${filtered.length})',
-            children: [
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: AppSearchField(
-                      hintText: 'Search quiz or subject...',
-                      onChanged: (v) => setState(() => _search = v),
-                    ),
-                  ),
-                  IconButton.filledTonal(
-                    onPressed: () => showQuizFilterSheet(
-                      context: context,
-                      semesters: semesters,
-                      branches: branches,
-                      selectedSemester: _semester,
-                      selectedBranch: _branch,
-                      selectedDifficulty: _difficulty,
-                      onApply: (sem, br, diff) => setState(() {
-                        _semester = sem;
-                        _branch = br;
-                        _difficulty = diff;
-                      }),
-                    ),
-                    icon: const Icon(Icons.tune),
-                    tooltip: 'Filter quizzes',
-                  ),
-                ],
-              ),
-              if (_loading)
-                const SkeletonSectionList()
-              else if (filtered.isEmpty)
-                const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
-              else
-                SectionCardRows(
-                  rowGap: 6,
-                  children: [
-                    for (final q in filtered)
-                      QuizListRow(
-                        quiz: q,
-                        bestAttempt: bestById[q.id],
-                        onTap: () => showQuizDetailSheet(
-                          context: context,
-                          quiz: q,
-                          bestAttempt: bestById[q.id],
-                          onStartQuiz: (mode) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => QuizPlayScreen(
-                                  quiz: q,
-                                  mode: mode,
-                                  repo: widget.repo,
-                                  attempts: _attemptService,
-                                  onCompleted: _reloadAttempts,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-            ],
-          ),
+            : catalog!,
+        ),
       ],
     );
   }

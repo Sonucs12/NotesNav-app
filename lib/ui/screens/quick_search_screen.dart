@@ -12,6 +12,7 @@ import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/ui_spacing.dart';
 
 class QuickSearchScreen extends StatefulWidget {
   const QuickSearchScreen({
@@ -45,8 +46,16 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
   String? _semesterId;
   String? _subjectId;
 
-  String _kindFilter = 'notes'; // 'notes' | 'pyq'
-  String _search = '';
+  final _kindFilter = ValueNotifier('notes');
+  final _search = ValueNotifier('');
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    _kindFilter.dispose();
+    _search.dispose();
+    super.dispose();
+  }
   bool _loadingHierarchy = true;
   bool _loadingNotes = false;
 
@@ -70,6 +79,8 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
   }
 
   Future<void> _selectUniversity(String id) async {
+    if (_universityId == id) return;
+    final generation = ++_generation;
     setState(() {
       _universityId = id;
       _branches = const [];
@@ -82,14 +93,16 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getBranches(id);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _branches = list);
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load branches. Try again.');
+      if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load branches. Try again.');
     }
   }
 
   Future<void> _selectBranch(String id) async {
+    if (_branchId == id) return;
+    final generation = ++_generation;
     setState(() {
       _branchId = id;
       _semesters = const [];
@@ -100,14 +113,16 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getSemesters(id);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _semesters = list);
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load semesters. Try again.');
+      if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load semesters. Try again.');
     }
   }
 
   Future<void> _selectSemester(String id) async {
+    if (_semesterId == id) return;
+    final generation = ++_generation;
     setState(() {
       _semesterId = id;
       _subjects = const [];
@@ -116,21 +131,24 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     });
     try {
       final list = await widget.repo.getSubjects(id);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _subjects = list);
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load subjects. Try again.');
+      if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load subjects. Try again.');
     }
   }
 
   Future<void> _selectSubject(String id) async {
+    if (_subjectId == id) return;
+    final generation = ++_generation;
     setState(() {
       _subjectId = id;
+      _notes = const [];
       _loadingNotes = true;
     });
     try {
       final list = await widget.repo.getNotesBySubject(id);
-      if (mounted && _subjectId == id) {
+      if (mounted && generation == _generation && _subjectId == id) {
         setState(() => _notes = list.map((note) => PdfNote.fromJson({
           ...note.toJson(),
           'subjectId': id,
@@ -140,9 +158,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
         })).toList());
       }
     } catch (e) {
-      if (mounted) showError(context, e, fallback: 'Could not load notes. Try again.');
+      if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load notes. Try again.');
     } finally {
-      if (mounted) setState(() => _loadingNotes = false);
+      if (mounted && generation == _generation) setState(() => _loadingNotes = false);
     }
   }
 
@@ -158,20 +176,14 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final q = _search.trim().toLowerCase();
-    final notesList = _notes.where((n) => !n.isPyq).toList();
-    final pyqsList = _notes.where((n) => n.isPyq).toList();
-    final activeList = _kindFilter == 'pyq' ? pyqsList : notesList;
-    final filteredNotes = activeList
-        .where((n) => q.isEmpty || n.title.toLowerCase().contains(q))
-        .toList();
-
     final selectedSubject =
         _subjects.where((s) => s.id == _subjectId).firstOrNull;
 
     return PageBody(
       title: 'Quick Search',
       children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: UiSpacing.courseResultsGap, children: [
         if (_loadingHierarchy && _universities.isEmpty)
           const SkeletonCourseForm()
         else ...[
@@ -234,27 +246,16 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
           children: [
             AppSearchField(
               hintText: 'Filter by title...',
-              onChanged: (v) => setState(() => _search = v),
+              initialText: _search.value,
+              onChanged: (v) => _search.value = v,
             ),
-            NotesPyqTabs(
-              selected: _kindFilter,
-              notesCount: notesList.length,
-              pyqsCount: pyqsList.length,
-              onChanged: (value) => setState(() => _kindFilter = value),
+            _QuickResults(
+              notes: _notes, loading: _loadingNotes, kind: _kindFilter,
+              search: _search, buildTile: _buildTile,
             ),
-            if (_loadingNotes)
-              const SkeletonSectionList()
-            else if (filteredNotes.isEmpty)
-              const EmptyState(
-                Icons.description_outlined,
-                'No PDFs found for this filter.',
-              )
-            else
-              SectionCardRows(
-                children: filteredNotes.map(_buildTile).toList(),
-              ),
           ],
         ),
+        ]),
       ],
     );
   }
@@ -278,4 +279,81 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       ),
     );
   }
+}
+
+class _QuickResults extends StatefulWidget {
+  const _QuickResults({required this.notes, required this.loading,
+    required this.kind, required this.search, required this.buildTile});
+  final List<PdfNote> notes;
+  final bool loading;
+  final ValueNotifier<String> kind;
+  final ValueNotifier<String> search;
+  final Widget Function(PdfNote) buildTile;
+
+  @override
+  State<_QuickResults> createState() => _QuickResultsState();
+}
+
+class _QuickResultsState extends State<_QuickResults> {
+  late List<PdfNote> _notes;
+  late List<PdfNote> _pyqs;
+  late List<PdfNote> _filteredNotes;
+  late List<PdfNote> _filteredPyqs;
+
+  void _split() {
+    _notes = widget.notes.where((note) => !note.isPyq).toList();
+    _pyqs = widget.notes.where((note) => note.isPyq).toList();
+    _filter();
+  }
+  void _filter() {
+    final query = widget.search.value.trim().toLowerCase();
+    List<PdfNote> matching(List<PdfNote> source) => query.isEmpty ? source :
+      source.where((note) => note.title.toLowerCase().contains(query)).toList();
+    _filteredNotes = matching(_notes);
+    _filteredPyqs = matching(_pyqs);
+  }
+  void _searchChanged() => setState(_filter);
+  @override
+  void initState() {
+    super.initState();
+    _split();
+    widget.search.addListener(_searchChanged);
+  }
+  @override
+  void didUpdateWidget(covariant _QuickResults oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.search != widget.search) {
+      oldWidget.search.removeListener(_searchChanged);
+      widget.search.addListener(_searchChanged);
+    }
+    if (!identical(oldWidget.notes, widget.notes)) {
+      _split();
+    } else if (oldWidget.search != widget.search) {
+      _filter();
+    }
+  }
+  @override
+  void dispose() {
+    widget.search.removeListener(_searchChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: widget.kind,
+    builder: (context, selected, _) {
+      final list = selected == 'pyq' ? _filteredPyqs : _filteredNotes;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: UiSpacing.cardGap, children: [
+        NotesPyqTabs(selected: selected, notesCount: _notes.length, pyqsCount: _pyqs.length,
+          onChanged: (value) => widget.kind.value = value),
+        if (widget.loading)
+          const SkeletonSectionList()
+        else if (list.isEmpty)
+          const EmptyState(Icons.description_outlined, 'No PDFs found for this filter.')
+        else
+          SectionCardRows(children: list.map(widget.buildTile).toList()),
+      ]);
+    },
+  );
 }

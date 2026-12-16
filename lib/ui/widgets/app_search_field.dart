@@ -1,22 +1,28 @@
 import 'package:flutter/material.dart';
 
+import 'ui_spacing.dart';
+
 /// DeviceStream-style search field, shared by all NotesNav searches.
 class AppSearchField extends StatefulWidget {
   const AppSearchField({
     super.key,
     required this.hintText,
     required this.onChanged,
+    this.compact = false,
+    this.initialText = '',
   });
 
   final String hintText;
   final ValueChanged<String> onChanged;
+  final bool compact;
+  final String initialText;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialText);
   bool _focused = false;
 
   @override
@@ -29,11 +35,13 @@ class _AppSearchFieldState extends State<AppSearchField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final compact = widget.compact;
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (focused) => setState(() => _focused = focused),
       child: AnimatedContainer(
+        constraints: compact ? const BoxConstraints(minHeight: UiSpacing.compactSearchHeight) : null,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
         decoration: BoxDecoration(
@@ -60,7 +68,9 @@ class _AppSearchFieldState extends State<AppSearchField> {
           decoration: InputDecoration(
             isDense: true,
             filled: false,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 6 : 12),
+            prefixIconConstraints: compact ? const BoxConstraints(minWidth: 40, minHeight: 41) : null,
+            suffixIconConstraints: compact ? const BoxConstraints(minWidth: 40, minHeight: 41) : null,
             prefixIcon: const Padding(
               padding: EdgeInsets.only(left: 8),
               child: Icon(Icons.search, size: 20),
@@ -71,6 +81,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
                   ? const SizedBox.shrink()
                   : IconButton(
                       tooltip: 'Clear',
+                      constraints: compact ? const BoxConstraints(minWidth: 40, minHeight: 40) : null,
+                      padding: compact ? EdgeInsets.zero : null,
                       icon: const Icon(Icons.close, size: 20),
                       onPressed: () {
                         _controller.clear();

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 abstract final class UiSpacing {
   static const page = EdgeInsets.all(12);
   static const pageGap = 12.0;
+  static const courseResultsGap = 6.0;
+  static const compactSearchHeight = 44.0;
   static const card = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
   static const cardGap = 10.0;
   static const rowOuter = 8.0;

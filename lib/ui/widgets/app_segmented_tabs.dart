@@ -125,7 +125,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
               ),
             ),
             onSelectionChanged: (values) {
-              if (values.isNotEmpty) onChanged(values.first);
+              if (values.isNotEmpty && values.first != selected) onChanged(values.first);
             },
           );
         }
@@ -168,7 +168,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
                                     ? items[i].activeColor ?? colors.secondaryContainer
                                     : Colors.transparent,
                                 child: InkWell(
-                                  onTap: () => onChanged(items[i].value),
+                                  onTap: () { if (items[i].value != selected) onChanged(items[i].value); },
                                   child: ConstrainedBox(
                                     constraints: BoxConstraints(minHeight: compact ? 36 : 40),
                                     child: Center(
