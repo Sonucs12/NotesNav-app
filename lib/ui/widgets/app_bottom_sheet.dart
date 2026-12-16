@@ -93,6 +93,17 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
         (velocity >= -700 && widget.controller.value < 0.5));
     if (shouldClose) {
       _closing = true;
+      // Flutter scales the reverse duration by the remaining controller
+      // fraction. After a long scroll pull, that can make the last part of
+      // the close look like a jump. Keep the native exit timing as the target
+      // for the remaining travel (bounded for an almost fully closed sheet).
+      final controller = widget.controller;
+      final nativeExit = controller.reverseDuration ??
+          controller.duration ?? const Duration(milliseconds: 200);
+      final remaining = controller.value.clamp(.25, 1.0).toDouble();
+      controller.reverseDuration = Duration(
+        microseconds: (nativeExit.inMicroseconds / remaining).round(),
+      );
       Navigator.of(context).pop();
     } else {
       widget.controller.forward();

@@ -10,7 +10,7 @@ import 'onboarding_graphics.dart';
 
 import 'intro_features.dart';
 
-/// Header-free onboarding with animated page changes and real shared controls.
+/// Full-width onboarding with a single coordinated page transition.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
@@ -129,7 +129,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final duration = reducedMotion ? Duration.zero : const Duration(milliseconds: 320);
+    final duration = reducedMotion ? Duration.zero : const Duration(milliseconds: 300);
     final locked = _authBusy || _saving;
     final canNext = !locked && (_page < _login ||
         (_page == _login && _user != null) ||
@@ -154,26 +154,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Expanded(
                     child: AnimatedSwitcher(
                       duration: duration,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
                       layoutBuilder: (current, previous) => Stack(
-                        alignment: Alignment.topCenter,
+                        fit: StackFit.expand,
+                        clipBehavior: Clip.hardEdge,
                         children: [
-                          for (final old in previous) IgnorePointer(child: old),
+                          for (final old in previous) IgnorePointer(
+                            child: ExcludeSemantics(child: old),
+                          ),
                           if (current != null) current,
                         ],
                       ),
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: Offset(_forward ? .12 : -.12, 0),
-                            end: Offset.zero,
-                          ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-                          child: child,
-                        ),
+                      transitionBuilder: (child, animation) => AnimatedBuilder(
+                        animation: animation,
+                        child: RepaintBoundary(child: child),
+                        builder: (context, content) {
+                          final exiting = animation.status == AnimationStatus.reverse;
+                          final direction = (_forward ? 1.0 : -1.0) * (exiting ? -1 : 1);
+                          return FractionalTranslation(
+                            translation: Offset(direction * .16 * (1 - animation.value), 0),
+                            child: Opacity(opacity: animation.value, child: content),
+                          );
+                        },
                       ),
                       child: SingleChildScrollView(
                         key: ValueKey(_page),
-                        padding: const EdgeInsets.fromLTRB(24, 28, 24, 16),
+                        // Text and form controls own their margins; graphics
+                        // enter from the actual page edge, not a padded box.
+                        padding: const EdgeInsets.only(top: 28, bottom: 16),
                         child: _content(context),
                       ),
                     ),
@@ -184,30 +193,30 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 8,
                       children: [
-                        if (widget.allowSkip && _page < _login)
-                          TextButton(
-                            onPressed: widget.onFinished,
-                            child: const Text('Skip'),
-                          ),
-                        if (_page == _login && _user == null)
-                          TextButton(
-                            onPressed: locked ? null : widget.onFinished,
-                            child: const Text('Continue as guest'),
-                          ),
-                        if (_page == _course)
-                          TextButton(
-                            onPressed: locked ? null : widget.onFinished,
-                            child: const Text('Finish later'),
-                          ),
+                        // Reserve the action row so the content viewport does
+                        // not jump when the login or course page appears.
+                        SizedBox(height: 48, child:
+                          widget.allowSkip && _page < _login
+                            ? TextButton(onPressed: widget.onFinished, child: const Text('Skip'))
+                            : _page == _login && _user == null
+                              ? TextButton(onPressed: locked ? null : widget.onFinished,
+                                  child: const Text('Continue as guest'))
+                              : _page == _course
+                                ? TextButton(onPressed: locked ? null : widget.onFinished,
+                                    child: const Text('Finish later'))
+                                : null,
+                        ),
                         Row(
                           spacing: 8,
                           children: [
-                            if (_page > 0)
-                              IconButton(
+                            SizedBox(width: 48, child: _page > 0
+                              ? IconButton(
                                 tooltip: 'Previous',
                                 onPressed: locked ? null : () => _go(_page - 1),
                                 icon: const Icon(Icons.arrow_back_rounded),
-                              ),
+                              )
+                              : null,
+                            ),
                             Expanded(
                               child: Semantics(
                                 label: 'Step ${_page + 1} of $_total',
@@ -268,16 +277,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _heading(BuildContext context, String title, String accent, String description) {
     final theme = Theme.of(context);
     final style = theme.textTheme.headlineLarge?.copyWith(height: 1.08, fontWeight: FontWeight.w800);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 10,
-      children: [
-        Text.rich(TextSpan(style: style, children: [
-          TextSpan(text: '$title\n', style: TextStyle(color: theme.colorScheme.onSurface)),
-          TextSpan(text: accent, style: TextStyle(color: theme.colorScheme.primary)),
-        ])),
-        Text(description, style: theme.textTheme.bodyLarge?.copyWith(height: 1.4)),
-      ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text.rich(TextSpan(style: style, children: [
+            TextSpan(text: '$title\n', style: TextStyle(color: theme.colorScheme.onSurface)),
+            TextSpan(text: accent, style: TextStyle(color: theme.colorScheme.primary)),
+          ])),
+          Text(description, style: theme.textTheme.bodyLarge?.copyWith(height: 1.4)),
+        ],
+      ),
     );
   }
 
@@ -302,8 +314,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           _heading(context, introFeatures[_login].title, introFeatures[_login].accent,
             introFeatures[_login].description),
           OnboardingGraphics(compact: true, features: introFeatures[_login].features),
-          if (_user == null)
-            GoogleAuthButton(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: _user == null
+            ? GoogleAuthButton(
               onBusyChanged: (busy) {
                 if (mounted) setState(() => _authBusy = busy);
               },
@@ -311,14 +325,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 if (mounted) setState(() => _user = _currentUser);
               },
             )
-          else
-            Card(child: Padding(
+            : Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(spacing: 10, children: [
                 Icon(Icons.check_circle_rounded, color: theme.colorScheme.primary),
                 Expanded(child: Text('Signed in as ${_user!.displayName ?? _user!.email ?? 'your account'}')),
               ]),
             )),
+          ),
         ],
       );
     }
@@ -336,13 +350,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           TextButton.icon(onPressed: _loadCourse, icon: const Icon(Icons.refresh),
             label: const Text('Could not load your profile. Retry'))
         else if (_draft != null)
-          IgnorePointer(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: IgnorePointer(
             ignoring: _saving,
             child: EducationFields(
               key: ValueKey(_profileUid),
               initial: _draft!,
               repo: _repo,
               onChanged: (value) => setState(() => _draft = value),
+            ),
             ),
           ),
       ],

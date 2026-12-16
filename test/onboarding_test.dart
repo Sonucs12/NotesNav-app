@@ -40,6 +40,26 @@ class _OnboardingRepo implements NotesRepository {
 }
 
 void main() {
+  testWidgets('onboarding graphics use full width and navigation stays in place', (tester) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: OnboardingScreen(onFinished: () {})));
+    await tester.pumpAndSettle();
+    final orbit = find.byKey(const ValueKey('onboarding-orbit'));
+    expect(tester.getSize(orbit).width, 360);
+    final next = tester.getCenter(find.text('Next'));
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getCenter(find.text('Next')), next);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Study material', findRichText: true), findsOneWidget);
+    expect(tester.getSize(orbit).width, 360);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('returning signed-in user sees confirmation and existing course without rewriting it', (tester) async {
     final repo = _OnboardingRepo();
     var completed = false;

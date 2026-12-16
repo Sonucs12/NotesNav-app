@@ -69,6 +69,10 @@ void main() {
     expect(sheet, findsOneWidget);
     expect(tester.getTopLeft(sheet).dy, greaterThan(top));
     await long.up(timeStamp: const Duration(milliseconds: 900));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // The exit continues smoothly rather than jumping out immediately.
+    expect(sheet, findsOneWidget);
     await tester.pumpAndSettle();
     expect(sheet, findsNothing);
     expect(tester.takeException(), isNull);

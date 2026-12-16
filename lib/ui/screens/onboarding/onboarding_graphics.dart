@@ -31,7 +31,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
   static const _turn = 2 * math.pi;
   static const _tilt = -.24;
   late final AnimationController _entrance = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 1250),
+    vsync: this, duration: const Duration(milliseconds: 850),
   );
   late final AnimationController _rotation = AnimationController.unbounded(
     vsync: this, animationBehavior: AnimationBehavior.preserve,
@@ -130,9 +130,9 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
   }
 
   double _entry(int index) {
-    final delay = index * .055;
-    final progress = ((_entrance.value - delay) / .78).clamp(0.0, 1.0).toDouble();
-    return Curves.easeInOutCubic.transform(progress);
+    final delay = index * .04;
+    final progress = ((_entrance.value - delay) / .84).clamp(0.0, 1.0).toDouble();
+    return Curves.easeOutCubic.transform(progress);
   }
 
   @override
@@ -153,6 +153,12 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
           height: math.max(width * .60, 1.0),
         );
         final count = widget.features.length;
+        final tiles = List<Widget>.generate(count, (index) => RepaintBoundary(
+          child: _FeatureTile(
+            key: ValueKey('onboarding-feature-$index'),
+            feature: widget.features[index], width: tile, height: tileHeight,
+          ),
+        ));
         final directions = [
           Offset(-width * .58, 0),
           Offset(0, -height * .65),
@@ -160,7 +166,8 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
           Offset(0, height * .65),
           Offset(-width * .46, height * .42),
         ];
-        return Center(
+        return ClipRect(
+          child: Center(
           child: Semantics(
             label: 'Feature illustration',
             hint: 'Drag around the logo to rotate the feature cards',
@@ -182,7 +189,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                     final order = List<int>.generate(count, (i) => i)
                       ..sort((a, b) => _depth(a, count).compareTo(_depth(b, count)));
                     return Stack(
-                      clipBehavior: Clip.hardEdge,
+                      clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
                           child: CustomPaint(
@@ -192,7 +199,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                         for (final i in order)
                           if (_depth(i, count) < 0)
                             _orbitTile(i, count, orbit, tile, tileHeight,
-                                directions[i % directions.length]),
+                                directions[i % directions.length], tiles[i]),
                         Positioned(
                           left: center.dx - hub / 2,
                           top: center.dy - hub / 2,
@@ -229,13 +236,14 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                         for (final i in order)
                           if (_depth(i, count) >= 0)
                             _orbitTile(i, count, orbit, tile, tileHeight,
-                                directions[i % directions.length]),
+                                directions[i % directions.length], tiles[i]),
                       ],
                     );
                   },
                 ),
               ),
             ),
+          ),
           ),
         );
       }),
@@ -248,7 +256,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
   double _depth(int index, int count) => math.sin(_theta(index, count));
 
   Widget _orbitTile(int index, int count, Rect orbit, double tile,
-      double tileHeight, Offset direction) {
+      double tileHeight, Offset direction, Widget content) {
     // Evenly spaced cards keep their order and their distance around the hub.
     final theta = _theta(index, count);
     final entry = _entry(index);
@@ -260,17 +268,17 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
     ), _tilt) + direction * (1 - entry);
     return Positioned(
       key: ValueKey('orbit-position-$index'),
-      left: position.dx - tile / 2,
-      top: position.dy - tileHeight / 2,
-      child: Opacity(
-        opacity: entry,
-        child: Transform.scale(
-          scale: scale * (.94 + .06 * entry),
-          child: Transform.rotate(
-            angle: .10 * math.cos(theta),
-            child: _FeatureTile(
-              key: ValueKey('onboarding-feature-$index'),
-              feature: widget.features[index], width: tile, height: tileHeight,
+      left: orbit.center.dx - tile / 2,
+      top: orbit.center.dy - tileHeight / 2,
+      child: Transform.translate(
+        offset: position - orbit.center,
+        child: Opacity(
+          opacity: entry,
+          child: Transform.scale(
+            scale: scale * (.94 + .06 * entry),
+            child: Transform.rotate(
+              angle: .10 * math.cos(theta),
+              child: content,
             ),
           ),
         ),
