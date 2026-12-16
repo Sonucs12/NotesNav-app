@@ -13,6 +13,7 @@ import '../widgets/education_select_sheet.dart';
 import '../widgets/course_selection_row.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/ui_spacing.dart';
 
 class CourseNotesScreen extends StatefulWidget {
   const CourseNotesScreen({
@@ -198,17 +199,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       ));
     }
 
-    return PageBody(
-      title: 'Course Material',
-      children: [
-        if (widget.userEmail != null && _profileComplete) ...[
-          AppSearchField(
-            key: ValueKey(_lastCourseKey),
-            hintText: 'Filter by subject or note title...',
-            onChanged: (v) => setState(() => _search = v),
-          ),
-          CourseSelectionRow(profile: widget.profile, onChangeTap: _openCourseEditor),
-        ],
+    final hasCourse = widget.userEmail != null && _profileComplete;
+    final results = <Widget>[
         if (widget.userEmail == null)
           SectionCard(
             icon: Icons.login,
@@ -283,6 +275,27 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
               ),
             ),
         ],
+    ];
+    return PageBody(
+      title: 'Course Material',
+      children: [
+        if (hasCourse) ...[
+          AppSearchField(
+            key: ValueKey(_lastCourseKey),
+            hintText: 'Filter by subject or note title...',
+            onChanged: (v) => setState(() => _search = v),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: UiSpacing.courseResultsGap,
+            children: [
+              CourseSelectionRow(profile: widget.profile, onChangeTap: _openCourseEditor),
+              results.first,
+            ],
+          ),
+          ...results.skip(1),
+        ] else
+          ...results,
       ],
     );
   }

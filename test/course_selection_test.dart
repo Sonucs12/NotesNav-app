@@ -6,6 +6,8 @@ import 'package:notesnav_app/ui/screens/course_notes_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 import 'package:notesnav_app/ui/widgets/course_selection_row.dart';
 import 'package:notesnav_app/ui/widgets/education_fields.dart';
+import 'package:notesnav_app/ui/widgets/section_card.dart';
+import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 class _CourseRepo implements NotesRepository {
   final requested = <String>[];
@@ -58,8 +60,11 @@ void main() {
     expect(find.text('Notes s3'), findsOneWidget);
     expect(find.text('CSE · 3rd Semester'), findsOneWidget);
     expect(find.text('Test University'), findsNothing);
-    expect(tester.getTopLeft(find.byType(CourseSelectionRow)).dy,
-      greaterThan(tester.getBottomLeft(find.byType(AppSearchField)).dy));
+    final selector = find.byType(CourseSelectionRow);
+    expect(tester.getTopLeft(selector).dy - tester.getBottomLeft(find.byType(AppSearchField)).dy,
+      UiSpacing.pageGap);
+    expect(tester.getTopLeft(find.byType(SectionCard).first).dy -
+      tester.getBottomLeft(selector).dy, UiSpacing.courseResultsGap);
     await tester.tap(find.widgetWithText(TextButton, 'Change'));
     await tester.pumpAndSettle();
     expect(find.byType(EducationFields), findsOneWidget);
