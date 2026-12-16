@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -81,7 +82,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           onBusyChanged: (busy) => _busy.value = busy, signUp: _signUp);
                         final benefits = ValueListenableBuilder<bool>(
                           valueListenable: _signUp,
-                          builder: (_, signUp, _) => _AuthBenefits(signUp: signUp),
+                          builder: (context, signUp, child) => _AuthBenefits(signUp: signUp),
                         );
                         if (constraints.maxWidth >= 760) {
                           return Row(crossAxisAlignment: CrossAxisAlignment.center,
@@ -147,7 +148,7 @@ class _AuthPanel extends StatelessWidget {
         ]),
         GoogleAuthButton(tinted: true, onBusyChanged: onBusyChanged, onSignedIn: onSignedIn),
         ValueListenableBuilder<bool>(valueListenable: signUp,
-          builder: (_, value, _) => Text(
+          builder: (context, value, child) => Text(
             value ? 'Your profile is ready the moment you sign in.' : 'One tap, no password to remember.',
             textAlign: TextAlign.center, style: text.bodySmall?.copyWith(color: _muted))),
       ]);
