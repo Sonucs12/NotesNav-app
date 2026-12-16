@@ -81,8 +81,13 @@ class _AppSearchFieldState extends State<AppSearchField> {
                   ? const SizedBox.shrink()
                   : IconButton(
                       tooltip: 'Clear',
-                      constraints: compact ? const BoxConstraints(minWidth: 40, minHeight: 40) : null,
-                      padding: compact ? EdgeInsets.zero : null,
+                      style: compact ? IconButton.styleFrom(
+                        minimumSize: const Size.square(40),
+                        maximumSize: const Size.square(40),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.standard,
+                      ) : null,
                       icon: const Icon(Icons.close, size: 20),
                       onPressed: () {
                         _controller.clear();
