@@ -68,7 +68,7 @@ class _OnboardingGateState extends State<OnboardingGate> {
     }
     if (_completed!) return widget.child;
     return widget.tourBuilder?.call(_finish) ?? OnboardingScreen(
-      onFinished: _finish, graphicsOnly: _returningUser,
+      onFinished: _finish, allowSkip: _returningUser,
     );
   }
 }

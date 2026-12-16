@@ -1,4 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/models/note_models.dart';
+import 'package:notesnav_app/services/notes_repository.dart';
+import 'package:notesnav_app/ui/widgets/education_fields.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/screens/onboarding/onboarding_gate.dart';
 import 'package:notesnav_app/ui/screens/onboarding/onboarding_screen.dart';
@@ -6,7 +10,73 @@ import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/notesnav_logo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _SignedInUser extends Fake implements User {
+  @override
+  String get uid => 'student';
+  @override
+  String? get displayName => 'Test Student';
+  @override
+  String? get email => 'student@example.test';
+}
+
+class _OnboardingRepo implements NotesRepository {
+  int saves = 0;
+  @override
+  Future<UserProfileData> getUserProfile(String userId, {bool refresh = false}) async =>
+      const UserProfileData(university: 'Test University', branch: 'CSE', semester: '3rd Semester');
+  @override
+  Future<List<HierarchyItem>> getUniversities({bool refresh = false}) async =>
+      const [HierarchyItem(id: 'uni', name: 'Test University')];
+  @override
+  Future<List<HierarchyItem>> getBranches(String universityId, {bool refresh = false}) async =>
+      const [HierarchyItem(id: 'branch', name: 'CSE')];
+  @override
+  Future<List<HierarchyItem>> getSemesters(String branchId, {bool refresh = false}) async =>
+      const [HierarchyItem(id: 'sem', name: '3rd Semester')];
+  @override
+  Future<void> updateUserEducation(String userId, UserProfileData profile) async { saves++; }
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  testWidgets('returning signed-in user sees confirmation and existing course without rewriting it', (tester) async {
+    final repo = _OnboardingRepo();
+    var completed = false;
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!),
+      home: OnboardingScreen(
+        allowSkip: true, currentUser: () => _SignedInUser(), repository: repo,
+        onFinished: () => completed = true,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(completed, isFalse);
+    expect(find.text('Signed in as Test Student'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsWidgets);
+    expect(find.text('Continue with Google'), findsNothing);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EducationFields), findsOneWidget);
+    expect(find.text('Test University'), findsOneWidget);
+    expect(find.text('CSE'), findsOneWidget);
+    expect(find.text('3rd Semester'), findsOneWidget);
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    expect(completed, isTrue);
+    expect(repo.saves, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('tour is full screen, progresses and goes back without a header', (tester) async {
     tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;
@@ -77,7 +147,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Finish tour'), findsNothing);
   });
-  testWidgets('new installed build replays graphics once without account setup', (tester) async {
+  testWidgets('new installed build offers full onboarding once and optional skip', (tester) async {
     SharedPreferences.setMockInitialValues({
       onboardingPreferenceKey: onboardingRevision,
       onboardingBuildPreferenceKey: 79,
@@ -104,7 +174,9 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.textContaining('Even offline', findRichText: true), findsOneWidget);
-    await tester.tap(find.text('Finish'));
+    expect(find.text('Next'), findsOneWidget);
+    expect(find.text('Finish'), findsNothing);
+    await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
@@ -124,13 +196,13 @@ void main() {
     expect(prefs.getInt(onboardingBuildPreferenceKey), 81);
   });
 
-  testWidgets('legacy completed onboarding migrates to build-based graphics only', (tester) async {
+  testWidgets('legacy completed onboarding offers optional skip on a new build', (tester) async {
     SharedPreferences.setMockInitialValues({onboardingPreferenceKey: onboardingRevision});
     await tester.pumpWidget(MaterialApp(home: OnboardingGate(
       buildNumber: 80, child: const Scaffold(body: Text('Home')),
     )));
     await tester.pumpAndSettle();
-    expect(tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).graphicsOnly, isTrue);
+    expect(tester.widget<OnboardingScreen>(find.byType(OnboardingScreen)).allowSkip, isTrue);
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);

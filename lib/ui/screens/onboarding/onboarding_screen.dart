@@ -12,10 +12,18 @@ import 'intro_features.dart';
 
 /// Header-free onboarding with animated page changes and real shared controls.
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.onFinished, this.graphicsOnly = false});
+  const OnboardingScreen({
+    super.key,
+    required this.onFinished,
+    this.allowSkip = false,
+    this.currentUser,
+    this.repository,
+  });
   final VoidCallback onFinished;
-  /// Returning users see the feature tour without repeating account setup.
-  final bool graphicsOnly;
+  /// Returning users may explicitly skip, but Next always visits all six pages.
+  final bool allowSkip;
+  final User? Function()? currentUser;
+  final NotesRepository? repository;
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -24,7 +32,7 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _login = 4;
   static const _course = 5;
-  int get _total => widget.graphicsOnly ? _login : 6;
+  static const _total = 6;
   bool get _lastPage => _page == _total - 1;
   int _page = 0;
   bool _forward = true;
@@ -34,7 +42,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _profileFailed = false;
   User? _user;
   NotesRepository? _repository;
-  NotesRepository get _repo => _repository ??= NotesRepository();
+  NotesRepository get _repo => _repository ??= widget.repository ?? NotesRepository();
+  User? get _currentUser => widget.currentUser != null
+      ? widget.currentUser!() : FirebaseAuth.instance.currentUser;
   String? _profileUid;
   UserProfileData? _initial;
   UserProfileData? _draft;
@@ -47,12 +57,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _next() {
-    if (widget.graphicsOnly && _lastPage) {
-      widget.onFinished();
-      return;
-    }
     if (_page < _login) {
-      if (_page == _login - 1) _user = FirebaseAuth.instance.currentUser;
+      if (_page == _login - 1) _user = _currentUser;
       _go(_page + 1);
     } else if (_page == _login && _user != null) {
       _go(_course);
@@ -63,7 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _loadCourse() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _currentUser?.uid;
     if (uid == null) {
       _user = null;
       _go(_login);
@@ -77,8 +83,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     try {
       final profile = await _repo.getUserProfile(uid);
       if (!mounted || _profileUid != uid) return;
-      if (FirebaseAuth.instance.currentUser?.uid != uid) {
-        _user = FirebaseAuth.instance.currentUser;
+      if (_currentUser?.uid != uid) {
+        _user = _currentUser;
         _go(_login);
         return;
       }
@@ -97,9 +103,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _finishCourse() async {
     if (!_courseComplete || _initial == null || _saving) return;
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final uid = _currentUser?.uid;
     if (uid == null || uid != _profileUid) {
-      _user = FirebaseAuth.instance.currentUser;
+      _user = _currentUser;
       _go(_login);
       return;
     }
@@ -178,7 +184,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       spacing: 8,
                       children: [
-                        if (widget.graphicsOnly)
+                        if (widget.allowSkip && _page < _login)
                           TextButton(
                             onPressed: widget.onFinished,
                             child: const Text('Skip'),
@@ -302,7 +308,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 if (mounted) setState(() => _authBusy = busy);
               },
               onSignedIn: (_) {
-                if (mounted) setState(() => _user = FirebaseAuth.instance.currentUser);
+                if (mounted) setState(() => _user = _currentUser);
               },
             )
           else

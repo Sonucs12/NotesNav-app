@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
+import '../widgets/settings_detail_row.dart';
 import '../widgets/ui_spacing.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -58,7 +59,7 @@ class DashboardScreen extends StatelessWidget {
                 backgroundColor: theme.colorScheme.primaryContainer,
                 child: Icon(Icons.search, color: theme.colorScheme.onPrimaryContainer),
               ),
-              title: const Text('Quick Search Notes & PYQs'),
+              title: Text('Quick Search Notes & PYQs', style: settingsDetailTitleStyle(context)),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenQuickSearch,
             ),
@@ -71,7 +72,7 @@ class DashboardScreen extends StatelessWidget {
                   backgroundColor: theme.colorScheme.primaryContainer,
                   child: Icon(Icons.auto_awesome_outlined, color: theme.colorScheme.onPrimaryContainer),
                 ),
-                title: const Text('Generate Notes & PDFs'),
+                title: Text('Generate Notes & PDFs', style: settingsDetailTitleStyle(context)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: onOpenPdfStudio,
               ),
@@ -83,7 +84,7 @@ class DashboardScreen extends StatelessWidget {
                 backgroundColor: theme.colorScheme.secondaryContainer,
                 child: Icon(Icons.emoji_events_outlined, color: theme.colorScheme.onSecondaryContainer),
               ),
-              title: const Text('Quizzes & Practice Tests'),
+              title: Text('Quizzes & Practice Tests', style: settingsDetailTitleStyle(context)),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenQuizzes,
             ),
@@ -95,7 +96,7 @@ class DashboardScreen extends StatelessWidget {
                 backgroundColor: theme.colorScheme.tertiaryContainer,
                 child: Icon(Icons.description_outlined, color: theme.colorScheme.onTertiaryContainer),
               ),
-              title: const Text('My Notes'),
+              title: Text('My Notes', style: settingsDetailTitleStyle(context)),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenMyNotes,
             ),
@@ -107,7 +108,7 @@ class DashboardScreen extends StatelessWidget {
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 child: const Icon(Icons.library_books_outlined),
               ),
-              title: Text('Offline Library ($offlineCount)'),
+              title: Text('Offline Library ($offlineCount)', style: settingsDetailTitleStyle(context)),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenOffline,
             ),
@@ -119,7 +120,7 @@ class DashboardScreen extends StatelessWidget {
                 backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 child: const Icon(Icons.person_outline),
               ),
-              title: const Text('Profile'),
+              title: Text('Profile', style: settingsDetailTitleStyle(context)),
               trailing: const Icon(Icons.chevron_right),
               onTap: onOpenProfile,
             ),
