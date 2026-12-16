@@ -63,8 +63,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final results = await (widget.repo.getQuizzes(), _attemptService.getAttempts()).wait;
-      final (list, attempts) = results;
+      final list = await widget.repo.getQuizzes();
+      final attempts = await _attemptService.getAttempts();
       if (mounted) {
         setState(() {
           _quizzes = list;

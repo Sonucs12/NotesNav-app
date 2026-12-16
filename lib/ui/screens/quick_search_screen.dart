@@ -249,10 +249,12 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               initialText: _search.value,
               onChanged: (v) => _search.value = v,
             ),
-            _QuickResults(
-              notes: _notes, loading: _loadingNotes, kind: _kindFilter,
-              search: _search, buildTile: _buildTile,
-            ),
+            SectionCardRows(children: [
+              _QuickResults(
+                notes: _notes, loading: _loadingNotes, kind: _kindFilter,
+                search: _search, buildTile: _buildTile,
+              ),
+            ]),
           ],
         ),
         ]),
@@ -345,12 +347,21 @@ class _QuickResultsState extends State<_QuickResults> {
       final list = selected == 'pyq' ? _filteredPyqs : _filteredNotes;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: UiSpacing.cardGap, children: [
-        NotesPyqTabs(selected: selected, notesCount: _notes.length, pyqsCount: _pyqs.length,
-          onChanged: (value) => widget.kind.value = value),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+          child: NotesPyqTabs(selected: selected, notesCount: _notes.length, pyqsCount: _pyqs.length,
+            onChanged: (value) => widget.kind.value = value),
+        ),
         if (widget.loading)
-          const SkeletonSectionList()
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+            child: SkeletonSectionList(),
+          )
         else if (list.isEmpty)
-          const EmptyState(Icons.description_outlined, 'No PDFs found for this filter.')
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+            child: EmptyState(Icons.description_outlined, 'No PDFs found for this filter.'),
+          )
         else
           SectionCardRows(children: list.map(widget.buildTile).toList()),
       ]);

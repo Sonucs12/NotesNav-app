@@ -3,8 +3,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 import 'package:notesnav_app/ui/widgets/app_select.dart';
+import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
+import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  testWidgets('compact search matches filter action height even with clear icon', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.light),
+      home: Scaffold(body: Row(spacing: 8, children: [
+        Expanded(child: AppSearchField(hintText: 'Search', compact: true, onChanged: (_) {})),
+        SizedBox.square(dimension: UiSpacing.compactSearchHeight,
+          child: IconButton.filledTonal(onPressed: () {}, icon: const Icon(Icons.tune))),
+      ]))));
+    final field = find.byType(AppSearchField);
+    expect(tester.getSize(field).height, closeTo(UiSpacing.compactSearchHeight, 1));
+    await tester.enterText(find.byType(TextField), 'test');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field).height, closeTo(UiSpacing.compactSearchHeight, 1));
+    expect(find.byTooltip('Clear'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reselecting a tab does not notify listeners', (tester) async {
+    var changes = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSegmentedTabs<String>(
+      selected: 'all',
+      items: const [AppTabItem(value: 'all', label: 'All'), AppTabItem(value: 'history', label: 'History')],
+      onChanged: (_) => changes++,
+    ))));
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+    expect(changes, 0);
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(changes, 1);
+  });
+
   testWidgets('search uses the card-family fill and clears the query', (tester) async {
     String query = '';
     final theme = appTheme(Brightness.dark);
