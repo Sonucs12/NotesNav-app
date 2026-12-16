@@ -22,10 +22,14 @@ class DashboardScreen extends StatelessWidget {
     showTitle: false,
     children: [
       _WelcomeCard(name: name),
-      _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
-        accent: Theme.of(context).colorScheme.primary, onTap: onOpenMyNotes),
-      _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
-        accent: Theme.of(context).colorScheme.tertiary, onTap: onOpenQuizzes),
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: UiSpacing.dashboardShortcutGap, children: [
+          _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
+            accent: Theme.of(context).colorScheme.primary, onTap: onOpenMyNotes),
+          _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
+            accent: Theme.of(context).colorScheme.tertiary, onTap: onOpenQuizzes),
+        ],
+      ),
     ],
   );
 }
@@ -53,14 +57,62 @@ class _WelcomeCard extends StatelessWidget {
           children: [
             Text('Welcome,', style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant)),
-            Text(name, style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface),
-              maxLines: 2, overflow: TextOverflow.ellipsis),
+            _WelcomeName(key: ValueKey(name), name: name),
             const OnboardingGraphics(features: _features, compact: true),
           ],
         ),
       ),
     );
+  }
+}
+
+/// Only the name is animated. Its final layout is reserved from the first
+/// frame, and unchanged profile data cannot restart this entrance.
+class _WelcomeName extends StatefulWidget {
+  const _WelcomeName({super.key, required this.name});
+  final String name;
+
+  @override
+  State<_WelcomeName> createState() => _WelcomeNameState();
+}
+
+class _WelcomeNameState extends State<_WelcomeName> with SingleTickerProviderStateMixin {
+  late final _entrance = AnimationController(vsync: this,
+    duration: const Duration(milliseconds: 520));
+  late final _curve = CurvedAnimation(parent: _entrance, curve: Curves.easeOutCubic);
+  late final _slide = Tween(begin: const Offset(0, -.65), end: Offset.zero).animate(_curve);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _entrance.value = 1;
+    } else if (!_started) {
+      _entrance.forward();
+    }
+    _started = true;
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return RepaintBoundary(child: ClipRect(
+      child: FadeTransition(opacity: _curve,
+        child: SlideTransition(position: _slide,
+          child: Text(widget.name, style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface),
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    ));
   }
 }
 

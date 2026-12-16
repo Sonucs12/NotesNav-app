@@ -63,7 +63,7 @@ class ProfileScreen extends StatelessWidget {
         title: 'Profile',
         children: [
           SectionCard(
-            icon: Icons.person_outline,
+            icon: Icons.person,
             title: 'NotesNav Account',
             children: [
               const Text(
@@ -117,9 +117,9 @@ class ProfileScreen extends StatelessWidget {
                   ],
                 ),
                 Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                _ProfileFieldRow(icon: Icons.school_outlined, label: 'University', value: p.university),
-                _ProfileFieldRow(icon: Icons.menu_book_outlined, label: 'Branch', value: p.branch),
-                _ProfileFieldRow(icon: Icons.layers_outlined, label: 'Semester', value: p.semester),
+                _ProfileFieldRow(icon: Icons.school, label: 'University', value: p.university),
+                _ProfileFieldRow(icon: Icons.menu_book, label: 'Branch', value: p.branch),
+                _ProfileFieldRow(icon: Icons.layers, label: 'Semester', value: p.semester),
                 FilledButton(
                   onPressed: () => _openEditor(context),
                   child: const Text('Edit profile'),

@@ -6,6 +6,25 @@ import 'package:notesnav_app/ui/widgets/profile_shortcuts.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 
 void main() {
+  testWidgets('only shortcut gap is reduced and name entrance settles', (tester) async {
+    Widget screen() => MaterialApp(theme: appTheme(Brightness.light),
+      home: Scaffold(body: DashboardScreen(name: 'Student',
+        onOpenMyNotes: () {}, onOpenQuizzes: () {})));
+    await tester.pumpWidget(screen());
+    final name = find.text('Student');
+    final slide = find.ancestor(of: name, matching: find.byType(SlideTransition)).first;
+    expect(tester.widget<SlideTransition>(slide).position.value.dy, lessThan(0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
+    final cards = find.byType(Card);
+    expect(cards, findsNWidgets(3));
+    expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
+    expect(tester.getTopLeft(cards.at(2)).dy - tester.getBottomLeft(cards.at(1)).dy, 6);
+    await tester.pumpWidget(screen());
+    expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
+  });
+
+
   for (final brightness in Brightness.values) {
     testWidgets('dashboard welcome and student shortcuts in ${brightness.name}', (tester) async {
       var notes = 0;

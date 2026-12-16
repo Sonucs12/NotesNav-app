@@ -3,8 +3,6 @@ package com.example.notesnav_app
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -35,10 +33,8 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
-                        "isMetered" -> result.success(isMetered())
                         "startDownload" -> result.success(startDownload(
-                            call.argument<String>("url") ?: error("Missing URL"),
-                            call.argument<Boolean>("mobileData") == true
+                            call.argument<String>("url") ?: error("Missing URL")
                         ))
                         "existingDownload" -> result.success(existingDownload(call.arguments as String))
                         "downloadState" -> result.success(downloadState((call.arguments as Number).toLong()))
@@ -73,14 +69,6 @@ class MainActivity : FlutterActivity() {
 
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
-    private fun isMetered(): Boolean {
-        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = manager.activeNetwork ?: return true
-        val caps = manager.getNetworkCapabilities(active) ?: return true
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-            manager.isActiveNetworkMetered
-    }
-
     private fun updateFile(): File {
         val root = getExternalFilesDir(null) ?: error("Update storage unavailable")
         val dir = File(root, "updates")
@@ -109,7 +97,7 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
-    private fun startDownload(url: String, mobileData: Boolean): Long {
+    private fun startDownload(url: String): Long {
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.host == "github.com") { "Invalid update URL" }
         existingDownload(url)?.let { return it }
@@ -132,10 +120,7 @@ class MainActivity : FlutterActivity() {
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(this, null, "updates/NotesNav.apk")
-        if (!mobileData) {
-            request.setAllowedOverMetered(false)
-            request.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-        }
+        request.setAllowedOverMetered(true)
         return manager.enqueue(request)
     }
 

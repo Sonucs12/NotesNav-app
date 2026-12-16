@@ -24,16 +24,16 @@ class ProfileShortcuts extends StatelessWidget {
       (title: 'Quick Search Notes & PYQs', icon: Icons.search,
         background: c.primaryContainer, foreground: c.onPrimaryContainer, action: onOpenQuickSearch),
       if (onOpenPdfStudio != null)
-        (title: 'Generate Notes & PDFs', icon: Icons.auto_awesome_outlined,
+        (title: 'Generate Notes & PDFs', icon: Icons.auto_awesome,
           background: c.primaryContainer, foreground: c.onPrimaryContainer, action: onOpenPdfStudio!),
-      (title: 'Quizzes & Practice Tests', icon: Icons.emoji_events_outlined,
+      (title: 'Quizzes & Practice Tests', icon: Icons.emoji_events,
         background: c.secondaryContainer, foreground: c.onSecondaryContainer, action: onOpenQuizzes),
-      (title: 'My Notes', icon: Icons.description_outlined,
+      (title: 'My Notes', icon: Icons.description,
         background: c.tertiaryContainer, foreground: c.onTertiaryContainer, action: onOpenMyNotes),
-      (title: 'Offline Library ($offlineCount)', icon: Icons.library_books_outlined,
+      (title: 'Offline Library ($offlineCount)', icon: Icons.library_books,
         background: c.surfaceContainerHighest, foreground: c.onSurface, action: onOpenOffline),
     ];
-    return SectionCard(icon: Icons.dashboard_outlined, title: 'Your Dashboard',
+    return SectionCard(icon: Icons.dashboard, title: 'Your Dashboard',
       children: [SectionCardRows(children: [
         for (final row in rows)
           ListTile(

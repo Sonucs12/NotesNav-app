@@ -2,14 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class AppSettings {
-  const AppSettings({this.theme = 'system', this.mobileDataForUpdates = false});
+  const AppSettings({this.theme = 'system', this.autoDownloadUpdates = false});
 
   final String theme;
-  final bool mobileDataForUpdates;
+  final bool autoDownloadUpdates;
 
-  AppSettings copyWith({String? theme, bool? mobileDataForUpdates}) => AppSettings(
+  AppSettings copyWith({String? theme, bool? autoDownloadUpdates}) => AppSettings(
     theme: theme ?? this.theme,
-    mobileDataForUpdates: mobileDataForUpdates ?? this.mobileDataForUpdates,
+    autoDownloadUpdates: autoDownloadUpdates ?? this.autoDownloadUpdates,
   );
 }
 
@@ -17,27 +17,32 @@ class SettingsController extends ValueNotifier<AppSettings> {
   SettingsController() : super(const AppSettings());
 
   static const _themeKey = 'notesnav_theme';
-  static const _updateDataKey = 'notesnav_update_mobile_data';
+  static const _autoDownloadKey = 'notesnav_auto_download_updates';
 
-  Future<void> load() async {
+  Future<void>? _loading;
+  Future<void> load() => _loading ??= _load();
+
+  Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     value = value.copyWith(
       theme: prefs.getString(_themeKey),
-      mobileDataForUpdates: prefs.getBool(_updateDataKey),
+      autoDownloadUpdates: prefs.getBool(_autoDownloadKey),
     );
   }
 
   Future<void> setTheme(String theme) async {
+    await load();
     if (value.theme == theme) return;
     value = value.copyWith(theme: theme);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_themeKey, theme);
   }
 
-  Future<void> setMobileDataForUpdates(bool allowed) async {
-    if (value.mobileDataForUpdates == allowed) return;
-    value = value.copyWith(mobileDataForUpdates: allowed);
+  Future<void> setAutoDownloadUpdates(bool allowed) async {
+    await load();
+    if (value.autoDownloadUpdates == allowed) return;
+    value = value.copyWith(autoDownloadUpdates: allowed);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_updateDataKey, allowed);
+    await prefs.setBool(_autoDownloadKey, allowed);
   }
 }

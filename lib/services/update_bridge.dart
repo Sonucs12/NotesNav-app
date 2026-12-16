@@ -6,15 +6,9 @@ import 'package:flutter/services.dart';
 class UpdateBridge {
   static const _channel = MethodChannel('notesnav/update');
 
-  static Future<bool> isMetered() async {
-    if (!Platform.isAndroid) return true;
-    return await _channel.invokeMethod<bool>('isMetered') ?? true;
-  }
-
-  static Future<int> startDownload(String url, {required bool mobileData}) async {
+  static Future<int> startDownload(String url) async {
     final id = await _channel.invokeMethod<int>('startDownload', {
       'url': url,
-      'mobileData': mobileData,
     });
     if (id == null) throw const FileSystemException('Could not start download.');
     return id;

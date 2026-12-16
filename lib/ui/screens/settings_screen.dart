@@ -65,25 +65,6 @@ class SettingsScreen extends StatelessWidget {
             );
           },
         ),
-        ListenableBuilder(
-          listenable: settings,
-          builder: (context, _) {
-            return SectionCard(
-              icon: Icons.data_usage_outlined,
-              title: 'Data use',
-              children: [
-                SettingsDetailRow(
-                  title: 'Mobile data for updates',
-                  subtitle: 'Download app updates without asking.',
-                  trailing: Switch(
-                    value: settings.value.mobileDataForUpdates,
-                    onChanged: settings.setMobileDataForUpdates,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
         OfflineStorageCard(
           key: ObjectKey(offlineService),
           service: offlineService,
@@ -120,7 +101,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        UpdateCard(updates: updates),
+        UpdateCard(updates: updates, settings: settings),
       ],
     );
   }

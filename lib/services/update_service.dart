@@ -123,20 +123,18 @@ Future<File?> cachedUpdate(UpdateInfo update) async {
   }
 }
 
-/// Android owns the network request, respecting metered-data consent.
+/// Android owns the network request on any available internet connection.
 Future<File> downloadUpdate(
   UpdateInfo update,
-  void Function(DownloadProgress) onProgress, {
-  required bool mobileData,
-}) async {
+  void Function(DownloadProgress) onProgress,
+) async {
   final cached = await cachedUpdate(update);
   if (cached != null) return cached;
-  final id = await UpdateBridge.startDownload(update.url.toString(), mobileData: mobileData);
+  final id = await UpdateBridge.startDownload(update.url.toString());
   return _monitorDownload(update, id, onProgress);
 }
 
-/// Reattach to a system-owned download without enqueueing a new request or
-/// changing the metered-data permission granted when it was started.
+/// Reattach to a system-owned download without enqueueing a new request.
 Future<File?> resumeUpdate(
   UpdateInfo update,
   void Function(DownloadProgress) onProgress,

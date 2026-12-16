@@ -3,60 +3,16 @@ import 'package:flutter/material.dart';
 import '../../core/utils/file_size.dart';
 
 import '../../controllers/update_controller.dart';
+import '../../controllers/settings_controller.dart';
 import '../../services/update_service.dart';
 import 'section_card.dart';
 import 'messages.dart';
+import 'settings_detail_row.dart';
 
 class UpdateCard extends StatelessWidget {
-  const UpdateCard({super.key, required this.updates});
+  const UpdateCard({super.key, required this.updates, required this.settings});
   final UpdateController updates;
-
-  Future<UpdateDataConsent> _confirm(BuildContext context, UpdateInfo update) async {
-    if (!context.mounted) return UpdateDataConsent.cancel;
-    var always = false;
-    return await showDialog<UpdateDataConsent>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          scrollable: true,
-          title: const Row(
-            spacing: 10,
-            children: [
-              Icon(Icons.data_usage_outlined),
-              Expanded(child: Text('Download using mobile data?')),
-            ],
-          ),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              Text(update.size > 0
-                  ? 'This update is ${formatMegabytes(update.size)} MB and may use your data plan.'
-                  : 'This update may use your data plan.'),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Always allow app updates using mobile data'),
-                value: always,
-                onChanged: (value) => setState(() => always = value ?? false),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, UpdateDataConsent.cancel),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context,
-                  always ? UpdateDataConsent.always : UpdateDataConsent.once),
-              child: const Text('Download now'),
-            ),
-          ],
-        ),
-      ),
-    ) ?? UpdateDataConsent.cancel;
-  }
+  final SettingsController settings;
 
   Future<void> _run(BuildContext context, Future<void> Function() action) async {
     await action();
@@ -67,7 +23,18 @@ class UpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: updates,
-    builder: (context, _) {
+    child: ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => SettingsDetailRow(
+        title: 'Auto download updates',
+        subtitle: 'Download on launch using Wi-Fi or mobile data.',
+        trailing: Switch(
+          value: settings.value.autoDownloadUpdates,
+          onChanged: settings.setAutoDownloadUpdates,
+        ),
+      ),
+    ),
+    builder: (context, autoDownload) {
       final next = updates.update;
       final downloading = updates.status == UpdateStatus.downloading;
       final downloaded = updates.hasDownloadedUpdate;
@@ -84,6 +51,7 @@ class UpdateCard extends StatelessWidget {
         icon: Icons.system_update_outlined,
         title: next == null ? 'App update' : 'Update available',
         children: [
+          autoDownload!,
           Text(appBuild == 0 ? 'This is a local build.'
               : next == null ? 'Installed: build $appBuild'
               : 'Build ${next.build} is ready'
@@ -96,7 +64,7 @@ class UpdateCard extends StatelessWidget {
             const Text('Download complete. Ready to install.'),
           if (downloading) ...[
             Text(dp?.waitingForNetwork == true
-                ? 'Waiting for an allowed network…'
+                ? 'Waiting for internet…'
                 : 'Downloading in background. You can leave this screen.'),
             LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)
@@ -108,7 +76,6 @@ class UpdateCard extends StatelessWidget {
           if (next != null)
             FilledButton.icon(
               onPressed: updates.busy ? null : () => _run(context, () => updates.install(
-                confirmMobileData: (update) => _confirm(context, update),
                 downloadOnly: !downloaded,
               )),
               icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),

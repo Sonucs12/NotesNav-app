@@ -76,13 +76,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_updates.check(quiet: true));
+    unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
     _loadOffline();
     // Firebase sends the initial session and later sign-in/sign-out changes.
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       unawaited(_syncAccount(user));
     });
+  }
+
+  Future<void> _checkStartupUpdate() async {
+    await widget.settings.load();
+    if (mounted) await _updates.check(quiet: true);
   }
 
   @override

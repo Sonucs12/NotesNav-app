@@ -12,12 +12,11 @@ void main() {
   late File apk;
   late SettingsController settings;
   late UpdateController updates;
-  late int downloads, prompts, installs;
-  late bool permission, metered, cached, lookupFails, pending;
+  late int downloads, installs;
+  late bool permission, online, cached, lookupFails, pending;
   late UpdateInfo? latest;
   late int lookups;
   late int? downloadedBuild;
-  late List<bool> allowed;
   final info = UpdateInfo(99, Uri.https('github.com', '/test'), 4, null);
 
   setUp(() async {
@@ -25,15 +24,14 @@ void main() {
     dir = await Directory.systemTemp.createTemp('notesnav-update');
     apk = await File('${dir.path}/NotesNav.apk').writeAsString('test');
     settings = SettingsController();
-    downloads = prompts = installs = 0;
+    downloads = installs = 0;
     permission = cached = lookupFails = pending = false;
     latest = info;
     lookups = 0;
     downloadedBuild = null;
-    metered = true;
-    allowed = [];
+    online = true;
     updates = UpdateController(settings,
-      isMetered: () async => metered,
+      onlineCheck: () async => online,
       updatesEnabled: true,
       updateLookup: () async {
         lookups++;
@@ -46,10 +44,9 @@ void main() {
         progress(const DownloadProgress(receivedBytes: 2, totalBytes: 4, progress: .5));
         return apk;
       },
-      downloader: (release, progress, {required mobileData}) async {
+      downloader: (release, progress) async {
         downloadedBuild = release.build;
         downloads++;
-        allowed.add(mobileData);
         return apk;
       },
       apkInstaller: (_) async {
@@ -63,19 +60,15 @@ void main() {
     settings.dispose();
     await dir.delete(recursive: true);
   });
-  Future<UpdateDataConsent> once(UpdateInfo _) async {
-    prompts++;
-    return UpdateDataConsent.once;
-  }
   test('Update now refreshes the release before downloading', () async {
     latest = UpdateInfo(100, Uri.https('github.com', '/new'), 4, null);
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(lookups, 1);
     expect(downloadedBuild, 100);
   });
   test('failed refresh never downloads the stale release and emits one friendly notice', () async {
     lookupFails = true;
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(downloads, 0);
     expect(updates.message, isNull);
     expect(updates.takeNotice(), contains('internet connection'));
@@ -83,7 +76,7 @@ void main() {
   });
   test('already current does not download', () async {
     latest = null;
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(downloads, 0);
     expect(updates.status, UpdateStatus.current);
   });
@@ -100,52 +93,76 @@ void main() {
     await updates.check(quiet: true);
     expect(updates.takeNotice(), isNull);
   });
-  test('cancel does not download', () async {
-    await updates.install(confirmMobileData: (_) async => UpdateDataConsent.cancel);
-    expect(downloads, 0);
-    expect(updates.status, UpdateStatus.available);
-  });
   test('permission retry reuses downloaded APK without fake progress', () async {
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(updates.status, UpdateStatus.permissionRequired);
     expect(updates.hasDownloadedUpdate, isTrue);
-    expect(settings.value.mobileDataForUpdates, isFalse);
+    expect(settings.value.autoDownloadUpdates, isFalse);
     permission = true;
     final states = <UpdateStatus>[];
     updates.addListener(() => states.add(updates.status));
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(downloads, 1);
-    expect(prompts, 1);
     expect(installs, 2);
     expect(states, isNot(contains(UpdateStatus.downloading)));
     expect(updates.status, UpdateStatus.readyToInstall);
   });
-  test('always allow persists and passes network permission', () async {
-    await updates.install(confirmMobileData: (_) async => UpdateDataConsent.always);
-    expect(allowed, [true]);
+  test('auto download is opt-in and ignores legacy mobile data preference', () async {
+    SharedPreferences.setMockInitialValues({'notesnav_update_mobile_data': true});
+    await settings.load();
+    expect(settings.value.autoDownloadUpdates, isFalse);
+    await settings.setAutoDownloadUpdates(true);
     final restored = SettingsController();
     await restored.load();
-    expect(restored.value.mobileDataForUpdates, isTrue);
+    expect(restored.value.autoDownloadUpdates, isTrue);
     restored.dispose();
   });
-  test('verified cache skips data consent', () async {
-    cached = true;
-    await updates.install(confirmMobileData: once);
+  test('launch downloads once when enabled without opening installer', () async {
+    await settings.setAutoDownloadUpdates(true);
+    await updates.check(quiet: true);
+    expect(lookups, 1);
+    expect(downloads, 1);
+    expect(installs, 0);
+    expect(updates.status, UpdateStatus.readyToInstall);
+    await updates.check(quiet: true);
+    expect(downloads, 1);
+    await updates.install();
+    expect(downloads, 1);
+    expect(installs, 1);
+  });
+  test('launch with auto download disabled only checks', () async {
+    await updates.check(quiet: true);
     expect(downloads, 0);
-    expect(prompts, 0);
+    expect(updates.status, UpdateStatus.available);
+  });
+  test('offline launch and manual check do not request release', () async {
+    online = false;
+    await settings.setAutoDownloadUpdates(true);
+    await updates.check(quiet: true);
+    expect(lookups, 0);
+    expect(downloads, 0);
+    expect(updates.takeNotice(), isNull);
+    await updates.check();
+    expect(lookups, 0);
+    expect(updates.takeNotice(), 'No internet connection.');
+  });
+  test('verified cache skips download', () async {
+    cached = true;
+    await updates.install();
+    expect(downloads, 0);
     expect(installs, 1);
   });
   test('background download finishes without opening installer', () async {
-    await updates.install(confirmMobileData: once, downloadOnly: true);
+    await updates.install(downloadOnly: true);
     expect(downloads, 1);
     expect(installs, 0);
     expect(updates.status, UpdateStatus.readyToInstall);
     permission = true;
-    await updates.install(confirmMobileData: once);
+    await updates.install();
     expect(downloads, 1);
     expect(installs, 1);
   });
-  test('startup resumes existing native download without prompt or install', () async {
+  test('startup resumes existing native download without starting another download or install', () async {
     pending = true;
     final states = <UpdateStatus>[];
     updates.addListener(() => states.add(updates.status));
@@ -154,21 +171,13 @@ void main() {
     expect(updates.hasDownloadedUpdate, isTrue);
     expect(updates.status, UpdateStatus.readyToInstall);
     expect(downloads, 0);
-    expect(prompts, 0);
     expect(installs, 0);
   });
-  test('install recovers a pending download without asking for data again', () async {
+  test('install recovers a pending download without downloading again', () async {
     pending = true;
-    await updates.install(confirmMobileData: once, downloadOnly: true);
+    await updates.install(downloadOnly: true);
     expect(updates.hasDownloadedUpdate, isTrue);
     expect(downloads, 0);
-    expect(prompts, 0);
     expect(installs, 0);
-  });
-  test('unmetered download does not prompt', () async {
-    metered = false;
-    await updates.install(confirmMobileData: once);
-    expect(prompts, 0);
-    expect(allowed, [false]);
   });
 }

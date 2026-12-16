@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/app_errors.dart';
 import '../services/update_bridge.dart';
+import '../services/network_monitor.dart';
 import '../services/update_service.dart';
 import 'settings_controller.dart';
 
@@ -12,28 +13,25 @@ enum UpdateStatus {
   permissionRequired, readyToInstall, failed,
 }
 
-enum UpdateDataConsent { cancel, once, always }
-
 typedef UpdateResumer = Future<File?> Function(
   UpdateInfo update, void Function(DownloadProgress) onProgress,
 );
 
 typedef UpdateDownloader = Future<File> Function(
   UpdateInfo update, void Function(DownloadProgress) onProgress,
-  {required bool mobileData}
 );
 
 class UpdateController extends ChangeNotifier {
   UpdateController(
     this._settings, {
-    Future<bool> Function()? isMetered,
+    Future<bool?> Function()? onlineCheck,
     Future<UpdateInfo?> Function()? updateLookup,
     bool? updatesEnabled,
     UpdateDownloader? downloader,
     Future<File?> Function(UpdateInfo)? cacheLookup,
     UpdateResumer? resumer,
     Future<bool> Function(String)? apkInstaller,
-  }) : _isMetered = isMetered ?? UpdateBridge.isMetered,
+  }) : _onlineCheck = onlineCheck ?? NetworkMonitor.instance.refresh,
        _download = downloader ?? downloadUpdate,
        _lookup = updateLookup ?? findUpdate,
        _enabled = updatesEnabled ?? (appBuild != 0 && githubRepo.isNotEmpty),
@@ -42,7 +40,7 @@ class UpdateController extends ChangeNotifier {
        _installApk = apkInstaller ?? UpdateBridge.installApk;
 
   final SettingsController _settings;
-  final Future<bool> Function() _isMetered;
+  final Future<bool?> Function() _onlineCheck;
   final UpdateDownloader _download;
   final Future<UpdateInfo?> Function() _lookup;
   final bool _enabled;
@@ -96,6 +94,12 @@ class UpdateController extends ChangeNotifier {
     _notice = null;
     _set(UpdateStatus.checking);
     try {
+      if (await _onlineCheck() == false) {
+        if (!quiet) _notice = 'No internet connection.';
+        _set(quiet ? (update == null ? UpdateStatus.idle : UpdateStatus.available) : UpdateStatus.failed);
+        return false;
+      }
+      if (_disposed) return false;
       await _refresh();
       return !_disposed;
     } catch (e) {
@@ -113,24 +117,19 @@ class UpdateController extends ChangeNotifier {
     if (!await _checkLatest(quiet: quiet)) return;
     try {
       final next = update;
-      if (next != null && !hasDownloadedUpdate) {
-        final cached = await _cacheLookup(next);
-        if (_disposed) return;
-        final recovered = cached ?? await _resume(next, (dp) {
-          if (_disposed) return;
-          downloadProgress = dp;
-          progress = dp.progress;
-          _set(UpdateStatus.downloading);
-        });
-        if (_disposed) return;
-        if (recovered != null) {
-          _downloadedFile = recovered;
-          _downloadedUpdate = next;
-          progress = 1;
-        }
+      if (next == null) {
+        _set(UpdateStatus.current);
+        return;
       }
-      _set(next == null ? UpdateStatus.current
-          : hasDownloadedUpdate ? UpdateStatus.readyToInstall : UpdateStatus.available);
+      if (!hasDownloadedUpdate) {
+        await _recover(next);
+      }
+      if (_disposed) return;
+      if (quiet && _settings.value.autoDownloadUpdates && !hasDownloadedUpdate) {
+        await _prepare(next, downloadOnly: true, automatic: true, recovered: true);
+      } else {
+        _set(hasDownloadedUpdate ? UpdateStatus.readyToInstall : UpdateStatus.available);
+      }
     } catch (e) {
       if (!quiet) {
         _notice = friendlyError(e, fallback: 'Could not check for updates. Try again.');
@@ -140,10 +139,39 @@ class UpdateController extends ChangeNotifier {
     }
   }
 
-  Future<void> install({
-    required Future<UpdateDataConsent> Function(UpdateInfo) confirmMobileData,
-    bool downloadOnly = false,
-  }) async {
+  // Keep one progress stream and skip identical native status reports.
+  void _reportProgress(DownloadProgress dp) {
+    if (_disposed) return;
+    final old = downloadProgress;
+    if (status == UpdateStatus.downloading && old != null &&
+        old.receivedBytes == dp.receivedBytes && old.totalBytes == dp.totalBytes &&
+        old.progress == dp.progress && old.waitingForNetwork == dp.waitingForNetwork) return;
+    downloadProgress = dp;
+    progress = dp.progress;
+    _set(UpdateStatus.downloading);
+  }
+
+  Future<File?> _recover(UpdateInfo next) async {
+    File? file;
+    if (hasDownloadedUpdate && next.digest == null) {
+      final saved = _downloadedFile!;
+      if (await saved.exists() && (next.size <= 0 || await saved.length() == next.size)) {
+        file = saved;
+      }
+    }
+    file ??= await _cacheLookup(next);
+    if (_disposed) return null;
+    file ??= await _resume(next, _reportProgress);
+    if (_disposed) return null;
+    if (file != null) {
+      _downloadedFile = file;
+      _downloadedUpdate = next;
+      progress = 1;
+    }
+    return file;
+  }
+
+  Future<void> install({bool downloadOnly = false}) async {
     if (busy || _disposed || !_enabled) return;
     if (!await _checkLatest(quiet: false)) return;
     final next = update;
@@ -151,54 +179,36 @@ class UpdateController extends ChangeNotifier {
       _set(UpdateStatus.current);
       return;
     }
+    await _prepare(next, downloadOnly: downloadOnly);
+  }
+
+  Future<void> _prepare(UpdateInfo next, {required bool downloadOnly,
+    bool automatic = false, bool recovered = false}) async {
     _set(UpdateStatus.preparing);
     try {
-      File? file;
-      if (hasDownloadedUpdate && next.digest == null) {
-        final saved = _downloadedFile!;
-        if (await saved.exists() &&
-            (next.size <= 0 || await saved.length() == next.size)) {
-          file = saved;
-        }
-      }
-      file ??= await _cacheLookup(next);
-      if (file == null) {
-        // Recover the existing request before asking for metered-data consent.
-        file = await _resume(next, (dp) {
-          if (_disposed) return;
-          downloadProgress = dp;
-          progress = dp.progress;
-          _set(UpdateStatus.downloading);
-        });
-      }
+      File? file = recovered ? null : await _recover(next);
       if (_disposed) return;
       if (file == null) {
         _downloadedFile = null;
         _downloadedUpdate = null;
-        var allowData = _settings.value.mobileDataForUpdates;
-        if (!allowData && await _isMetered()) {
-          allowData = _settings.value.mobileDataForUpdates;
-          if (!allowData) {
-            final consent = await confirmMobileData(next);
-            if (consent == UpdateDataConsent.cancel || _disposed) {
-              _set(UpdateStatus.available);
-              return;
-            }
-            allowData = true;
-            if (consent == UpdateDataConsent.always) {
-              await _settings.setMobileDataForUpdates(true);
-            }
-          }
+        if (automatic && !_settings.value.autoDownloadUpdates) {
+          _set(UpdateStatus.available);
+          return;
+        }
+        if (await _onlineCheck() == false) {
+          if (!automatic) _notice = 'No internet connection.';
+          _set(automatic ? UpdateStatus.available : UpdateStatus.failed);
+          return;
         }
         if (_disposed) return;
+        if (automatic && !_settings.value.autoDownloadUpdates) {
+          _set(UpdateStatus.available);
+          return;
+        }
         progress = 0;
         downloadProgress = null;
         _set(UpdateStatus.downloading);
-        file = await _download(next, (dp) {
-          downloadProgress = dp;
-          progress = dp.progress;
-          if (!_disposed) notifyListeners();
-        }, mobileData: allowData);
+        file = await _download(next, _reportProgress);
       }
       if (_disposed) return;
       _downloadedFile = file;
@@ -210,16 +220,16 @@ class UpdateController extends ChangeNotifier {
       }
       _set(UpdateStatus.installing);
       final started = await _installApk(file.path);
-      _set(
-        started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
+      _set(started ? UpdateStatus.readyToInstall : UpdateStatus.permissionRequired,
         started ? 'Confirm the installation on screen.'
-            : 'Enable Allow from this source, return here, then tap Install update.',
-      );
+            : 'Enable Allow from this source, return here, then tap Install update.');
     } catch (e) {
-      _notice = friendlyError(e, fallback: status == UpdateStatus.installing
-          ? 'Could not open the installer. Try again.'
-          : 'Could not download the update. Try again.');
-      _set(UpdateStatus.failed);
+      if (!automatic) {
+        _notice = friendlyError(e, fallback: status == UpdateStatus.installing
+            ? 'Could not open the installer. Try again.'
+            : 'Could not download the update. Try again.');
+      }
+      _set(automatic ? UpdateStatus.available : UpdateStatus.failed);
     }
   }
 
