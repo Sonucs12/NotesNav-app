@@ -27,6 +27,7 @@ class _CachedQrImageState extends State<CachedQrImage> {
   File? _cachedFile;
   bool _loading = true;
   bool _failed = false;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -43,6 +44,9 @@ class _CachedQrImageState extends State<CachedQrImage> {
   }
 
   Future<void> _load() async {
+    final generation = ++_generation;
+    final url = widget.url;
+    bool current() => mounted && generation == _generation;
     setState(() {
       _loading = true;
       _failed = false;
@@ -53,11 +57,11 @@ class _CachedQrImageState extends State<CachedQrImage> {
       final dir = Directory(p.join(tmp.path, 'qr_cache'));
       if (!await dir.exists()) await dir.create(recursive: true);
 
-      final hash = sha256.convert(utf8.encode(widget.url)).toString();
+      final hash = sha256.convert(utf8.encode(url)).toString();
       final file = File(p.join(dir.path, '$hash.img'));
 
       if (await file.exists() && await file.length() > 0) {
-        if (mounted) {
+        if (current()) {
           setState(() {
             _cachedFile = file;
             _loading = false;
@@ -67,21 +71,21 @@ class _CachedQrImageState extends State<CachedQrImage> {
       }
 
       final res = await http
-          .get(Uri.parse(widget.url))
+          .get(Uri.parse(url))
           .timeout(const Duration(seconds: 20));
       if (res.statusCode < 200 || res.statusCode >= 300 || res.bodyBytes.isEmpty) {
         throw HttpException('HTTP ${res.statusCode}');
       }
 
       await file.writeAsBytes(res.bodyBytes, flush: true);
-      if (mounted) {
+      if (current()) {
         setState(() {
           _cachedFile = file;
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           _loading = false;
           _failed = true;

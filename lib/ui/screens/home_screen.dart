@@ -15,6 +15,7 @@ import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
 import '../widgets/profile_edit_sheet.dart';
+import '../widgets/profile_shortcuts.dart';
 import 'auth_screen.dart';
 import 'course_notes_screen.dart';
 import 'dashboard_screen.dart';
@@ -155,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final uid = _user?.uid;
     if (uid == null) return;
     await _repo.updateUserProfile(uid, updated);
-    if (mounted) setState(() => _profile = updated);
+    if (mounted && _user?.uid == uid) setState(() => _profile = updated);
   }
 
   Future<void> _saveEducation(UserProfileData updated) async {
@@ -417,24 +418,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openSearchTab() => _selectTab(1);
+  void _openNotesTab() => _selectTab(2);
+  void _openQuizTab() => _selectTab(3);
+  void _selectTab(int index) { if (_index != index) setState(() => _index = index); }
+  void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => PdfStudioScreen(userId: _user?.uid),
+  ));
+
+  String? _dashboardName;
+  DashboardScreen? _dashboard;
+  DashboardScreen _dashboardFor(String name) {
+    if (_dashboardName != name || _dashboard == null) {
+      _dashboardName = name;
+      _dashboard = DashboardScreen(name: name, onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab);
+    }
+    return _dashboard!;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final name = _profile.displayName.trim().isNotEmpty ? _profile.displayName.trim()
+        : _user?.displayName ?? _user?.email?.split('@').first ?? 'Student';
     final pages = [
-      DashboardScreen(
-        userEmail: _user?.email,
-        profile: _profile,
-        purchasedCount: _purchasedNotes.length,
-        offlineCount: _offlineItems.length,
-        onOpenQuickSearch: () => setState(() => _index = 1),
-        onOpenQuizzes: () => setState(() => _index = 3),
-        onOpenPurchases: () => setState(() => _index = 4),
-        onOpenOffline: _openOfflineLibrary,
-        onOpenMyNotes: () => setState(() => _index = 2),
-        onOpenProfile: () => setState(() => _index = 5),
-        onOpenPdfStudio: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => PdfStudioScreen(userId: _user?.uid),
-        )),
-      ),
+      _dashboardFor(name),
       QuickSearchScreen(
         repo: _repo,
         purchasedIds: _purchasedIds,
@@ -474,6 +481,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onSaveProfile: _saveProfile,
         onOpenLogin: () => _openAuth(),
         onAuthChanged: () => unawaited(_syncAccount(FirebaseAuth.instance.currentUser)),
+        shortcuts: ProfileShortcuts(offlineCount: _offlineItems.length,
+          onOpenQuickSearch: _openSearchTab, onOpenQuizzes: _openQuizTab,
+          onOpenOffline: _openOfflineLibrary, onOpenMyNotes: _openNotesTab,
+          onOpenPdfStudio: _openStudio),
       ),
       SettingsScreen(
         settings: widget.settings,

@@ -9,6 +9,7 @@ TextStyle listRowTitleStyle(
   FontWeight fontWeight = FontWeight.w500,
   Color? color,
   String? fontFamily,
+  double? letterSpacing,
 }) {
   final theme = Theme.of(context);
   return (theme.textTheme.bodyLarge ?? const TextStyle()).copyWith(
@@ -16,6 +17,7 @@ TextStyle listRowTitleStyle(
     fontWeight: fontWeight,
     color: color ?? theme.colorScheme.onSurface,
     fontFamily: fontFamily,
+    letterSpacing: letterSpacing,
   );
 }
 
@@ -23,6 +25,7 @@ TextStyle listRowTitleStyle(
 TextStyle materialListTitleStyle(BuildContext context) => listRowTitleStyle(
   context,
   fontFamily: 'sans-serif-medium',
+  letterSpacing: 0,
   fontWeight: FontWeight.w400,
   color: Theme.of(context).colorScheme.onSurfaceVariant,
 );

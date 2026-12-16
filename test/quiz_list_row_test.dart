@@ -29,6 +29,7 @@ void main() {
       final quizStyle = tester.widget<Text>(find.text('CN 2024 PYQs MCQ')).style;
       final pdfStyle = tester.widget<Text>(find.text('Computer Networks Unit 1')).style;
       expect(quizStyle, pdfStyle);
+      expect(pdfStyle?.letterSpacing, 0);
       expect(tester.takeException(), isNull);
     }
   });

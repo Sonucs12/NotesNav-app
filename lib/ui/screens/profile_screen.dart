@@ -19,6 +19,7 @@ class ProfileScreen extends StatelessWidget {
     required this.onSaveProfile,
     required this.onOpenLogin,
     required this.onAuthChanged,
+    required this.shortcuts,
   });
 
   final User? user;
@@ -27,6 +28,7 @@ class ProfileScreen extends StatelessWidget {
   final Future<void> Function(UserProfileData updated) onSaveProfile;
   final VoidCallback onOpenLogin;
   final VoidCallback onAuthChanged;
+  final Widget shortcuts;
 
   Future<void> _signOut(BuildContext context) async {
     await GoogleSignIn().signOut();
@@ -73,6 +75,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ],
           ),
+          shortcuts,
         ],
       );
     }
@@ -139,6 +142,7 @@ class ProfileScreen extends StatelessWidget {
             ),
           ],
         ),
+        shortcuts,
       ],
     );
   }

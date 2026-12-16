@@ -1,133 +1,111 @@
 import 'package:flutter/material.dart';
 
-import '../../models/note_models.dart';
 import '../widgets/page_body.dart';
-import '../widgets/section_card.dart';
-import '../widgets/settings_detail_row.dart';
 import '../widgets/ui_spacing.dart';
+import 'onboarding/onboarding_graphics.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
     super.key,
-    required this.userEmail,
-    required this.profile,
-    required this.purchasedCount,
-    required this.offlineCount,
-    required this.onOpenQuickSearch,
-    required this.onOpenQuizzes,
-    required this.onOpenPurchases,
-    required this.onOpenOffline,
+    required this.name,
     required this.onOpenMyNotes,
-    required this.onOpenProfile,
-    this.onOpenPdfStudio,
+    required this.onOpenQuizzes,
   });
 
-  final String? userEmail;
-  final UserProfileData profile;
-  final int purchasedCount;
-  final int offlineCount;
-  final VoidCallback onOpenQuickSearch;
-  final VoidCallback onOpenQuizzes;
-  final VoidCallback onOpenPurchases;
-  final VoidCallback onOpenOffline;
+  final String name;
   final VoidCallback onOpenMyNotes;
-  final VoidCallback onOpenProfile;
-  final VoidCallback? onOpenPdfStudio;
+  final VoidCallback onOpenQuizzes;
+
+  @override
+  Widget build(BuildContext context) => PageBody(
+    title: 'Dashboard',
+    showTitle: false,
+    children: [
+      _WelcomeCard(name: name),
+      _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
+        accent: Theme.of(context).colorScheme.primary, onTap: onOpenMyNotes),
+      _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
+        accent: Theme.of(context).colorScheme.tertiary, onTap: onOpenQuizzes),
+    ],
+  );
+}
+
+class _WelcomeCard extends StatelessWidget {
+  const _WelcomeCard({required this.name});
+  final String name;
+
+  static const _features = [
+    TourFeature(Icons.description_outlined, 'Notes', Color(0xFFEF7777)),
+    TourFeature(Icons.history_edu_outlined, 'PYQs', Color(0xFFE6B84C)),
+    TourFeature(Icons.quiz_outlined, 'Quizzes', Color(0xFF79B9F5)),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final name = profile.displayName.isNotEmpty
-        ? profile.displayName
-        : userEmail != null
-            ? userEmail!.split('@').first
-            : 'Student';
-
-    return PageBody(
-      title: 'Welcome, $name',
-      children: [
-        SectionCard(
-          icon: Icons.dashboard_outlined,
-          title: 'Your Dashboard',
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: UiSpacing.cardGap,
           children: [
-            SectionCardRows(children: [
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-              minTileHeight: 52,
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: Icon(Icons.search, color: theme.colorScheme.onPrimaryContainer),
-              ),
-              title: Text('Quick Search Notes & PYQs', style: settingsDetailTitleStyle(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenQuickSearch,
-            ),
-            if (onOpenPdfStudio != null)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-                minTileHeight: 52,
-                leading: CircleAvatar(
-                  radius: 18,
-                  backgroundColor: theme.colorScheme.primaryContainer,
-                  child: Icon(Icons.auto_awesome_outlined, color: theme.colorScheme.onPrimaryContainer),
-                ),
-                title: Text('Generate Notes & PDFs', style: settingsDetailTitleStyle(context)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onOpenPdfStudio,
-              ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-              minTileHeight: 52,
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.secondaryContainer,
-                child: Icon(Icons.emoji_events_outlined, color: theme.colorScheme.onSecondaryContainer),
-              ),
-              title: Text('Quizzes & Practice Tests', style: settingsDetailTitleStyle(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenQuizzes,
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-              minTileHeight: 52,
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.tertiaryContainer,
-                child: Icon(Icons.description_outlined, color: theme.colorScheme.onTertiaryContainer),
-              ),
-              title: Text('My Notes', style: settingsDetailTitleStyle(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenMyNotes,
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-              minTileHeight: 52,
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.library_books_outlined),
-              ),
-              title: Text('Offline Library ($offlineCount)', style: settingsDetailTitleStyle(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenOffline,
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 2),
-              minTileHeight: 52,
-              leading: CircleAvatar(
-                radius: 18,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.person_outline),
-              ),
-              title: Text('Profile', style: settingsDetailTitleStyle(context)),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenProfile,
-            ),
-            ]),
+            Text('Welcome,', style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant)),
+            Text(name, style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface),
+              maxLines: 2, overflow: TextOverflow.ellipsis),
+            const OnboardingGraphics(features: _features, compact: true),
           ],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _StudyShortcut extends StatelessWidget {
+  const _StudyShortcut({required this.title, required this.icon,
+    required this.accent, required this.onTap});
+  final String title;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),
+              RepaintBoundary(child: SizedBox(width: 76, height: 62,
+                child: Stack(alignment: Alignment.center, children: [
+                  Positioned(right: 3, top: 4, child: Transform.rotate(
+                    angle: .15, child: Container(width: 46, height: 50,
+                      decoration: BoxDecoration(color: accent.withValues(alpha: .12),
+                        borderRadius: BorderRadius.circular(12))))),
+                  Positioned(left: 5, bottom: 4, child: Transform.rotate(
+                    angle: -.10, child: Container(width: 48, height: 50,
+                      decoration: BoxDecoration(color: Color.alphaBlend(
+                        accent.withValues(alpha: .18), theme.colorScheme.surfaceContainerHighest),
+                        border: Border.all(color: accent.withValues(alpha: .35)),
+                        borderRadius: BorderRadius.circular(12)),
+                      child: Icon(icon, color: accent, size: 28)))),
+                ]),
+              )),
+              Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
