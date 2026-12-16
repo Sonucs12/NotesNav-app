@@ -16,9 +16,10 @@ class AuthResult {
 
 /// The same real Google login action is used by onboarding and normal login.
 class GoogleAuthButton extends StatefulWidget {
-  const GoogleAuthButton({super.key, required this.onSignedIn, this.onBusyChanged});
+  const GoogleAuthButton({super.key, required this.onSignedIn, this.onBusyChanged, this.tinted = false});
   final ValueChanged<AuthResult> onSignedIn;
   final ValueChanged<bool>? onBusyChanged;
+  final bool tinted;
 
   @override
   State<GoogleAuthButton> createState() => _GoogleAuthButtonState();
@@ -115,12 +116,13 @@ class _GoogleAuthButtonState extends State<GoogleAuthButton> {
     return OutlinedButton(
                             onPressed: _busy ? null : _continueWithGoogle,
                             style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.white,
+                              backgroundColor: widget.tinted ? const Color(0xFF72E7D6) : Colors.white,
                               foregroundColor: const Color(0xFF1F1F1F),
                               disabledBackgroundColor: colors.surfaceContainerHighest,
                               disabledForegroundColor: colors.onSurfaceVariant,
-                              side: const BorderSide(color: Color(0xFF747775)),
-                              minimumSize: const Size(0, 48),
+                              side: BorderSide(color: widget.tinted ? const Color(0xFF72E7D6) : const Color(0xFF747775)),
+                              shape: widget.tinted ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+                              minimumSize: Size(0, widget.tinted ? 52 : 48),
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                             ),
                             child: Row(
