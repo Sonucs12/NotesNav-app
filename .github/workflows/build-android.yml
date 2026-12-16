@@ -28,6 +28,8 @@ jobs:
       - run: flutter create --no-pub --platforms=android --project-name notesnav_app .
       - run: rm -f test/widget_test.dart
       - run: python3 tool/configure_android.py
+      - name: Test PDF engine bundling
+        run: python3 tool/test_fetch_pdf_engine.py
       - name: Bundle offline PDF engine
         run: python3 tool/fetch_pdf_engine.py
       - name: Resolve dependencies

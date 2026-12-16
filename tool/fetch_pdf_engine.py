@@ -1,53 +1,98 @@
-"""Fetch and verify the shared browser engine during APK builds only."""
+"""Bundle the pinned, verified PDF engine independently of web deployments."""
 import hashlib
+import io
 import json
-import os
 from pathlib import Path
 import time
 import urllib.request
+import zipfile
 
 BASE = "https://notesnav.vercel.app/mobile-pdf-engine/"
 FILES = ("index.html", "engine.js", "worker.js", "app-logo.png")
 OUT = Path("assets/pdf_engine")
 EXPECTED_REVISION = "e905cd20b7c8b7d2a23b751d96fc61e80265873e"
+# This successful signed APK contains exactly the pinned engine revision.
+# Keep the source and its release-asset SHA-256 fixed. Never use latest.apk.
+RELEASE_APK = "https://github.com/Sonucs12/NotesNav-app/releases/download/build-85/NotesNav-armv7.apk"
+RELEASE_SHA256 = "2edc8dcd961da4836ba2f15f1c022b1f2125caa3dd049d920c7327495d74476f"
+APK_PREFIX = "assets/flutter_assets/assets/pdf_engine/"
+MAX_ASSET = 30 * 1024 * 1024
 
-def fetch(name, limit):
-    req = urllib.request.Request(BASE + name, headers={"Cache-Control": "no-cache", "User-Agent": "NotesNav-build"})
+def download(url, limit, *, web=False):
+    req = urllib.request.Request(url, headers={
+        "Cache-Control": "no-cache", "User-Agent": "NotesNav-build"
+    })
     with urllib.request.urlopen(req, timeout=45) as response:
-        if not response.geturl().startswith(BASE):
+        final_url = response.geturl()
+        if web and not final_url.startswith(BASE):
             raise ValueError("Unexpected engine download origin")
+        if not final_url.startswith("https://"):
+            raise ValueError("Expected HTTPS download")
         content = response.read(limit + 1)
     if len(content) > limit:
-        raise ValueError("Engine asset exceeds size limit")
+        raise ValueError("Engine download exceeds size limit")
     return content
 
-def install():
-    raw = fetch("manifest.json", 20000)
+def verify(raw, read_asset):
+    if len(raw) > 20000:
+        raise ValueError("Engine manifest too large")
     manifest = json.loads(raw)
     if manifest.get("protocol") != 1 or set(manifest["files"]) != set(FILES):
         raise ValueError("Invalid PDF engine protocol")
-    # The web deployment must publish the initial mobile-compatible engine.
     if manifest.get("revision") != EXPECTED_REVISION:
-        raise ValueError("Expected web engine revision has not been deployed; update the pin for future engine releases")
+        raise ValueError("PDF engine revision does not match the app pin")
     payload = {}
     for name in FILES:
         meta = manifest["files"][name]
-        data = fetch(name, 30 * 1024 * 1024)
+        data = read_asset(name)
+        if not 0 < len(data) <= MAX_ASSET:
+            raise ValueError("Invalid engine asset size: " + name)
         if len(data) != meta["size"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
             raise ValueError("Engine asset integrity check failed: " + name)
         payload[name] = data
+    return payload
+
+def from_release():
+    apk = download(RELEASE_APK, 64 * 1024 * 1024)
+    if hashlib.sha256(apk).hexdigest() != RELEASE_SHA256:
+        raise ValueError("Pinned APK SHA-256 mismatch")
+    with zipfile.ZipFile(io.BytesIO(apk)) as archive:
+        def read(name):
+            entry = archive.getinfo(APK_PREFIX + name)
+            limit = 20000 if name == "manifest.json" else MAX_ASSET
+            if not 0 < entry.file_size <= limit:
+                raise ValueError("Invalid archived asset size: " + name)
+            return archive.read(entry)
+        raw = read("manifest.json")
+        return raw, verify(raw, read)
+
+def from_web():
+    raw = download(BASE + "manifest.json", 20000, web=True)
+    return raw, verify(raw, lambda name: download(BASE + name, MAX_ASSET, web=True))
+
+def install():
+    # Use the known immutable release first. A mutable production deployment
+    # may only be used if it still serves the exact pinned engine.
+    try:
+        raw, payload = from_release()
+        source = "verified build-85 APK"
+    except Exception as error:
+        print("Pinned release unavailable:", error, flush=True)
+        raw, payload = from_web()
+        source = "matching web deployment"
     OUT.mkdir(parents=True, exist_ok=True)
     for name, data in payload.items():
         (OUT / name).write_bytes(data)
     (OUT / "manifest.json").write_bytes(raw)
-    print("Bundled PDF engine", manifest["revision"])
+    print("Bundled PDF engine", EXPECTED_REVISION, "from", source)
 
-for attempt in range(8):
-    try:
-        install()
-        break
-    except Exception as error:
-        print("Engine bundle not ready:", error, flush=True)
-        if attempt == 7:
-            raise SystemExit("PDF engine missing or mismatched; keeping previous released APK intact")
-        time.sleep(20)
+if __name__ == "__main__":
+    for attempt in range(3):
+        try:
+            install()
+            break
+        except Exception as error:
+            print("Engine bundle not ready:", error, flush=True)
+            if attempt == 2:
+                raise SystemExit("PDF engine missing or mismatched; keeping previous released APK intact")
+            time.sleep(10)

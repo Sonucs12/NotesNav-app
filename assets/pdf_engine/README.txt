@@ -1,1 +1,1 @@
-The Android release workflow bundles the versioned local PDF engine here. Run python3 tool/fetch_pdf_engine.py before local Android builds.
+The Android release workflow bundles the pinned local PDF engine here. Run python3 tool/fetch_pdf_engine.py before local Android builds. The default source is the verified build-85 ARMv7 APK, independent of future website deployments. To upgrade the engine, deliberately update the revision, immutable release source and APK digest together; the manifest protocol and each asset hash are always checked.
