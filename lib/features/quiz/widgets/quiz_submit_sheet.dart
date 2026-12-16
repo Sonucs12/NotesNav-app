@@ -13,12 +13,14 @@ Future<bool> showQuizSubmitSheet({
 
   final confirmed = await showAppBottomSheet<bool>(
     context: context,
+    initialHeight: 390,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
       final isDark = theme.brightness == Brightness.dark;
 
       return SingleChildScrollView(
+        primary: true,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           child: Column(

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../ui/widgets/app_bottom_sheet.dart';
+
 import '../models/studio_models.dart';
 
 Future<void> showStudioSettings(BuildContext context, StudioMode mode,
-    StudioDraft draft, VoidCallback changed) => showModalBottomSheet<void>(
-  context: context, isScrollControlled: true, showDragHandle: true,
+    StudioDraft draft, VoidCallback changed) => showAppBottomSheet<void>(
+  context: context, initialHeight: 580,
   builder: (context) => StatefulBuilder(builder: (context, setSheetState) {
     void update(String key, dynamic value) {
       setSheetState(() => draft.options[key] = value);
@@ -13,9 +15,9 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
     Widget toggle(String key, String title) => SwitchListTile(
       title: Text(title), value: draft.options[key] == true,
       onChanged: (value) => update(key, value));
-    return SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+    return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('PDF Settings', style: Theme.of(context).textTheme.titleLarge),
+        const SheetHeading(title: 'PDF Settings', icon: Icons.settings_outlined),
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           initialValue: draft.options['fontFamily'] == 'helvetica' ? 'helvetica' : 'Carlito',

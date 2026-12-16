@@ -17,6 +17,7 @@ Future<void> showPremiumLockSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
+    initialHeight: 600,
     builder: (ctx) => _PremiumLockSheetBody(
       note: note,
       repo: repo,
@@ -145,6 +146,7 @@ class _PremiumLockSheetBodyState extends State<_PremiumLockSheetBody> {
         MediaQuery.viewInsetsOf(context).bottom + 24,
       ),
       child: SingleChildScrollView(
+        primary: true,
         physics: const ClampingScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,

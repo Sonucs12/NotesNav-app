@@ -18,6 +18,7 @@ Future<void> showQuizDetailSheet({
 
   return showAppBottomSheet<void>(
     context: context,
+    initialHeight: 640,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) {
         final theme = Theme.of(ctx);
@@ -25,6 +26,7 @@ Future<void> showQuizDetailSheet({
         final isDark = theme.brightness == Brightness.dark;
 
         return SingleChildScrollView(
+        primary: true,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             child: Column(

@@ -20,6 +20,7 @@ Future<void> showQuizPaletteSheet({
 }) async {
   final nextMode = await showAppBottomSheet<bool>(
     context: context,
+    initialHeight: 650,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
@@ -27,6 +28,7 @@ Future<void> showQuizPaletteSheet({
       final answered = summary.correctCount + summary.wrongCount;
 
       return SingleChildScrollView(
+        primary: true,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
           child: Column(
@@ -123,6 +125,7 @@ Future<void> showQuizPaletteSheet({
                   border: Border.all(color: colors.outlineVariant),
                 ),
                 child: GridView.builder(
+                  primary: false,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate:

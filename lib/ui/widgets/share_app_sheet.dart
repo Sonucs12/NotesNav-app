@@ -18,7 +18,9 @@ Future<void> showShareAppSheet(BuildContext context) async {
   try {
     final choice = await showAppBottomSheet<_ShareChoice>(
       context: context,
+      initialHeight: 270,
       builder: (ctx) => SingleChildScrollView(
+        primary: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

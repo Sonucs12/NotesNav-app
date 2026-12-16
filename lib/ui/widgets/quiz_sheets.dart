@@ -21,8 +21,10 @@ Future<void> showQuizFilterSheet({
 
   return showAppBottomSheet<void>(
     context: context,
+    initialHeight: 430,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModalState) => SingleChildScrollView(
+        primary: true,
         child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(

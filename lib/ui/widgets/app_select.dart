@@ -30,16 +30,14 @@ Future<T?> showAppSelectSheet<T>({
 }) {
   return showAppBottomSheet<T>(
     context: context,
+    initialHeight: 56.0 * options.length + 100,
+    allowExpansion: false,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       final colors = theme.colorScheme;
       final icon = _selectionIcon(title);
 
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(ctx).height * 0.65,
-        ),
-        child: Column(
+      return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -50,6 +48,7 @@ Future<T?> showAppSelectSheet<T>({
             const Divider(height: 1),
             Flexible(
               child: ListView.separated(
+                primary: true,
                 shrinkWrap: true,
                 itemCount: options.length,
                 separatorBuilder: (_, __) => const Divider(height: 1),
@@ -82,7 +81,6 @@ Future<T?> showAppSelectSheet<T>({
               ),
             ),
           ],
-        ),
       );
     },
   );

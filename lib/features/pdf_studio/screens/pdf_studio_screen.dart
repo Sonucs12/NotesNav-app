@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../../../ui/widgets/app_bottom_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -153,17 +155,17 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     final text = data['text'] as String;
     if (!mounted) return;
     if (show) {
-      await showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true,
-        builder: (ctx) => SafeArea(child: FractionallySizedBox(heightFactor: .85, child: Padding(
+      await showAppBottomSheet<void>(context: context, initialHeight: 740, initialLimit: .85,
+        builder: (ctx) => SafeArea(child: Padding(
           padding: const EdgeInsets.all(16), child: Column(children: [
-            Text(mcp ? 'NotesNav MCP prompt' : 'AI prompt', style: Theme.of(ctx).textTheme.titleLarge),
+            SheetHeading(title: mcp ? 'NotesNav MCP prompt' : 'AI prompt'),
             const SizedBox(height: 10),
-            Expanded(child: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
+            Expanded(child: SingleChildScrollView(primary: true, child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
             FilledButton.icon(onPressed: () async {
               await Clipboard.setData(ClipboardData(text: text));
               if (ctx.mounted) Navigator.pop(ctx);
             }, icon: const Icon(Icons.copy), label: const Text('Copy prompt')),
-          ])))));
+          ]))));
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));

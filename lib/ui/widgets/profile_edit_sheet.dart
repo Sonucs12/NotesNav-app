@@ -19,6 +19,7 @@ Future<void> showProfileEditSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
+    initialHeight: 740,
     builder: (ctx) => _ProfileEditSheetBody(
       initial: initial,
       repo: repo,
@@ -136,6 +137,7 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
         MediaQuery.viewInsetsOf(context).bottom + 24,
       ),
       child: SingleChildScrollView(
+        primary: true,
         physics: const ClampingScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,

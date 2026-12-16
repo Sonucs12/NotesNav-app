@@ -17,6 +17,7 @@ Future<void> showEducationSelectSheet({
 }) {
   return showAppBottomSheet<void>(
     context: context,
+    initialHeight: 430,
     builder: (ctx) => _EducationSelectBody(
       initial: initial,
       repo: repo,
@@ -72,6 +73,7 @@ class _EducationSelectBodyState extends State<_EducationSelectBody> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
+        primary: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
