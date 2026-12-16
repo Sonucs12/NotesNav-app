@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../models/profile_draft.dart';
+
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import 'app_bottom_sheet.dart';
@@ -54,42 +56,61 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
 
   bool _saving = false;
   final _uploadingQr = ValueNotifier(false);
+  final _dirty = ValueNotifier(false);
+  late final _baseline = profileDraftValues(widget.initial);
+  late final _fields = [_name, _bio, _location, _website, _supportQr,
+    _whatsapp, _linkedin, _reddit, _youtube];
+
+  @override
+  void initState() {
+    super.initState();
+    for (final field in _fields) {
+      field.addListener(_checkChanges);
+    }
+    // Capture the baseline before the first edit.
+    _checkChanges();
+  }
+
+  UserProfileData _draft() => UserProfileData(
+    displayName: _name.text.trim(),
+    bio: _bio.text.trim(),
+    website: _website.text.trim(),
+    location: _location.text.trim(),
+    university: _education.university.trim(),
+    branch: _education.branch.trim(),
+    semester: _education.semester.trim(),
+    supportQrUrl: _supportQr.text.trim(),
+    whatsapp: _whatsapp.text.trim(),
+    linkedin: _linkedin.text.trim(),
+    reddit: _reddit.text.trim(),
+    youtube: _youtube.text.trim(),
+  );
+
+  void _checkChanges() {
+    _dirty.value = profileDraftValues(_draft()) != _baseline;
+  }
+
+  void _educationChanged(UserProfileData value) {
+    _education = value;
+    _checkChanges();
+  }
 
   @override
   void dispose() {
-    _name.dispose();
-    _bio.dispose();
-    _location.dispose();
-    _website.dispose();
-    _supportQr.dispose();
+    for (final field in _fields) {
+      field.removeListener(_checkChanges);
+      field.dispose();
+    }
     _uploadingQr.dispose();
-    _whatsapp.dispose();
-    _linkedin.dispose();
-    _reddit.dispose();
-    _youtube.dispose();
+    _dirty.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (_saving || _uploadingQr.value) return;
+    if (_saving || _uploadingQr.value || !_dirty.value) return;
     setState(() => _saving = true);
     try {
-      await widget.onSave(
-        UserProfileData(
-          displayName: _name.text.trim(),
-          bio: _bio.text.trim(),
-          website: _website.text.trim(),
-          location: _location.text.trim(),
-          university: _education.university.trim(),
-          branch: _education.branch.trim(),
-          semester: _education.semester.trim(),
-          supportQrUrl: _supportQr.text.trim(),
-          whatsapp: _whatsapp.text.trim(),
-          linkedin: _linkedin.text.trim(),
-          reddit: _reddit.text.trim(),
-          youtube: _youtube.text.trim(),
-        ),
-      );
+      await widget.onSave(_draft());
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not save your profile. Try again.');
@@ -164,7 +185,7 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
                 EducationFields(
                   initial: widget.initial,
                   repo: widget.repo,
-                  onChanged: (value) => _education = value,
+                  onChanged: _educationChanged,
                 ),
               ],
             ),
@@ -213,15 +234,21 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
                   ),
                 )),
                 ValueListenableBuilder<bool>(
-                  valueListenable: _uploadingQr,
-                  builder: (context, uploading, _) => FilledButton.icon(
-                    onPressed: _saving || uploading ? null : _save,
-                    icon: _saving
-                        ? const SizedBox.square(dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Saving…' : 'Save profile'),
-                  ),
+                  valueListenable: _dirty,
+                  builder: (context, dirty, _) {
+                    if (!dirty && !_saving) return const SizedBox.shrink();
+                    return ValueListenableBuilder<bool>(
+                      valueListenable: _uploadingQr,
+                      builder: (context, uploading, _) => FilledButton.icon(
+                        onPressed: _saving || uploading ? null : _save,
+                        icon: _saving
+                            ? const SizedBox.square(dimension: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.save_outlined),
+                        label: Text(_saving ? 'Saving…' : 'Save profile'),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),
