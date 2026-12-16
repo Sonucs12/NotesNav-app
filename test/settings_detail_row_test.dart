@@ -32,9 +32,20 @@ void main() {
       ));
       final title = text('Offline Library').style;
       expect(title?.fontWeight, FontWeight.w500);
+      expect(title?.letterSpacing, 0);
       expect(title?.color, Color.lerp(theme.colorScheme.onSurface,
         theme.colorScheme.onSurfaceVariant, .65));
       expect(text('Mobile data for updates').style, title);
+      final scaled = find.byWidgetPredicate((widget) =>
+        widget is Transform && widget.transform.entry(1, 1) == 0.92);
+      expect(scaled, findsOneWidget);
+      expect(find.descendant(of: scaled, matching: find.byType(Switch)),
+        findsOneWidget);
+      final transform = tester.widget<Transform>(scaled);
+      expect(transform.transform.entry(0, 0), 1);
+      expect(transform.transformHitTests, isFalse);
+      expect(find.descendant(of: scaled, matching: find.byType(IconButton)),
+        findsNothing);
       expect(text('Download app updates without asking.').style,
         text('0 PDFs · 0 B').style);
       expect(tester.takeException(), isNull);

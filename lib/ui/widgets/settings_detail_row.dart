@@ -6,6 +6,7 @@ TextStyle? settingsDetailTitleStyle(BuildContext context) {
     color: Color.lerp(theme.colorScheme.onSurface,
       theme.colorScheme.onSurfaceVariant, .65),
     fontWeight: FontWeight.w500,
+    letterSpacing: 0,
   );
 }
 
@@ -39,7 +40,15 @@ class SettingsDetailRow extends StatelessWidget {
             ],
           ),
         ),
-        trailing,
+        // Match Device Stream's compact switch without changing its hit area.
+        if (trailing is Switch)
+          Transform.scale(
+            scaleY: 0.92,
+            transformHitTests: false,
+            child: trailing,
+          )
+        else
+          trailing,
       ],
     );
   }
