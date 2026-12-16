@@ -37,50 +37,45 @@ Future<T?> showAppSelectSheet<T>({
       final colors = theme.colorScheme;
       final icon = _selectionIcon(title);
 
-      return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
+      // A single scrollable can shrink all the way to zero during dismissal.
+      // A fixed header plus Flexible list overflows at the end of the snap.
+      return ListView.separated(
+        primary: true,
+        padding: EdgeInsets.zero,
+        itemCount: options.length + 1,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (_, i) {
+          if (i == 0) {
+            return Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
               child: SheetHeading(title: title, compact: true),
+            );
+          }
+          final opt = options[i - 1];
+          final isSelected = opt.value == selected;
+          return ListTile(
+            shape: const RoundedRectangleBorder(),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            minLeadingWidth: 24,
+            horizontalTitleGap: 12,
+            leading: icon == null ? null : Icon(
+              icon, size: 22,
+              color: colors.primary,
             ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView.separated(
-                primary: true,
-                shrinkWrap: true,
-                itemCount: options.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final opt = options[i];
-                  final isSelected = opt.value == selected;
-                  return ListTile(
-                    shape: const RoundedRectangleBorder(),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                    minLeadingWidth: 24,
-                    horizontalTitleGap: 12,
-                    leading: icon == null ? null : Icon(
-                      icon, size: 22,
-                      color: colors.primary,
-                    ),
-                    title: Text(
-                      opt.label,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                        fontSize: 15,
-                        color: isSelected ? colors.primary : colors.onSurface,
-                      ),
-                    ),
-                    trailing: isSelected
-                        ? Icon(Icons.check, color: colors.primary, size: 20)
-                        : null,
-                    onTap: () => Navigator.pop(ctx, opt.value),
-                  );
-                },
+            title: Text(
+              opt.label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                fontSize: 15,
+                color: isSelected ? colors.primary : colors.onSurface,
               ),
             ),
-          ],
+            trailing: isSelected
+                ? Icon(Icons.check, color: colors.primary, size: 20)
+                : null,
+            onTap: () => Navigator.pop(ctx, opt.value),
+          );
+        },
       );
     },
   );
