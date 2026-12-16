@@ -19,6 +19,7 @@ import '../widgets/messages.dart';
 import '../widgets/pdf_page_counter.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/pdf_double_tap_zoom.dart';
+import '../widgets/pdf_reader_tap.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
@@ -417,7 +418,19 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           },
                           onPageChanged: onPageChanged,
                           onGeneralTap: (context, controller, details) {
-                            if (details.type == PdfViewerGeneralTapType.doubleTap) {
+                            final action = pdfReaderTapAction(
+                              type: details.type,
+                              hasSelection: controller.isReady &&
+                                  controller.textSelectionDelegate.hasSelectedText,
+                            );
+                            // Use pdfrx's own selection state. Clearing it also
+                            // dismisses the copy/select-all menu and handles.
+                            // Do not change the viewer layout on this tap.
+                            if (action == PdfReaderTapAction.clearSelection) {
+                              unawaited(controller.textSelectionDelegate.clearTextSelection());
+                              return true;
+                            }
+                            if (action == PdfReaderTapAction.zoom) {
                               if (controller.isReady) {
                                 final zoom = _doubleTapZoom.next(
                                   current: controller.currentZoom,
@@ -433,7 +446,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                               }
                               return true;
                             }
-                            if (details.type == PdfViewerGeneralTapType.tap) {
+                            if (action == PdfReaderTapAction.fullscreen) {
                               _toggleFullscreen();
                               return true;
                             }
