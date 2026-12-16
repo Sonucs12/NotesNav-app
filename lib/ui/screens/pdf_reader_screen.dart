@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../core/utils/file_size.dart';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
@@ -20,6 +19,7 @@ import '../widgets/pdf_page_counter.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/pdf_double_tap_zoom.dart';
 import '../widgets/pdf_reader_tap.dart';
+import '../widgets/pdf_loading_progress.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
@@ -48,19 +48,19 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   String? _tempPath;
   Uint8List? _premiumBytes;
   bool _loadingPdf = false;
-  int _downloadedBytes = 0;
-  int? _totalBytes;
+  final _progress = ValueNotifier<PdfLoadingSnapshot>(const (received: 0, total: null, phase: PdfTransferPhase.downloading));
+  bool _opening = false;
   PdfTransfer? _viewerTransfer;
   String? _errorMsg;
-  bool _saving = false;
+  final _saving = ValueNotifier(false);
   int _reloadNonce = 0;
   final _controlsVisible = ValueNotifier<bool>(false);
   Timer? _hideControls;
-  bool _fullscreen = false;
+  final _fullscreen = ValueNotifier(false);
   bool _activityScheduled = false;
 
   void _showControls() {
-    if (!mounted || _fullscreen) return;
+    if (!mounted || _fullscreen.value) return;
     _controlsVisible.value = true;
     _hideControls?.cancel();
     _hideControls = Timer(const Duration(milliseconds: 1500), () {
@@ -69,7 +69,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   void _viewerMoved() {
-    if (_activityScheduled || _fullscreen || !mounted) return;
+    if (_activityScheduled || _fullscreen.value || !mounted) return;
     _activityScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _activityScheduled = false;
@@ -79,8 +79,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   void _toggleFullscreen() {
     if (!mounted) return;
-    setState(() => _fullscreen = !_fullscreen);
-    if (_fullscreen) {
+    _fullscreen.value = !_fullscreen.value;
+    if (_fullscreen.value) {
       _hideControls?.cancel();
       _controlsVisible.value = false;
     } else {
@@ -109,18 +109,23 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _hideControls?.cancel();
     _viewerController.removeListener(_viewerMoved);
     _controlsVisible.dispose();
+    _progress.dispose();
+    _fullscreen.dispose();
+    _saving.dispose();
     _viewerTransfer?.cancel();
     super.dispose();
   }
 
   Future<void> _initPdf() async {
-    if (!mounted || !widget.offlineService.active.value) return;
+    if (_opening || !mounted || !widget.offlineService.active.value) return;
+    _opening = true;
+    _progress.value = const (received: 0, total: null, phase: PdfTransferPhase.downloading);
+    setState(() { _loadingPdf = true; _errorMsg = null; });
     try {
       final meta = await widget.offlineService.getOfflineNote(widget.note.id);
       if (!mounted || !widget.offlineService.active.value) return;
       if (meta != null) {
         if (meta.isPremium || widget.note.isPremium) {
-          setState(() { _loadingPdf = true; _errorMsg = null; });
           final bytes = await widget.offlineService.readPremiumFile(
             File(meta.filePath), meta.id, migrateLegacy: true,
           );
@@ -136,7 +141,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         return;
       }
       final url = widget.note.resolvedPdfUrl;
-      if (url == null || url.isEmpty) return;
+      if (url == null || url.isEmpty) {
+        setState(() => _loadingPdf = false);
+        return;
+      }
       await _fetchToTempCache(url);
     } catch (e) {
       if (!mounted || !widget.offlineService.active.value) return;
@@ -144,17 +152,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         _loadingPdf = false;
         _errorMsg = 'Could not open the saved PDF. Its device key or file may be unavailable. Remove the offline copy and download it again if retry fails.';
       });
+    } finally {
+      _opening = false;
     }
   }
 
   Future<void> _fetchToTempCache(String url) async {
     if (!mounted || !widget.offlineService.active.value) return;
-    setState(() {
-      _loadingPdf = true;
-      _downloadedBytes = 0;
-      _totalBytes = null;
-      _errorMsg = null;
-    });
+
     _viewerTransfer?.cancel();
     PdfTransfer? transfer;
     File? partial;
@@ -202,10 +207,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         onChanged: () {
           if (mounted && widget.offlineService.active.value &&
               identical(_viewerTransfer, job)) {
-            setState(() {
-              _downloadedBytes = job.received;
-              _totalBytes = job.total;
-            });
+            _progress.value = (received: job.received, total: job.total, phase: job.phase);
           }
         },
       );
@@ -226,7 +228,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
       if (mounted) {
         setState(() {
-          _downloadedBytes = result.length;
           _premiumBytes = bytes;
           _tempPath = cacheFile.path;
           _loadingPdf = false;
@@ -256,20 +257,21 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   Future<void> _saveOffline() async {
-    if (_saving || _loadingPdf || _errorMsg != null ||
+    if (_saving.value || _loadingPdf || _errorMsg != null ||
         !widget.offlineService.active.value ||
         OfflinePdfService.isDownloading(widget.note.id)) return;
     if (_localPath != null) {
       showMessage(context, 'Already saved in Offline Library.');
       return;
     }
-    setState(() => _saving = true);
+    _saving.value = true;
     try {
       final saved = await widget.offlineService.saveNoteOffline(
         widget.note, premiumBytes: _premiumBytes,
       );
       if (mounted && widget.offlineService.active.value) {
-        setState(() => _localPath = saved.filePath);
+        // Keep displaying the same document; only the toolbar needs to update.
+        _localPath = saved.filePath;
       }
       if (widget.offlineService.active.value) {
         final onSaved = widget.onSaved;
@@ -283,7 +285,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not save this PDF offline. Try again.');
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) _saving.value = false;
     }
   }
 
@@ -294,7 +296,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         body: const Center(child: Text('Account changed. Open the PDF again.')));
     }
     final activePath = _tempPath ?? _localPath;
-    final hasLocalOffline = _localPath != null;
     final hasDocument = _premiumBytes != null || activePath != null;
     final colors = Theme.of(context).colorScheme;
 
@@ -312,74 +313,19 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
         actions: [
-          PdfDownloadIconButton(
-            noteId: widget.note.id,
-            isSavedOffline: hasLocalOffline,
-            onPressed: _saving || _loadingPdf || _errorMsg != null
-                ? null : _saveOffline,
+          ValueListenableBuilder<bool>(
+            valueListenable: _saving,
+            builder: (context, saving, _) => PdfDownloadIconButton(
+              noteId: widget.note.id,
+              isSavedOffline: _localPath != null,
+              onPressed: saving || _loadingPdf || _errorMsg != null
+                  ? null : _saveOffline,
+            ),
           ),
         ],
       );
-    final transfer = _viewerTransfer;
-    final waiting = transfer?.phase == PdfTransferPhase.waiting;
-    final retrying = transfer?.phase == PdfTransferPhase.retrying;
-    final downloadingLabel = waiting ? 'Waiting for internet…' : 'Loading PDF…';
     final content = _loadingPdf
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 12,
-                  children: [
-                    if (_totalBytes != null && _totalBytes! > 0) ...[
-                      SizedBox(
-                        width: 240,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            value: (_downloadedBytes / _totalBytes!).clamp(0, 1),
-                            minHeight: 6,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '$downloadingLabel ${((_downloadedBytes / _totalBytes!) * 100).clamp(0, 100).toStringAsFixed(0)}% (${formatFileSize(_downloadedBytes, kbDecimals: 0, showBytes: false)} / ${formatFileSize(_totalBytes!, kbDecimals: 0, showBytes: false)})',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                      ),
-                    ] else if (_downloadedBytes > 0) ...[
-                      SizedBox(
-                        width: 240,
-                        child: LinearProgressIndicator(minHeight: 6,
-                          value: waiting || retrying ? 0 : null),
-                      ),
-                      Text(
-                        '$downloadingLabel ${formatFileSize(_downloadedBytes, kbDecimals: 0, showBytes: false)}',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                      ),
-                    ] else ...[
-                      if (waiting)
-                        Icon(Icons.wifi_off_outlined,
-                          size: 32, color: colors.primary)
-                      else
-                        const CircularProgressIndicator(),
-                      Text(
-                        downloadingLabel,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            )
+          ? PdfLoadingProgress(progress: _progress)
           : _errorMsg != null
               ? Center(
                   child: Padding(
@@ -557,22 +503,27 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       Icons.file_present_outlined,
                       'No PDF link is attached to this note.',
                     );
-    final fullscreen = _fullscreen && hasDocument && !_loadingPdf && _errorMsg == null;
     const duration = Duration(milliseconds: 220);
+    // Reuse the document and toolbar widgets while only their positions change.
+    final reader = RepaintBoundary(child: Listener(
+      onPointerDown: (_) => _showControls(),
+      onPointerSignal: (_) => _showControls(),
+      child: content,
+    ));
     return Scaffold(
       body: SafeArea(
         child: ClipRect(
-          child: Stack(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _fullscreen,
+            builder: (context, requested, _) {
+              final fullscreen = requested && hasDocument && !_loadingPdf && _errorMsg == null;
+              return Stack(
             children: [
               AnimatedPositioned(
                 duration: duration, curve: Curves.easeInOut,
                 top: fullscreen ? 0 : kToolbarHeight,
                 left: 0, right: 0, bottom: 0,
-                child: Listener(
-                  onPointerDown: (_) => _showControls(),
-                  onPointerSignal: (_) => _showControls(),
-                  child: content,
-                ),
+                child: reader,
               ),
               AnimatedPositioned(
                 duration: duration, curve: Curves.easeInOut,
@@ -583,6 +534,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                 ),
               ),
             ],
+              );
+            },
           ),
         ),
       ),

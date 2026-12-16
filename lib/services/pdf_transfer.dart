@@ -49,9 +49,18 @@ class PdfTransfer {
   double? get progress => total != null && total! > 0
       ? (received / total!).clamp(0.0, 1.0).toDouble() : null;
 
+  ({int received, int? total, PdfTransferPhase phase})? _lastPublished;
+
+  void _publish() {
+    final next = (received: received, total: total, phase: phase);
+    if (next == _lastPublished) return;
+    _lastPublished = next;
+    onChanged();
+  }
+
   void _notify(PdfTransferPhase next) {
     phase = next;
-    onChanged();
+    _publish();
   }
 
   void _signal() {
@@ -223,7 +232,9 @@ class PdfTransfer {
     final header = <int>[];
     String? validator;
     var failures = 0;
-    var lastUi = DateTime.fromMillisecondsSinceEpoch(0);
+    final uiClock = Stopwatch()..start();
+    var lastUi = -250;
+    _lastPublished = null;
 
     Future<void> reset() async {
       received = 0;
@@ -232,7 +243,7 @@ class PdfTransfer {
       buffer?.clear();
       header.clear();
       if (await partial.exists()) await partial.delete();
-      onChanged();
+      _publish();
     }
 
     network.addListener(_networkChanged);
@@ -299,7 +310,7 @@ class PdfTransfer {
             output = await partial.open(mode: FileMode.append);
           }
           _checkAttempt(epoch);
-          if (!_waitingForNetwork && !_retrying) onChanged();
+          if (!_waitingForNetwork && !_retrying) _publish();
           await for (final chunk in response.stream.timeout(const Duration(seconds: 20))) {
             await _waitWhilePaused(epoch);
             if (header.length < 4) {
@@ -325,10 +336,10 @@ class PdfTransfer {
               if (!_manual) _notify(PdfTransferPhase.downloading);
             }
             if (chunk.isNotEmpty) failures = 0;
-            final now = DateTime.now();
-            if (now.difference(lastUi).inMilliseconds >= 250 && !_manual) {
+            final now = uiClock.elapsedMilliseconds;
+            if (now - lastUi >= 250 && !_manual) {
               lastUi = now;
-              onChanged();
+              _publish();
             }
           }
           await _waitWhilePaused(epoch);
