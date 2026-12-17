@@ -13,7 +13,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/messages.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/quiz_attempt_row.dart';
-import '../widgets/page_body.dart';
+import '../widgets/smooth_scroll.dart';
 import '../widgets/quiz_sheets.dart';
 import '../widgets/quiz_list_row.dart';
 import '../widgets/section_card.dart';
@@ -44,11 +44,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   List<QuizAttemptRecord> _attempts = const [];
   bool _loading = true;
 
+  static const _tabs = ['for_you', 'all', 'history'];
   final _tab = ValueNotifier('all');
+  final _pages = PageController(initialPage: 1);
+  final _tabStorage = PageStorageBucket();
   final _filters = ValueNotifier((query: '', semester: 'all', branch: 'all', difficulty: 'all'));
 
   @override
   void dispose() {
+    _pages.dispose();
     _tab.dispose();
     _filters.dispose();
     super.dispose();
@@ -170,164 +174,184 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     _filters.value = (query: value, semester: f.semester, branch: f.branch, difficulty: f.difficulty);
   }
 
+  void _selectTab(String value) {
+    final index = _tabs.indexOf(value);
+    if (index < 0 || !_pages.hasClients) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pages.jumpToPage(index);
+    } else {
+      _pages.animateToPage(index, duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic);
+    }
+  }
+
+  // Keep normal content margins inside each page, never outside PageView.
+  Widget _inset(Widget child, {EdgeInsets padding = UiSpacing.page}) =>
+    Padding(padding: padding, child: Center(
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child),
+    ));
+
+  Widget _scrollPage(String tab, Widget child) => SmoothScroll(
+    key: ValueKey(tab),
+    builder: (context, controller) => SingleChildScrollView(
+      key: PageStorageKey('quiz-tab-$tab'),
+      controller: controller,
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640), child: child,
+      )),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     _indexResults();
-    return PageBody(
-      title: 'Quizzes & Practice',
-      children: [
-        ValueListenableBuilder<String>(
-          valueListenable: _tab,
-          builder: (context, selected, _) => AppSegmentedTabs<String>(
-          selected: selected,
-          onChanged: (v) => _tab.value = v,
-          items: const [
-            AppTabItem(value: 'for_you', label: 'For You'),
-            AppTabItem(value: 'all', label: 'All'),
-            AppTabItem(value: 'history', label: 'History'),
-          ],
-        )),
-        ValueListenableBuilder<String>(
-          valueListenable: _tab,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: UiSpacing.courseResultsGap, children: [
-          CourseSelectionRow(
-            profile: widget.profile,
-            onChangeTap: () => showEducationSelectSheet(
-              context: context,
-              initial: widget.profile,
-              repo: widget.repo,
-              onSave: (updated) async {
-                await widget.onSaveProfile(updated);
-                if (mounted) {
-                  showMessage(context, 'Quiz preferences updated.');
-                }
-              },
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _inset(
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: UiSpacing.pageGap, children: [
+          Text('Quizzes & Practice', style: Theme.of(context).textTheme.headlineMedium,
+            textAlign: TextAlign.start),
+          ValueListenableBuilder<String>(
+            valueListenable: _tab,
+            builder: (context, selected, _) => AppSegmentedTabs<String>(
+              selected: selected, onChanged: _selectTab,
+              items: const [
+                AppTabItem(value: 'for_you', label: 'For You'),
+                AppTabItem(value: 'all', label: 'All'),
+                AppTabItem(value: 'history', label: 'History'),
+              ],
             ),
           ),
-          ValueListenableBuilder(
-            valueListenable: _filters,
-            builder: (context, filters, _) {
-              _indexResults();
-              return ValueListenableBuilder<String>(
-                valueListenable: _tab,
-                builder: (context, tab, _) {
-                  final filtered = tab == 'for_you' ? _forYou : _all;
-                  return SectionCard(
+        ]),
+      ),
+      Expanded(child: PageStorage(
+        bucket: _tabStorage,
+        child: PageView.builder(
+          key: const ValueKey('quiz-tab-pager'),
+          controller: _pages,
+          itemCount: _tabs.length,
+          onPageChanged: (index) {
+            _tab.value = _tabs[index];
+            FocusManager.instance.primaryFocus?.unfocus();
+          },
+          itemBuilder: (context, index) {
+            final tab = _tabs[index];
+            return _scrollPage(tab, tab == 'history'
+                ? _history(context) : _catalog(context, tab));
+          },
+        ),
+      )),
+    ]);
+  }
+
+  Widget _catalog(BuildContext context, String tab) =>
+    Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: UiSpacing.courseResultsGap, children: [
+      CourseSelectionRow(
+        profile: widget.profile,
+        onChangeTap: () => showEducationSelectSheet(
+          context: context,
+          initial: widget.profile,
+          repo: widget.repo,
+          onSave: (updated) async {
+            await widget.onSaveProfile(updated);
+            if (mounted) showMessage(this.context, 'Quiz preferences updated.');
+          },
+        ),
+      ),
+      ValueListenableBuilder(
+        valueListenable: _filters,
+        builder: (context, filters, _) {
+          _indexResults();
+          final filtered = tab == 'for_you' ? _forYou : _all;
+          return SectionCard(
             icon: Icons.quiz_outlined,
             title: 'Quizzes (${filtered.length})',
             children: [
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: AppSearchField(
-                      hintText: 'Search quiz or subject...',
-                      compact: true,
-                      initialText: _filters.value.query,
-                      onChanged: _searchChanged,
-                    ),
-                  ),
-                  SizedBox.square(dimension: UiSpacing.compactSearchHeight,
-                    child: IconButton.filledTonal(
-                    style: IconButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size.square(UiSpacing.compactSearchHeight)),
+              Row(spacing: 8, children: [
+                Expanded(child: AppSearchField(
+                  hintText: 'Search quiz or subject...',
+                  compact: true,
+                  initialText: filters.query,
+                  syncInitialText: true,
+                  onChanged: _searchChanged,
+                )),
+                SizedBox.square(dimension: UiSpacing.compactSearchHeight,
+                  child: IconButton.filledTonal(
+                    style: IconButton.styleFrom(padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(UiSpacing.compactSearchHeight)),
                     onPressed: () {
                       final current = _filters.value;
                       showQuizFilterSheet(
-                      context: context,
-                      semesters: _semesters,
-                      branches: _branches,
-                      selectedSemester: current.semester,
-                      selectedBranch: current.branch,
-                      selectedDifficulty: current.difficulty,
-                      onApply: (sem, br, diff) => _filters.value = (
-                        query: _filters.value.query, semester: sem, branch: br, difficulty: diff),
-                    );
+                        context: context, semesters: _semesters, branches: _branches,
+                        selectedSemester: current.semester,
+                        selectedBranch: current.branch,
+                        selectedDifficulty: current.difficulty,
+                        onApply: (sem, br, diff) => _filters.value = (
+                          query: _filters.value.query, semester: sem, branch: br, difficulty: diff),
+                      );
                     },
-                    icon: const Icon(Icons.tune),
-                    tooltip: 'Filter quizzes',
-                  )),
-                ],
-              ),
+                    icon: const Icon(Icons.tune), tooltip: 'Filter quizzes',
+                  ),
+                ),
+              ]),
               if (_loading)
                 const SkeletonSectionList()
               else if (filtered.isEmpty)
                 const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
               else
-                SectionCardRows(
-                  rowGap: 6,
-                  children: [
-                    for (final q in filtered)
-                      QuizListRow(
-                        quiz: q,
-                        onTap: () => showQuizDetailSheet(
-                          context: context,
-                          quiz: q,
-                          bestAttempt: _bestById[q.id],
-                          onStartQuiz: (mode) {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => QuizPlayScreen(
-                                  quiz: q,
-                                  mode: mode,
-                                  repo: widget.repo,
-                                  attempts: _attemptService,
-                                  onCompleted: _reloadAttempts,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                SectionCardRows(rowGap: 6, children: [
+                  for (final q in filtered)
+                    QuizListRow(
+                      quiz: q,
+                      onTap: () => showQuizDetailSheet(
+                        context: context, quiz: q, bestAttempt: _bestById[q.id],
+                        onStartQuiz: (mode) {
+                          if (!mounted) return;
+                          Navigator.of(this.context).push(MaterialPageRoute(
+                            builder: (_) => QuizPlayScreen(
+                              quiz: q, mode: mode, repo: widget.repo,
+                              attempts: _attemptService, onCompleted: _reloadAttempts,
+                            ),
+                          ));
+                        },
                       ),
-                  ],
-                ),
+                    ),
+                ]),
             ],
           );
-                },
-              );
-            },
-          ),
-          ]),
-          builder: (context, tab, catalog) => tab == 'history'
-            ?           SectionCard(
-            icon: Icons.history,
-            title: 'Recent Attempts (${_attempts.length})',
-            fullWidthRows: _attempts.isNotEmpty,
-            trailing: _attempts.isEmpty ? null : IconButton(
-              tooltip: 'Clear history',
-              onPressed: () async {
-                final confirmed = await showConfirmDialog(
-                  context: context,
-                  title: 'Clear quiz history?',
-                  message: 'All saved quiz attempts will be removed.',
-                  confirmLabel: 'Clear',
-                );
-                if (!confirmed || !mounted) return;
-                await _attemptService.clearAttempts();
-                await _reloadAttempts();
-              },
-              icon: const Icon(Icons.delete_outline, size: 22),
-              padding: EdgeInsets.zero,
-            ),
-            children: [
-              if (_attempts.isEmpty)
-                const EmptyState(Icons.history, 'No quiz attempts recorded yet.')
-              else
-                SectionCardRows(
-                  children: _attempts
-                      .map(
-                        (a) => QuizAttemptRow(
-                          attempt: a,
-                          onTap: () => _openAttemptReview(a),
-                        ),
-                      )
-                      .toList(),
-                ),
-            ],
-          )
-            : catalog!,
-        ),
-      ],
-    );
-  }
+        },
+      ),
+    ]);
+
+  Widget _history(BuildContext context) => SectionCard(
+    icon: Icons.history,
+    title: 'Recent Attempts (${_attempts.length})',
+    fullWidthRows: _attempts.isNotEmpty,
+    trailing: _attempts.isEmpty ? null : IconButton(
+      tooltip: 'Clear history',
+      onPressed: () async {
+        final confirmed = await showConfirmDialog(
+          context: context, title: 'Clear quiz history?',
+          message: 'All saved quiz attempts will be removed.', confirmLabel: 'Clear',
+        );
+        if (!confirmed || !mounted) return;
+        await _attemptService.clearAttempts();
+        await _reloadAttempts();
+      },
+      icon: const Icon(Icons.delete_outline, size: 22), padding: EdgeInsets.zero,
+    ),
+    children: [
+      if (_attempts.isEmpty)
+        const EmptyState(Icons.history, 'No quiz attempts recorded yet.')
+      else
+        SectionCardRows(children: [
+          for (final attempt in _attempts)
+            QuizAttemptRow(attempt: attempt, onTap: () => _openAttemptReview(attempt)),
+        ]),
+    ],
+  );
 }

@@ -31,7 +31,7 @@ class QuizAttemptRow extends StatelessWidget {
               children: [
                 Expanded(child: Text(attempt.quizTitle,
                   maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: listRowTitleStyle(context),
+                  style: materialListTitleStyle(context),
                 )),
                 Icon(Icons.chevron_right, size: 20, color: colors.onSurfaceVariant),
               ],

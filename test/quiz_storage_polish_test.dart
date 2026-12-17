@@ -133,7 +133,7 @@ void main() {
         )])],
       )),
     ))));
-    expect(tester.widget<Text>(find.text(title)).style?.height, listRowTitleHeight);
+    expect(tester.widget<Text>(find.text(title)).style, materialListTitleStyle(tester.element(find.text(title))));
     final row = find.byType(QuizAttemptRow);
     final card = find.byType(Card);
     expect(tester.getRect(row).left, closeTo(tester.getRect(card).left, 0.1));

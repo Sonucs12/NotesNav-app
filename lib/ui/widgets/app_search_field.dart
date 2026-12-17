@@ -10,12 +10,14 @@ class AppSearchField extends StatefulWidget {
     required this.onChanged,
     this.compact = false,
     this.initialText = '',
+    this.syncInitialText = false,
   });
 
   final String hintText;
   final ValueChanged<String> onChanged;
   final bool compact;
   final String initialText;
+  final bool syncInitialText;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
@@ -24,6 +26,16 @@ class AppSearchField extends StatefulWidget {
 class _AppSearchFieldState extends State<AppSearchField> {
   late final _controller = TextEditingController(text: widget.initialText);
   bool _focused = false;
+
+  @override
+  void didUpdateWidget(covariant AppSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.syncInitialText && widget.initialText != oldWidget.initialText &&
+        _controller.text != widget.initialText) {
+      _controller.value = TextEditingValue(text: widget.initialText,
+        selection: TextSelection.collapsed(offset: widget.initialText.length));
+    }
+  }
 
   @override
   void dispose() {
