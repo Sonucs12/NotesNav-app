@@ -7,6 +7,7 @@ import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/google_auth_button.dart';
 import '../widgets/auth_methods.dart';
+import '../widgets/auth_text_style.dart';
 import 'onboarding/onboarding_graphics.dart';
 
 export '../widgets/google_auth_button.dart' show AuthResult;
@@ -133,7 +134,7 @@ class _AuthPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final heading = text.headlineLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.13, color: _white);
+    final heading = authHeadingStyle(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14, children: [
         Text.rich(TextSpan(style: heading, children: [
@@ -141,7 +142,7 @@ class _AuthPanel extends StatelessWidget {
           TextSpan(text: 'Continue', style: heading?.copyWith(color: _mint)),
         ]), key: const ValueKey('auth-heading')),
         Text('Sign in with Google or email to access unlocked notes and your profile.',
-          style: text.bodyLarge?.copyWith(color: _muted, height: 1.5)),
+          style: authDescriptionStyle(context)),
         const OnboardingGraphics(compact: true, features: [
           TourFeature(Icons.person_outline_rounded, 'Profile', Color(0xFF7DA9FF)),
           TourFeature(Icons.lock_outline_rounded, 'Purchases', Color(0xFFFFCF70)),

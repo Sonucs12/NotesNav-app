@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../services/email_auth_service.dart';
 import '../widgets/google_auth_button.dart';
 import '../widgets/messages.dart';
+import '../widgets/auth_text_style.dart';
 import 'email_verification_screen.dart';
 
 /// Separate keyboard-safe route; the login artwork is never rebuilt by typing.
@@ -119,7 +120,6 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
         onCancelled: () => setState(() { _pending = null; _register = false; }),
       );
     }
-    final theme = Theme.of(context);
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
@@ -134,8 +134,16 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
               key: _form,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16,
                 children: [
-                  Text(_register ? 'Create your NotesNav account.' : 'Use your email and password to continue.',
-                    style: theme.textTheme.bodyLarge),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(_register ? 'Create your account' : 'Welcome back',
+                        style: authHeadingStyle(context)),
+                      Text(_register ? 'Get started with NotesNav.' : 'Sign in to your NotesNav account.',
+                        style: authDescriptionStyle(context)),
+                    ],
+                  ),
                   TextFormField(
                     controller: _email, enabled: !_busy,
                     keyboardType: TextInputType.emailAddress,

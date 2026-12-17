@@ -48,6 +48,7 @@ void main() {
     final service = _FakeAuth();
     await tester.pumpWidget(MaterialApp(home: EmailAuthScreen(service: service)));
     expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.text('Welcome back'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'student@example.com');
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
@@ -57,5 +58,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.text('Forgot password?'), findsNothing);
+    expect(find.text('Create your account'), findsOneWidget);
   });
 }

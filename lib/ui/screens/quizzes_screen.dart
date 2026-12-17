@@ -27,10 +27,14 @@ class QuizzesScreen extends StatefulWidget {
     required this.repo,
     required this.profile,
     required this.onSaveProfile,
+    required this.isSignedIn,
+    required this.onOpenLogin,
   });
 
   final NotesRepository repo;
   final UserProfileData profile;
+  final bool isSignedIn;
+  final VoidCallback onOpenLogin;
   final Future<void> Function(UserProfileData updated) onSaveProfile;
 
   @override
@@ -239,8 +243,21 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
           },
           itemBuilder: (context, index) {
             final tab = _tabs[index];
-            return _scrollPage(tab, tab == 'history'
+            final page = _scrollPage(tab, tab == 'history'
                 ? _history(context) : _catalog(context, tab));
+            return AnimatedBuilder(
+              animation: _pages,
+              child: page,
+              builder: (context, child) {
+                final position = _pages.hasClients && _pages.position.hasContentDimensions
+                    ? _pages.page ?? _tabs.indexOf(_tab.value).toDouble()
+                    : _tabs.indexOf(_tab.value).toDouble();
+                final distance = (position - index).abs().clamp(0.0, 1.0);
+                final opacity = MediaQuery.disableAnimationsOf(context)
+                    ? 1.0 : 1.0 - .28 * distance;
+                return Opacity(opacity: opacity, child: child);
+              },
+            );
           },
         ),
       )),
@@ -252,7 +269,14 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       spacing: UiSpacing.courseResultsGap, children: [
       CourseSelectionRow(
         profile: widget.profile,
-        onChangeTap: () => showEducationSelectSheet(
+        isSignedIn: widget.isSignedIn,
+        onLoginTap: widget.onOpenLogin,
+        onChangeTap: () {
+          if (!widget.isSignedIn) {
+            widget.onOpenLogin();
+            return;
+          }
+          showEducationSelectSheet(
           context: context,
           initial: widget.profile,
           repo: widget.repo,
@@ -260,7 +284,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             await widget.onSaveProfile(updated);
             if (mounted) showMessage(this.context, 'Quiz preferences updated.');
           },
-        ),
+          );
+        },
       ),
       ValueListenableBuilder(
         valueListenable: _filters,

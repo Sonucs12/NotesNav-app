@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import 'education_select_sheet.dart';
+import 'list_row_style.dart';
 
 /// Compact shared course summary for My Notes and Quizzes.
 class CourseSelectionRow extends StatelessWidget {
@@ -8,18 +10,22 @@ class CourseSelectionRow extends StatelessWidget {
     super.key,
     required this.profile,
     required this.onChangeTap,
+    required this.isSignedIn,
+    required this.onLoginTap,
   });
 
   final UserProfileData profile;
   final VoidCallback onChangeTap;
+  final bool isSignedIn;
+  final VoidCallback onLoginTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     const indigo = Color(0xFF6366F1);
 
+    final complete = isSignedIn && hasCompleteCourse(profile);
     final parts = [
       if (profile.branch.trim().isNotEmpty) profile.branch.trim(),
       if (profile.semester.trim().isNotEmpty) profile.semester.trim(),
@@ -39,23 +45,14 @@ class CourseSelectionRow extends StatelessWidget {
         children: [
           const Icon(Icons.school_outlined, size: 18, color: indigo),
           Expanded(
-            child: parts.isNotEmpty
-                ? Text(
-                    parts.join(' · '),
-                    maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.25,
-                    ),
-                  )
-                : Text(
-                    'Select your course',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+            child: Text(
+              complete ? parts.join(' · ') : 'Select your course',
+              maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: materialListTitleStyle(context),
+            ),
           ),
           TextButton(
-            onPressed: onChangeTap,
+            onPressed: isSignedIn ? onChangeTap : onLoginTap,
             style: TextButton.styleFrom(
               visualDensity: VisualDensity.compact,
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -63,7 +60,7 @@ class CourseSelectionRow extends StatelessWidget {
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
-              parts.isNotEmpty ? 'Change' : 'Set',
+              !isSignedIn ? 'Login' : complete ? 'Change' : 'Set',
               style: theme.textTheme.labelMedium?.copyWith(
                 color: indigo,
                 fontWeight: FontWeight.w700,

@@ -26,17 +26,31 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final repo = _Repo();
+    var logins = 0;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: QuizzesScreen(
       repo: repo, profile: const UserProfileData(), onSaveProfile: (_) async {},
+      isSignedIn: false, onOpenLogin: () => logins++,
     ))));
     await tester.pumpAndSettle();
     final pager = find.byKey(const ValueKey('quiz-tab-pager'));
     String selected() => tester.widget<AppSegmentedTabs<String>>(
       find.byType(AppSegmentedTabs<String>)).selected;
     expect(selected(), 'all');
+    await tester.tap(find.widgetWithText(TextButton, 'Login').hitTestable());
+    await tester.pumpAndSettle();
+    expect(logins, 1);
+    expect(find.text('Personalize Course'), findsNothing);
     expect(tester.getRect(pager).left, 0);
     expect(tester.getRect(pager).right, 360);
-    await tester.drag(pager, const Offset(-300, 0));
+    final gesture = await tester.startGesture(tester.getCenter(pager));
+    await gesture.moveBy(const Offset(-120, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(-100, 0));
+    await tester.pump();
+    final fades = tester.widgetList<Opacity>(find.descendant(
+      of: pager, matching: find.byType(Opacity)));
+    expect(fades.any((w) => w.opacity > .7 && w.opacity < 1), isTrue);
+    await gesture.up();
     await tester.pumpAndSettle();
     expect(selected(), 'history');
     expect(find.text('Recent Attempts (0)').hitTestable(), findsOneWidget);

@@ -171,8 +171,12 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   }
 
   Future<void> _openCourseEditor() async {
+    if (widget.userEmail == null) {
+      widget.onOpenLogin();
+      return;
+    }
     await showEducationSelectSheet(
-      title: 'Change Course',
+      title: _profileComplete ? 'Change Course' : 'Personalize Course',
       context: context,
       initial: widget.profile,
       repo: widget.repo,
@@ -209,11 +213,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
               const Text(
                 'Your content is matched to your course, so an account is required.',
               ),
-              FilledButton.icon(
-                onPressed: widget.onOpenLogin,
-                icon: const Icon(Icons.login),
-                label: const Text('Login'),
-              ),
             ],
           )
         else if (!_profileComplete)
@@ -223,11 +222,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
             children: [
               const Text(
                 'Add your university, branch, and semester to see Notes & PYQs for your course.',
-              ),
-              FilledButton.icon(
-                onPressed: _openCourseEditor,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Set Course Details'),
               ),
             ],
           )
@@ -279,7 +273,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     return PageBody(
       title: 'Course Material',
       children: [
-        if (hasCourse) ...[
+        if (hasCourse)
           AppSearchField(
             key: ValueKey(_lastCourseKey),
             hintText: 'Filter by subject or note title...',
@@ -289,13 +283,13 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: UiSpacing.courseResultsGap,
             children: [
-              CourseSelectionRow(profile: widget.profile, onChangeTap: _openCourseEditor),
+              CourseSelectionRow(profile: widget.profile,
+                isSignedIn: widget.userEmail != null,
+                onLoginTap: widget.onOpenLogin, onChangeTap: _openCourseEditor),
               results.first,
             ],
           ),
           ...results.skip(1),
-        ] else
-          ...results,
       ],
     );
   }
