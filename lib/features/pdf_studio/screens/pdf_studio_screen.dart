@@ -16,6 +16,7 @@ import '../../../ui/widgets/section_card.dart';
 import '../../../ui/widgets/app_segmented_tabs.dart';
 import '../widgets/studio_generation_card.dart';
 import '../widgets/studio_json_panel.dart';
+import '../widgets/studio_issue_card.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
@@ -298,31 +299,32 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   Widget _issues() {
     final data = _validation;
-    final errors = (data?['errors'] as List? ?? []).map((e) => e.toString()).toList();
+    final errors = <String>{
+      if (_error != null) _error!,
+      for (final error in (data?['errors'] as List? ?? [])) error.toString(),
+      if (data?['ok'] == false && (data?['errors'] as List? ?? []).isEmpty)
+        'Fix JSON errors before generating.',
+    }.toList();
     final warnings = (data?['warnings'] as List? ?? []).map((e) => e.toString()).toList();
+    if (data == null && errors.isEmpty) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
-    if (data == null && _error == null) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (_error != null) ListTile(leading: Icon(Icons.error_outline, color: colors.error), title: Text(_error!)),
-      if (data != null) Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
-          color: (data['ok'] == true ? const Color(0xFF10B981) : colors.error).withValues(alpha: .09),
-          border: Border.all(color: (data['ok'] == true ? const Color(0xFF10B981) : colors.error).withValues(alpha: .4))),
-        child: Row(spacing: 8, children: [
-          Icon(data['ok'] == true ? Icons.check_circle_outline : Icons.error_outline,
-            size: 20, color: data['ok'] == true ? const Color(0xFF10B981) : colors.error),
-          Expanded(child: Text(data['ok'] == true ? _readyLabel : 'Fix JSON errors',
-            style: Theme.of(context).textTheme.bodySmall)),
-        ]),
-      ),
-      if (errors.isNotEmpty) ExpansionTile(initiallyExpanded: true,
-        title: Text('${errors.length} errors'), children: [
-          for (final error in errors.take(100)) ListTile(dense: true, title: Text(error)),
-        ]),
-      if (warnings.isNotEmpty) ExpansionTile(title: Text('${warnings.length} warnings'), children: [
-        for (final warning in warnings.take(100)) ListTile(dense: true, title: Text(warning)),
-      ]),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+      if (errors.isNotEmpty)
+        StudioIssueCard(key: ValueKey((_mode, false)), messages: errors),
+      if (errors.isEmpty && data?['ok'] == true)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
+            color: const Color(0xFF10B981).withValues(alpha: .09),
+            border: Border.all(color: const Color(0xFF10B981).withValues(alpha: .4))),
+          child: Row(spacing: 8, children: [
+            const Icon(Icons.check_circle_outline, size: 20, color: Color(0xFF10B981)),
+            Expanded(child: Text(_readyLabel, style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colors.brightness == Brightness.dark ? const Color(0xFF6EE7B7) : const Color(0xFF047857)))),
+          ]),
+        ),
+      if (warnings.isNotEmpty)
+        StudioIssueCard(key: ValueKey((_mode, true)), messages: warnings, warning: true),
     ]);
   }
 
