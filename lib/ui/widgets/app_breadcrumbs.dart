@@ -46,7 +46,6 @@ class _AppBreadcrumbsState extends State<AppBreadcrumbs> {
             ),
           ],
         ])),
-      const Divider(height: 1),
     ]);
   }
 }
