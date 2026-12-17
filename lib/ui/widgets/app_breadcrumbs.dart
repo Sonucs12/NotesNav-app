@@ -28,7 +28,7 @@ class _AppBreadcrumbsState extends State<AppBreadcrumbs> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SingleChildScrollView(controller: _scroll, scrollDirection: Axis.horizontal,
         child: Row(children: [
           for (var i = 0; i < widget.items.length; i++) ...[

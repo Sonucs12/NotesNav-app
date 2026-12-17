@@ -448,23 +448,25 @@ class _LibrarySpaceState extends State<LibrarySpace> {
         ]),
         if(_busy)const LinearProgressIndicator(),
       ])),
-      Expanded(child:Scrollbar(controller:_scroll,child:ListView.builder(
-        controller:_scroll,padding:const EdgeInsets.fromLTRB(12,0,12,12),
-        itemCount:visible.length+1+(_parent.isEmpty&&_filter=='All files'&&recent.isNotEmpty?1:0),
-        itemBuilder:(ctx,i){
-          if(i==0)return Padding(padding:const EdgeInsets.only(bottom:8),child:
-            visible.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(spacing: 10, children: [
-                Icon(Icons.folder_open_outlined, size: 64, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
-                Text(_filter != 'All files' ? 'No matching files' : 'No files', style: Theme.of(ctx).textTheme.titleMedium),
-                if (_parent.isEmpty && _filter == 'All files') const Text('Tap + to add folders or PDFs.'),
-              ])) : Row(children:[Expanded(child:Text('Contents',style:Theme.of(ctx).textTheme.titleMedium)),Text('${visible.length} items')]));
-          if(i<=visible.length)return Material(color: Colors.transparent, child:_row(visible[i-1]));
-          return Padding(padding:const EdgeInsets.only(top:12),child:SectionCard(icon:Icons.history,title:'Recent files',children:[
-            SectionCardRows(children:[for(final e in recent.take(5))_row(e)])
-          ]));
-        },
-      ))),
+      Expanded(child: visible.isEmpty && !(_parent.isEmpty && _filter == 'All files' && recent.isNotEmpty)
+        ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
+            mainAxisSize: MainAxisSize.min, spacing: 10, children: [
+              Icon(Icons.folder_open_outlined, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              Text(_filter != 'All files' ? 'No matching files' : 'No files', style: Theme.of(context).textTheme.titleMedium),
+              if (_parent.isEmpty && _filter == 'All files')
+                const Text('Tap + to add folders or PDFs.', textAlign: TextAlign.center),
+            ])))
+        : Scrollbar(controller:_scroll,child:ListView.builder(
+          controller:_scroll,padding:const EdgeInsets.fromLTRB(12,0,12,12),
+          itemCount:visible.length+(_parent.isEmpty&&_filter=='All files'&&recent.isNotEmpty?1:0),
+          itemBuilder:(ctx,i){
+            if(i<visible.length)return Material(color: Colors.transparent, child:_row(visible[i]));
+            return Padding(padding:const EdgeInsets.only(top:12),child:SectionCard(icon:Icons.history,title:'Recent files',children:[
+              SectionCardRows(children:[for(final e in recent.take(5))_row(e)])
+            ]));
+          },
+        ))),
+
     ]);
   }
 }
