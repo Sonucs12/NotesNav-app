@@ -19,7 +19,14 @@ String studioReadyLabel(String raw) {
           if (node[key] is List) add(key, (node[key] as List).length);
         }
         final type = node['type'];
-        if (type == 'image' || type == 'mermaid') add('images');
+        if (const {
+          'image', 'mermaid', 'circuit', 'er', 'automaton', 'tree', 'hierarchy',
+          'graph', 'knapsack', 'mergesort', 'binarysearch', 'quicksort',
+          'heapsort', 'bubblesort', 'selectionsort', 'insertionsort',
+          'stack', 'queue', 'linkedlist', 'infixpostfix', 'postfixeval',
+          'hashing', 'avltree',
+        }.contains(type)) add('images');
+        if (node['mcqs'] is List) add('MCQs', (node['mcqs'] as List).length);
         if (type == 'table') add('tables');
         if (type == 'mcq') {
           final items = node['items'] ?? node['questions'];

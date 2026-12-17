@@ -94,6 +94,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
     if (_busy || !mounted) return;
     _validationTimer?.cancel();
+    final startedEpoch = _validationEpoch;
     setState(() { _busy = true; _generating = generate; _error = null; });
     try { await task(); }
     catch (e) {
@@ -102,7 +103,13 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           : e is FormatException ? e.message : 'Could not complete this operation. Try again.';
       });
     } finally {
-      if (mounted) setState(() { _busy = false; _generating = false; });
+      if (mounted) {
+        setState(() { _busy = false; _generating = false; });
+        if (_validation == null && _error == null &&
+            _draft.json.trim().isNotEmpty && startedEpoch != _validationEpoch) {
+          _scheduleValidation();
+        }
+      }
     }
   }
 

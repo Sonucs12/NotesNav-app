@@ -34,6 +34,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   bool get _disabled => _busy || !widget.enabled;
   bool _busy = false;
   String? _undoJson;
+  final _thumbnailCache = StudioThumbnailCache();
   StudioDraft get draft => widget.draft;
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -149,7 +150,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   });
 
   Widget _thumbnail(String? source, String title) =>
-    StudioFigureThumbnail(source: source, title: title);
+    StudioFigureThumbnail(source: source, title: title, cache: _thumbnailCache);
 
   Widget _figureRow(StudioFigure figure, String? source) {
     final theme = Theme.of(context);

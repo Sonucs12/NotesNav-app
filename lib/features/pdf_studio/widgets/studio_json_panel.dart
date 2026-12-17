@@ -116,7 +116,6 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
                     _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
                     _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
                     if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
-                    _tool('Full-screen editor', Icons.open_in_full, widget.onExpand),
                   ]))),
               ]),
             )),

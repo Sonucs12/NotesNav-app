@@ -56,11 +56,48 @@ String? resolveStudioFigure(dynamic raw, Map<String, String> images) {
   return null;
 }
 
+typedef _DecodedFigure = ({Uint8List? bytes, String? svg});
+
+/// Session-local LRU for data URLs. Keeps byte identity stable for Flutter's
+/// raster image cache when a lazy list disposes and recreates thumbnail rows.
+class StudioThumbnailCache {
+  final _entries = <String, _DecodedFigure>{};
+  int _weight = 0;
+  static const _budget = 12 * 1024 * 1024;
+  int _cost(String source, _DecodedFigure value) =>
+      source.length * 2 + (value.bytes?.length ?? 0) + (value.svg?.length ?? 0) * 2;
+  _DecodedFigure decode(String source) {
+    final cached = _entries.remove(source);
+    if (cached != null) {
+      _entries[source] = cached;
+      return cached;
+    }
+    _DecodedFigure value = (bytes: null, svg: null);
+    try {
+      final data = UriData.parse(source);
+      value = data.mimeType == 'image/svg+xml'
+          ? (bytes: null, svg: data.contentAsString())
+          : (bytes: data.contentAsBytes(), svg: null);
+    } catch (_) {}
+    final cost = _cost(source, value);
+    if (cost <= _budget) {
+      while (_entries.isNotEmpty && (_entries.length >= 48 || _weight + cost > _budget)) {
+        final key = _entries.keys.first;
+        _weight -= _cost(key, _entries.remove(key)!);
+      }
+      _entries[source] = value;
+      _weight += cost;
+    }
+    return value;
+  }
+}
+
 class StudioFigureThumbnail extends StatelessWidget {
-  const StudioFigureThumbnail({super.key, required this.source, required this.title, this.size = 46});
+  const StudioFigureThumbnail({super.key, required this.source, required this.title, this.size = 46, this.cache});
   final String? source;
   final String title;
   final double size;
+  final StudioThumbnailCache? cache;
   @override
   Widget build(BuildContext context) => SizedBox.square(dimension: size,
     child: Material(
@@ -68,7 +105,7 @@ class StudioFigureThumbnail extends StatelessWidget {
       borderRadius: BorderRadius.circular(6), clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: source == null ? null : () => showStudioFigurePreview(context, source!, title),
-        child: RepaintBoundary(child: _StudioImage(source: source, thumbnail: true)),
+        child: RepaintBoundary(child: _StudioImage(source: source, thumbnail: true, cache: cache)),
       ),
     ));
 }
@@ -87,7 +124,8 @@ void showStudioFigurePreview(BuildContext context, String source, String title) 
 }
 
 class _StudioImage extends StatefulWidget {
-  const _StudioImage({required this.source, required this.thumbnail});
+  const _StudioImage({required this.source, required this.thumbnail, this.cache});
+  final StudioThumbnailCache? cache;
   final String? source;
   final bool thumbnail;
   @override
@@ -109,11 +147,9 @@ class _StudioImageState extends State<_StudioImage> {
     if (source == null) return;
     if (source.startsWith('<svg')) { _svg = source; return; }
     if (!source.startsWith('data:image/')) return;
-    try {
-      final data = UriData.parse(source);
-      if (data.mimeType == 'image/svg+xml') { _svg = data.contentAsString(); }
-      else { _bytes = data.contentAsBytes(); }
-    } catch (_) {}
+    final decoded = (widget.cache ?? StudioThumbnailCache()).decode(source);
+    _svg = decoded.svg;
+    _bytes = decoded.bytes;
   }
   @override
   Widget build(BuildContext context) {
