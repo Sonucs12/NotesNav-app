@@ -25,5 +25,29 @@ class IdentityTests(unittest.TestCase):
             verify_apk(output + "Signer #2 certificate SHA-256 digest: " + OTHER, SHA)
 
 
+    def test_modern_build_tools_signer_formats(self):
+        for label in ("V1 Signer:", "V2 Signer:", "V3.0 Signer:", "V3.1 Signer:"):
+            with self.subTest(label=label):
+                output = label + " certificate SHA-256 digest: " + SHA + "\r\n"
+                verify_apk(output, SHA)
+                with self.assertRaisesRegex(ValueError, "mismatch"):
+                    verify_apk(output, OTHER)
+
+    def test_source_stamp_is_not_an_apk_signer(self):
+        stamp = "Source Stamp Signer: certificate SHA-256 digest: " + OTHER
+        verify_apk("V3.0 Signer: certificate SHA-256 digest: " + SHA + "\n" + stamp, SHA)
+        with self.assertRaises(ValueError):
+            verify_apk(stamp, OTHER)
+
+    def test_unknown_missing_and_multiple_signer_records_rejected(self):
+        good = "V3.0 Signer: certificate SHA-256 digest: " + SHA
+        for output in ("", "Unknown Signer: certificate SHA-256 digest: " + SHA,
+                       "V3.0 Signer: certificate SHA-256 digest: 1234",
+                       good + "\nSigner #2 certificate SHA-256 digest: " + OTHER,
+                       good + "\n" + good):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                verify_apk(output, SHA)
+
+
 if __name__ == "__main__":
     unittest.main()
