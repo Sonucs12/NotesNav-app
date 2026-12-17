@@ -84,7 +84,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.checks, 1);
     expect(service.sends, 0);
-    await tester.tap(find.text('Sign out'));
+    final signOut = find.widgetWithText(TextButton, 'Sign out');
+    await tester.ensureVisible(signOut);
+    await tester.pumpAndSettle();
+    await tester.tap(signOut);
     await tester.pumpAndSettle();
     expect(service.cancels, 1);
     expect(cancelled, isTrue);
