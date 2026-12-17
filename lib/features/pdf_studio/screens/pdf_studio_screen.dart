@@ -16,6 +16,7 @@ import '../../../ui/widgets/app_form_field.dart';
 import '../../../ui/widgets/section_card.dart';
 import '../../../ui/widgets/app_segmented_tabs.dart';
 import '../widgets/studio_figure_assets.dart';
+import '../widgets/studio_json_panel.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
@@ -38,7 +39,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   StudioMode _mode = StudioMode.notes;
   StudioDraft get _draft => _drafts[_mode]!;
   bool _loading = true, _busy = false, _generating = false;
-  Timer? _saveTimer, _validationTimer;
+  Timer? _saveTimer, _validationTimer, _jsonRefreshTimer;
   Map<String, dynamic>? _validation;
   StudioPdf? _output;
   String? _outputSnapshot;
@@ -48,7 +49,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   bool _childOpen = false;
 
   String get _snapshot => jsonEncode(_draft.toJson());
-  bool get _stale => _output != null && _outputSnapshot != _snapshot;
+  bool get _stale => _output != null && (_outputSnapshot == null || _outputSnapshot != _snapshot);
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
@@ -85,7 +86,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   @override
   void dispose() {
-    _saveTimer?.cancel(); _validationTimer?.cancel();
+    _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     _engine.dispose();
     super.dispose();
@@ -118,8 +119,32 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   });
 
   void _replaceJson(String json) {
+    _jsonRefreshTimer?.cancel();
     _draft.json = json;
     _changed();
+  }
+
+  // Raw editor updates the draft immediately; expensive figure/validation
+  // refreshes wait until typing pauses, not every controller notification.
+  void _jsonTyped(String json) {
+    if (_draft.json == json) return;
+    final emptyChanged = _draft.json.trim().isEmpty != json.trim().isEmpty;
+    final wasCurrent = _output != null && _outputSnapshot != null;
+    _draft.json = json;
+    if (wasCurrent) _outputSnapshot = null;
+    _persist();
+    _validationTimer?.cancel();
+    _validationEpoch++;
+    _jsonRefreshTimer?.cancel();
+    if (mounted && (emptyChanged || wasCurrent || _validation != null || _error != null)) {
+      setState(() { _validation = null; _error = null; });
+    }
+    _jsonRefreshTimer = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        setState(() {});
+        _scheduleValidation();
+      }
+    });
   }
 
   Future<void> _paste() async {
@@ -244,8 +269,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     maxLines: lines,
     decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1),
     onChanged: (value) {
-      final wasCurrent = _output != null && !_stale;
+      final wasCurrent = _output != null && _outputSnapshot != null;
       _draft.form[key] = value;
+      if (wasCurrent) _outputSnapshot = null;
       _persist();
       if (wasCurrent && mounted) setState(() {});
     },
@@ -304,6 +330,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           IgnorePointer(ignoring: _busy, child: AppSegmentedTabs<StudioMode>(
             items: [for (final mode in StudioMode.values) AppTabItem(value: mode, label: mode.label)],
             selected: _mode, onChanged: (value) {
+              _jsonRefreshTimer?.cancel();
               setState(() { _mode = value; _output = null; _outputSnapshot = null; _formRevision++; });
               _changed();
             })),
@@ -336,22 +363,22 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           ]),
           const SizedBox(height: 12),
           _section('JSON editor', [
-            InkWell(onTap: _busy ? null : _editor, borderRadius: BorderRadius.circular(8),
-              child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-                child: Text(_draft.json.isEmpty ? 'Paste or import NotesNav JSON' :
-                  _draft.json.substring(0, _draft.json.length.clamp(0, 600).toInt()),
-                  maxLines: 8, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)))),
-            const SizedBox(height: 8),
-            Wrap(spacing: 6, children: [
-              TextButton.icon(onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste), label: const Text('Paste')),
-              TextButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.file_open_outlined), label: const Text('Import')),
-              TextButton.icon(onPressed: _busy ? null : _editor, icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
-              TextButton.icon(onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _editor(blocks: true),
-                icon: const Icon(Icons.account_tree_outlined), label: const Text('Edit blocks')),
-              TextButton(onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _validate(++_validationEpoch),
-                child: const Text('Validate')),
-            ]),
+            StudioJsonPanel(
+              key: ValueKey(_mode),
+              value: _draft.json,
+              busy: _busy,
+              onChanged: _jsonTyped,
+              onPaste: _paste,
+              onImport: _import,
+              onSample: _sample,
+              onPrompt: () => _prompt(),
+              onBlocks: () => _editor(blocks: true),
+              onExpand: _editor,
+            ),
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _validate(++_validationEpoch),
+              icon: const Icon(Icons.fact_check_outlined), label: const Text('Validate'),
+            )),
             _issues(),
           ], icon: Icons.data_object),
           const SizedBox(height: 12),

@@ -1,0 +1,73 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
+import 'package:notesnav_app/features/pdf_studio/screens/json_editor_screen.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_figure_assets.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_json_panel.dart';
+import 'package:notesnav_app/ui/widgets/app_form_field.dart';
+
+void main() {
+  test('figure detection resolves filenames, inline images and question figure aliases', () {
+    final raw = jsonEncode({'sections': [
+      {'heading': 'Data Warehouse', 'blocks': [
+        {'type': 'image', 'caption': 'Warehouse', 'src': 'WAREHOUSE.png'},
+        {'type': 'image', 'caption': 'Inline', 'src': '<svg></svg>'},
+        {'type': 'image', 'caption': 'Missing', 'src': ''},
+      ]},
+    ]});
+    final figures = detectStudioFigures(raw, StudioMode.notes);
+    expect(figures.length, 3);
+    expect(figures.first.section, 'Data Warehouse');
+    expect(resolveStudioFigure(figures.first.source, {'warehouse.jpg': '/cache/image.jpg'}), '/cache/image.jpg');
+    expect(resolveStudioFigure(figures[1].source, {}), '<svg></svg>');
+    expect(resolveStudioFigure(figures[2].source, {}), isNull);
+    final pyq = detectStudioFigures('{"questions":[{"text":"Draw","figure":"graph.svg"}]}', StudioMode.pyq);
+    expect(pyq.single.field, 'figure');
+  });
+
+  testWidgets('block sheet expands, replaces and undoes edits', (tester) async {
+    String? saved;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(onPressed: () async {
+        saved = await showJsonBlocksSheet(context, '{"meta":{"subject":"Math"},"sections":[]}');
+      }, child: const Text('Open')),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit blocks'), findsOneWidget);
+    await tester.tap(find.byTooltip('Edit meta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '{"subject":"Networks"}');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replaced meta'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(saved!)['meta']['subject'], 'Math');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('inline JSON clear can be undone and form uses native text fields', (tester) async {
+    var value = '{"subject":"Math"}';
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
+      const AppFormField(decoration: InputDecoration(labelText: 'Subject')),
+      StudioJsonPanel(value: value, busy: false, onChanged: (v) => value = v,
+        onPaste: () {}, onImport: () {}, onSample: () {}, onPrompt: () {},
+        onBlocks: () {}, onExpand: () {}),
+    ]))));
+    final clear = find.byTooltip('Clear JSON');
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(value, '');
+    expect(find.text('Tap to paste JSON'), findsOneWidget);
+    await tester.tap(find.byTooltip('Undo clear'));
+    await tester.pumpAndSettle();
+    expect(value, '{"subject":"Math"}');
+    expect(find.byType(TextFormField), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
