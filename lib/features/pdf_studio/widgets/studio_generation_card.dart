@@ -107,7 +107,6 @@ class StudioGenerationCard extends StatelessWidget {
               : stale ? 'Content changed. Regenerate your PDF.' : valid ? 'Everything looks good. Generate your PDF.'
               : 'Validate your JSON before generating.',
               style: theme.textTheme.bodyMedium),
-          if (busy && !generating) const LinearProgressIndicator(),
           if (generating || pdf == null || stale)
             FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
               child: generating ? const Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [

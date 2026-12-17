@@ -24,7 +24,7 @@ class StudioImagesScreen extends StatefulWidget {
   final PdfEngineBridge engine;
   final VoidCallback onChanged;
   final bool embedded, enabled;
-  final ValueChanged<bool>? onBusyChanged;
+  final Future<void> Function(bool)? onBusyChanged;
   @override
   State<StudioImagesScreen> createState() => _StudioImagesScreenState();
 }
@@ -36,18 +36,23 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   bool _busy = false;
   String? _undoJson;
   final _thumbnailCache = StudioThumbnailCache();
+  final _figureScroll = ScrollController();
+  @override
+  void dispose() { _figureScroll.dispose(); super.dispose(); }
   StudioDraft get draft => widget.draft;
 
   Future<void> _perform(Future<void> Function() action) async {
     if (_disabled) return;
     setState(() => _busy = true);
-    widget.onBusyChanged?.call(true);
-    try { await action(); }
+    try {
+      await widget.onBusyChanged?.call(true);
+      if (mounted) await action();
+    }
     catch (e) { if (mounted) showError(context, e, fallback: 'Could not update figures.'); }
     finally {
       if (mounted) {
         setState(() => _busy = false);
-        widget.onBusyChanged?.call(false);
+        await widget.onBusyChanged?.call(false);
       }
     }
   }
@@ -61,6 +66,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   Future<void> _pick({bool support = false, StudioFigure? figure}) => _perform(() async {
     final picked = await StudioFiles.pick(images: true, multiple: !support && figure == null);
     if (picked.isEmpty) return;
+    var changed = false;
     try {
       for (final item in picked) {
         final file = await widget.storage.importImage(item.path, item.name);
@@ -68,12 +74,14 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
         else {
           final name = _uniqueName(item.name);
           draft.images[name] = file;
+          changed = true;
           if (figure != null) _attach(figure, name);
         }
+        changed = true;
       }
     } finally {
       for (final item in picked) { await StudioFiles.release(item); }
-      _changed();
+      if (changed) _changed();
     }
   });
 
@@ -135,10 +143,11 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
     try {
       final data = result.data;
       if (data['json'] is String) {
-        _undoJson = draft.json;
-        draft.json = data['json'] as String;
+        final next = data['json'] as String;
+        final changed = next != draft.json;
+        if (changed) { _undoJson = draft.json; draft.json = next; }
         _placed = (data['placed'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-        _changed();
+        if (changed) _changed();
         if (mounted) showMessage(context, 'Matched ${(data['placed'] as List? ?? []).length} figures.');
       } else if (mounted) {
         showMessage(context, 'Valid notes JSON is required for auto-placement.', error: true);
@@ -227,14 +236,16 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             SectionCardRows(children: [
               const Divider(height: 1),
               SizedBox(height: (figures.length * 62.0).clamp(62.0, 320.0).toDouble(),
-                child: ListView.separated(
+                child: Scrollbar(controller: _figureScroll, thumbVisibility: true,
+                  child: ListView.separated(
+                  controller: _figureScroll,
                   key: const PageStorageKey('studio-figure-list'), primary: false,
                   padding: EdgeInsets.zero, itemCount: figures.length,
                   separatorBuilder: (_, __) => const Divider(height: 1),
                   itemBuilder: (_, index) => RepaintBoundary(
                     key: ValueKey(figures[index].key),
                     child: _figureRow(figures[index], _sources[index])),
-                )),
+                ))),
               const Divider(height: 1),
             ]),
           ] else const Text('No figure placeholders found. Import notes JSON first.'),

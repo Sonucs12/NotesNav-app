@@ -41,6 +41,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   bool _loading = true, _busy = false, _generating = false;
   Timer? _saveTimer, _validationTimer, _jsonRefreshTimer;
   Map<String, dynamic>? _validation;
+  final _validationCache = <StudioMode, ({String json, Map<String, dynamic> result})>{};
+  Future<void>? _validationTask;
+  final _pageScroll = ScrollController();
+  bool _draftDirty = false;
   StudioPdf? _output;
   String? _outputSnapshot;
   String? _error;
@@ -61,33 +65,52 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   void _persist() {
+    _draftDirty = true;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 450), () {
+      _draftDirty = false;
       unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     });
   }
 
+  Map<String, dynamic>? get _cachedValidation {
+    final entry = _validationCache[_mode];
+    return entry?.json == _draft.json ? entry?.result : null;
+  }
+
   void _scheduleValidation() {
     _validationTimer?.cancel();
-    final epoch = ++_validationEpoch;
-    if (_draft.json.trim().isEmpty) return;
+    if (_draft.json.trim().isEmpty || _cachedValidation != null ||
+        _validationTask != null || _busy || _childOpen) return;
+    final epoch = _validationEpoch;
     _validationTimer = Timer(const Duration(milliseconds: 500), () {
-      if (!mounted || _busy || _childOpen || epoch != _validationEpoch) return;
-      unawaited(_validate(epoch));
+      if (!mounted || _busy || _childOpen || epoch != _validationEpoch ||
+          _cachedValidation != null || _validationTask != null) return;
+      final task = _validate(epoch);
+      _validationTask = task;
+      unawaited(task.whenComplete(() {
+        _validationTask = null;
+        if (mounted && epoch != _validationEpoch) _scheduleValidation();
+      }));
     });
   }
 
   void _changed({bool validate = true, bool invalidateOutput = true}) {
     if (invalidateOutput) _outputSnapshot = null;
     _persist();
+    if (validate) _validationEpoch++;
+    if (mounted) setState(() {
+      if (validate) _validation = _cachedValidation;
+      _error = null;
+    });
     if (validate) _scheduleValidation();
-    if (mounted) setState(() { if (validate) _validation = null; _error = null; });
   }
 
   @override
   void dispose() {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
-    if (!_loading) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
+    if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
+    _pageScroll.dispose();
     _engine.dispose();
     super.dispose();
   }
@@ -95,9 +118,11 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
     if (_busy || !mounted) return;
     _validationTimer?.cancel();
-    final startedEpoch = _validationEpoch;
     setState(() { _busy = true; _generating = generate; _error = null; });
-    try { await task(); }
+    try {
+      await _validationTask;
+      if (mounted) await task();
+    }
     catch (e) {
       if (mounted) setState(() {
         _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
@@ -106,10 +131,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally {
       if (mounted) {
         setState(() { _busy = false; _generating = false; });
-        if (_validation == null && _error == null &&
-            _draft.json.trim().isNotEmpty && startedEpoch != _validationEpoch) {
-          _scheduleValidation();
-        }
+        if (_error == null) _scheduleValidation();
       }
     }
   }
@@ -120,10 +142,20 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     finally { await response.directory.delete(recursive: true); }
   }
 
-  Future<void> _validate(int epoch) => _run(() async {
-    final result = await _engineData('validate');
-    if (mounted && epoch == _validationEpoch) setState(() => _validation = result);
-  });
+  Future<void> _validate(int epoch) async {
+    final mode = _mode;
+    final json = _draft.json;
+    try {
+      final result = await _engineData('validate');
+      if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
+      _validationCache[mode] = (json: json, result: result);
+      setState(() => _validation = result);
+    } catch (e) {
+      if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
+      setState(() => _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
+        : e is FormatException ? e.message : 'Could not validate JSON. Edit the content to retry.');
+    }
+  }
 
   void _replaceJson(String json) {
     _jsonRefreshTimer?.cancel();
@@ -145,7 +177,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _validationEpoch++;
     _jsonRefreshTimer?.cancel();
     if (mounted && (emptyChanged || wasCurrent || _validation != null || _error != null)) {
-      setState(() { _validation = null; _error = null; });
+      setState(() { _validation = _cachedValidation; _error = null; });
     }
     _jsonRefreshTimer = Timer(const Duration(milliseconds: 350), () {
       if (mounted) {
@@ -219,15 +251,18 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           : await Navigator.push<String>(context, MaterialPageRoute(
               builder: (_) => JsonEditorScreen(initial: _draft.json)));
       if (mounted && text != null) _replaceJson(text);
-    } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
+    } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
   }
 
-  void _imageBusy(bool busy) {
+  Future<void> _imageBusy(bool busy) async {
     if (!mounted) return;
     if (busy) _validationTimer?.cancel();
     _childOpen = busy;
+    // Image picker/paste does not trigger a validation spinner or reload.
+    // Serialize access to the native engine for auto-placement.
     setState(() => _busy = busy);
-    if (!busy && _validation == null) _scheduleValidation();
+    if (busy) await _validationTask;
+    else if (_error == null) _scheduleValidation();
   }
 
   Future<void> _saved() async {
@@ -241,7 +276,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           _formRevision++; _output = item; _outputSnapshot = item.id; });
         _changed(invalidateOutput: false);
       }
-    } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
+    } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
   }
 
   Future<void> _generate() => _run(() async {
@@ -251,6 +286,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     try {
       final data = result.data;
       if (!mounted) return;
+      _validationCache[mode] = (json: draft.json, result: data);
       setState(() => _validation = data);
       if (data['ok'] != true) return;
       final file = File('${result.directory.path}/output.pdf');
@@ -337,7 +373,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
           () => showStudioSettings(context, _mode, _draft, () => _changed(validate: false)), icon: const Icon(Icons.settings_outlined)),
       ]),
-      body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
+      body: _loading ? const Center(child: CircularProgressIndicator()) : Scrollbar(
+        controller: _pageScroll, child: ListView(
+        controller: _pageScroll, primary: false,
         padding: const EdgeInsets.all(12), children: [
           IgnorePointer(ignoring: _busy, child: AppSegmentedTabs<StudioMode>(
             items: [for (final mode in StudioMode.values) AppTabItem(value: mode, label: mode.label)],
@@ -397,7 +435,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             onChanged: () => _changed(),
           ),
           const SizedBox(height: 16),
-        ]),
+        ])),
       bottomNavigationBar: _loading ? null : SafeArea(
         child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
           output: output, stale: _stale, busy: _busy, generating: _generating,

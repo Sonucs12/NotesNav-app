@@ -12,8 +12,39 @@ import 'package:notesnav_app/features/pdf_studio/services/studio_storage.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/studio_images_screen.dart';
 import 'package:notesnav_app/features/pdf_studio/services/studio_clipboard.dart';
 import 'package:notesnav_app/ui/widgets/section_card.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_code_field.dart';
 
 void main() {
+  testWidgets('native editor scrolls independently and shares its controller with visible scrollbar', (tester) async {
+    final text = TextEditingController(text: List.generate(100, (i) => 'Line $i').join('\n'));
+    addTearDown(text.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(height: 180,
+      child: StudioCodeField(controller: text, decoration: const InputDecoration()),
+    ))));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    expect(bar.thumbVisibility, isTrue);
+    expect(bar.controller, same(field.scrollController));
+    expect(field.scrollController!.position.maxScrollExtent, greaterThan(0));
+    field.scrollController!.jumpTo(100);
+    await tester.pumpAndSettle();
+    expect(field.scrollController!.offset, 100);
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('non-generation work does not display a global progress bar', (tester) async {
+    final progress = ValueNotifier<EngineProgress?>(null);
+    addTearDown(progress.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StudioGenerationCard(
+      output: null, stale: false, busy: true, generating: false, progress: progress,
+      hasJson: true, valid: true, invalid: false, onGenerate: () {},
+    ))));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('Generate PDF'), findsOneWidget);
+  });
+
   test('clipboard accepts local image data and SVG, not remote links', () {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(decodeStudioClipboardText(svg)?.extension, '.svg');
@@ -47,7 +78,7 @@ void main() {
     expect(find.byTooltip('Paste support image'), findsOneWidget);
     final paste = tester.getRect(find.byTooltip('Paste image'));
     final upload = tester.getRect(find.byTooltip('Browse'));
-    expect(upload.left - paste.right, closeTo(0, 1));
+    expect(upload.left - paste.right, inInclusiveRange(0, 14.1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

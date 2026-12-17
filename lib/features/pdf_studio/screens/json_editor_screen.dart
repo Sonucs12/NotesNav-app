@@ -9,6 +9,7 @@ import '../../../ui/widgets/app_bottom_sheet.dart';
 import '../../../ui/widgets/app_search_field.dart';
 import '../../../ui/widgets/list_row_style.dart';
 import '../services/studio_files.dart';
+import '../widgets/studio_code_field.dart';
 
 Future<String?> importStudioJson() async {
   final picked = await StudioFiles.pick(images: false);
@@ -85,10 +86,8 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
         ]) TextButton.icon(onPressed: () => _action(item.$1), icon: Icon(item.$2, size: 18), label: Text(item.$3)),
       ])),
       const Divider(height: 1),
-      Expanded(child: Padding(padding: const EdgeInsets.all(12), child: TextField(
-        controller: _text, expands: true, maxLines: null, minLines: null,
-        keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
-        textAlignVertical: TextAlignVertical.top, style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+      Expanded(child: Padding(padding: const EdgeInsets.all(12), child: StudioCodeField(
+        controller: _text,
         decoration: const InputDecoration(hintText: 'Paste NotesNav JSON', border: OutlineInputBorder()),
       ))),
     ]),
@@ -129,10 +128,11 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   late List<_BlockRow> _rows = _collect();
   List<Object>? _editPath;
   final _editor = TextEditingController();
+  final _blockScroll = ScrollController();
   String? _error;
 
   @override
-  void dispose() { _editor.dispose(); super.dispose(); }
+  void dispose() { _editor.dispose(); _blockScroll.dispose(); super.dispose(); }
 
   dynamic _at(List<Object> path) {
     dynamic value = _root;
@@ -300,12 +300,11 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
         if (editing) ...[
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(_pathLabel(_editPath!), maxLines: 1, overflow: TextOverflow.ellipsis)),
-          Flexible(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.all(12),
-            child: TextField(controller: _editor, minLines: 5, maxLines: 12,
-              keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
+          Flexible(child: Padding(padding: const EdgeInsets.all(12),
+            child: SizedBox(height: 240, child: StudioCodeField(
+              controller: _editor,
               onChanged: (_) { if (_error != null) setState(() => _error = null); },
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-              decoration: InputDecoration(labelText: 'Block JSON', errorText: _error)))),
+              decoration: InputDecoration(labelText: 'Block JSON', errorText: _error))))),
           Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Wrap(alignment: WrapAlignment.end, spacing: 6, children: [
               TextButton(onPressed: _format, child: const Text('Format')),
@@ -323,11 +322,12 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
             ])),
           const Divider(height: 1),
           if (_rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No matches.')))
-          else Flexible(child: ListView.separated(
-            primary: true, shrinkWrap: true, itemCount: _rows.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (_, i) => _row(_rows[i]),
-          )),
+          else Flexible(child: Scrollbar(controller: _blockScroll, thumbVisibility: true,
+            child: ListView.separated(
+              controller: _blockScroll, primary: false, shrinkWrap: true, itemCount: _rows.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (_, i) => _row(_rows[i]),
+            ))),
           if (_query.trim().isNotEmpty && _rows.length >= 100)
             const Padding(padding: EdgeInsets.all(8), child: Text('Showing first 100 matches. Refine your search.')),
         ],

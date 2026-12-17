@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../ui/widgets/messages.dart';
+import 'studio_code_field.dart';
 import '../screens/json_editor_screen.dart' show prettyJson;
 
 /// Inline counterpart of the website's paste area and JSON toolbar. Controller
@@ -120,17 +121,13 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               ]),
             )),
             const Divider(height: 1),
-            SizedBox(height: 250, child: TextField(
-              controller: _controller, enabled: !widget.busy, onChanged: _typed,
-              expands: true, maxLines: null, minLines: null,
-              textAlignVertical: TextAlignVertical.top,
-              keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.4),
+            SizedBox(height: 250, child: StudioCodeField(
+              controller: _controller, readOnly: widget.busy, onChanged: _typed,
               decoration: const InputDecoration(
                 hintText: 'Paste NotesNav JSON',
                 border: InputBorder.none, enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                contentPadding: EdgeInsets.fromLTRB(8, 6, 14, 6),
               ),
             )),
           ],
