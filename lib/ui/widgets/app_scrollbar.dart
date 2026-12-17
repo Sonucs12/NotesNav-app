@@ -8,7 +8,7 @@ class AppScrollbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scrollbar(
     controller: controller, thumbVisibility: true, interactive: true,
-    thickness: 5, radius: const Radius.circular(4),
+    // Use the app's scrollbar theme for thickness, radius and thumb color.
     child: ScrollConfiguration(behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false), child: child),
   );
 }

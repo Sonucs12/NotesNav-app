@@ -88,6 +88,12 @@ const _notesGuide = <Widget>[
 ];
 
 const _libraryGuide = <Widget>[
+  SectionCard(icon: Icons.help_outline, title: 'Why I created Library Space',
+    children: [
+      _GuideText('As a student, I often collect PDFs from different sources — class notes, previous-year papers, books and files shared by friends. Over time, these files end up scattered across Downloads, messaging apps and different folders on the phone. Finding the right PDF before an exam becomes difficult.'),
+      _GuideText('I wanted a way to keep all my study material organized in one place without moving the original files or making extra copies. That is why I created **Library Space**. You can arrange the same PDFs by subject, semester or purpose inside NotesNav, even if they are stored in different locations on your device.'),
+      _GuideText('For example, create a 5th Semester folder with Data Mining and Artificial Intelligence subfolders. Add the PDFs you already have, then pin frequently used notes in Recent files. Next time you study, you can open NotesNav instead of searching through your phone again.'),
+    ]),
   SectionCard(icon: Icons.folder_outlined, title: 'What is Library Space?',
     children: [
       _GuideText('Library Space is a personal file organizer for PDFs already on your device. Create folders and subfolders for subjects, semesters or exam preparation.'),

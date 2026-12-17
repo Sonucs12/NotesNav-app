@@ -15,6 +15,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('How to use Library Space'));
     await tester.pumpAndSettle();
+    expect(find.text('Why I created Library Space'), findsOneWidget);
+    expect(find.textContaining('scattered across Downloads', findRichText: true), findsOneWidget);
     expect(find.text('What is Library Space?'), findsOneWidget);
     expect(find.text('Pin recent files'), findsOneWidget);
     expect(find.textContaining('original device files remain unchanged', findRichText: true), findsOneWidget);

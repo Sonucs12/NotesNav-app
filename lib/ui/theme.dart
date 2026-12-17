@@ -28,9 +28,17 @@ ThemeData appTheme(Brightness brightness) {
       bodyMedium: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
       bodySmall: text.bodySmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
     ),
-    scrollbarTheme: const ScrollbarThemeData(
-      thickness: WidgetStatePropertyAll(5.0), radius: Radius.circular(4),
+    scrollbarTheme: ScrollbarThemeData(
+      thickness: const WidgetStatePropertyAll(3.0),
+      radius: const Radius.circular(3),
       interactive: true,
+      thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+        final active = states.contains(WidgetState.dragged) ||
+            states.contains(WidgetState.hovered);
+        return brightness == Brightness.dark
+            ? (active ? const Color(0xFF929997) : const Color(0xFF646C69))
+            : (active ? const Color(0xFF858B89) : const Color(0xFFADB3B1));
+      }),
     ),
     appBarTheme: AppBarTheme(
       centerTitle: false,
