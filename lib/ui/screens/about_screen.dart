@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
+import '../widgets/app_action_row.dart';
+import 'guide_screen.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/share_app_sheet.dart';
@@ -114,6 +116,16 @@ class AboutScreen extends StatelessWidget {
                   _FeatureIntro(title: title, feature: introFeatures[index]),
                 ],
               ],
+            ),
+            SectionCard(
+              icon: Icons.menu_book_outlined,
+              title: 'Guide',
+              children: [SectionCardRows(children: [
+                AppActionRow(icon: Icons.auto_awesome_outlined, title: 'How to create notes',
+                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.notes)),
+                AppActionRow(icon: Icons.folder_outlined, title: 'How to use Library Space',
+                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.library)),
+              ])],
             ),
             SectionCard(
               icon: Icons.people_outline,

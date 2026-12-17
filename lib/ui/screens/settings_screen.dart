@@ -12,6 +12,7 @@ import '../widgets/share_app_sheet.dart';
 import '../widgets/ui_spacing.dart';
 import '../widgets/update_card.dart';
 import 'about_screen.dart';
+import 'guide_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -75,6 +76,18 @@ class SettingsScreen extends StatelessWidget {
           icon: Icons.info_outline,
           title: 'About',
           children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => openNotesNavGuide(context),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
+                child: SettingsDetailRow(
+                  title: 'Guide',
+                  subtitle: 'Create notes and organize your PDFs.',
+                  trailing: Icon(Icons.chevron_right),
+                ),
+              ),
+            ),
             InkWell(
               borderRadius: BorderRadius.circular(12),
               onTap: () => _openAbout(context),
