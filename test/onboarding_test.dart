@@ -79,6 +79,7 @@ void main() {
   });
 
   testWidgets('returning signed-in user sees confirmation and existing course without rewriting it', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     final repo = _OnboardingRepo();
     var completed = false;
     tester.view.physicalSize = const Size(360, 760);
