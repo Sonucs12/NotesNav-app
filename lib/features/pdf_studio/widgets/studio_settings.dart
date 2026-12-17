@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../ui/widgets/app_bottom_sheet.dart';
 import '../../../ui/widgets/app_select.dart';
 import '../../../ui/widgets/section_card.dart';
-import '../../../ui/widgets/list_row_style.dart';
+import '../../../ui/widgets/settings_detail_row.dart';
 
 import '../models/studio_models.dart';
 
@@ -15,9 +15,17 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
       setSheetState(() => draft.options[key] = value);
       changed();
     }
-    Widget toggle(String key, String title) => SwitchListTile(
-      title: Text(title, style: materialListTitleStyle(context)), value: draft.options[key] == true,
-      onChanged: (value) => update(key, value));
+    Widget toggle(String key, String title) {
+      final value = draft.options[key] == true;
+      return MergeSemantics(child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => update(key, !value),
+        child: SettingsDetailRow(
+          title: title,
+          trailing: Switch(value: value, onChanged: (next) => update(key, next)),
+        ),
+      ));
+    }
     return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SheetHeading(title: 'PDF Settings', icon: Icons.settings_outlined),

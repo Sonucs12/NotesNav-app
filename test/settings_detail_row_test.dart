@@ -1,9 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/theme.dart';
+import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_settings.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 
 void main() {
+  testWidgets('PDF settings reuse the shared title-only switch row', (tester) async {
+    final draft = StudioDraft();
+    final initial = draft.options['boxDefinition'] == true;
+    var updates = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showStudioSettings(context, StudioMode.notes, draft, () => updates++),
+        child: const Text('Open settings'),
+      ),
+    ))));
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    final title = find.text('Definition box');
+    expect(find.ancestor(of: title, matching: find.byType(SettingsDetailRow)), findsOneWidget);
+    expect(tester.widget<Text>(title).style, settingsDetailTitleStyle(tester.element(title)));
+    final row = find.ancestor(of: title, matching: find.byType(SettingsDetailRow));
+    final toggle = find.descendant(of: row, matching: find.byType(Switch));
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(title).dy, closeTo(tester.getCenter(toggle).dy, .1));
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(draft.options['boxDefinition'], !initial);
+    expect(updates, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('shared switch stays at the title when description wraps', (tester) async {
     Future<Rect> layout(String subtitle) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Align(

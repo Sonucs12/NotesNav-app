@@ -15,7 +15,7 @@ class SettingsDetailRow extends StatelessWidget {
   const SettingsDetailRow({
     super.key,
     required this.title,
-    required this.subtitle,
+    this.subtitle = '',
     required this.trailing,
   });
 
@@ -40,7 +40,8 @@ class SettingsDetailRow extends StatelessWidget {
             spacing: 4,
             children: [
               Text(title, style: settingsDetailTitleStyle(context)),
-              Text(subtitle, style: theme.textTheme.bodyMedium),
+              if (subtitle.isNotEmpty)
+                Text(subtitle, style: theme.textTheme.bodyMedium),
             ],
           ),
         ),
