@@ -9,4 +9,5 @@ TextStyle? authHeadingStyle(BuildContext context) => Theme.of(context)
 TextStyle? authDescriptionStyle(BuildContext context) => Theme.of(context)
     .textTheme.bodyLarge?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.5,
+      letterSpacing: 0,
     );

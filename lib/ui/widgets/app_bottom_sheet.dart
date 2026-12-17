@@ -35,7 +35,15 @@ Future<T?> showAppBottomSheet<T>({
         final child = builder(ctx);
         return dismissible
             ? _SheetScrollDrag(controller: controller, child: child)
-            : PopScope(canPop: false, child: child);
+            : PopScope(
+                canPop: false,
+                // Reserve the same header inset as a regular sheet's native
+                // drag handle, but do not display a misleading drag affordance.
+                child: Padding(
+                  padding: const EdgeInsets.only(top: kMinInteractiveDimension),
+                  child: child,
+                ),
+              );
       },
     );
   } finally {

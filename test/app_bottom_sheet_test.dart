@@ -3,6 +3,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('mandatory sheet preserves normal header inset without enabling dismissal', (tester) async {
+    Future<double> open(bool dismissible) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+        builder: (context) => TextButton(onPressed: () => showAppBottomSheet<void>(
+          context: context, dismissible: dismissible,
+          builder: (_) => const Column(mainAxisSize: MainAxisSize.min, children: [
+            SheetHeading(title: 'Personalize Course'),
+            SizedBox(height: 100),
+          ]),
+        ), child: const Text('Open')),
+      ))));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return tester.getTopLeft(find.byType(SheetHeading)).dy -
+          tester.getTopLeft(find.byType(BottomSheet)).dy;
+    }
+
+    final normalInset = await open(true);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final requiredInset = await open(false);
+    expect(requiredInset, closeTo(normalInset, 1));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Personalize Course'), findsOneWidget);
+    expect(tester.widget<BottomSheet>(find.byType(BottomSheet)).enableDrag, isFalse);
+    Navigator.of(tester.element(find.byType(SheetHeading))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sheet fits short content and does not expand on an upward pull', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
       builder: (context) => TextButton(onPressed: () => showAppBottomSheet<void>(

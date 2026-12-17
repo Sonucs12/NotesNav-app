@@ -53,6 +53,7 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(2));
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Sign in to your NotesNav account.')).style?.letterSpacing, 0);
     final gap = tester.getTopLeft(find.text('Sign in to your NotesNav account.')).dy -
       tester.getBottomLeft(find.text('Welcome back')).dy;
     expect(gap, closeTo(3, .1));
@@ -67,6 +68,7 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.text('Forgot password?'), findsNothing);
     expect(find.text('Create your account'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('Get started with NotesNav.')).style?.letterSpacing, 0);
     expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);
   });
 }
