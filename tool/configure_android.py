@@ -1,4 +1,5 @@
 """Configures Android manifest permissions, app label, and minSdk after `flutter create`."""
+import os
 import pathlib
 import re
 import shutil
@@ -45,6 +46,23 @@ if 'NotesNavShareProvider' not in text:
         '    </provider>\n    </application>',
         1,
     )
+# Firebase Hosting replaces the retired Dynamic Links service. Generate the
+# exact HTTPS host from the same project ID used by the Dart release.
+project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
+if project_id and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", project_id):
+    raise SystemExit("Invalid Firebase project ID")
+if project_id and '/__/auth/links' not in text:
+    text = text.replace('</activity>', f'''
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"
+                    android:host="{project_id}.firebaseapp.com"
+                    android:pathPrefix="/__/auth/links"/>
+            </intent-filter>
+        </activity>''', 1)
 manifest.write_text(text, encoding="utf-8")
 
 kotlin = pathlib.Path("android/app/src/main/kotlin/com/example/notesnav_app")

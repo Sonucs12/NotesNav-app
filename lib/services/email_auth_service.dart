@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_errors.dart';
@@ -70,6 +71,27 @@ class EmailAuthService {
     final prefs = await SharedPreferences.getInstance();
     // Record the attempt, even if the network response is lost.
     await prefs.setInt(_cooldownKey(session), DateTime.now().millisecondsSinceEpoch);
+    final user = _sameUser(session);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final project = FirebaseAuth.instance.app.options.projectId;
+      try {
+        await user.sendEmailVerification(ActionCodeSettings(
+          url: 'https://$project.firebaseapp.com/',
+          handleCodeInApp: true,
+          androidPackageName: 'com.example.notesnav_app',
+          androidInstallApp: false,
+        ));
+        return;
+      } on FirebaseAuthException catch (error) {
+        // If mobile linking is not configured, keep the existing working
+        // browser verification. Do not retry ambiguous network/rate errors.
+        if (!const {'invalid-continue-uri', 'unauthorized-continue-uri',
+          'missing-android-pkg-name', 'invalid-dynamic-link-domain',
+          'invalid-hosting-link-domain', 'invalid-link-domain'}.contains(error.code)) {
+          rethrow;
+        }
+      }
+    }
     await _sameUser(session).sendEmailVerification();
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'controllers/settings_controller.dart';
 import 'services/firebase_options.dart';
+import 'services/verification_links.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/email_verification_screen.dart';
 import 'ui/screens/onboarding/onboarding_gate.dart';
@@ -21,15 +22,30 @@ class NotesNavApp extends StatefulWidget {
 
 class _NotesNavAppState extends State<NotesNavApp> {
   final _settings = SettingsController();
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  VerificationLinks? _verificationLinks;
 
   @override
   void initState() {
     super.initState();
     _settings.load();
+    if (widget.firebaseReady) {
+      _verificationLinks = VerificationLinks.instance;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _verificationLinks?.start((message) {
+          final messenger = _messenger.currentState;
+          if (messenger == null) return;
+          messenger.hideCurrentSnackBar();
+          messenger.showSnackBar(SnackBar(content: Text(message)));
+        });
+      });
+    }
   }
 
   @override
   void dispose() {
+    _verificationLinks?.stop();
     _settings.dispose();
     super.dispose();
   }
@@ -43,6 +59,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
           : _SetupRequiredScreen(),
       builder: (context, child) => MaterialApp(
         title: 'NotesNav',
+        scaffoldMessengerKey: _messenger,
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),

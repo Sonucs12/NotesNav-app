@@ -44,6 +44,12 @@ Select your existing NotesNav Firebase project (`NEXT_PUBLIC_FIREBASE_PROJECT_ID
 **Option B (Build with `--dart-define` or GitHub Actions Secrets):**
 Pass `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_ANDROID_APP_ID` (and `FIREBASE_IOS_APP_ID` for iOS) via `--dart-define` or GitHub Actions repository secrets (see `.github/workflows/build-android.yml`).
 
+### Android email verification links
+
+Enable Email/Password in Firebase Authentication. In Project settings, register Android package `com.example.notesnav_app` with the permanent release SHA-1 and SHA-256 (available in the Android signing job summary). Use Firebase's default Hosting domain `<project-id>.firebaseapp.com` and ensure its Android Digital Asset Links association is active. The build script generates the verified `/__/auth/links` intent filter from the existing `FIREBASE_PROJECT_ID` secret. For local builds, export that project ID before running `python3 tool/configure_android.py`.
+
+New verification emails open the installed Android app when Android verifies the domain association; otherwise Firebase's standard browser action handler verifies the email. No Firebase Dynamic Links, custom email API, extra Firestore reads, or new website deployment are required. Existing email links remain valid in the browser. After verification on another device, sign in normally; the link does not sign in or switch accounts. Verify on a release-signed APK with both cold and warm launches. See [Firebase Android email action setup](https://firebase.google.com/docs/auth/android/passing-state-in-email-actions).
+
 ### Google sign-in on Android
 
 In the existing Firebase project, enable Google under Authentication → Sign-in method. Register Android package `com.example.notesnav_app` and the SHA-1 and SHA-256 fingerprints of the permanent release certificate (shown in the GitHub Actions Android job summary after signing). Use the OAuth **Web application** client ID from the same project, not the Android client ID. Set repository Actions variable or secret `GOOGLE_WEB_CLIENT_ID` to that ID (ends in `.apps.googleusercontent.com`), then rebuild. Local builds can pass `--dart-define=GOOGLE_WEB_CLIENT_ID=...`. Do not use a client secret or replace the permanent signing key.

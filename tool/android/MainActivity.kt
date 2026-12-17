@@ -18,9 +18,41 @@ class MainActivity : FlutterActivity() {
     private var networkMonitor: NetworkMonitor? = null
     private var pdfEngine: PdfStudioEngine? = null
     private var studioFiles: StudioFiles? = null
+    private var verificationChannel: MethodChannel? = null
+    private val verificationLinks = ArrayDeque<String>()
+
+    private fun captureVerificationLink(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (incoming.action != Intent.ACTION_VIEW || uri.scheme != "https" ||
+            uri.path != "/__/auth/links" || uri.host?.endsWith(".firebaseapp.com") != true) return
+        val link = uri.toString()
+        if (link.length > 16384) return
+        if (!verificationLinks.contains(link)) {
+            if (verificationLinks.size >= 4) verificationLinks.removeFirst()
+            verificationLinks.addLast(link)
+        }
+        // Remove the one-use credential from the retained activity intent.
+        incoming.data = null
+        verificationChannel?.invokeMethod("linkAvailable", null)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureVerificationLink(intent)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        verificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/verification_links")
+        verificationChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "takeLinks") {
+                val pending = verificationLinks.toList()
+                verificationLinks.clear()
+                result.success(pending)
+            } else result.notImplemented()
+        }
+        captureVerificationLink(intent)
         networkMonitor?.dispose()
         networkMonitor = NetworkMonitor(this, flutterEngine.dartExecutor.binaryMessenger)
         pdfEngine?.dispose()
@@ -52,6 +84,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        verificationChannel?.setMethodCallHandler(null)
+        verificationChannel = null
+        verificationLinks.clear()
         networkMonitor?.dispose()
         networkMonitor = null
         pdfEngine?.dispose()

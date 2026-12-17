@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/email_auth_service.dart';
+import '../../services/verification_links.dart';
 import '../widgets/messages.dart';
 
 /// Startup recovery only: do not replace the navigator while a new login
@@ -75,11 +76,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   bool _busy = true;
   bool _finished = false;
   bool _sent = false;
+  bool _linkCheckPending = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    VerificationLinks.instance.verified.addListener(_onVerifiedLink);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_initialize());
     });
@@ -97,7 +100,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     } catch (error) {
       if (mounted) showMessage(context, emailAuthError(error), error: true);
     } finally {
-      if (mounted && !_finished) setState(() => _busy = false);
+      _releaseBusy();
     }
   }
 
@@ -147,7 +150,24 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     } catch (error) {
       if (mounted && !_finished) showMessage(context, emailAuthError(error), error: true);
     } finally {
-      if (mounted && !_finished) setState(() => _busy = false);
+      _releaseBusy();
+    }
+  }
+
+  void _onVerifiedLink() {
+    if (!mounted || _finished) return;
+    final email = VerificationLinks.instance.verified.value;
+    if (email?.toLowerCase() != widget.session.email.toLowerCase()) return;
+    _linkCheckPending = true;
+    if (!_busy) _releaseBusy();
+  }
+
+  void _releaseBusy() {
+    if (!mounted || _finished) return;
+    setState(() => _busy = false);
+    if (_linkCheckPending) {
+      _linkCheckPending = false;
+      unawaited(_run(() => _checkEmail(manual: false)));
     }
   }
 
@@ -191,6 +211,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
 
   @override
   void dispose() {
+    VerificationLinks.instance.verified.removeListener(_onVerifiedLink);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _seconds.dispose();
@@ -220,6 +241,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
                   textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
                 Text(widget.session.email, textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium),
+                Text('Tap the email link to verify. If it opens in your browser, return here afterwards.',
+                  textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
                 FilledButton(
                   onPressed: _busy || _finished ? null : () => _run(() => _checkEmail(manual: true)),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
