@@ -27,6 +27,10 @@ class SettingsDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Row(
+      // Align switches with the first title line, not the description block.
+      // Non-switch controls retain their original centered alignment.
+      crossAxisAlignment: trailing is Switch && subtitle.isNotEmpty
+          ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       spacing: 8,
       children: [
         Expanded(

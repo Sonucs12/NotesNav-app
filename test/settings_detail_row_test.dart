@@ -4,6 +4,43 @@ import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 
 void main() {
+  testWidgets('shared switch stays at the title when description wraps', (tester) async {
+    Future<Rect> layout(String subtitle) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Align(
+        alignment: Alignment.topLeft, child: SizedBox(width: 280,
+          child: SettingsDetailRow(title: 'Auto download updates',
+            subtitle: subtitle, trailing: Switch(value: false, onChanged: (_) {})),
+        ),
+      ))));
+      await tester.pumpAndSettle();
+      final title = tester.getRect(find.text('Auto download updates'));
+      final transform = find.byWidgetPredicate((widget) =>
+        widget is Transform && widget.transform.entry(1, 1) == 0.92);
+      expect(tester.getTopLeft(transform).dy, closeTo(title.top, .1));
+      expect(tester.getRect(find.text(subtitle)).right,
+        lessThan(tester.getRect(find.byType(Switch)).left));
+      return tester.getRect(find.byType(Switch));
+    }
+    final short = await layout('Use Wi-Fi.');
+    final long = await layout('Download new updates automatically using Wi-Fi or mobile data when the app starts.');
+    expect(long.top, closeTo(short.top, .1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('non-switch settings actions remain vertically centered', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Align(
+      alignment: Alignment.topLeft, child: SizedBox(width: 280,
+        child: SettingsDetailRow(title: 'Offline Library',
+          subtitle: 'A longer description that wraps onto multiple lines.',
+          trailing: Icon(Icons.chevron_right)),
+      ),
+    ))));
+    final title = tester.getRect(find.text('Offline Library'));
+    final description = tester.getRect(find.text('A longer description that wraps onto multiple lines.'));
+    expect(tester.getCenter(find.byIcon(Icons.chevron_right)).dy,
+      closeTo((title.top + description.bottom) / 2, .1));
+  });
+
   testWidgets('settings titles and descriptions share storage typography', (tester) async {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       final theme = appTheme(brightness);
