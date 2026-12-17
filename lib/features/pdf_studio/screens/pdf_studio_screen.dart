@@ -12,6 +12,10 @@ import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/app_action_row.dart';
 import '../../../ui/widgets/app_select.dart';
+import '../../../ui/widgets/app_form_field.dart';
+import '../../../ui/widgets/section_card.dart';
+import '../../../ui/widgets/app_segmented_tabs.dart';
+import '../widgets/studio_figure_assets.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
@@ -173,12 +177,14 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (launch != null) await launchUrl(Uri.parse(launch), mode: LaunchMode.externalApplication);
   });
 
-  Future<void> _editor() async {
+  Future<void> _editor({bool blocks = false}) async {
     _validationTimer?.cancel();
     _childOpen = true;
     try {
-      final text = await Navigator.push<String>(context, MaterialPageRoute(
-        builder: (_) => JsonEditorScreen(initial: _draft.json)));
+      final text = blocks
+          ? await showJsonBlocksSheet(context, _draft.json)
+          : await Navigator.push<String>(context, MaterialPageRoute(
+              builder: (_) => JsonEditorScreen(initial: _draft.json)));
       if (mounted && text != null) _replaceJson(text);
     } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
   }
@@ -231,24 +237,36 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally { await result.directory.delete(recursive: true); }
   }, generate: true);
 
-  Widget _field(String key, String label, {int lines = 1}) => TextFormField(
+  Widget _field(String key, String label, {int lines = 1}) => AppFormField(
     key: ValueKey('${_mode.name}-$_formRevision-$key'),
     initialValue: _draft.form[key] ?? '',
     enabled: !_busy,
     maxLines: lines,
-    decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1,
-      border: const OutlineInputBorder()),
-    onChanged: (value) { _draft.form[key] = value; _persist(); },
+    decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1),
+    onChanged: (value) {
+      final wasCurrent = _output != null && !_stale;
+      _draft.form[key] = value;
+      _persist();
+      if (wasCurrent && mounted) setState(() {});
+    },
   );
 
-  Widget _section(String title, List<Widget> children, {Widget? trailing}) => Card(
-    margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-          if (trailing != null) trailing]),
-        const SizedBox(height: 10),
-        ...children,
-      ])));
+  Widget _section(String title, List<Widget> children, {Widget? trailing,
+      IconData icon = Icons.description_outlined}) => SectionCard(
+    title: title, icon: icon, trailing: trailing, children: children,
+  );
+
+  String? _figureJson;
+  StudioMode? _figureMode;
+  List<StudioFigure> _cachedFigures = const [];
+  List<StudioFigure> get _figures {
+    if (_figureJson != _draft.json || _figureMode != _mode) {
+      _figureJson = _draft.json;
+      _figureMode = _mode;
+      _cachedFigures = detectStudioFigures(_draft.json, _mode);
+    }
+    return _cachedFigures;
+  }
 
   Widget _issues() {
     final data = _validation;
@@ -283,19 +301,22 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       ]),
       body: _loading ? const Center(child: CircularProgressIndicator()) : ListView(
         padding: const EdgeInsets.all(12), children: [
-          SingleChildScrollView(scrollDirection: Axis.horizontal, child: SegmentedButton<StudioMode>(
-            segments: [for (final mode in StudioMode.values) ButtonSegment(value: mode, label: Text(mode.label))],
-            selected: {_mode}, onSelectionChanged: _busy ? null : (value) {
-              setState(() { _mode = value.first; _output = null; _outputSnapshot = null; _formRevision++; });
+          IgnorePointer(ignoring: _busy, child: AppSegmentedTabs<StudioMode>(
+            items: [for (final mode in StudioMode.values) AppTabItem(value: mode, label: mode.label)],
+            selected: _mode, onChanged: (value) {
+              setState(() { _mode = value; _output = null; _outputSnapshot = null; _formRevision++; });
               _changed();
             })),
           const SizedBox(height: 12),
           _section('Document details', [
-            _field('subject', 'Subject *'), const SizedBox(height: 10),
-            _field(_mode.detailKey, '${_mode.detailLabel} *'), const SizedBox(height: 10),
-            Row(children: [Expanded(child: _field('branch', 'Branch')), const SizedBox(width: 8), Expanded(child: _field('semester', 'Semester'))]),
-            const SizedBox(height: 10), _field(_mode.areaKey, _mode.areaLabel, lines: 4),
-          ], trailing: TextButton(onPressed: _busy ? null : _sample, child: const Text('Sample'))),
+            _field('subject', 'Subject *'),
+            _field(_mode.detailKey, '${_mode.detailLabel} *'),
+            Row(spacing: 8, children: [Expanded(child: _field('branch', 'Branch')), Expanded(child: _field('semester', 'Semester'))]),
+            _field(_mode.areaKey, _mode.areaLabel, lines: 4),
+          ], trailing: TextButton(
+            style: TextButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6)),
+            onPressed: _busy ? null : _sample, child: const Text('Sample'))),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
@@ -326,16 +347,30 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               TextButton.icon(onPressed: _busy ? null : _paste, icon: const Icon(Icons.content_paste), label: const Text('Paste')),
               TextButton.icon(onPressed: _busy ? null : _import, icon: const Icon(Icons.file_open_outlined), label: const Text('Import')),
               TextButton.icon(onPressed: _busy ? null : _editor, icon: const Icon(Icons.edit_outlined), label: const Text('Edit')),
+              TextButton.icon(onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _editor(blocks: true),
+                icon: const Icon(Icons.account_tree_outlined), label: const Text('Edit blocks')),
               TextButton(onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _validate(++_validationEpoch),
                 child: const Text('Validate')),
             ]),
             _issues(),
-          ]),
+          ], icon: Icons.data_object),
           const SizedBox(height: 12),
-          Card(margin: EdgeInsets.zero, child: ListTile(
-            leading: const Icon(Icons.image_outlined), title: const Text('Figures & diagrams'),
-            subtitle: Text('${_draft.images.length} images attached'), trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : _images)),
+          SectionCard(icon: Icons.image_outlined, title: 'Figures & diagrams',
+            trailing: IconButton(tooltip: 'Manage images', onPressed: _busy ? null : _images,
+              icon: const Icon(Icons.chevron_right)),
+            children: [
+              Text(_figures.isEmpty ? '${_draft.images.length} uploaded images'
+                : '${_figures.where((f) => resolveStudioFigure(f.source, _draft.images) != null).length}/${_figures.length} attached',
+                style: Theme.of(context).textTheme.bodySmall),
+              if (_figures.isNotEmpty) Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final f in _figures.take(6))
+                  StudioFigureThumbnail(source: resolveStudioFigure(f.source, _draft.images),
+                    title: f.caption, size: 40),
+              ]),
+              OutlinedButton.icon(onPressed: _busy ? null : _images,
+                icon: const Icon(Icons.image_search_outlined), label: const Text('Manage figures')),
+            ],
+          ),
           if (output != null) ...[
             const SizedBox(height: 12),
             Card(margin: EdgeInsets.zero, child: ListTile(

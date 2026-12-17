@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../ui/widgets/app_bottom_sheet.dart';
+import '../../../ui/widgets/app_select.dart';
+import '../../../ui/widgets/section_card.dart';
+import '../../../ui/widgets/list_row_style.dart';
 
 import '../models/studio_models.dart';
 
@@ -13,26 +16,26 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
       changed();
     }
     Widget toggle(String key, String title) => SwitchListTile(
-      title: Text(title), value: draft.options[key] == true,
+      title: Text(title, style: materialListTitleStyle(context)), value: draft.options[key] == true,
       onChanged: (value) => update(key, value));
     return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SheetHeading(title: 'PDF Settings', icon: Icons.settings_outlined),
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          initialValue: draft.options['fontFamily'] == 'helvetica' ? 'helvetica' : 'Carlito',
-          decoration: const InputDecoration(labelText: 'Font family', border: OutlineInputBorder()),
-          items: const [
-            DropdownMenuItem(value: 'Carlito', child: Text('Carlito (Default)')),
-            DropdownMenuItem(value: 'helvetica', child: Text('Helvetica')),
-          ], onChanged: (v) { if (v != null) update('fontFamily', v); }),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
-          initialValue: (draft.options['fontSize'] as num?)?.toInt().clamp(13, 17).toInt() ?? 16,
-          decoration: const InputDecoration(labelText: 'Base font size', border: OutlineInputBorder()),
-          items: [for (var i = 13; i <= 17; i++) DropdownMenuItem(value: i, child: Text('$i pt'))],
-          onChanged: (v) { if (v != null) update('fontSize', v); }),
+        AppSelectGroup(children: [
+          AppSelectRow<String>(label: 'Font family',
+            value: draft.options['fontFamily'] == 'helvetica' ? 'helvetica' : 'Carlito',
+            options: const [
+              SelectOption(value: 'Carlito', label: 'Carlito (Default)'),
+              SelectOption(value: 'helvetica', label: 'Helvetica'),
+            ], onChanged: (v) => update('fontFamily', v)),
+          AppSelectRow<int>(label: 'Base font size',
+            value: (draft.options['fontSize'] as num?)?.toInt().clamp(13, 17).toInt() ?? 16,
+            options: [for (var i = 13; i <= 17; i++) SelectOption(value: i, label: '$i pt')],
+            onChanged: (v) => update('fontSize', v)),
+        ]),
         const SizedBox(height: 8),
+        SectionCard(title: 'Document options', icon: Icons.tune, children: [
         if (mode == StudioMode.pyq) ...[
           toggle('showAnswers', 'Include answer keys'),
           toggle('showExplanations', 'Include explanations'),
@@ -42,6 +45,7 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
           toggle('autoPlaceImages', 'Auto-place figures'),
         ],
         toggle('showPromoPage', 'Include NotesNav promotional page'),
+        ]),
         TextButton(onPressed: () {
           setSheetState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
           changed();

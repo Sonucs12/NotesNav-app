@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'dart:io';
 
 import '../../../ui/widgets/messages.dart';
+import '../../../ui/widgets/app_bottom_sheet.dart';
+import '../../../ui/widgets/app_search_field.dart';
+import '../../../ui/widgets/list_row_style.dart';
 import '../services/studio_files.dart';
 
 Future<String?> importStudioJson() async {
@@ -59,9 +62,7 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
           if (previous != null) { _text.text = previous; _undo = null; }
           break;
         case 'blocks':
-          final raw = jsonDecode(_text.text);
-          final value = await Navigator.push<String>(context, MaterialPageRoute(
-            builder: (_) => JsonBlocksScreen(root: raw)));
+          final value = await showJsonBlocksSheet(context, _text.text);
           if (value != null && mounted) _replace(value);
           break;
       }
@@ -96,62 +97,127 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
   );
 }
 
+Future<String?> showJsonBlocksSheet(BuildContext context, String raw) async {
+  dynamic root;
+  try { root = jsonDecode(raw); }
+  on FormatException {
+    showMessage(context, 'Fix invalid JSON before editing blocks.', error: true);
+    return null;
+  }
+  String? latest;
+  await showAppBottomSheet<void>(context: context, builder: (_) => JsonBlocksScreen(
+    root: root, onChanged: (value) => latest = value,
+  ));
+  return latest;
+}
+
 class JsonBlocksScreen extends StatefulWidget {
-  const JsonBlocksScreen({super.key, required this.root});
+  const JsonBlocksScreen({super.key, required this.root, required this.onChanged});
   final dynamic root;
+  final ValueChanged<String> onChanged;
   @override
   State<JsonBlocksScreen> createState() => _JsonBlocksScreenState();
 }
 
+typedef _BlockRow = ({List<Object> path, dynamic value, int depth});
+
 class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   late dynamic _root = widget.root;
-  String? _undo;
+  final _expanded = <String>{'[]'};
+  String? _undo, _notice;
   String _query = '';
-  List<Object> _path = [];
+  late List<_BlockRow> _rows = _collect();
+  List<Object>? _editPath;
+  final _editor = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() { _editor.dispose(); super.dispose(); }
 
   dynamic _at(List<Object> path) {
     dynamic value = _root;
     for (final key in path) { value = value[key]; }
     return value;
   }
-
-  List<(Object, dynamic)> _entries(dynamic value) {
-    if (value is Map) return value.entries.map<(Object, dynamic)>((e) => (e.key as Object, e.value)).toList();
-    if (value is List) return [for (var i = 0; i < value.length; i++) (i, value[i])];
-    return [];
+  Iterable<(Object, dynamic)> _entries(dynamic value) sync* {
+    if (value is Map) {
+      for (final e in value.entries) { yield (e.key as Object, e.value); }
+    } else if (value is List) {
+      for (var i = 0; i < value.length; i++) { yield (i, value[i]); }
+    }
   }
-
   bool _container(dynamic value) => value is Map || value is List;
-  String _label(dynamic value) {
-    if (value is Map) return (value['type'] ?? value['heading'] ?? value['title'] ?? value['question'] ?? '${value.length} fields').toString();
-    if (value is List) return '${value.length} items';
-    return value.toString();
+  String _key(List<Object> path) => jsonEncode(path);
+  String _label(List<Object> path) => path.isEmpty ? 'root' : path.last.toString();
+  String _pathLabel(List<Object> path) => path.isEmpty ? 'root' : path.join(' / ');
+  String _hint(dynamic value) {
+    if (value is Map) return (value['heading'] ?? value['title'] ?? value['subject'] ??
+      value['type'] ?? value['question'] ?? value['text'] ?? '').toString();
+    return value is List ? '' : value.toString();
+  }
+  String _describe(dynamic value) {
+    if (value is Map) return 'object · ${value.length} keys';
+    if (value is List) return 'array · ${value.length} items';
+    if (value is String) return 'string · ${value.length} characters';
+    return value == null ? 'null' : value is bool ? 'boolean' : 'number';
   }
 
-  Future<void> _edit(List<Object> path) async {
-    final controller = TextEditingController(text: const JsonEncoder.withIndent('  ').convert(_at(path)));
-    String? error;
-    final result = await showDialog<String>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(title: const Text('Edit block'),
-        content: SizedBox(width: 500, child: TextField(controller: controller,
-          maxLines: 12, style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          decoration: InputDecoration(errorText: error, border: const OutlineInputBorder()))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () {
-            try { jsonDecode(controller.text); Navigator.pop(ctx, controller.text); }
-            catch (_) { setDialogState(() => error = 'Invalid JSON'); }
-          }, child: const Text('Save')),
-        ])));
-    controller.dispose();
-    if (result == null || !mounted) return;
+  List<_BlockRow> _collect() {
+    final rows = <_BlockRow>[];
+    final query = _query.trim().toLowerCase();
+    void walk(dynamic value, List<Object> path, int depth) {
+      if (depth > 64 || (query.isNotEmpty && rows.length >= 100)) return;
+      if (query.isEmpty || _label(path).toLowerCase().contains(query) ||
+          _hint(value).toLowerCase().contains(query)) {
+        rows.add((path: path, value: value, depth: depth));
+      }
+      if (!_container(value) || (query.isEmpty && !_expanded.contains(_key(path)))) return;
+      for (final entry in _entries(value)) {
+        walk(entry.$2, [...path, entry.$1], depth + 1);
+        if (query.isNotEmpty && rows.length >= 100) break;
+      }
+    }
+    walk(_root, [], 0);
+    return rows;
+  }
+
+  void _refresh() { _rows = _collect(); }
+  void _changed(String notice) {
+    _notice = notice;
+    _refresh();
+    widget.onChanged(const JsonEncoder.withIndent('  ').convert(_root));
+  }
+  void _toggle(List<Object> path) => setState(() {
+    final key = _key(path);
+    if (!_expanded.remove(key)) _expanded.add(key);
+    _refresh();
+  });
+  void _startEdit(List<Object> path) => setState(() {
+    _editPath = path;
+    _editor.text = const JsonEncoder.withIndent('  ').convert(_at(path));
+    _error = null;
+  });
+  void _back() => setState(() { _editPath = null; _error = null; });
+  void _format() {
+    try { _editor.text = prettyJson(_editor.text); setState(() => _error = null); }
+    on FormatException { setState(() => _error = 'Not valid JSON yet.'); }
+  }
+  void _replace() {
+    final path = _editPath!;
+    dynamic next;
+    try { next = jsonDecode(_editor.text); }
+    on FormatException {
+      setState(() => _error = 'Invalid JSON. Text values need double quotes.');
+      return;
+    }
     setState(() {
       _undo = jsonEncode(_root);
-      if (path.isEmpty) { _root = jsonDecode(result); }
-      else { _at(path.sublist(0, path.length - 1))[path.last] = jsonDecode(result); }
+      if (path.isEmpty) { _root = next; }
+      else { _at(path.sublist(0, path.length - 1))[path.last] = next; }
+      _editPath = null;
+      _changed('Replaced ${_pathLabel(path)}');
     });
   }
-
   void _delete(List<Object> path) {
     if (path.isEmpty) return;
     setState(() {
@@ -159,55 +225,113 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
       final parent = _at(path.sublist(0, path.length - 1));
       if (parent is List) { parent.removeAt(path.last as int); }
       else if (parent is Map) { parent.remove(path.last); }
+      final prefix = path.sublist(0, path.length - 1);
+      _expanded.removeWhere((key) {
+        final parts = jsonDecode(key) as List;
+        if (parts.length <= prefix.length) return false;
+        for (var i = 0; i < prefix.length; i++) {
+          if (parts[i] != prefix[i]) return false;
+        }
+        return true;
+      });
+      _changed('Deleted ${_pathLabel(path)}');
     });
+  }
+  void _restore() {
+    if (_undo == null) return;
+    setState(() {
+      _root = jsonDecode(_undo!); _undo = null;
+      _expanded..clear()..add('[]');
+      _changed('Restored');
+    });
+  }
+
+  Widget _row(_BlockRow row) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final path = row.path;
+    final value = row.value;
+    final container = _container(value);
+    final searching = _query.trim().isNotEmpty;
+    final hint = _hint(value);
+    final indent = searching ? 0.0 : (row.depth * 12.0).clamp(0.0, 48.0).toDouble();
+    return Material(
+      color: row.depth.isOdd ? colors.surfaceContainerLow : Colors.transparent,
+      child: InkWell(
+        onTap: () => container && !searching ? _toggle(path) : _startEdit(path),
+        child: Padding(padding: EdgeInsets.fromLTRB(8 + indent, 4, 4, 4),
+          child: Row(spacing: 4, children: [
+            SizedBox(width: 20, child: container && !searching
+              ? Icon(_expanded.contains(_key(path)) ? Icons.expand_more : Icons.chevron_right, size: 20)
+              : Icon(Icons.data_object, size: 15, color: colors.onSurfaceVariant)),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
+              Text.rich(TextSpan(style: materialListTitleStyle(context), children: [
+                TextSpan(text: searching ? _pathLabel(path) : _label(path),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (hint.isNotEmpty) TextSpan(text: '  $hint',
+                  style: TextStyle(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400)),
+              ]), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(_describe(value), maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+            ])),
+            IconButton(tooltip: 'Edit ${_pathLabel(path)}', icon: const Icon(Icons.edit_outlined, size: 20),
+              visualDensity: VisualDensity.compact, onPressed: () => _startEdit(path)),
+            if (path.isNotEmpty) IconButton(tooltip: 'Delete ${_pathLabel(path)}',
+              icon: const Icon(Icons.delete_outline, size: 20),
+              visualDensity: VisualDensity.compact, onPressed: () => _delete(path)),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = <(List<Object>, dynamic)>[];
-    final query = _query.trim().toLowerCase();
-    if (query.isEmpty) {
-      for (final entry in _entries(_at(_path))) { rows.add(([..._path, entry.$1], entry.$2)); }
-    } else {
-      void walk(dynamic value, List<Object> path) {
-        if (rows.length >= 250 || path.length > 64) return;
-        for (final entry in _entries(value)) {
-          final next = [...path, entry.$1];
-          if (entry.$1.toString().toLowerCase().contains(query) || _label(entry.$2).toLowerCase().contains(query)) rows.add((next, entry.$2));
-          if (_container(entry.$2)) walk(entry.$2, next);
-        }
-      }
-      walk(_root, []);
-    }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Edit JSON blocks'), actions: [
-        IconButton(tooltip: 'Undo', icon: const Icon(Icons.undo), onPressed: _undo == null ? null : () => setState(() {
-          _root = jsonDecode(_undo!); _undo = null; _path = [];
-        })),
-        IconButton(tooltip: 'Save blocks', icon: const Icon(Icons.check),
-          onPressed: () => Navigator.pop(context, const JsonEncoder.withIndent('  ').convert(_root))),
+    final editing = _editPath != null;
+    return SafeArea(child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+          child: Row(children: [
+            if (editing) IconButton(tooltip: 'Back to blocks', onPressed: _back, icon: const Icon(Icons.arrow_back)),
+            Expanded(child: SheetHeading(title: editing ? 'Edit block' : 'Edit blocks', compact: true)),
+            IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+          ])),
+        if (editing) ...[
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(_pathLabel(_editPath!), maxLines: 1, overflow: TextOverflow.ellipsis)),
+          Flexible(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.all(12),
+            child: TextField(controller: _editor, minLines: 5, maxLines: 12,
+              keyboardType: TextInputType.multiline, autocorrect: false, enableSuggestions: false,
+              onChanged: (_) { if (_error != null) setState(() => _error = null); },
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+              decoration: InputDecoration(labelText: 'Block JSON', errorText: _error)))),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Wrap(alignment: WrapAlignment.end, spacing: 6, children: [
+              TextButton(onPressed: _format, child: const Text('Format')),
+              TextButton(onPressed: _back, child: const Text('Cancel')),
+              FilledButton(onPressed: _replace, child: const Text('Replace')),
+            ])),
+        ] else ...[
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: AppSearchField(hintText: 'Search keys or text', compact: true,
+              initialText: _query, onChanged: (value) => setState(() { _query = value; _refresh(); }))),
+          if (_notice != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(children: [
+              Expanded(child: Text(_notice!, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (_undo != null) TextButton.icon(onPressed: _restore, icon: const Icon(Icons.undo), label: const Text('Undo')),
+            ])),
+          const Divider(height: 1),
+          if (_rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No matches.')))
+          else Flexible(child: ListView.separated(
+            primary: true, shrinkWrap: true, itemCount: _rows.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, i) => _row(_rows[i]),
+          )),
+          if (_query.trim().isNotEmpty && _rows.length >= 100)
+            const Padding(padding: EdgeInsets.all(8), child: Text('Showing first 100 matches. Refine your search.')),
+        ],
       ]),
-      body: Column(children: [
-        Padding(padding: const EdgeInsets.all(12), child: TextField(onChanged: (v) => setState(() => _query = v),
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search keys or text'))),
-        ListTile(leading: IconButton(tooltip: 'Parent', icon: const Icon(Icons.arrow_upward),
-          onPressed: _path.isEmpty ? null : () => setState(() => _path = _path.sublist(0, _path.length - 1))),
-          title: Text(_path.isEmpty ? 'Root' : _path.join(' / '), maxLines: 1),
-          trailing: TextButton(onPressed: () => _edit(_path), child: const Text('Edit'))),
-        Expanded(child: ListView.builder(itemCount: rows.length, itemBuilder: (context, index) {
-          final (path, value) = rows[index];
-          return ListTile(
-            leading: Icon(_container(value) ? Icons.folder_outlined : Icons.text_snippet_outlined),
-            title: Text(query.isEmpty ? path.last.toString() : path.join(' / '), maxLines: 1),
-            subtitle: Text(_label(value), maxLines: 2, overflow: TextOverflow.ellipsis),
-            onTap: () { if (_container(value)) { setState(() { _path = path; _query = ''; }); } else { _edit(path); } },
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(tooltip: 'Edit', icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(path)),
-              IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(path)),
-            ]),
-          );
-        })),
-      ]),
-    );
+    ));
   }
 }

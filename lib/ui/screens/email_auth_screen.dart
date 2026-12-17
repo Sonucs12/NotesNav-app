@@ -5,6 +5,7 @@ import '../../services/email_auth_service.dart';
 import '../widgets/google_auth_button.dart';
 import '../widgets/messages.dart';
 import '../widgets/auth_text_style.dart';
+import '../widgets/app_form_field.dart';
 import 'email_verification_screen.dart';
 
 /// Separate keyboard-safe route; the login artwork is never rebuilt by typing.
@@ -144,7 +145,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                         style: authDescriptionStyle(context)),
                     ],
                   ),
-                  TextFormField(
+                  AppFormField(
                     controller: _email, enabled: !_busy,
                     keyboardType: TextInputType.emailAddress,
                     textInputAction: TextInputAction.next,
@@ -153,7 +154,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                     decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
                     validator: _validateEmail,
                   ),
-                  TextFormField(
+                  AppFormField(
                     controller: _password, enabled: !_busy,
                     obscureText: !_visible, autocorrect: false, enableSuggestions: false,
                     textInputAction: _register ? TextInputAction.next : TextInputAction.done,
@@ -171,7 +172,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                     },
                   ),
                   if (_register)
-                    TextFormField(
+                    AppFormField(
                       controller: _confirm, enabled: !_busy,
                       obscureText: !_confirmVisible, autocorrect: false, enableSuggestions: false,
                       textInputAction: TextInputAction.done,
