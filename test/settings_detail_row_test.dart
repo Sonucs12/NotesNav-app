@@ -121,6 +121,7 @@ void main() {
         findsNothing);
       expect(text('Download app updates without asking.').style,
         text('0 PDFs · 0 B').style);
+      expect(text('Download app updates without asking.').style?.height, 1.25);
       expect(tester.takeException(), isNull);
     }
   });

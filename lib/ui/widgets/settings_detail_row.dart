@@ -43,7 +43,7 @@ class SettingsDetailRow extends StatelessWidget {
             children: [
               Text(title, style: titleStyle),
               if (subtitle.isNotEmpty)
-                Text(subtitle, style: theme.textTheme.bodyMedium),
+                Text(subtitle, style: theme.textTheme.bodyMedium?.copyWith(height: 1.25)),
             ],
             ),
           ),
