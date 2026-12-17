@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/note_models.dart';
+import '../core/utils/account_scope.dart';
 import 'app_errors.dart';
 import 'premium_pdf_cipher.dart';
 import 'pdf_transfer.dart';
@@ -50,8 +51,7 @@ class OfflinePdfService {
   static const _folderName = 'offline_notes';
   static const _tempLimit = 100 * 1024 * 1024;
   static const _tempLifetime = Duration(days: 7);
-  String get scope => userId == null ? 'guest' :
-      'uid-${sha256.convert(utf8.encode(userId!))}';
+  String get scope => accountStorageScope(userId);
 
   void requireActive() {
     if (!active.value) throw const AppFailure('Account changed. Open the PDF again.');

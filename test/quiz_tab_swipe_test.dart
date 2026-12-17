@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/notes_repository.dart';
+import 'package:notesnav_app/services/quiz_attempt_service.dart';
 import 'package:notesnav_app/ui/screens/quizzes_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,45 @@ class _Repo implements NotesRepository {
 }
 
 void main() {
+  testWidgets('account changes immediately replace quiz history without refetching catalog', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    QuizAttemptRecord record(String title) => QuizAttemptRecord(
+      quizId: 'q', quizTitle: title, subject: 'CSE', mode: 'test',
+      score: 2, total: 1, completedAtIso: '2026-12-17T12:00:00');
+    await QuizAttemptService().saveAttempt(record('Guest result'));
+    await QuizAttemptService(userId: 'a').saveAttempt(record('Account A result'));
+    await QuizAttemptService(userId: 'b').saveAttempt(record('Account B result'));
+    final repo = _Repo();
+    String? uid;
+    late StateSetter update;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
+      builder: (context, setState) {
+        update = setState;
+        return QuizzesScreen(repo: repo, profile: const UserProfileData(),
+          userId: uid, isSignedIn: uid != null, onSaveProfile: (_) async {},
+          onOpenLogin: () {});
+      },
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guest result'), findsOneWidget);
+    update(() => uid = 'a');
+    await tester.pumpAndSettle();
+    expect(find.text('Guest result'), findsNothing);
+    expect(find.text('Account A result'), findsOneWidget);
+    update(() => uid = 'b');
+    await tester.pumpAndSettle();
+    expect(find.text('Account A result'), findsNothing);
+    expect(find.text('Account B result'), findsOneWidget);
+    update(() => uid = null);
+    await tester.pumpAndSettle();
+    expect(find.text('Account B result'), findsNothing);
+    expect(find.text('Guest result'), findsOneWidget);
+    expect(repo.calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('quiz tabs swipe edge to edge and stay synchronized without loading again',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

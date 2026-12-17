@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/studio_models.dart';
+import '../../../core/utils/account_scope.dart';
 
 class StudioStorage {
   StudioStorage(this.userId);
@@ -16,7 +16,7 @@ class StudioStorage {
 
   Future<Directory> get root => _rootFuture ??= () async {
     final base = await getApplicationDocumentsDirectory();
-    final scope = userId == null ? 'guest' : sha256.convert(utf8.encode(userId!)).toString();
+    final scope = accountStorageScope(userId, uidPrefix: '');
     return Directory(p.join(base.path, 'pdf_studio_v1', scope)).create(recursive: true);
   }();
 

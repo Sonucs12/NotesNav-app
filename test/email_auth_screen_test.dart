@@ -31,14 +31,17 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: EmailAuthScreen(initialSignUp: true, service: service)));
     final fields = find.byType(TextFormField);
     expect(fields, findsNWidgets(3));
+    expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);
     await tester.enterText(fields.at(0), 'student@example.com');
     await tester.enterText(fields.at(1), 'password123');
     await tester.enterText(fields.at(2), 'different');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Register'));
     await tester.tap(find.widgetWithText(FilledButton, 'Register'));
     await tester.pumpAndSettle();
     expect(find.text('Passwords do not match.'), findsOneWidget);
     expect(service.submits, 0);
     await tester.enterText(fields.at(2), 'password123');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Register'));
     await tester.tap(find.widgetWithText(FilledButton, 'Register'));
     await tester.pumpAndSettle();
     expect(service.submits, 1);
@@ -49,15 +52,21 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: EmailAuthScreen(service: service)));
     expect(find.byType(TextFormField), findsNWidgets(2));
     expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byIcon(Icons.login_rounded), findsOneWidget);
+    final gap = tester.getTopLeft(find.text('Sign in to your NotesNav account.')).dy -
+      tester.getBottomLeft(find.text('Welcome back')).dy;
+    expect(gap, closeTo(3, .1));
     await tester.enterText(find.byType(TextFormField).first, 'student@example.com');
     await tester.tap(find.text('Forgot password?'));
     await tester.pumpAndSettle();
     expect(service.resets, 1);
     expect(service.email, 'student@example.com');
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'Register'));
     await tester.tap(find.widgetWithText(TextButton, 'Register'));
     await tester.pumpAndSettle();
     expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.text('Forgot password?'), findsNothing);
     expect(find.text('Create your account'), findsOneWidget);
+    expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);
   });
 }

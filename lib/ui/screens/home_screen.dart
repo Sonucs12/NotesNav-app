@@ -546,6 +546,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       QuizzesScreen(
         repo: _repo,
+        userId: _user?.uid,
         profile: _profile,
         isSignedIn: _user != null,
         onOpenLogin: () => _openAuth(),

@@ -137,8 +137,11 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 6,
+                    spacing: 3,
                     children: [
+                      Icon(_register ? Icons.person_add_alt_1_outlined : Icons.login_rounded,
+                        key: const ValueKey('email-auth-heading-icon'),
+                        size: 30, color: Theme.of(context).colorScheme.primary),
                       Text(_register ? 'Create your account' : 'Welcome back',
                         style: authHeadingStyle(context)),
                       Text(_register ? 'Get started with NotesNav.' : 'Sign in to your NotesNav account.',

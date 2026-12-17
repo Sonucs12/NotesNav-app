@@ -28,12 +28,14 @@ class QuizzesScreen extends StatefulWidget {
     required this.profile,
     required this.onSaveProfile,
     required this.isSignedIn,
+    this.userId,
     required this.onOpenLogin,
   });
 
   final NotesRepository repo;
   final UserProfileData profile;
   final bool isSignedIn;
+  final String? userId;
   final VoidCallback onOpenLogin;
   final Future<void> Function(UserProfileData updated) onSaveProfile;
 
@@ -42,7 +44,7 @@ class QuizzesScreen extends StatefulWidget {
 }
 
 class _QuizzesScreenState extends State<QuizzesScreen> {
-  final _attemptService = QuizAttemptService();
+  late QuizAttemptService _attemptService = QuizAttemptService(userId: widget.userId);
 
   List<QuizMetadata> _quizzes = const [];
   List<QuizAttemptRecord> _attempts = const [];
@@ -66,17 +68,32 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   void initState() {
     super.initState();
     _load();
+    _reloadAttempts(_attemptService);
   }
+
+  @override
+  void didUpdateWidget(covariant QuizzesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      _attemptService = QuizAttemptService(userId: widget.userId);
+      // Do not retain the old account's history or best-attempt index.
+      _attempts = const [];
+      _indexedAttempts = null;
+      _bestById = {};
+      _reloadAttempts(_attemptService);
+    }
+  }
+
+  bool _current(QuizAttemptService service) =>
+      mounted && identical(_attemptService, service);
 
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final list = await widget.repo.getQuizzes();
-      final attempts = await _attemptService.getAttempts();
       if (mounted) {
         setState(() {
           _quizzes = list;
-          _attempts = attempts;
         });
       }
     } catch (e) {
@@ -86,17 +103,22 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     }
   }
 
-  Future<void> _reloadAttempts() async {
-    final attempts = await _attemptService.getAttempts();
-    if (mounted) setState(() => _attempts = attempts);
+  Future<void> _reloadAttempts(QuizAttemptService service) async {
+    try {
+      final attempts = await service.getAttempts();
+      if (_current(service)) setState(() => _attempts = attempts);
+    } catch (e) {
+      if (_current(service)) showError(context, e, fallback: 'Could not load quiz history.');
+    }
   }
 
   bool _matchesProfile(QuizMetadata q) => matchesQuizProfile(q, widget.profile);
 
   Future<void> _openAttemptReview(QuizAttemptRecord attempt) async {
+    final service = _attemptService;
     try {
       final questions = await widget.repo.getQuizQuestions(attempt.quizId);
-      if (!mounted) return;
+      if (!_current(service)) return;
       final quiz = _quizzes.where((q) => q.id == attempt.quizId).firstOrNull;
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -110,14 +132,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   ? null
                   : () {
                       Navigator.pop(context);
+                      if (!_current(service)) return;
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => QuizPlayScreen(
                             quiz: quiz,
                             mode: attempt.mode,
                             repo: widget.repo,
-                            attempts: _attemptService,
-                            onCompleted: _reloadAttempts,
+                            attempts: service,
+                            onCompleted: () => _reloadAttempts(service),
                           ),
                         ),
                       );
@@ -127,7 +150,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) {
+      if (_current(service)) {
         showError(context, e, fallback: 'Could not load quiz questions.');
       }
     }
@@ -332,18 +355,21 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                   for (final q in filtered)
                     QuizListRow(
                       quiz: q,
-                      onTap: () => showQuizDetailSheet(
+                      onTap: () {
+                        final service = _attemptService;
+                        showQuizDetailSheet(
                         context: context, quiz: q, bestAttempt: _bestById[q.id],
                         onStartQuiz: (mode) {
-                          if (!mounted) return;
+                          if (!_current(service)) return;
                           Navigator.of(this.context).push(MaterialPageRoute(
                             builder: (_) => QuizPlayScreen(
                               quiz: q, mode: mode, repo: widget.repo,
-                              attempts: _attemptService, onCompleted: _reloadAttempts,
+                              attempts: service, onCompleted: () => _reloadAttempts(service),
                             ),
                           ));
                         },
-                      ),
+                      );
+                      },
                     ),
                 ]),
             ],
@@ -359,13 +385,18 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     trailing: _attempts.isEmpty ? null : IconButton(
       tooltip: 'Clear history',
       onPressed: () async {
+        final service = _attemptService;
         final confirmed = await showConfirmDialog(
           context: context, title: 'Clear quiz history?',
-          message: 'All saved quiz attempts will be removed.', confirmLabel: 'Clear',
+          message: 'All saved quiz attempts for this account will be removed.', confirmLabel: 'Clear',
         );
-        if (!confirmed || !mounted) return;
-        await _attemptService.clearAttempts();
-        await _reloadAttempts();
+        if (!confirmed || !_current(service)) return;
+        try {
+          await service.clearAttempts();
+          await _reloadAttempts(service);
+        } catch (e) {
+          if (_current(service)) showError(context, e, fallback: 'Could not clear quiz history.');
+        }
       },
       icon: const Icon(Icons.delete_outline, size: 22), padding: EdgeInsets.zero,
     ),
