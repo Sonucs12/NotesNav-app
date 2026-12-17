@@ -11,6 +11,7 @@ class AppSearchField extends StatefulWidget {
     this.compact = false,
     this.initialText = '',
     this.syncInitialText = false,
+    this.autofocus = false,
   });
 
   final String hintText;
@@ -18,6 +19,7 @@ class AppSearchField extends StatefulWidget {
   final bool compact;
   final String initialText;
   final bool syncInitialText;
+  final bool autofocus;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
@@ -72,6 +74,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
         ),
         child: TextField(
           controller: _controller,
+          autofocus: widget.autofocus,
           style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
           textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,

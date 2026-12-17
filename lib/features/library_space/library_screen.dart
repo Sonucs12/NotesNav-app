@@ -5,7 +5,10 @@ import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../ui/screens/pdf_reader_screen.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
-import '../../ui/widgets/app_search_field.dart';
+import '../../ui/widgets/app_file_search_page.dart';
+import '../../ui/widgets/app_breadcrumbs.dart';
+import '../../ui/widgets/app_action_row.dart';
+import '../../ui/screens/offline_screen.dart';
 import '../../ui/widgets/app_segmented_tabs.dart';
 import '../../ui/widgets/app_select.dart';
 import '../../ui/widgets/app_form_field.dart';
@@ -20,25 +23,68 @@ import 'library_store.dart';
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.service, required this.offline});
   final OfflinePdfService service;
-  final Widget offline;
+  final OfflineScreen offline;
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 class _LibraryScreenState extends State<LibraryScreen> {
   final _pages = PageController();
+  final _offlineKey = GlobalKey<OfflineScreenState>();
+  final _spaceKey = GlobalKey<_LibrarySpaceState>();
   int _index = 0;
+  bool _spaceCanBack = false;
+
+  void _back() {
+    if (_index == 1 && _spaceKey.currentState?.backWithinSpace() == true) return;
+    Navigator.of(context).maybePop();
+  }
+
   @override
   void dispose() { _pages.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => Column(children: [
-    Padding(padding: UiSpacing.page, child: AppSegmentedTabs<int>(
-      items: const [AppTabItem(value:0,label:'Offline'),AppTabItem(value:1,label:'Library Space')],
-      selected:_index, onChanged:(i) => _pages.animateToPage(i,
-        duration: MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds:1) : const Duration(milliseconds:260),
-        curve: Curves.easeOutCubic))),
-    Expanded(child: PageView(controller:_pages, onPageChanged:(i)=>setState(()=>_index=i),
-      children:[_KeepPage(child:widget.offline), _KeepPage(child:LibrarySpace(service:widget.service))])),
-  ]);
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: _index != 1 || !_spaceCanBack,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _index == 1) _spaceKey.currentState?.backWithinSpace();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: _back),
+        title: Text('Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontSize: 20, color: Theme.of(context).colorScheme.onSurface)),
+        actions: [
+          IconButton(tooltip: 'Search files', icon: const Icon(Icons.search),
+            onPressed: () {
+              if (_index == 0) { _offlineKey.currentState?.openSearch(active: widget.service.active); }
+              else { _spaceKey.currentState?.openSearch(); }
+            }),
+          if (_index == 1) ...[
+            IconButton(tooltip: 'Add to Library', icon: const Icon(Icons.add),
+              onPressed: () => _spaceKey.currentState?.showAddSheet()),
+            IconButton(tooltip: 'Sort library', icon: const Icon(Icons.more_vert),
+              onPressed: () => _spaceKey.currentState?.showSortSheet()),
+          ],
+        ],
+      ),
+      body: Column(children: [
+        Padding(padding: UiSpacing.page, child: AppSegmentedTabs<int>(
+          items: const [AppTabItem(value:0,label:'Offline'),AppTabItem(value:1,label:'Library Space')],
+          selected:_index, onChanged:(i) => _pages.animateToPage(i,
+            duration: MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds:1) : const Duration(milliseconds:260),
+            curve: Curves.easeOutCubic))),
+        Expanded(child: PageView(controller:_pages, onPageChanged:(i)=>setState(()=>_index=i),
+          children:[
+            _KeepPage(child: OfflineScreen(key: _offlineKey, items: widget.offline.items,
+              onOpenOffline: widget.offline.onOpenOffline, onRemoveOffline: widget.offline.onRemoveOffline,
+              reload: widget.offline.reload)),
+            _KeepPage(child: LibrarySpace(key: _spaceKey, service:widget.service,
+              onBackStateChanged: (value) {
+                if (mounted && _spaceCanBack != value) setState(() => _spaceCanBack = value);
+              })),
+          ])),
+      ]),
+    ),
+  );
 }
 class _KeepPage extends StatefulWidget {
   const _KeepPage({required this.child});
@@ -52,8 +98,9 @@ class _KeepPageState extends State<_KeepPage> with AutomaticKeepAliveClientMixin
 }
 
 class LibrarySpace extends StatefulWidget {
-  const LibrarySpace({super.key, required this.service});
+  const LibrarySpace({super.key, required this.service, this.onBackStateChanged});
   final OfflinePdfService service;
+  final ValueChanged<bool>? onBackStateChanged;
   @override
   State<LibrarySpace> createState()=>_LibrarySpaceState();
 }
@@ -64,7 +111,9 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Map<String, LibraryEntry> _byId = {};
   Map<String, List<LibraryEntry>> _children = {};
   final _selected = <String>{};
-  String _parent = '', _query = '', _sort = 'Name';
+  String _parent = '', _sort = 'Name';
+  bool _ascending = true;
+  String _filter = 'All files';
   bool _loading = true, _busy = false, _failed = false;
   int _seq=0;
   bool get _active => mounted && widget.service.active.value;
@@ -94,7 +143,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> _save(List<LibraryEntry> next) async {
     if(!_active)return;
     await _store.save(next);
-    if(_active)setState((){_entries=next;_index();_selected.clear();});
+    if(_active){setState((){_entries=next;_index();_selected.clear();});_notifyBack();}
   }
   String _path(String id){
     final names=<String>[], seen=<String>{};
@@ -105,9 +154,99 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   }
   void _go(String id){
     if(_busy)return;
-    setState((){_parent=id;_query='';_selected.clear();});
+    setState((){_parent=id;_selected.clear();});
+    _notifyBack();
     if(_scroll.hasClients)_scroll.jumpTo(0);
   }
+  void _notifyBack() => widget.onBackStateChanged?.call(_parent.isNotEmpty || _selected.isNotEmpty);
+
+  bool backWithinSpace() {
+    if (_selected.isNotEmpty) {
+      setState(() => _selected.clear());
+      _notifyBack();
+      return true;
+    }
+    if (_parent.isEmpty) return false;
+    if (!_busy) _go(_byId[_parent]?.parent ?? '');
+    return true;
+  }
+
+  List<({String id, String label})> get _crumbs {
+    final parts = <({String id, String label})>[];
+    final seen = <String>{};
+    var id = _parent;
+    while (id.isNotEmpty && seen.add(id)) {
+      final entry = _byId[id];
+      if (entry == null) break;
+      parts.add((id: id, label: entry.name));
+      id = entry.parent;
+    }
+    return [(id: '', label: 'Library Space'), ...parts.reversed];
+  }
+
+  Future<void> showAddSheet() async {
+    if (!_active || _busy || _loading || _failed) return;
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
+        const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 8),
+          child: SheetHeading(title: 'Add to Library', icon: Icons.add_circle_outline)),
+        AppActionRow(icon: Icons.create_new_folder_outlined, title: 'New folder', onTap: () => Navigator.pop(ctx, 'folder')),
+        AppActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
+        AppActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),
+      ]));
+    if (!_active) return;
+    if (action == 'folder') await _newFolder();
+    if (action == 'files') await _add();
+    if (action == 'device') await _add(folder: true);
+  }
+
+  Future<void> showSortSheet() async {
+    if (!_active || _busy || _loading || _failed) return;
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+        const SheetHeading(title: 'Sort & filter', icon: Icons.sort),
+        for (final (name, icon) in [('Name', Icons.sort_by_alpha), ('Size', Icons.storage_outlined), ('Date added', Icons.calendar_today_outlined)])
+          ListTile(leading: Icon(icon), title: Text(name, style: materialListTitleStyle(ctx)),
+            trailing: _sort == name ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary) : null,
+            onTap: () => Navigator.pop(ctx, 'sort:$name')),
+        const Divider(),
+        for (final (name, value) in [('Ascending', true), ('Descending', false)])
+          ListTile(title: Text(name, style: materialListTitleStyle(ctx)),
+            leading: Icon(value ? Icons.arrow_upward : Icons.arrow_downward),
+            trailing: _ascending == value ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, value ? 'asc' : 'desc')),
+        const Divider(),
+        for (final name in ['All files', 'Folders only', 'PDFs only'])
+          ListTile(title: Text(name, style: materialListTitleStyle(ctx)),
+            leading: Icon(name == 'Folders only' ? Icons.folder_outlined : name == 'PDFs only' ? Icons.picture_as_pdf_outlined : Icons.list),
+            trailing: _filter == name ? const Icon(Icons.check) : null,
+            onTap: () => Navigator.pop(ctx, 'filter:$name')),
+      ]));
+    if (!_active || action == null) return;
+    setState(() {
+      if (action.startsWith('sort:')) { _sort = action.substring(5); _ascending = _sort == 'Name'; }
+      else if (action.startsWith('filter:')) { _filter = action.substring(7); }
+      else { _ascending = action == 'asc'; }
+    });
+  }
+
+  Future<void> openSearch() async {
+    if (!_active || _busy || _loading || _failed) return;
+    final result = await Navigator.of(context).push<({LibraryEntry item, bool options})>(MaterialPageRoute(
+      builder: (_) => AppFileSearchPage<LibraryEntry>(
+        items: List.unmodifiable(_entries), active: widget.service.active,
+        matches: (item, query) => item.name.toLowerCase().contains(query),
+        rowBuilder: (ctx, item) => _row(item, search: true,
+          onOpen: () => Navigator.pop(ctx, (item: item, options: false)),
+          onOptions: () => Navigator.pop(ctx, (item: item, options: true))),
+      ),
+    ));
+    if (!_active || result == null) return;
+    final entry = _byId[result.item.id];
+    if (entry == null) return;
+    if (result.options) { await _options(entry); } else { await _open(entry); }
+  }
+
   Future<String?> _name(String title,String initial) async {
     var value=initial;
     return showAppBottomSheet<String>(context:context,builder:(ctx)=>Padding(
@@ -166,7 +305,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     final ids=<String>{};
     for(final e in entries){ids.addAll(libraryDescendants(_entries,e.id));}
     await _save(_entries.where((e)=>!ids.contains(e.id)).toList());
-    if(_active&&ids.contains(_parent))setState(()=>_parent='');
+    if(_active&&ids.contains(_parent)){setState(()=>_parent='');_notifyBack();}
   });
   Future<void> _move(List<LibraryEntry> entries,{bool copy=false})=>_run(()async{
     final excluded=<String>{};
@@ -262,52 +401,47 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       default:break;
     }
   }
-  Widget _row(LibraryEntry e){
-    final selected=_selected.contains(e.id);
-    void select(){if(!_busy)setState((){if(!_selected.add(e.id))_selected.remove(e.id);});}
-    final children=_children[e.id]??[];
-    final subtitle=e.folder?'${children.where((x)=>x.folder).length} folders · ${children.where((x)=>!x.folder).length} PDFs':
-      '${e.size>0?formatFileSize(e.size):'PDF'} · Linked file';
+  Widget _row(LibraryEntry e, {bool search = false, VoidCallback? onOpen, VoidCallback? onOptions}){
+    final selected = _selected.contains(e.id);
+    void select(){
+      if (!_busy) {
+        setState(() { if (!_selected.add(e.id)) _selected.remove(e.id); });
+        _notifyBack();
+      }
+    }
+    final date = e.added > 0
+        ? MaterialLocalizations.of(context).formatMediumDate(DateTime.fromMillisecondsSinceEpoch(e.added).toLocal())
+        : 'Date unavailable';
+    final subtitle = e.folder ? date : e.size > 0 ? formatFileSize(e.size) : 'Size unavailable';
     return CompactNoteRow(
-      leading:_selected.isNotEmpty?Checkbox(value:selected,onChanged:(_)=>select()):
+      leading: !search && _selected.isNotEmpty ? Checkbox(value:selected,onChanged:(_)=>select()):
         Icon(e.folder?Icons.folder_rounded:Icons.picture_as_pdf_rounded,color:e.folder?const Color(0xFFE7B85B):const Color(0xFFEF7777),size:28),
-      title:e.name,subtitle:_query.isNotEmpty?'${_path(e.parent)} · $subtitle':subtitle,
-      trailing:IconButton(tooltip:'File options',icon:Icon(e.pinned?Icons.push_pin_outlined:Icons.more_vert),
-        onPressed:_busy?null:()=>_options(e)),
-      onTap:()=>_selected.isNotEmpty?select():unawaited(_open(e)),onLongPress:select,
+      title: e.name, subtitle: search ? '${_path(e.parent)} · $subtitle' : subtitle,
+      trailing: IconButton(tooltip:'File options',icon:Icon(e.pinned?Icons.push_pin_outlined:Icons.more_vert),
+        onPressed: _busy ? null : onOptions ?? ()=>_options(e)),
+      onTap: onOpen ?? ()=>_selected.isNotEmpty?select():unawaited(_open(e)),
+      onLongPress: search ? null : select,
     );
   }
   @override
   Widget build(BuildContext context){
     if(_loading)return const Center(child:CircularProgressIndicator());
     if(_failed)return Center(child:TextButton(onPressed:()=>unawaited(_load()),child:const Text('Could not read Library Space. Retry')));
-    final query=_query.trim().toLowerCase();
-    final visible=(query.isEmpty?List<LibraryEntry>.of(_children[_parent]??[]):_entries.where((e)=>e.name.toLowerCase().contains(query)).toList());
+    final visible = (_children[_parent] ?? const <LibraryEntry>[]).where((e) =>
+      _filter == 'All files' || (_filter == 'Folders only' ? e.folder : !e.folder)).toList();
     visible.sort((a,b){
       if(a.folder!=b.folder)return a.folder?-1:1;
       if(a.pinned!=b.pinned)return a.pinned?-1:1;
-      final order=switch(_sort){'Size'=>b.size.compareTo(a.size),'Date added'=>b.added.compareTo(a.added),_=>a.name.toLowerCase().compareTo(b.name.toLowerCase())};
-      return order==0?a.id.compareTo(b.id):order;
+      final order=switch(_sort){'Size'=>a.size.compareTo(b.size),'Date added'=>a.added.compareTo(b.added),_=>a.name.toLowerCase().compareTo(b.name.toLowerCase())};
+      return order==0?a.id.compareTo(b.id):(_ascending ? order : -order);
     });
     final recent=_entries.where((e)=>!e.folder&&e.opened>0).toList()..sort((a,b)=>b.opened.compareTo(a.opened));
     final selected=_entries.where((e)=>_selected.contains(e.id)).toList();
     return Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(spacing:8,children:[
-        Row(spacing:8,children:[
-          if(_parent.isNotEmpty)IconButton(tooltip:'Parent folder',onPressed:_busy?null:()=>_go(_byId[_parent]?.parent??''),icon:const Icon(Icons.arrow_upward)),
-          Expanded(child:Text(_path(_parent),maxLines:1,overflow:TextOverflow.ellipsis,style:materialListTitleStyle(context))),
-          PopupMenuButton<String>(tooltip:'Sort library',initialValue:_sort,onSelected:(v)=>setState(()=>_sort=v),
-            itemBuilder:(_)=>[for(final v in ['Name','Size','Date added'])PopupMenuItem(value:v,child:Text(v))],icon:const Icon(Icons.sort)),
-        ]),
-        AppSearchField(hintText:'Search folders or PDFs...',compact:true,initialText:_query,syncInitialText:true,onChanged:(q)=>setState(()=>_query=q)),
-        if(selected.isEmpty) Row(spacing:6,children:[
-          Expanded(child:FilledButton.tonalIcon(style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4)),
-            onPressed:_busy?null:_newFolder,icon:const Icon(Icons.create_new_folder_outlined,size:18),label:const Text('New folder',maxLines:1,overflow:TextOverflow.ellipsis))),
-          Expanded(child:FilledButton.tonalIcon(style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:4)),
-            onPressed:_busy?null:()=>_add(),icon:const Icon(Icons.note_add_outlined,size:18),label:const Text('Add PDFs',maxLines:1,overflow:TextOverflow.ellipsis))),
-          IconButton(tooltip:'Link device folder',onPressed:_busy?null:()=>_add(folder:true),icon:const Icon(Icons.drive_folder_upload_outlined)),
-        ])else Row(children:[
-          IconButton(onPressed:()=>setState(()=>_selected.clear()),icon:const Icon(Icons.close),tooltip:'Cancel selection'),
+        AppBreadcrumbs(items: _crumbs, onSelected: _go),
+        if (selected.isNotEmpty) Row(children:[
+          IconButton(onPressed:()=>backWithinSpace(),icon:const Icon(Icons.close),tooltip:'Cancel selection'),
           Expanded(child:Text('${selected.length} selected')),
           IconButton(onPressed:_busy?null:()=>_move(selected),icon:const Icon(Icons.drive_file_move_outline),tooltip:'Move selected'),
           IconButton(onPressed:_busy?null:()=>_remove(selected),icon:const Icon(Icons.delete_outline),tooltip:'Remove selected'),
@@ -316,13 +450,16 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       ])),
       Expanded(child:Scrollbar(controller:_scroll,child:ListView.builder(
         controller:_scroll,padding:const EdgeInsets.fromLTRB(12,0,12,12),
-        itemCount:visible.length+1+(query.isEmpty&&_parent.isEmpty&&recent.isNotEmpty?1:0),
+        itemCount:visible.length+1+(_parent.isEmpty&&_filter=='All files'&&recent.isNotEmpty?1:0),
         itemBuilder:(ctx,i){
           if(i==0)return Padding(padding:const EdgeInsets.only(bottom:8),child:
-            visible.isEmpty?const SectionCard(icon:Icons.folder_open,title:'Library Space',children:[
-              Text('Create a folder or add PDFs already on your device. Original files stay where they are.')
-            ]):Row(children:[Expanded(child:Text(query.isEmpty?'Contents':'Search results',style:Theme.of(ctx).textTheme.titleMedium)),Text('${visible.length} items')]));
-          if(i<=visible.length)return Card(margin:EdgeInsets.zero,child:_row(visible[i-1]));
+            visible.isEmpty ? Padding(padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Column(spacing: 10, children: [
+                Icon(Icons.folder_open_outlined, size: 64, color: Theme.of(ctx).colorScheme.onSurfaceVariant),
+                Text(_filter != 'All files' ? 'No matching files' : 'No files', style: Theme.of(ctx).textTheme.titleMedium),
+                if (_parent.isEmpty && _filter == 'All files') const Text('Tap + to add folders or PDFs.'),
+              ])) : Row(children:[Expanded(child:Text('Contents',style:Theme.of(ctx).textTheme.titleMedium)),Text('${visible.length} items')]));
+          if(i<=visible.length)return Material(color: Colors.transparent, child:_row(visible[i-1]));
           return Padding(padding:const EdgeInsets.only(top:12),child:SectionCard(icon:Icons.history,title:'Recent files',children:[
             SectionCardRows(children:[for(final e in recent.take(5))_row(e)])
           ]));

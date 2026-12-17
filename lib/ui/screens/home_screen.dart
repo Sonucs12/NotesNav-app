@@ -409,16 +409,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final initialItems = _offlineItems;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(
-            title: Text('Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontSize: 20, color: Theme.of(context).colorScheme.onSurface,
-            )),
-          ),
-          body: ValueListenableBuilder<bool>(
+        builder: (_) => ValueListenableBuilder<bool>(
             valueListenable: service.active,
             builder: (context, active, child) => !active
-                ? const Center(child: Text('Account changed. Reopen Library.'))
+                ? Scaffold(appBar: AppBar(title: const Text('Library')),
+                    body: const Center(child: Text('Account changed. Reopen Library.')))
                 : LibraryScreen(
             service: service,
             offline: OfflineScreen(
@@ -471,7 +466,6 @@ class _HomeScreenState extends State<HomeScreen> {
               }
               return service.listOfflineNotes();
             },
-          ),
           ),
           ),
         ),

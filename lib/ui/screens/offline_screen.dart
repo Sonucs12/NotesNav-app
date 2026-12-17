@@ -4,6 +4,8 @@ import '../../core/utils/file_size.dart';
 
 import '../../models/note_models.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/app_file_search_page.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import '../widgets/page_body.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/note_options_sheet.dart';
@@ -36,10 +38,10 @@ class OfflineScreen extends StatefulWidget {
   final Future<List<OfflineNoteMeta>> Function() reload;
 
   @override
-  State<OfflineScreen> createState() => _OfflineScreenState();
+  State<OfflineScreen> createState() => OfflineScreenState();
 }
 
-class _OfflineScreenState extends State<OfflineScreen> {
+class OfflineScreenState extends State<OfflineScreen> {
   late List<OfflineNoteMeta> _items = widget.items;
   bool _working = false;
 
@@ -66,6 +68,27 @@ class _OfflineScreenState extends State<OfflineScreen> {
       // Keep the existing offline list if metadata recovery fails.
     } finally {
       _working = false;
+    }
+  }
+
+  Future<void> openSearch({ValueListenable<bool>? active}) async {
+    if (_working || active?.value == false) return;
+    final result = await Navigator.of(context).push<({OfflineNoteMeta item, bool options})>(
+      MaterialPageRoute(builder: (_) => AppFileSearchPage<OfflineNoteMeta>(
+        items: List.unmodifiable(_items), active: active,
+        matches: (item, query) => '${item.title} ${item.subjectName ?? ''}'.toLowerCase().contains(query),
+        rowBuilder: (ctx, item) => _offlineRow(ctx, item,
+          onOpen: () => Navigator.pop(ctx, (item: item, options: false)),
+          onOptions: () => Navigator.pop(ctx, (item: item, options: true))),
+      )));
+    if (!mounted || active?.value == false || result == null) return;
+    final item = _items.where((e) => e.id == result.item.id).firstOrNull;
+    if (item == null) return;
+    if (result.options) {
+      _offlineOptions(context, item, () => _run(() => widget.onOpenOffline(item)),
+        () => _run(() => widget.onRemoveOffline(item)));
+    } else {
+      await _run(() => widget.onOpenOffline(item));
     }
   }
 
@@ -148,35 +171,31 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
           ),
         SectionCardRows(topPadding: 4, children: [
           for (final item in visible)
-            CompactNoteRow(
-              leading: item.isPyq == null
-                  ? const Icon(Icons.picture_as_pdf_outlined)
-                  : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
-              title: item.title,
-              subtitle: '${item.isPremium ? "Premium" : "Free"} • ${formatFileSize(item.sizeBytes)}',
-              trailing: IconButton(
-                onPressed: () => showNoteOptionsSheet(
-                  context: context,
-                  note: PdfNote(
-                    id: item.id,
-                    title: item.title,
-                    isPremium: item.isPremium,
-                    isPyq: item.isPyq ?? false,
-                  ),
-                  isUnlocked: true,
-                  isSavedOffline: true,
-                  removeLabel: 'Delete offline file',
-                  onOpen: () => widget.onOpen(item),
-                  onToggleOffline: () => widget.onRemove(item),
-                ),
-                icon: const Icon(Icons.more_vert),
-                iconSize: 22, padding: EdgeInsets.zero,
-                tooltip: 'File options',
-              ),
-              onTap: () => widget.onOpen(item),
-            ),
+            _offlineRow(context, item,
+              onOpen: () => widget.onOpen(item),
+              onOptions: () => _offlineOptions(context, item,
+                () => widget.onOpen(item), () => widget.onRemove(item))),
         ]),
       ],
     );
   }
+}
+
+Widget _offlineRow(BuildContext context, OfflineNoteMeta item, {
+  required VoidCallback onOpen, required VoidCallback onOptions,
+}) => CompactNoteRow(
+  leading: item.isPyq == null ? const Icon(Icons.picture_as_pdf_outlined)
+      : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
+  title: item.title,
+  subtitle: '${item.isPremium ? "Premium" : "Free"} • ${formatFileSize(item.sizeBytes)}',
+  trailing: IconButton(onPressed: onOptions, icon: const Icon(Icons.more_vert),
+    iconSize: 22, padding: EdgeInsets.zero, tooltip: 'File options'),
+  onTap: onOpen,
+);
+
+void _offlineOptions(BuildContext context, OfflineNoteMeta item, VoidCallback open, VoidCallback remove) {
+  showNoteOptionsSheet(context: context,
+    note: PdfNote(id: item.id, title: item.title, isPremium: item.isPremium, isPyq: item.isPyq ?? false),
+    isUnlocked: true, isSavedOffline: true, removeLabel: 'Delete offline file',
+    onOpen: open, onToggleOffline: remove);
 }
