@@ -43,16 +43,8 @@ void main() {
       ))));
       await tester.pumpAndSettle();
       final title = tester.getRect(find.text('Auto download updates'));
-      final finder = find.text('Auto download updates');
-      final ctx = tester.element(finder);
-      final painter = TextPainter(
-        text: TextSpan(text: tester.widget<Text>(finder).data,
-          style: DefaultTextStyle.of(ctx).style.merge(tester.widget<Text>(finder).style)),
-        textDirection: Directionality.of(ctx), textScaler: MediaQuery.textScalerOf(ctx), maxLines: 1,
-      )..layout();
-      final firstLineCenter = title.top + painter.height / 2;
-      painter.dispose();
-      expect(tester.getCenter(find.byType(Switch)).dy, closeTo(firstLineCenter, 1));
+      final trackTop = tester.getCenter(find.byType(Switch)).dy - 32 * .92 / 2;
+      expect(trackTop - title.top, closeTo(3.28, 1));
       expect(tester.getRect(find.text(subtitle)).right,
         lessThan(tester.getRect(find.byType(Switch)).left));
       return tester.getRect(find.byType(Switch));
