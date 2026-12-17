@@ -64,7 +64,8 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(find.byType(EducationFields), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save Course')).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.ancestor(of: find.text('Save Course'),
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton))).onPressed, isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(EducationFields), findsOneWidget);
