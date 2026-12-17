@@ -32,8 +32,14 @@ class ProfileScreen extends StatelessWidget {
   final Widget shortcuts;
 
   Future<void> _signOut(BuildContext context) async {
-    await GoogleSignIn().signOut();
-    await FirebaseAuth.instance.signOut();
+    final auth = FirebaseAuth.instance;
+    final google = auth.currentUser?.providerData.any((p) => p.providerId == 'google.com') ?? false;
+    if (google) {
+      try { await GoogleSignIn().signOut(); } catch (_) {
+        // A provider logout failure must not block Firebase session cleanup.
+      }
+    }
+    await auth.signOut();
     onAuthChanged();
     if (context.mounted) showMessage(context, 'Signed out.');
   }

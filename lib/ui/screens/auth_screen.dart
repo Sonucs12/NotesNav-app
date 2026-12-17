@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/google_auth_button.dart';
+import '../widgets/auth_methods.dart';
 import 'onboarding/onboarding_graphics.dart';
 
 export '../widgets/google_auth_button.dart' show AuthResult;
@@ -15,7 +16,7 @@ const _mint = Color(0xFF72E7D6);
 const _muted = Color(0xFFB7CCCD);
 const _white = Color(0xFFF2F9F9);
 
-/// Google-only login and signup share a single auth action and graphic.
+/// Login and signup share authentication options and the same graphic.
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, this.initialSignUp = false});
   final bool initialSignUp;
@@ -36,7 +37,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _signedIn(AuthResult result) {
-    showMessage(context, result.isNewUser ? 'Signed up with Google.' : 'Signed in with Google.');
+    showMessage(context, result.isNewUser ? 'Account created.' : 'Signed in successfully.');
     Navigator.of(context).pop(result);
   }
 
@@ -139,17 +140,17 @@ class _AuthPanel extends StatelessWidget {
           const TextSpan(text: 'Sign in to\n'),
           TextSpan(text: 'Continue', style: heading?.copyWith(color: _mint)),
         ]), key: const ValueKey('auth-heading')),
-        Text('Use your Google account to access unlocked notes and your profile.',
+        Text('Sign in with Google or email to access unlocked notes and your profile.',
           style: text.bodyLarge?.copyWith(color: _muted, height: 1.5)),
         const OnboardingGraphics(compact: true, features: [
           TourFeature(Icons.person_outline_rounded, 'Profile', Color(0xFF7DA9FF)),
           TourFeature(Icons.lock_outline_rounded, 'Purchases', Color(0xFFFFCF70)),
           TourFeature(Icons.folder_open_rounded, 'Your notes', _mint),
         ]),
-        GoogleAuthButton(tinted: true, onBusyChanged: onBusyChanged, onSignedIn: onSignedIn),
+        AuthMethods(tinted: true, signUp: signUp, onBusyChanged: onBusyChanged, onSignedIn: onSignedIn),
         ValueListenableBuilder<bool>(valueListenable: signUp,
           builder: (context, value, child) => Text(
-            value ? 'Your profile is ready the moment you sign in.' : 'One tap, no password to remember.',
+            value ? 'Your profile is ready the moment you sign in.' : 'Choose how you want to sign in.',
             textAlign: TextAlign.center, style: text.bodySmall?.copyWith(color: _muted))),
       ]);
   }

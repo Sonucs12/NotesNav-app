@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../models/note_models.dart';
 import '../../../services/notes_repository.dart';
 import '../../widgets/education_fields.dart';
-import '../../widgets/google_auth_button.dart';
+import '../../widgets/auth_methods.dart';
 import '../../widgets/messages.dart';
 import 'onboarding_graphics.dart';
 
@@ -317,7 +317,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: _user == null
-            ? GoogleAuthButton(
+            ? AuthMethods(
               onBusyChanged: (busy) {
                 if (mounted) setState(() => _authBusy = busy);
               },

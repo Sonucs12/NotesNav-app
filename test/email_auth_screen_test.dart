@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/services/email_auth_service.dart';
+import 'package:notesnav_app/ui/screens/email_auth_screen.dart';
+
+class _FakeAuth extends EmailAuthService {
+  int submits = 0;
+  int resets = 0;
+  String? email;
+  bool? register;
+  @override
+  Future<bool> authenticate(String email, String password, {required bool register}) async {
+    submits++;
+    this.email = email;
+    this.register = register;
+    return register;
+  }
+
+  @override
+  Future<void> resetPassword(String email) async {
+    resets++;
+    this.email = email;
+  }
+}
+
+void main() {
+  testWidgets('email registration validates confirmation and uses one auth action', (tester) async {
+    final service = _FakeAuth();
+    await tester.pumpWidget(MaterialApp(home: EmailAuthScreen(initialSignUp: true, service: service)));
+    final fields = find.byType(TextFormField);
+    expect(fields, findsNWidgets(3));
+    await tester.enterText(fields.at(0), 'student@example.com');
+    await tester.enterText(fields.at(1), 'password123');
+    await tester.enterText(fields.at(2), 'different');
+    await tester.tap(find.widgetWithText(FilledButton, 'Register'));
+    await tester.pumpAndSettle();
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+    expect(service.submits, 0);
+    await tester.enterText(fields.at(2), 'password123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Register'));
+    await tester.pumpAndSettle();
+    expect(service.submits, 1);
+    expect(service.register, isTrue);
+  });
+  testWidgets('email login offers password reset and mode switch', (tester) async {
+    final service = _FakeAuth();
+    await tester.pumpWidget(MaterialApp(home: EmailAuthScreen(service: service)));
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    await tester.enterText(find.byType(TextFormField).first, 'student@example.com');
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(service.resets, 1);
+    expect(service.email, 'student@example.com');
+    await tester.tap(find.widgetWithText(TextButton, 'Register'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(3));
+    expect(find.text('Forgot password?'), findsNothing);
+  });
+}

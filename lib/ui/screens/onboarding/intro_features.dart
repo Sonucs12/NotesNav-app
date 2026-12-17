@@ -49,7 +49,7 @@ const List<IntroFeature> introFeatures = [
       TourFeature(Icons.picture_as_pdf_rounded, 'Read PDF', _rose),
     ]),
   (title: 'Your account.', accent: 'Your study space',
-    description: 'Use the same Google account as on the website to access unlocked notes and your profile.',
+    description: 'Sign in with Google or email to access unlocked notes and your profile.',
     center: null, features: [
       TourFeature(Icons.person_rounded, 'Profile', _blue),
       TourFeature(Icons.verified_user_rounded, 'Account', _teal),

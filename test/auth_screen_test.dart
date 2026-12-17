@@ -21,6 +21,15 @@ void main() {
     expect(google, findsOneWidget);
     expect(find.byType(GoogleLogo), findsOneWidget);
     expect(find.byType(TextField), findsNothing);
+    final emailOption = find.text('Continue with email');
+    await tester.ensureVisible(emailOption);
+    await tester.tap(emailOption);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.text('Forgot password?'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
     expect(tester.getTopLeft(heading).dy, lessThan(tester.getTopLeft(art).dy));
     expect(tester.getBottomLeft(art).dy, lessThan(tester.getTopLeft(google).dy));
     expect(tester.getTopLeft(slogan).dy, greaterThan(tester.getBottomLeft(google).dy));
