@@ -26,12 +26,25 @@ def keytool_fingerprint(output):
 
 
 def verify_apk(output, expected):
-    matches = re.findall(
-        r"^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9:]+)\s*$",
-        output, re.M,
+    # Build Tools 37 labels signers by signature scheme instead of number.
+    # Count all certificate digest lines except the unrelated source stamp;
+    # unknown formats and multiple signer records must fail closed.
+    lines = [line.strip() for line in output.splitlines()
+             if "certificate SHA-256 digest:" in line
+             and not line.lstrip().startswith("Source Stamp Signer")]
+    if len(lines) != 1:
+        raise ValueError(f"Expected one APK signer certificate; found {len(lines)}")
+    match = re.fullmatch(
+        r"(?:Signer #\d+|V(?:1|2|3(?:\.[01])?) Signer(?: #\d+)?:)"
+        r"[ \t]+certificate SHA-256 digest:[ \t]*([a-fA-F0-9:]+)",
+        lines[0],
     )
-    if len(matches) != 1 or normalize_sha256(matches[0]) != normalize_sha256(expected):
-        raise ValueError("APK signer does not match pinned release identity")
+    if not match:
+        raise ValueError("Unrecognized APK signer certificate output format")
+    actual = normalize_sha256(match.group(1))
+    pinned = normalize_sha256(expected)
+    if actual != pinned:
+        raise ValueError(f"APK signer SHA-256 mismatch (expected {pinned}, got {actual})")
 
 
 def prepare():
@@ -64,7 +77,10 @@ def prepare():
 if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["--verify-apk"]:
-            verify_apk(sys.stdin.read(), os.environ["EXPECTED_SHA256"])
+            try:
+                verify_apk(sys.stdin.read(), os.environ["EXPECTED_SHA256"])
+            except ValueError as error:
+                sys.exit(f"APK release certificate verification failed: {error}")
             print("PASS: APK release certificate matches")
         else:
             prepare()
