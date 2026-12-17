@@ -56,9 +56,9 @@ def prepare():
         digest = keytool_fingerprint(result.stdout)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write(f"sha256={digest}\n")
-    except Exception:
+    finally:
+        # Do not retain the private key across dependency resolution or builds.
         path.unlink(missing_ok=True)
-        raise
 
 
 if __name__ == "__main__":

@@ -110,14 +110,21 @@ jobs:
         id: sign
         env:
           EXPECTED_SHA256: ${{ steps.signing_identity.outputs.sha256 }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -o pipefail
           if [ -z "$EXPECTED_SHA256" ]; then
             echo "::warning::No signing key. The APK will not be published as an update."
             exit 0
           fi
           export PASSWORD="$(printf '%s' "$PASSWORD" | tr -d '[:space:]')"
+          umask 077
           trap 'rm -f "$RUNNER_TEMP/key.p12"' EXIT
+          if ! printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"; then
+            echo "::error::ANDROID_KEYSTORE is not valid keystore text."
+            exit 1
+          fi
           test -s "$RUNNER_TEMP/key.p12"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           for apk in release-apks/*.apk; do
