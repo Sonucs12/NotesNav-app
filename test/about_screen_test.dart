@@ -27,7 +27,7 @@ void main() {
     expect(find.byType(OnboardingGraphics), findsNWidgets(6));
     expect(find.textContaining('Bihar Engineering University', findRichText: true), findsOneWidget);
     expect(find.textContaining('State Board of Technical Education', findRichText: true), findsOneWidget);
-    expect(find.text('Offline Library'), findsOneWidget);
+    expect(find.text('Offline Library & Library Space'), findsOneWidget);
     expect(find.byTooltip('Visit Website'), findsOneWidget);
     expect(find.textContaining('GitHub', findRichText: true), findsNothing);
     await tester.ensureVisible(find.text('Explore'));

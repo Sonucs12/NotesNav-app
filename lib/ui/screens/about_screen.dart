@@ -106,7 +106,7 @@ class AboutScreen extends StatelessWidget {
                 for (final (index, title) in const [
                   (1, 'Study material & Quick Search'),
                   (2, 'Quizzes & Practice'),
-                  (3, 'Offline Library'),
+                  (3, 'Offline Library & Library Space'),
                   (4, 'Your account & purchases'),
                   (5, 'Your course'),
                 ]) ...[
@@ -196,8 +196,10 @@ class _FeatureIntro extends StatelessWidget {
         _AboutText(feature.description),
         if (title == 'Study material & Quick Search')
           const _AboutText('Read **free notes** or purchase detailed study notes.'),
-        if (title == 'Offline Library')
+        if (title == 'Offline Library & Library Space') ...[
           const _AboutText('**Pause and resume downloads** and keep studying without internet.'),
+          const _AboutText('Create folders and subfolders in **Library Space**, link existing device PDFs, search, rename and move references without changing the original files.'),
+        ],
         OnboardingGraphics(compact: true, centerIcon: feature.center, features: feature.features),
       ],
     );

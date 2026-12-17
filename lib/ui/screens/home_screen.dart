@@ -25,6 +25,7 @@ import 'course_notes_screen.dart';
 import 'dashboard_screen.dart';
 import 'my_notes_screen.dart';
 import 'offline_screen.dart';
+import '../../features/library_space/library_screen.dart';
 import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
 import 'purchases_screen.dart';
@@ -410,15 +411,17 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<void>(
         builder: (_) => Scaffold(
           appBar: AppBar(
-            title: Text('Offline Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            title: Text('Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
               fontSize: 20, color: Theme.of(context).colorScheme.onSurface,
             )),
           ),
           body: ValueListenableBuilder<bool>(
             valueListenable: service.active,
             builder: (context, active, child) => !active
-                ? const Center(child: Text('Account changed. Reopen Offline Library.'))
-                : OfflineScreen(
+                ? const Center(child: Text('Account changed. Reopen Library.'))
+                : LibraryScreen(
+            service: service,
+            offline: OfflineScreen(
             items: initialItems,
             reload: () async {
               if (!service.active.value) return <OfflineNoteMeta>[];
@@ -468,6 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
               }
               return service.listOfflineNotes();
             },
+          ),
           ),
           ),
         ),
@@ -616,7 +620,7 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             onPressed: _openOfflineLibrary,
             icon: const LibraryShelfIcon(),
-            tooltip: 'Offline Library',
+            tooltip: 'Library',
           ),
         ],
       ),

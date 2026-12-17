@@ -40,11 +40,12 @@ const List<IntroFeature> introFeatures = [
       TourFeature(Icons.history_rounded, 'History', _rose),
     ]),
   (title: 'Keep studying', accent: 'Even offline',
-    description: 'Save available PDFs in your Offline Library. Open your downloaded notes without internet. Sign in to access your purchased notes.',
+    description: 'Read downloaded notes offline. Organize your device PDFs into folders in Library Space without storing duplicate files. Sign in to access purchased notes.',
     center: Icons.folder_rounded, features: [
       TourFeature(Icons.download_rounded, 'Save PDF', _teal),
       TourFeature(Icons.wifi_off_rounded, 'Offline', _blue),
       TourFeature(Icons.library_books_rounded, 'Library', _purple),
+      TourFeature(Icons.folder_copy_rounded, 'Library Space', _gold),
       TourFeature(Icons.lock_outline_rounded, 'Purchases', _gold),
       TourFeature(Icons.picture_as_pdf_rounded, 'Read PDF', _rose),
     ]),
