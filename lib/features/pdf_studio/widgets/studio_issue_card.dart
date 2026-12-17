@@ -45,7 +45,7 @@ class _StudioIssueCardState extends State<StudioIssueCard> {
             Expanded(child: Text(widget.warning ? 'Warnings (${messages.length})'
               : messages.length == 1 ? 'Fix this first' : 'Fix this first (${messages.length})',
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: materialListTitleStyle(context)?.copyWith(color: accent))),
+              style: materialListTitleStyle(context).copyWith(color: accent))),
             IconButton(
               tooltip: _expanded ? 'Collapse $kind' : 'Expand $kind',
               onPressed: () => setState(() => _expanded = !_expanded),
