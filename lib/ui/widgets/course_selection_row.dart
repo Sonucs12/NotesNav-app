@@ -23,6 +23,7 @@ class CourseSelectionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final titleStyle = materialListTitleStyle(context);
     const indigo = Color(0xFF6366F1);
 
     final complete = isSignedIn && hasCompleteCourse(profile);
@@ -48,7 +49,7 @@ class CourseSelectionRow extends StatelessWidget {
             child: Text(
               complete ? parts.join(' · ') : 'Select your course',
               maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: materialListTitleStyle(context),
+              style: titleStyle.copyWith(fontSize: (titleStyle.fontSize ?? 16) - 1),
             ),
           ),
           TextButton(

@@ -53,7 +53,9 @@ void main() {
     ))));
     await tester.pumpAndSettle();
     final title = find.text('Select your course');
-    expect(tester.widget<Text>(title).style, materialListTitleStyle(tester.element(title)));
+    final sharedStyle = materialListTitleStyle(tester.element(title));
+    expect(tester.widget<Text>(title).style,
+      sharedStyle.copyWith(fontSize: (sharedStyle.fontSize ?? 16) - 1));
     expect(find.text('Set'), findsNothing);
     await tester.tap(find.widgetWithText(TextButton, 'Login'));
     await tester.pumpAndSettle();
