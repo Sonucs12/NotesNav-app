@@ -34,8 +34,9 @@ class StudioImagesScreen extends StatefulWidget {
 class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool get _disabled => _busy || _detecting || !widget.enabled;
+  bool get _disabled => _busy || _checkingClipboard || _detecting || !widget.enabled;
   bool _busy = false;
+  bool _checkingClipboard = false;
   String? _undoJson;
   final _thumbnailCache = StudioThumbnailCache();
   final _figureScroll = ScrollController();
@@ -96,16 +97,34 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
     return result;
   }
 
-  Future<void> _paste({StudioFigure? figure, bool support = false}) => _perform(() async {
-    final path = await readStudioClipboardImage(widget.engine);
+  Future<void> _paste({StudioFigure? figure, bool support = false}) async {
+    if (_disabled) return;
+    // Checking the clipboard is a no-op until an actual image is available.
+    // Do not change the page geometry or disable/enable every row.
+    _checkingClipboard = true;
+    String? path;
+    try {
+      path = await readStudioClipboardImage(widget.engine);
+    } catch (e) {
+      if (mounted) showError(context, e, fallback: 'Could not read clipboard image.');
+      return;
+    } finally {
+      _checkingClipboard = false;
+    }
+    if (!mounted) {
+      if (path != null) { try { await File(path).delete(); } catch (_) {} }
+      return;
+    }
     if (path == null) {
       if (mounted) showMessage(context,
         'Clipboard has no accessible image. Copy the actual image, not its link, or use Upload.');
       return;
     }
+    final imagePath = path;
+    await _perform(() async {
     try {
-      final name = _uniqueName(p.basename(path));
-      final copied = await widget.storage.importImage(path, name);
+      final name = _uniqueName(p.basename(imagePath));
+      final copied = await widget.storage.importImage(imagePath, name);
       if (support) { draft.supportPath = copied; }
       else {
         draft.images[name] = copied;
@@ -113,9 +132,10 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
       }
       _changed();
     } finally {
-      try { await File(path).delete(); } catch (_) {}
+      try { await File(imagePath).delete(); } catch (_) {}
     }
-  });
+    });
+  }
 
   String? _cachedJson;
   List<StudioFigure> _cachedFigures = const [];
@@ -244,7 +264,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final figures = _detecting ? const <StudioFigure>[] : _cachedFigures;
+    final figures = _cachedFigures;
     _resolve(figures);
     final attached = _sources.where((source) => source != null).length;
     final assigned = _sources.whereType<String>().toSet();
@@ -258,7 +278,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             OutlinedButton.icon(onPressed: _disabled ? null : () => _paste(), icon: const Icon(Icons.content_paste),
               label: const Text('Paste')),
           ]),
-          if (_busy || _detecting) const LinearProgressIndicator(),
+          // Detection uses a fixed status area; image actions never insert a progress row.
           if (figures.isNotEmpty) ...[
             Row(children: [
               Expanded(child: Text('Figure Placeholders (${figures.length})',
@@ -280,7 +300,8 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
                 ))),
               const Divider(height: 1),
             ]),
-          ] else if (!_detecting) const Text('No figure placeholders found. Import notes JSON first.'),
+          ] else if (_detecting) const Text('Detecting figure placeholders…')
+          else const Text('No figure placeholders found. Import notes JSON first.'),
           if (_undoJson != null) Align(alignment: Alignment.centerRight,
             child: TextButton.icon(onPressed: _disabled ? null : _undo,
               icon: const Icon(Icons.undo), label: const Text('Undo JSON change'))),

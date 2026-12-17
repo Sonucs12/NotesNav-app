@@ -28,6 +28,7 @@ class PdfReaderScreen extends StatefulWidget {
     required this.offlineService,
     this.localFilePath,
     this.linkedDocument = false,
+    this.localActions = const [],
     this.onOfflineChanged,
     this.onSaved,
   });
@@ -36,6 +37,7 @@ class PdfReaderScreen extends StatefulWidget {
   final OfflinePdfService offlineService;
   final String? localFilePath;
   final bool linkedDocument;
+  final List<Widget Function(BuildContext)> localActions;
   final VoidCallback? onOfflineChanged;
   final ValueChanged<OfflineNoteMeta>? onSaved;
 
@@ -323,6 +325,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
         actions: [
+          if (widget.linkedDocument) ...widget.localActions.map((action) => action(context)),
           if (!widget.linkedDocument) ValueListenableBuilder<bool>(
             valueListenable: _saving,
             builder: (context, saving, _) => PdfDownloadIconButton(

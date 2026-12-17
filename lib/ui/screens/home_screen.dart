@@ -547,7 +547,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
   void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => PdfStudioScreen(userId: _user?.uid),
+    builder: (_) => PdfStudioScreen(userId: _user?.uid, offlineService: _offline),
   ));
 
   String? _dashboardName;

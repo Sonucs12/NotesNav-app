@@ -48,11 +48,12 @@ String studioReadyLabel(String raw) {
 class StudioGenerationCard extends StatelessWidget {
   const StudioGenerationCard({super.key, required this.output, required this.stale,
     required this.busy, required this.generating, required this.progress,
-    required this.hasJson, required this.valid, required this.invalid, required this.onGenerate});
+    required this.hasJson, required this.valid, required this.invalid, required this.onGenerate, this.onPreview});
   final StudioPdf? output;
   final bool stale, busy, generating, hasJson, valid, invalid;
   final ValueNotifier<EngineProgress?> progress;
   final VoidCallback onGenerate;
+  final ValueChanged<StudioPdf>? onPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +90,7 @@ class StudioGenerationCard extends StatelessWidget {
             Row(spacing: 6, children: [
               Expanded(child: OutlinedButton(
                 style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                onPressed: busy ? null : () => previewStudioPdf(context, pdf), child: const Text('Preview'))),
+                onPressed: busy ? null : () { if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); } }, child: const Text('Preview'))),
               Expanded(flex: 2, child: FilledButton(
                 style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
                 onPressed: busy ? null : () => exportStudioPdf(context, pdf),
@@ -107,8 +108,7 @@ class StudioGenerationCard extends StatelessWidget {
               : stale ? 'Content changed. Regenerate your PDF.' : valid ? 'Everything looks good. Generate your PDF.'
               : 'Validate your JSON before generating.',
               style: theme.textTheme.bodyMedium),
-          if (generating || pdf == null || stale)
-            FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
+          FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
               child: generating ? const Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
                 SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                 Text('Generating'),

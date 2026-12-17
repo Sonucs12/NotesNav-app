@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:pdfrx/pdfrx.dart';
+import '../../../models/note_models.dart';
+import '../../../services/offline_pdf_service.dart';
+import '../../../ui/screens/pdf_reader_screen.dart';
+import '../../../ui/widgets/note_tile.dart';
+import '../../../ui/widgets/app_scrollbar.dart';
 
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
@@ -26,9 +30,10 @@ Future<void> shareStudioPdf(BuildContext context, StudioPdf pdf) async {
   }
 }
 
-Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (_) => StudioPreviewScreen(pdf: pdf)),
-);
+Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf, {OfflinePdfService? offlineService}) =>
+  Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => StudioPreviewScreen(
+    pdf: pdf, offlineService: offlineService ?? OfflinePdfService(),
+  )));
 
 Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
     showAppBottomSheet<void>(context: context, builder: (ctx) {
@@ -52,26 +57,28 @@ Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
     });
 
 class StudioPreviewScreen extends StatelessWidget {
-  const StudioPreviewScreen({super.key, required this.pdf});
+  const StudioPreviewScreen({super.key, required this.pdf, required this.offlineService});
   final StudioPdf pdf;
+  final OfflinePdfService offlineService;
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(pdf.fileName, maxLines: 1, overflow: TextOverflow.ellipsis),
-      actions: [
-        IconButton(tooltip: 'Download', icon: const Icon(Icons.download_outlined),
-          onPressed: () => exportStudioPdf(context, pdf)),
-        IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined),
-          onPressed: () => shareStudioPdf(context, pdf)),
-      ]),
-    body: PdfViewer.file(pdf.path),
-    bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12),
-      child: Text('${pdf.pages} pages · ${formatFileSize(pdf.size)}', textAlign: TextAlign.center))),
+  Widget build(BuildContext context) => PdfReaderScreen(
+    note: PdfNote(id: 'studio-${pdf.id}', title: pdf.fileName),
+    offlineService: offlineService, localFilePath: pdf.path, linkedDocument: true,
+    localActions: [
+      (ctx) => IconButton(tooltip: 'Download', icon: const Icon(Icons.download_outlined),
+        onPressed: () => exportStudioPdf(ctx, pdf)),
+      (ctx) => IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined),
+        onPressed: () => shareStudioPdf(ctx, pdf)),
+      (ctx) => IconButton(tooltip: 'PDF information', icon: const Icon(Icons.more_vert),
+        onPressed: () => showStudioPdfInfo(ctx, pdf)),
+    ],
   );
 }
 
 class GeneratedPdfsScreen extends StatefulWidget {
-  const GeneratedPdfsScreen({super.key, required this.storage});
+  const GeneratedPdfsScreen({super.key, required this.storage, this.offlineService});
   final StudioStorage storage;
+  final OfflinePdfService? offlineService;
   @override
   State<GeneratedPdfsScreen> createState() => _GeneratedPdfsScreenState();
 }
@@ -79,7 +86,11 @@ class GeneratedPdfsScreen extends StatefulWidget {
 class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
   late Future<List<StudioPdf>> _files = widget.storage.list();
   final _selected = <String>{};
-  bool _selecting = false;
+  bool get _selecting => _selected.isNotEmpty;
+  final _scroll = ScrollController();
+  @override
+  void dispose() { _scroll.dispose(); super.dispose(); }
+  void _toggle(StudioPdf pdf) => setState(() { if (!_selected.add(pdf.id)) _selected.remove(pdf.id); });
 
   Future<void> _remove(List<StudioPdf> files) async {
     final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -93,60 +104,103 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
     if (confirmed != true) return;
     try {
       for (final file in files) { await widget.storage.remove(file); }
-      if (mounted) setState(() { _selected.clear(); _selecting = false; _files = widget.storage.list(); });
+      if (mounted) setState(() { _selected.clear(); _files = widget.storage.list(); });
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not delete PDF.');
     }
   }
 
+  Future<void> _options(StudioPdf pdf) async {
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) => ListView(
+      primary: true, shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+      children: [
+        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          child: SheetHeading(title: pdf.fileName, icon: Icons.picture_as_pdf_outlined, compact: true, maxLines: 2)),
+        for (final (key, label, icon) in [
+          ('info', 'PDF information', Icons.info_outline),
+          ('edit', 'Insert JSON into editor', Icons.edit_outlined),
+          ('download', 'Download', Icons.download_outlined),
+          ('share', 'Share', Icons.share_outlined),
+          ('delete', 'Delete', Icons.delete_outline),
+        ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'delete',
+          onTap: () => Navigator.pop(ctx, key)),
+      ],
+    ));
+    if (!mounted) return;
+    switch (action) {
+      case 'edit': Navigator.pop(context, pdf); break;
+      case 'download': await exportStudioPdf(context, pdf); break;
+      case 'share': await shareStudioPdf(context, pdf); break;
+      case 'delete': await _remove([pdf]); break;
+      case 'info': await showStudioPdfInfo(context, pdf); break;
+      default: break;
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_selecting ? '${_selected.length} selected' : 'Saved PDFs'),
-      actions: [IconButton(tooltip: _selecting ? 'Cancel selection' : 'Select files',
-        icon: Icon(_selecting ? Icons.close : Icons.checklist),
-        onPressed: () => setState(() { _selecting = !_selecting; _selected.clear(); }))]),
-    body: FutureBuilder<List<StudioPdf>>(future: _files, builder: (context, snapshot) {
-      if (snapshot.hasError) return const Center(child: Text('Could not load saved PDFs.'));
-      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-      final files = snapshot.data!;
-      if (files.isEmpty) return const Center(child: Text('No generated PDFs yet.'));
-      return Column(children: [
-        if (_selecting) Padding(padding: const EdgeInsets.all(8), child: Row(children: [
-          TextButton(onPressed: () => setState(() { _selected.addAll(files.map((e) => e.id)); }),
-            child: const Text('Select all')),
-          const Spacer(),
-          IconButton(tooltip: 'Delete selected', icon: const Icon(Icons.delete_outline),
-            onPressed: _selected.isEmpty ? null : () => _remove(files.where((e) => _selected.contains(e.id)).toList())),
-        ])),
-        Expanded(child: ListView.separated(itemCount: files.length, separatorBuilder: (_, __) => const Divider(height: 1),
-          itemBuilder: (context, i) {
-            final pdf = files[i];
-            return ListTile(
-              leading: _selecting ? Checkbox(value: _selected.contains(pdf.id), onChanged: (checked) {
-                setState(() { if (checked == true) { _selected.add(pdf.id); } else { _selected.remove(pdf.id); } });
-              }) : const Icon(Icons.picture_as_pdf_outlined),
-              title: Text(pdf.fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text('${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages'),
-              onTap: _selecting ? () => setState(() { if (!_selected.add(pdf.id)) _selected.remove(pdf.id); })
-                : () => previewStudioPdf(context, pdf),
-              onLongPress: () => setState(() { _selecting = true; _selected.add(pdf.id); }),
-              trailing: _selecting ? null : PopupMenuButton<String>(
-                onSelected: (action) async {
-                  if (action == 'edit') Navigator.pop(context, pdf);
-                  if (action == 'download') await exportStudioPdf(context, pdf);
-                  if (action == 'share') await shareStudioPdf(context, pdf);
-                  if (action == 'delete') await _remove([pdf]);
-                  if (action == 'info') await showStudioPdfInfo(context, pdf);
-                }, itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'info', child: Text('PDF information')),
-                  PopupMenuItem(value: 'edit', child: Text('Insert JSON into editor')),
-                  PopupMenuItem(value: 'download', child: Text('Download')),
-                  PopupMenuItem(value: 'share', child: Text('Share')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ]),
-            );
-          })),
-      ]);
-    }),
-  );
+  Widget build(BuildContext context) => FutureBuilder<List<StudioPdf>>(future: _files, builder: (context, snapshot) {
+    final files = snapshot.data ?? const <StudioPdf>[];
+    final selected = files.where((e) => _selected.contains(e.id)).toList();
+    return PopScope<StudioPdf>(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting) setState(_selected.clear);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: () {
+            if (_selecting) { setState(_selected.clear); } else { Navigator.maybePop(context); }
+          }),
+          title: Text(_selecting ? '${_selected.length}/${files.length}' : 'Saved PDFs'),
+          actions: [
+            if (_selecting) Checkbox(semanticLabel: 'Select all', value: _selected.length == files.length,
+              onChanged: (checked) => setState(() {
+                _selected.clear();
+                if (checked == true) _selected.addAll(files.map((e) => e.id));
+              })),
+          ]),
+        body: snapshot.hasError ? const Center(child: Text('Could not load saved PDFs.'))
+          : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
+          : files.isEmpty ? const Center(child: Text('No generated PDFs yet.'))
+          : AppScrollbar(controller: _scroll, child: ListView.builder(
+            controller: _scroll, padding: const EdgeInsets.all(12), itemCount: files.length,
+            itemBuilder: (context, i) {
+              final pdf = files[i];
+              return CompactNoteRow(
+                key: ValueKey(pdf.id),
+                leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
+                title: pdf.fileName, subtitle: '${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
+                trailing: _selecting
+                  ? Checkbox(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))
+                  : IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert), onPressed: () => _options(pdf)),
+                onTap: () { if (_selecting) { _toggle(pdf); } else { previewStudioPdf(context, pdf, offlineService: widget.offlineService); } },
+                onLongPress: () => _toggle(pdf),
+              );
+            })),
+        bottomNavigationBar: !_selecting ? null : Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          child: SafeArea(top: false, child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            _SavedAction(icon: Icons.download_outlined, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
+            _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.length == 1 ? () => shareStudioPdf(context, selected.single) : null),
+            _SavedAction(icon: Icons.delete_outline, title: 'Delete', onTap: selected.isEmpty ? null : () => _remove(selected)),
+            _SavedAction(icon: Icons.more_vert, title: 'More', onTap: selected.length == 1 ? () => _options(selected.single) : null),
+          ]))),
+      ),
+    );
+  });
+}
+
+class _SavedAction extends StatelessWidget {
+  const _SavedAction({required this.icon, required this.title, required this.onTap});
+  final IconData icon;
+  final String title;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Expanded(child: InkWell(onTap: onTap,
+    child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+        Icon(icon, color: onTap == null ? Theme.of(context).disabledColor : null),
+        Text(title, style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: onTap == null ? Theme.of(context).disabledColor : null)),
+      ]))));
 }

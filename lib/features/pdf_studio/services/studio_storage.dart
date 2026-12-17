@@ -14,6 +14,8 @@ class StudioStorage {
   Future<Directory>? _rootFuture;
   Future<void> _writes = Future.value();
   int _sequence = 0;
+  Future<void> _savedWrites = Future.value();
+  Future<List<StudioPdf>>? _savedCache;
 
   Future<Directory> get root => _rootFuture ??= () async {
     final base = await getApplicationDocumentsDirectory();
@@ -56,10 +58,28 @@ class StudioStorage {
   }
 
   Future<StudioPdf> savePdf({required File source, required StudioMode mode,
+      required StudioDraft draft, required String fileName, required int pages}) {
+    final snapshot = StudioDraft.fromJson(draft.toJson());
+    final task = _savedWrites.then((_) => _savePdf(source: source, mode: mode,
+      draft: snapshot, fileName: fileName, pages: pages));
+    _savedWrites = task.then<void>((_) {}, onError: (Object _) {});
+    return task;
+  }
+
+  Future<StudioPdf> _savePdf({required File source, required StudioMode mode,
       required StudioDraft draft, required String fileName, required int pages}) async {
     final name = p.basename(fileName).replaceAll(RegExp(r'[^a-zA-Z0-9._ ()-]'), '_');
     final safeName = name.toLowerCase().endsWith('.pdf') && name.length > 4 ? name : 'NotesNav.pdf';
     final parent = await Directory(p.join((await root).path, 'saved')).create(recursive: true);
+    final existing = await (_savedCache ??= _readSaved());
+    final title = await compute(studioDocumentTitle, (mode: mode, json: draft.json));
+    final matches = <StudioPdf>[];
+    for (final item in existing.where((e) => e.mode == mode)) {
+      if (item.fileName == safeName || (title.isNotEmpty &&
+          await compute(studioDocumentTitle, (mode: item.mode, json: item.json)) == title)) {
+        matches.add(item);
+      }
+    }
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
     final dir = await Directory(p.join(parent.path, id)).create();
     try {
@@ -67,23 +87,39 @@ class StudioStorage {
       final created = DateTime.now().millisecondsSinceEpoch;
       final size = await file.length();
       final savedDraft = StudioDraft.fromJson(draft.toJson());
-      await File(p.join(dir.path, 'entry.json')).writeAsString(jsonEncode({
+      final metadata = <String, dynamic>{
         'mode': mode.name, 'fileName': safeName, 'pages': pages, 'size': size,
         'createdAt': created, 'draft': savedDraft.toJson(),
-      }), flush: true);
-      return StudioPdf(id: id, mode: mode, fileName: safeName, path: file.path,
+      };
+      final meta = File(p.join(dir.path, 'entry.json.tmp'));
+      await meta.writeAsString(await compute(jsonEncode, metadata), flush: true);
+      await meta.rename(p.join(dir.path, 'entry.json'));
+      final pdf = StudioPdf(id: id, mode: mode, fileName: safeName, path: file.path,
         pages: pages, size: size, json: savedDraft.json, createdAt: created, draft: savedDraft);
+      // Commit the complete new document before deleting replaced versions.
+      final removed = <String>{};
+      for (final old in matches) {
+        try { await _deleteSaved(old); removed.add(old.id); } on FileSystemException { /* Keep any version that cannot be removed. */ }
+      }
+      _savedCache = Future.value(List.unmodifiable([pdf, ...existing.where((e) => !removed.contains(e.id))]));
+      return pdf;
     } catch (_) { await dir.delete(recursive: true); rethrow; }
   }
 
   Future<List<StudioPdf>> list() async {
+    await _savedWrites;
+    return _savedCache ??= _readSaved();
+  }
+
+  Future<List<StudioPdf>> _readSaved() async {
     final dir = Directory(p.join((await root).path, 'saved'));
     if (!await dir.exists()) return [];
     final result = <StudioPdf>[];
     await for (final entity in dir.list(followLinks: false)) {
       if (entity is! Directory) continue;
       try {
-        final meta = jsonDecode(await File(p.join(entity.path, 'entry.json')).readAsString()) as Map;
+        final raw = await File(p.join(entity.path, 'entry.json')).readAsString();
+        final meta = raw.length > 24000 ? await compute(_decodeEntry, raw) : _decodeEntry(raw);
         final name = p.basename(meta['fileName'] as String);
         final file = File(p.join(entity.path, name));
         if (!await file.exists()) continue;
@@ -95,10 +131,20 @@ class StudioStorage {
       } catch (_) {}
     }
     result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    return result;
+    return List.unmodifiable(result);
   }
 
-  Future<void> remove(StudioPdf pdf) async {
+  Future<void> remove(StudioPdf pdf) {
+    final task = _savedWrites.then((_) async {
+      await _deleteSaved(pdf);
+      final cached = _savedCache;
+      if (cached != null) _savedCache = Future.value(List.unmodifiable((await cached).where((e) => e.id != pdf.id)));
+    });
+    _savedWrites = task.then<void>((_) {}, onError: (Object _) {});
+    return task;
+  }
+
+  Future<void> _deleteSaved(StudioPdf pdf) async {
     if (!RegExp(r'^\d+-\d+$').hasMatch(pdf.id)) return;
     final dir = Directory(p.join((await root).path, 'saved', pdf.id));
     if (await dir.exists()) await dir.delete(recursive: true);
@@ -111,3 +157,21 @@ Map<StudioMode, StudioDraft> _decodeDrafts(String raw) {
     if (data[mode.name] is Map) mode: StudioDraft.fromJson(Map<String, dynamic>.from(data[mode.name] as Map))};
 }
 String _encodeDrafts(Map<String, Map<String, dynamic>> snapshot) => jsonEncode(snapshot);
+
+Map<String, dynamic> _decodeEntry(String raw) => Map<String, dynamic>.from(jsonDecode(raw) as Map);
+
+String studioDocumentTitle(({StudioMode mode, String json}) input) {
+  try {
+    final root = jsonDecode(input.json) as Map;
+    final m = root['meta'] as Map;
+    final subject = m['subject']?.toString().trim() ?? '';
+    if (subject.isEmpty) return '';
+    if (input.mode == StudioMode.pyq) {
+      return '$subject|${m['year'] ?? ''}|${m['paperTitle'] ?? ''}';
+    }
+    final sections = root['sections'];
+    final first = sections is List && sections.isNotEmpty && sections.first is Map
+      ? (sections.first as Map)['heading'] : null;
+    return '$subject|${m['unit'] ?? ''}|${m['title'] ?? first ?? ''}';
+  } catch (_) { return ''; }
+}
