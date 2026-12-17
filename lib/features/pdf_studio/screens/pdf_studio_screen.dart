@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute, mapEquals;
 
 import '../../../ui/widgets/app_bottom_sheet.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +47,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   final _validationCache = <StudioMode, ({String json, Map<String, dynamic> result})>{};
   Future<void>? _validationTask;
   final _pageScroll = ScrollController();
-  final _imageOperation = ValueNotifier(false);
+  bool _scrolling = false;
   bool _draftDirty = false;
   StudioPdf? _output;
   String? _outputSnapshot;
@@ -64,7 +65,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     final drafts = await _storage.loadDrafts();
     if (!mounted) return;
     setState(() { _drafts.addAll(drafts); _loading = false; });
-    _scheduleValidation();
+    _scheduleValidation(delay: const Duration(milliseconds: 850));
   }
 
   void _persist() {
@@ -81,13 +82,13 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     return entry?.json == _draft.json ? entry?.result : null;
   }
 
-  void _scheduleValidation() {
+  void _scheduleValidation({Duration delay = const Duration(milliseconds: 500)}) {
     _validationTimer?.cancel();
     if (_draft.json.trim().isEmpty || _cachedValidation != null ||
-        _validationTask != null || _busy || _childOpen) return;
+        _validationTask != null || _busy || _childOpen || _scrolling) return;
     final epoch = _validationEpoch;
-    _validationTimer = Timer(const Duration(milliseconds: 500), () {
-      if (!mounted || _busy || _childOpen || epoch != _validationEpoch ||
+    _validationTimer = Timer(delay, () {
+      if (!mounted || _busy || _childOpen || _scrolling || epoch != _validationEpoch ||
           _cachedValidation != null || _validationTask != null) return;
       final task = _validate(epoch);
       _validationTask = task;
@@ -114,7 +115,6 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     _pageScroll.dispose();
-    _imageOperation.dispose();
     _engine.dispose();
     super.dispose();
   }
@@ -152,8 +152,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     try {
       final result = await _engineData('validate');
       if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
-      _validationCache[mode] = (json: json, result: result);
-      setState(() => _validation = result);
+      final label = result['ok'] == true
+          ? (json.length > 24000 ? await compute(studioReadyLabel, json) : studioReadyLabel(json))
+          : 'Ready: JSON validated';
+      if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
+      _validationCache[mode] = (json: json, result: {...result, 'readyLabel': label});
+      setState(() => _validation = _cachedValidation);
     } catch (e) {
       if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
       setState(() => _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
@@ -260,18 +264,47 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
   }
 
-  Future<void> _imageBusy(bool busy) async {
-    if (!mounted) return;
-    if (busy) {
-      _validationTimer?.cancel();
-      FocusManager.instance.primaryFocus?.unfocus();
+  Future<void> _images() async {
+    if (_busy || _childOpen || !mounted) return;
+    _validationTimer?.cancel();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _childOpen = true;
+    final draft = _draft;
+    final beforeJson = draft.json;
+    final beforeImages = Map<String, String>.of(draft.images);
+    final beforeSupport = draft.supportPath;
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => StudioImagesScreen(
+          draft: draft, mode: _mode, storage: _storage, engine: _engine,
+          onBusyChanged: (busy) async { if (busy) await _validationTask; },
+          onChanged: _persist,
+        ),
+      ));
+      if (!mounted) return;
+      final jsonChanged = beforeJson != draft.json;
+      final assetsChanged = !mapEquals(beforeImages, draft.images) ||
+          beforeSupport != draft.supportPath;
+      if (jsonChanged || assetsChanged) {
+        _changed(validate: jsonChanged);
+      }
+    } finally {
+      _childOpen = false;
+      _scrolling = false;
+      if (mounted && _error == null) _scheduleValidation();
     }
-    _childOpen = busy;
-    // Keep the page subtree intact when opening/cancelling an image picker.
-    // Only local pointer gating and the footer observe this notifier.
-    _imageOperation.value = busy;
-    if (busy) await _validationTask;
-    else if (_error == null) _scheduleValidation();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification || notification is ScrollUpdateNotification) {
+      _scrolling = true;
+      _validationTimer?.cancel();
+    } else if (notification is ScrollEndNotification) {
+      _scrolling = false;
+      if (_error == null) _scheduleValidation();
+    }
+    return false;
   }
 
   Future<void> _saved() async {
@@ -297,8 +330,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     try {
       final data = result.data;
       if (!mounted) return;
-      _validationCache[mode] = (json: draft.json, result: data);
-      setState(() => _validation = data);
+      final label = _validationCache[mode]?.result['readyLabel'] ?? 'Ready: JSON validated';
+      _validationCache[mode] = (json: draft.json, result: {...data, 'readyLabel': label});
+      setState(() => _validation = _cachedValidation);
       if (data['ok'] != true) return;
       final file = File('${result.directory.path}/output.pdf');
       if (!await file.exists() || await file.length() != data['size']) {
@@ -334,15 +368,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     title: title, icon: icon, trailing: trailing, children: children,
   );
 
-  String? _statsJson;
-  String _readyLabelCache = 'Ready: JSON validated';
-  String get _readyLabel {
-    if (_statsJson != _draft.json) {
-      _statsJson = _draft.json;
-      _readyLabelCache = studioReadyLabel(_draft.json);
-    }
-    return _readyLabelCache;
-  }
+  String get _readyLabel => _validation?['readyLabel']?.toString() ?? 'Ready: JSON validated';
 
   Widget _issues() {
     final data = _validation;
@@ -384,9 +410,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
           () { if (!_childOpen) showStudioSettings(context, _mode, _draft, () => _changed(validate: false)); }, icon: const Icon(Icons.settings_outlined)),
       ]),
-      body: _loading ? const Center(child: CircularProgressIndicator()) : ValueListenableBuilder<bool>(
-        valueListenable: _imageOperation,
-        builder: (_, imageBusy, child) => AbsorbPointer(absorbing: imageBusy, child: child),
+      body: _loading ? const Center(child: CircularProgressIndicator()) : NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
         child: Scrollbar(
         controller: _pageScroll, child: ListView(
         controller: _pageScroll, primary: false,
@@ -441,25 +466,20 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           const SizedBox(height: 8),
           _issues(),
           const SizedBox(height: 12),
-          StudioImagesScreen(
-            key: ValueKey((_mode, _formRevision)),
-            embedded: true, enabled: !_busy,
-            draft: _draft, mode: _mode, storage: _storage, engine: _engine,
-            onBusyChanged: _imageBusy,
-            onChanged: () => _changed(),
-          ),
+          AppSelectGroup(children: [
+            AppActionRow(icon: Icons.image_outlined, title: 'Figures & Diagrams',
+              onTap: _busy ? null : _images),
+          ]),
           const SizedBox(height: 16),
         ]))),
       bottomNavigationBar: _loading ? null : SafeArea(
-        child: Padding(padding: const EdgeInsets.all(12), child: ValueListenableBuilder<bool>(
-          valueListenable: _imageOperation,
-          builder: (_, imageBusy, __) => StudioGenerationCard(
-          output: output, stale: _stale, busy: _busy || imageBusy, generating: _generating,
+        child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
+          output: output, stale: _stale, busy: _busy, generating: _generating,
           progress: _engine.progress,
           hasJson: _draft.json.trim().isNotEmpty, valid: _validation?['ok'] == true,
           invalid: _validation?['ok'] == false,
           onGenerate: _generate,
-        ))),
+        )),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -23,9 +24,8 @@ class StudioStorage {
   Future<Map<StudioMode, StudioDraft>> loadDrafts() async {
     final file = File(p.join((await root).path, 'drafts.json'));
     try {
-      final data = jsonDecode(await file.readAsString()) as Map;
-      return {for (final mode in StudioMode.values)
-        if (data[mode.name] is Map) mode: StudioDraft.fromJson(Map<String, dynamic>.from(data[mode.name] as Map))};
+      final raw = await file.readAsString();
+      return raw.length > 24000 ? await compute(_decodeDrafts, raw) : _decodeDrafts(raw);
     } catch (_) { return {}; }
   }
 
@@ -34,7 +34,7 @@ class StudioStorage {
     final task = _writes.then((_) async {
       final file = File(p.join((await root).path, 'drafts.json'));
       final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(jsonEncode(snapshot), flush: true);
+      await tmp.writeAsString(await compute(_encodeDrafts, snapshot), flush: true);
       await tmp.rename(file.path);
     });
     _writes = task.then<void>((_) {}, onError: (Object _) {});
@@ -104,3 +104,10 @@ class StudioStorage {
     if (await dir.exists()) await dir.delete(recursive: true);
   }
 }
+
+Map<StudioMode, StudioDraft> _decodeDrafts(String raw) {
+  final data = jsonDecode(raw) as Map;
+  return {for (final mode in StudioMode.values)
+    if (data[mode.name] is Map) mode: StudioDraft.fromJson(Map<String, dynamic>.from(data[mode.name] as Map))};
+}
+String _encodeDrafts(Map<String, Map<String, dynamic>> snapshot) => jsonEncode(snapshot);

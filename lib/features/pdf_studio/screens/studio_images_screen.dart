@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:path/path.dart' as p;
 
 import '../../../ui/widgets/messages.dart';
@@ -32,7 +33,7 @@ class StudioImagesScreen extends StatefulWidget {
 class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool get _disabled => _busy || !widget.enabled;
+  bool get _disabled => _busy || _detecting || !widget.enabled;
   bool _busy = false;
   String? _undoJson;
   final _thumbnailCache = StudioThumbnailCache();
@@ -59,8 +60,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
 
   void _changed() {
     widget.onChanged();
-    // The embedded parent already refreshes after a draft change.
-    if (mounted && !widget.embedded) setState(() {});
+    if (mounted) setState(_refreshFigures);
   }
 
   Future<void> _pick({bool support = false, StudioFigure? figure}) => _perform(() async {
@@ -75,7 +75,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
           final name = _uniqueName(item.name);
           draft.images[name] = file;
           changed = true;
-          if (figure != null) _attach(figure, name);
+          if (figure != null) await _attach(figure, name);
         }
         changed = true;
       }
@@ -108,7 +108,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
       if (support) { draft.supportPath = copied; }
       else {
         draft.images[name] = copied;
-        if (figure != null) _attach(figure, name);
+        if (figure != null) await _attach(figure, name);
       }
       _changed();
     } finally {
@@ -118,24 +118,51 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
 
   String? _cachedJson;
   List<StudioFigure> _cachedFigures = const [];
-  List<StudioFigure> _figures() {
-    if (_cachedJson != draft.json) {
-      _cachedJson = draft.json;
-      _cachedFigures = detectStudioFigures(draft.json, widget.mode);
+  bool _detecting = false;
+  int _figureRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshFigures();
+  }
+
+  void _refreshFigures() {
+    final json = draft.json;
+    if (_cachedJson == json) return;
+    _cachedJson = json;
+    final revision = ++_figureRevision;
+    if (json.length <= 24000) {
+      _cachedFigures = detectStudioFigures(json, widget.mode);
+      _detecting = false;
+      return;
     }
-    return _cachedFigures;
+    _detecting = true;
+    compute(_detectFigures, (json: json, mode: widget.mode)).then((figures) {
+      if (!mounted || revision != _figureRevision) return;
+      setState(() { _cachedFigures = figures; _detecting = false; });
+    }, onError: (Object error, StackTrace stack) {
+      if (!mounted || revision != _figureRevision) return;
+      setState(() { _cachedFigures = const []; _detecting = false; });
+      showError(context, error, fallback: 'Could not detect figures.');
+    });
   }
   List<Map<String, dynamic>> _placed = const [];
 
-  void _attach(StudioFigure figure, dynamic source) {
-    final root = jsonDecode(draft.json);
-    dynamic node = root;
-    for (final key in figure.path) { node = node[key]; }
-    if (node is! Map) return;
-    _undoJson = draft.json;
-    if (source == null) { node.remove(figure.field); }
-    else { node[figure.field] = source; }
-    draft.json = const JsonEncoder.withIndent('  ').convert(root);
+  Map<String, String>? _undoImages;
+  Future<void> _attach(StudioFigure figure, String source) async {
+    final previous = draft.json;
+    final old = resolveStudioFigure(figure.source, draft.images);
+    final next = await compute(_attachFigure, (json: previous, path: figure.path, field: figure.field, source: source));
+    _undoJson = previous;
+    _undoImages = Map.of(draft.images)..remove(source);
+    draft.json = next;
+    // Replaced assets must not become extra unassigned uploads. Keep shared
+    // sources and physical files (saved PDF drafts may still refer to them).
+    if (old != null && _cachedFigures.where((f) =>
+        resolveStudioFigure(f.source, draft.images) == old).length == 1) {
+      draft.images.removeWhere((key, value) => key != source && value == old);
+    }
   }
 
   Future<void> _autoPlace() => _perform(() async {
@@ -145,7 +172,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
       if (data['json'] is String) {
         final next = data['json'] as String;
         final changed = next != draft.json;
-        if (changed) { _undoJson = draft.json; draft.json = next; }
+        if (changed) { _undoJson = draft.json; _undoImages = Map.of(draft.images); draft.json = next; }
         _placed = (data['placed'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
         if (changed) _changed();
         if (mounted) showMessage(context, 'Matched ${(data['placed'] as List? ?? []).length} figures.');
@@ -205,6 +232,8 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   void _undo() {
     if (_undoJson == null || _disabled) return;
     draft.json = _undoJson!;
+    if (_undoImages != null) { draft.images..clear()..addAll(_undoImages!); }
+    _undoImages = null;
     _undoJson = null;
     _placed = const [];
     _changed();
@@ -214,9 +243,11 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final figures = _figures();
+    final figures = _detecting ? const <StudioFigure>[] : _cachedFigures;
     _resolve(figures);
     final attached = _sources.where((source) => source != null).length;
+    final assigned = _sources.whereType<String>().toSet();
+    final unassigned = draft.images.values.where((path) => !assigned.contains(path)).length;
     final panel = Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
       SectionCard(icon: Icons.image_outlined, title: 'Figure & diagram images',
         fullWidthRows: true, children: [
@@ -226,7 +257,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             OutlinedButton.icon(onPressed: _disabled ? null : () => _paste(), icon: const Icon(Icons.content_paste),
               label: const Text('Paste')),
           ]),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy || _detecting) const LinearProgressIndicator(),
           if (figures.isNotEmpty) ...[
             Row(children: [
               Expanded(child: Text('Figure Placeholders (${figures.length})',
@@ -248,18 +279,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
                 ))),
               const Divider(height: 1),
             ]),
-          ] else const Text('No figure placeholders found. Import notes JSON first.'),
-          if (draft.images.isNotEmpty) ExpansionTile(
-            tilePadding: EdgeInsets.zero, title: Text('Uploaded images (${draft.images.length})'),
-            children: [
-              for (final entry in draft.images.entries)
-                ListTile(contentPadding: EdgeInsets.zero, leading: _thumbnail(entry.value, entry.key),
-                  title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: materialListTitleStyle(context)),
-                  trailing: _action('Remove attachment', Icons.close, () {
-                    draft.images.remove(entry.key); _changed();
-                  })),
-            ]),
+          ] else if (!_detecting) const Text('No figure placeholders found. Import notes JSON first.'),
           if (_undoJson != null) Align(alignment: Alignment.centerRight,
             child: TextButton.icon(onPressed: _disabled ? null : _undo,
               icon: const Icon(Icons.undo), label: const Text('Undo JSON change'))),
@@ -280,6 +300,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             }, icon: const Icon(Icons.close)),
           ]),
         ]),
+        if (!_detecting && (unassigned > 0 || _placed.isNotEmpty))
         SectionCard(icon: Icons.auto_awesome_outlined, title: 'Auto-place figures', children: [
           if (_placed.isNotEmpty) ...[
             Text('${_placed.length} figures matched', style: theme.textTheme.bodySmall),
@@ -289,14 +310,29 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
                 style: materialListTitleStyle(context)),
               subtitle: Text(item['sectionHeading']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
           ],
-          OutlinedButton.icon(onPressed: _disabled || draft.images.isEmpty ? null : _autoPlace,
+          OutlinedButton.icon(onPressed: _disabled || unassigned == 0 ? null : _autoPlace,
             icon: const Icon(Icons.auto_awesome), label: const Text('Sync into JSON')),
         ]),
       ],
     ]);
-    return widget.embedded ? panel : Scaffold(
-      appBar: AppBar(title: const Text('Figures & diagrams')),
-      body: ListView(padding: const EdgeInsets.all(12), children: [panel]),
+    return widget.embedded ? panel : PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Figures & Diagrams')),
+        body: ListView(padding: const EdgeInsets.all(12), children: [panel]),
+      ),
     );
   }
+}
+
+List<StudioFigure> _detectFigures(({String json, StudioMode mode}) input) =>
+    detectStudioFigures(input.json, input.mode);
+
+String _attachFigure(({String json, List<Object> path, String field, String source}) input) {
+  final root = jsonDecode(input.json);
+  dynamic node = root;
+  for (final key in input.path) { node = node[key]; }
+  if (node is! Map) throw const FormatException('Figure no longer exists.');
+  node[input.field] = input.source;
+  return const JsonEncoder.withIndent('  ').convert(root);
 }

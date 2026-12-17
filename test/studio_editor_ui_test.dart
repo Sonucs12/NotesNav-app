@@ -13,8 +13,18 @@ import 'package:notesnav_app/features/pdf_studio/screens/studio_images_screen.da
 import 'package:notesnav_app/features/pdf_studio/services/studio_clipboard.dart';
 import 'package:notesnav_app/ui/widgets/section_card.dart';
 import 'package:notesnav_app/features/pdf_studio/widgets/studio_code_field.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_json_preview.dart';
 
 void main() {
+  test('large JSON preview bounds long lines without changing source', () {
+    final source = 'header\n${List.filled(10000, 'x').join()}\nfooter';
+    final lines = studioPreviewLines(source);
+    expect(lines.length, 3);
+    expect(lines[1].length, 501);
+    expect(lines[2], 'footer');
+    expect(source.length, greaterThan(10000));
+  });
+
   testWidgets('native editor scrolls independently and shares its controller with visible scrollbar', (tester) async {
     final text = TextEditingController(text: List.generate(100, (i) => 'Line $i').join('\n'));
     addTearDown(text.dispose);
@@ -73,6 +83,7 @@ void main() {
     expect(find.byTooltip('Paste image'), findsOneWidget);
     expect(find.byTooltip('Browse'), findsOneWidget);
     expect(find.byTooltip('More figure actions'), findsNothing);
+    expect(find.textContaining('Uploaded images'), findsNothing);
     expect(find.widgetWithText(SectionCard, 'Figure & diagram images'), findsOneWidget);
     expect(find.widgetWithText(SectionCard, 'Support page image'), findsOneWidget);
     expect(find.byTooltip('Paste support image'), findsOneWidget);

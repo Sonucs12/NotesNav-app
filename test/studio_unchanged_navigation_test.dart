@@ -74,6 +74,12 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(engine.validations, 1);
 
+    final figures = find.text('Figures & Diagrams');
+    await tester.dragUntilVisible(figures, find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text('Upload images'), findsNothing);
+    await tester.tap(figures);
+    await tester.pumpAndSettle();
     final upload = find.text('Upload images');
     await tester.dragUntilVisible(upload, find.byType(ListView).first, const Offset(0, -300));
     await tester.pumpAndSettle();
@@ -82,6 +88,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Upload images'), findsNothing);
     expect(picks, 1);
     expect(engine.validations, 1);
     expect(storage.loads, 1);

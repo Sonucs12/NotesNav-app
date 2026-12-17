@@ -68,7 +68,7 @@ class PdfEngineBridge {
       if (_disposed) throw StateError('PDF Studio closed.');
       final raw = await _channel.invokeMethod<String>('run', request.path);
       if (raw == null) throw StateError('PDF engine returned no result.');
-      final data = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      final data = raw.length > 24000 ? await compute(_decodeResult, raw) : _decodeResult(raw);
       return (data: data, directory: dir);
     } catch (_) {
       if (dir != null && await dir.exists()) await dir.delete(recursive: true);
@@ -122,3 +122,5 @@ Future<void> _writeRequest(Map<String, dynamic> payload) async {
   final path = payload.remove('requestPath') as String;
   await File(path).writeAsString(jsonEncode(payload), flush: true);
 }
+
+Map<String, dynamic> _decodeResult(String raw) => Map<String, dynamic>.from(jsonDecode(raw) as Map);

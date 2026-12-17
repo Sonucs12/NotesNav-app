@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show compute;
 import '../../../ui/widgets/messages.dart';
 import 'studio_code_field.dart';
+import 'studio_json_preview.dart';
 import '../screens/json_editor_screen.dart' show prettyJson;
 
 /// Inline counterpart of the website's paste area and JSON toolbar. Controller
@@ -57,10 +59,14 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
     widget.onChanged(value);
   }
 
-  void _format() {
-    try { _replace(prettyJson(_controller.text)); }
+  Future<void> _format() async {
+    final current = _controller.text;
+    try {
+      final formatted = current.length > 24000 ? await compute(prettyJson, current) : prettyJson(current);
+      if (mounted && current == _controller.text) _replace(formatted);
+    }
     on FormatException {
-      showMessage(context, 'Cannot format: the JSON is not valid yet.', error: true);
+      if (mounted) showMessage(context, 'Cannot format: the JSON is not valid yet.', error: true);
     }
   }
 
@@ -115,13 +121,17 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
                     _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
                     _tool('Format JSON', Icons.format_align_left, _format),
                     _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
+                    if (_controller.text.length > 24000)
+                      _tool('Edit raw JSON', Icons.open_in_full, widget.onExpand),
                     _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
                     if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
                   ]))),
               ]),
             )),
             const Divider(height: 1),
-            SizedBox(height: 250, child: StudioCodeField(
+            SizedBox(height: 300, child: _controller.text.length > 24000
+              ? StudioJsonPreview(value: _controller.text)
+              : StudioCodeField(
               controller: _controller, readOnly: widget.busy, onChanged: _typed,
               decoration: const InputDecoration(
                 hintText: 'Paste NotesNav JSON',
