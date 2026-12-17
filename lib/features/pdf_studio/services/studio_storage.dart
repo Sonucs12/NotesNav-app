@@ -127,7 +127,9 @@ class StudioStorage {
         if (!await file.exists()) continue;
         final draft = StudioDraft.fromJson(Map<String, dynamic>.from(meta['draft'] as Map));
         final mode = StudioMode.values.byName(meta['mode'] as String);
-        final title = meta['documentTitle'] as String? ?? await compute(studioDocumentTitle, (mode: mode, json: draft.json));
+        final storedTitle = meta['documentTitle'] as String?;
+        final String title = storedTitle != null ? storedTitle : await compute<({StudioMode mode, String json}), String>(
+          studioDocumentTitle, (mode: mode, json: draft.json));
         result.add(StudioPdf(id: p.basename(entity.path),
           mode: mode, fileName: name, path: file.path,
           pages: meta['pages'] as int, size: await file.length(),
