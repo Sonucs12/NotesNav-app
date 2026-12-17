@@ -26,15 +26,17 @@ import 'json_editor_screen.dart';
 import 'studio_images_screen.dart';
 
 class PdfStudioScreen extends StatefulWidget {
-  const PdfStudioScreen({super.key, this.userId});
+  const PdfStudioScreen({super.key, this.userId, this.storage, this.engine});
   final String? userId;
+  final StudioStorage? storage;
+  final PdfEngineBridge? engine;
   @override
   State<PdfStudioScreen> createState() => _PdfStudioScreenState();
 }
 
 class _PdfStudioScreenState extends State<PdfStudioScreen> {
-  late final _storage = StudioStorage(widget.userId);
-  final _engine = PdfEngineBridge();
+  late final _storage = widget.storage ?? StudioStorage(widget.userId);
+  late final _engine = widget.engine ?? PdfEngineBridge();
   final _drafts = {for (final mode in StudioMode.values) mode: StudioDraft()};
   StudioMode _mode = StudioMode.notes;
   StudioDraft get _draft => _drafts[_mode]!;
@@ -44,6 +46,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   final _validationCache = <StudioMode, ({String json, Map<String, dynamic> result})>{};
   Future<void>? _validationTask;
   final _pageScroll = ScrollController();
+  final _imageOperation = ValueNotifier(false);
   bool _draftDirty = false;
   StudioPdf? _output;
   String? _outputSnapshot;
@@ -111,12 +114,13 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     _pageScroll.dispose();
+    _imageOperation.dispose();
     _engine.dispose();
     super.dispose();
   }
 
   Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
-    if (_busy || !mounted) return;
+    if (_busy || _childOpen || !mounted) return;
     _validationTimer?.cancel();
     setState(() { _busy = true; _generating = generate; _error = null; });
     try {
@@ -176,7 +180,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _validationTimer?.cancel();
     _validationEpoch++;
     _jsonRefreshTimer?.cancel();
-    if (mounted && (emptyChanged || wasCurrent || _validation != null || _error != null)) {
+    if (mounted && (emptyChanged || wasCurrent || _validation != null || _cachedValidation != null || _error != null)) {
       setState(() { _validation = _cachedValidation; _error = null; });
     }
     _jsonRefreshTimer = Timer(const Duration(milliseconds: 350), () {
@@ -188,8 +192,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _paste() async {
+    if (_busy || _childOpen) return;
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (mounted && text != null) _replaceJson(text);
+    if (mounted && !_childOpen && !_busy && text != null) _replaceJson(text);
   }
 
   Future<void> _import() => _run(() async {
@@ -243,6 +248,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   });
 
   Future<void> _editor({bool blocks = false}) async {
+    if (_busy || _childOpen) return;
     _validationTimer?.cancel();
     _childOpen = true;
     try {
@@ -256,16 +262,20 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   Future<void> _imageBusy(bool busy) async {
     if (!mounted) return;
-    if (busy) _validationTimer?.cancel();
+    if (busy) {
+      _validationTimer?.cancel();
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
     _childOpen = busy;
-    // Image picker/paste does not trigger a validation spinner or reload.
-    // Serialize access to the native engine for auto-placement.
-    setState(() => _busy = busy);
+    // Keep the page subtree intact when opening/cancelling an image picker.
+    // Only local pointer gating and the footer observe this notifier.
+    _imageOperation.value = busy;
     if (busy) await _validationTask;
     else if (_error == null) _scheduleValidation();
   }
 
   Future<void> _saved() async {
+    if (_busy || _childOpen) return;
     _validationTimer?.cancel();
     _childOpen = true;
     try {
@@ -280,6 +290,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _generate() => _run(() async {
+    if (_cachedValidation?['ok'] != true) return;
     final mode = _mode;
     final draft = StudioDraft.fromJson(_draft.toJson());
     final result = await _engine.run(mode, draft, 'generate');
@@ -371,9 +382,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
         IconButton(tooltip: 'Saved PDFs', onPressed: _busy || _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
         IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
-          () => showStudioSettings(context, _mode, _draft, () => _changed(validate: false)), icon: const Icon(Icons.settings_outlined)),
+          () { if (!_childOpen) showStudioSettings(context, _mode, _draft, () => _changed(validate: false)); }, icon: const Icon(Icons.settings_outlined)),
       ]),
-      body: _loading ? const Center(child: CircularProgressIndicator()) : Scrollbar(
+      body: _loading ? const Center(child: CircularProgressIndicator()) : ValueListenableBuilder<bool>(
+        valueListenable: _imageOperation,
+        builder: (_, imageBusy, child) => AbsorbPointer(absorbing: imageBusy, child: child),
+        child: Scrollbar(
         controller: _pageScroll, child: ListView(
         controller: _pageScroll, primary: false,
         padding: const EdgeInsets.all(12), children: [
@@ -435,15 +449,17 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             onChanged: () => _changed(),
           ),
           const SizedBox(height: 16),
-        ])),
+        ]))),
       bottomNavigationBar: _loading ? null : SafeArea(
-        child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
-          output: output, stale: _stale, busy: _busy, generating: _generating,
+        child: Padding(padding: const EdgeInsets.all(12), child: ValueListenableBuilder<bool>(
+          valueListenable: _imageOperation,
+          builder: (_, imageBusy, __) => StudioGenerationCard(
+          output: output, stale: _stale, busy: _busy || imageBusy, generating: _generating,
           progress: _engine.progress,
           hasJson: _draft.json.trim().isNotEmpty, valid: _validation?['ok'] == true,
           invalid: _validation?['ok'] == false,
           onGenerate: _generate,
-        )),
+        ))),
       ),
     );
   }
