@@ -2,16 +2,17 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/list_row_style.dart';
+import '../../../ui/widgets/section_card.dart';
 import '../widgets/studio_figure_assets.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../services/studio_storage.dart';
 import '../services/studio_files.dart';
+import '../services/studio_clipboard.dart';
 
 class StudioImagesScreen extends StatefulWidget {
   const StudioImagesScreen({super.key, required this.draft, required this.mode,
@@ -53,7 +54,8 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
 
   void _changed() {
     widget.onChanged();
-    if (mounted) setState(() {});
+    // The embedded parent already refreshes after a draft change.
+    if (mounted && !widget.embedded) setState(() {});
   }
 
   Future<void> _pick({bool support = false, StudioFigure? figure}) => _perform(() async {
@@ -86,15 +88,10 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   }
 
   Future<void> _paste({StudioFigure? figure, bool support = false}) => _perform(() async {
-    final path = await widget.engine.pasteImage();
+    final path = await readStudioClipboardImage(widget.engine);
     if (path == null) {
-      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim();
-      if (text != null && text.startsWith('<svg') && figure != null) {
-        _attach(figure, text);
-        _changed();
-        return;
-      }
-      if (mounted) showMessage(context, 'No supported image found in clipboard. Use Upload instead.');
+      if (mounted) showMessage(context,
+        'Clipboard has no accessible image. Copy the actual image, not its link, or use Upload.');
       return;
     }
     try {
@@ -170,14 +167,16 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             TextSpan(text: attached ? '✓ Ready' : 'Missing', style: TextStyle(color: status)),
           ]), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
         ])),
-        _action('Paste image', Icons.content_paste, () => _paste(figure: figure)),
-        _action(attached ? 'Replace' : 'Browse', Icons.upload_outlined, () => _pick(figure: figure)),
+        Row(mainAxisSize: MainAxisSize.min, spacing: 0, children: [
+          _action('Paste image', Icons.content_paste, () => _paste(figure: figure)),
+          _action(attached ? 'Replace' : 'Browse', Icons.upload_outlined, () => _pick(figure: figure)),
+        ]),
       ]));
   }
 
   Widget _action(String label, IconData icon, VoidCallback action) => IconButton(
     tooltip: label, onPressed: _disabled ? null : action,
-    constraints: const BoxConstraints.tightFor(width: 36, height: 42),
+    constraints: const BoxConstraints.tightFor(width: 34, height: 42),
     padding: EdgeInsets.zero, visualDensity: VisualDensity.compact,
     icon: Icon(icon, size: 20),
   );
@@ -206,107 +205,83 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final figures = _figures();
     _resolve(figures);
     final attached = _sources.where((source) => source != null).length;
-    final panel = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: Row(spacing: 8, children: [
-        Icon(Icons.image_outlined, size: 20, color: colors.primary),
-        Expanded(child: Text('Figures & Diagrams', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
-        if (_undoJson != null) _action('Undo JSON change', Icons.undo, _undo),
-      ])),
-      Material(
-        color: colors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: colors.outlineVariant)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 8, children: [
-            const Icon(Icons.image_outlined, size: 24),
-            Expanded(child: Text('Figure & Diagram Images', maxLines: 1,
-              overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context))),
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9),
-                minimumSize: const Size(0, 36)),
-              onPressed: _disabled ? null : () => _pick(),
-              child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                const Icon(Icons.upload_outlined, size: 18),
-                Text(draft.images.isEmpty ? 'Upload images' : 'Add more', style: theme.textTheme.labelMedium),
-              ]),
-            ),
-          ])),
+    final panel = Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+      SectionCard(icon: Icons.image_outlined, title: 'Figure & diagram images',
+        fullWidthRows: true, children: [
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            FilledButton.icon(onPressed: _disabled ? null : () => _pick(), icon: const Icon(Icons.upload_file),
+              label: Text(draft.images.isEmpty ? 'Upload images' : 'Add more')),
+            OutlinedButton.icon(onPressed: _disabled ? null : () => _paste(), icon: const Icon(Icons.content_paste),
+              label: const Text('Paste')),
+          ]),
           if (_busy) const LinearProgressIndicator(),
           if (figures.isNotEmpty) ...[
-            const Divider(height: 1),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 6, children: [
-              Icon(Icons.image_outlined, size: 16, color: colors.primary),
-              Expanded(child: Text('Figure Placeholders (${figures.length})', maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge)),
+            Row(children: [
+              Expanded(child: Text('Figure Placeholders (${figures.length})',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall)),
               Text('$attached/${figures.length} attached', style: theme.textTheme.bodySmall),
-            ])),
-            const Divider(height: 1),
-            SizedBox(height: (figures.length * 62.0).clamp(62.0, 320.0).toDouble(),
-              child: ListView.separated(
-                key: const PageStorageKey('studio-figure-list'), primary: false,
-                padding: EdgeInsets.zero, itemCount: figures.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, index) => RepaintBoundary(
-                  key: ValueKey(figures[index].key),
-                  child: _figureRow(figures[index], _sources[index])),
-              )),
-          ] else const Padding(padding: EdgeInsets.all(12),
-            child: Text('No figure placeholders found. Import notes JSON first.')),
+            ]),
+            SectionCardRows(children: [
+              const Divider(height: 1),
+              SizedBox(height: (figures.length * 62.0).clamp(62.0, 320.0).toDouble(),
+                child: ListView.separated(
+                  key: const PageStorageKey('studio-figure-list'), primary: false,
+                  padding: EdgeInsets.zero, itemCount: figures.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (_, index) => RepaintBoundary(
+                    key: ValueKey(figures[index].key),
+                    child: _figureRow(figures[index], _sources[index])),
+                )),
+              const Divider(height: 1),
+            ]),
+          ] else const Text('No figure placeholders found. Import notes JSON first.'),
           if (draft.images.isNotEmpty) ExpansionTile(
-            tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-            title: Text('Uploaded images (${draft.images.length})', style: theme.textTheme.labelLarge),
+            tilePadding: EdgeInsets.zero, title: Text('Uploaded images (${draft.images.length})'),
             children: [
               for (final entry in draft.images.entries)
-                ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                  leading: _thumbnail(entry.value, entry.key),
-                  title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
+                ListTile(contentPadding: EdgeInsets.zero, leading: _thumbnail(entry.value, entry.key),
+                  title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: materialListTitleStyle(context)),
                   trailing: _action('Remove attachment', Icons.close, () {
                     draft.images.remove(entry.key); _changed();
                   })),
             ]),
-          if (widget.mode != StudioMode.pyq) ...[
-            const Divider(height: 1),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 8, children: [
-              if (draft.supportPath != null) _thumbnail(draft.supportPath, 'Support page')
-              else const Icon(Icons.favorite_border, size: 24),
-              Expanded(child: Text('Support Page Image', maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context))),
-              if (draft.supportPath != null) _action('Remove support page', Icons.close, () {
-                draft.supportPath = null; _changed();
-              }),
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9),
-                  minimumSize: const Size(0, 36)),
-                onPressed: _disabled ? null : () => _pick(support: true),
-                child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-                  const Icon(Icons.upload_outlined, size: 18),
-                  Text(draft.supportPath == null ? 'Add support page' : 'Change', style: theme.textTheme.labelMedium),
-                ]),
-              ),
-            ])),
-            if (draft.images.isNotEmpty) ...[
-              const Divider(height: 1),
-              Padding(padding: const EdgeInsets.all(10), child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Row(spacing: 8, children: [
-                    Expanded(child: Text('Auto-place figures', style: materialListTitleStyle(context))),
-                    TextButton(onPressed: _disabled ? null : _autoPlace, child: const Text('Sync into JSON')),
-                  ]),
-                  for (final item in _placed) ListTile(contentPadding: EdgeInsets.zero,
-                    leading: _thumbnail(resolveStudioFigure(item['filename'], draft.images), item['filename'].toString()),
-                    title: Text(item['filename'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
-                    subtitle: Text(item['sectionHeading']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ],
-              )),
-            ],
-          ],
+          if (_undoJson != null) Align(alignment: Alignment.centerRight,
+            child: TextButton.icon(onPressed: _disabled ? null : _undo,
+              icon: const Icon(Icons.undo), label: const Text('Undo JSON change'))),
+          const SizedBox(height: 2),
         ]),
-      ),
+      if (widget.mode != StudioMode.pyq) ...[
+        SectionCard(icon: Icons.favorite_border, title: 'Support page image', children: [
+          Row(spacing: 8, children: [
+            _thumbnail(draft.supportPath, 'Support page'),
+            Expanded(child: Text(draft.supportPath == null ? 'Optional' : 'Image attached',
+              style: materialListTitleStyle(context))),
+            IconButton(tooltip: 'Paste support image', onPressed: _disabled ? null : () => _paste(support: true),
+              icon: const Icon(Icons.content_paste)),
+            IconButton(tooltip: draft.supportPath == null ? 'Add support page' : 'Change support page',
+              onPressed: _disabled ? null : () => _pick(support: true), icon: const Icon(Icons.upload_outlined)),
+            if (draft.supportPath != null) IconButton(tooltip: 'Remove support page', onPressed: _disabled ? null : () {
+              draft.supportPath = null; _changed();
+            }, icon: const Icon(Icons.close)),
+          ]),
+        ]),
+        SectionCard(icon: Icons.auto_awesome_outlined, title: 'Auto-place figures', children: [
+          if (_placed.isNotEmpty) ...[
+            Text('${_placed.length} figures matched', style: theme.textTheme.bodySmall),
+            for (final item in _placed) ListTile(contentPadding: EdgeInsets.zero,
+              leading: _thumbnail(resolveStudioFigure(item['filename'], draft.images), item['filename'].toString()),
+              title: Text(item['filename'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: materialListTitleStyle(context)),
+              subtitle: Text(item['sectionHeading']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+          ],
+          OutlinedButton.icon(onPressed: _disabled || draft.images.isEmpty ? null : _autoPlace,
+            icon: const Icon(Icons.auto_awesome), label: const Text('Sync into JSON')),
+        ]),
+      ],
     ]);
     return widget.embedded ? panel : Scaffold(
       appBar: AppBar(title: const Text('Figures & diagrams')),

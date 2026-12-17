@@ -10,8 +10,21 @@ import 'package:notesnav_app/features/pdf_studio/widgets/studio_generation_card.
 import 'package:notesnav_app/features/pdf_studio/services/pdf_engine_bridge.dart';
 import 'package:notesnav_app/features/pdf_studio/services/studio_storage.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/studio_images_screen.dart';
+import 'package:notesnav_app/features/pdf_studio/services/studio_clipboard.dart';
+import 'package:notesnav_app/ui/widgets/section_card.dart';
 
 void main() {
+  test('clipboard accepts local image data and SVG, not remote links', () {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    expect(decodeStudioClipboardText(svg)?.extension, '.svg');
+    final url = 'data:image/svg+xml;base64,${base64Encode(utf8.encode(svg))}';
+    expect(decodeStudioClipboardText(url)?.extension, '.svg');
+    expect(decodeStudioClipboardText('<img src="$url">')?.extension, '.svg');
+    expect(decodeStudioClipboardText('https://example.com/image.png'), isNull);
+    expect(decodeStudioClipboardText('data:image/png;base64,SGVsbG8='), isNull);
+    expect(decodeStudioClipboardText('plain text'), isNull);
+  });
+
   testWidgets('figure panel has edge-to-edge rows and only paste and replace actions', (tester) async {
     final engine = PdfEngineBridge();
     addTearDown(engine.dispose);
@@ -29,6 +42,12 @@ void main() {
     expect(find.byTooltip('Paste image'), findsOneWidget);
     expect(find.byTooltip('Browse'), findsOneWidget);
     expect(find.byTooltip('More figure actions'), findsNothing);
+    expect(find.widgetWithText(SectionCard, 'Figure & diagram images'), findsOneWidget);
+    expect(find.widgetWithText(SectionCard, 'Support page image'), findsOneWidget);
+    expect(find.byTooltip('Paste support image'), findsOneWidget);
+    final paste = tester.getRect(find.byTooltip('Paste image'));
+    final upload = tester.getRect(find.byTooltip('Browse'));
+    expect(upload.left - paste.right, closeTo(0, 1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

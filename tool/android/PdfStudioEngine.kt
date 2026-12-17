@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -185,39 +186,81 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
     private fun pasteImage(result: MethodChannel.Result) {
         val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = clipboard.primaryClip
-        val uri = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
-        if (uri == null || uri.scheme != "content") { result.success(null); return }
-        val mime = activity.contentResolver.getType(uri)
-        val extension = when (mime) {
-            "image/png" -> "png"
-            "image/jpeg" -> "jpg"
-            "image/svg+xml" -> "svg"
-            else -> { result.success(null); return }
-        }
+        val uris = if (clip == null) emptyList() else
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+                .filter { it.scheme == "content" }.distinct()
+        if (uris.isEmpty()) { result.success(null); return }
         Thread {
-            try {
-                val dir = File(root, "clipboard")
-                dir.mkdirs()
-                val file = File(dir, "pasted-" + System.currentTimeMillis() + "." + extension)
+            var lastError: Exception? = null
+            for (uri in uris) {
                 try {
-                    activity.contentResolver.openInputStream(uri)?.use { input ->
-                        file.outputStream().use { out ->
-                            val bytes = ByteArray(65536)
-                            var total = 0L
-                            while (true) {
-                                val n = input.read(bytes)
-                                if (n < 0) break
-                                total += n
-                                require(total <= 12L * 1024 * 1024) { "Image exceeds 12 MB" }
-                                out.write(bytes, 0, n)
-                            }
-                        }
-                    } ?: error("Cannot read clipboard image")
-                    handler.post { result.success(file.path) }
-                } catch (e: Exception) { file.delete(); throw e }
-            } catch (e: Exception) {
-                handler.post { result.error("clipboard", e.message, null) }
+                    val path = readClipboardUri(uri)
+                    if (path != null) {
+                        handler.post { result.success(path) }
+                        return@Thread
+                    }
+                } catch (e: Exception) { lastError = e }
+            }
+            handler.post {
+                if (lastError != null) result.error("clipboard", lastError?.message, null)
+                else result.success(null)
             }
         }.start()
+    }
+
+    private fun readClipboardUri(uri: Uri): String? {
+        val resolver = activity.contentResolver
+        val mime = resolver.getType(uri)?.substringBefore(';')?.lowercase()
+        val dir = File(root, "clipboard").apply { mkdirs() }
+        val raw = File.createTempFile("pasted-", ".tmp", dir)
+        var outputFile: File? = null
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                raw.outputStream().use { out ->
+                    val bytes = ByteArray(65536)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(bytes)
+                        if (n < 0) break
+                        total += n
+                        require(total <= 12L * 1024 * 1024) { "Clipboard image exceeds 12 MB" }
+                        out.write(bytes, 0, n)
+                    }
+                }
+            } ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(raw.path, bounds)
+            val actual = bounds.outMimeType
+            val extension = when {
+                actual == "image/png" -> ".png"
+                actual == "image/jpeg" -> ".jpg"
+                bounds.outWidth > 0 && bounds.outHeight > 0 -> ".png"
+                mime == "image/svg+xml" -> ".svg"
+                else -> return null
+            }
+            val target = File.createTempFile("pasted-", extension, dir)
+            outputFile = target
+            if (actual == "image/png" || actual == "image/jpeg" || extension == ".svg") {
+                raw.copyTo(target, overwrite = true)
+            } else {
+                // WebP, GIF and other Android-decodable raster formats are
+                // normalized to a still PNG accepted by the PDF renderer.
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                val bitmap = BitmapFactory.decodeFile(raw.path, options) ?: return null
+                try {
+                    target.outputStream().use { out ->
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "Could not convert clipboard image" }
+                    }
+                } finally { bitmap.recycle() }
+            }
+            require(target.length() in 1L..(12L * 1024 * 1024)) { "Clipboard image exceeds 12 MB" }
+            outputFile = null
+            return target.path
+        } finally {
+            raw.delete()
+            outputFile?.delete()
+        }
     }
 }

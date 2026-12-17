@@ -227,7 +227,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (busy) _validationTimer?.cancel();
     _childOpen = busy;
     setState(() => _busy = busy);
-    if (!busy) _scheduleValidation();
+    if (!busy && _validation == null) _scheduleValidation();
   }
 
   Future<void> _saved() async {
