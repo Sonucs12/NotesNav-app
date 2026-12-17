@@ -8,6 +8,7 @@ import 'ui/screens/email_verification_screen.dart';
 import 'ui/screens/onboarding/onboarding_gate.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/page_body.dart';
+import 'ui/widgets/messages.dart';
 import 'ui/widgets/section_card.dart';
 import 'ui/widgets/smooth_scroll.dart';
 
@@ -33,11 +34,11 @@ class _NotesNavAppState extends State<NotesNavApp> {
       _verificationLinks = VerificationLinks.instance;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _verificationLinks?.start((message) {
+        _verificationLinks?.start((message, error) {
           final messenger = _messenger.currentState;
           if (messenger == null) return;
-          messenger.hideCurrentSnackBar();
-          messenger.showSnackBar(SnackBar(content: Text(message)));
+          showMessengerMessage(messenger, message, error: error,
+            variant: MessageDuration.important);
         });
       });
     }

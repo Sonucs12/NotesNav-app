@@ -98,7 +98,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
         await _checkEmail(manual: false);
       }
     } catch (error) {
-      if (mounted) showMessage(context, emailAuthError(error), error: true);
+      if (mounted) showMessage(context, emailAuthError(error), error: true,
+        variant: MessageDuration.important);
     } finally {
       _releaseBusy();
     }
@@ -148,7 +149,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     try {
       await action();
     } catch (error) {
-      if (mounted && !_finished) showMessage(context, emailAuthError(error), error: true);
+      if (mounted && !_finished) showMessage(context, emailAuthError(error), error: true,
+        variant: MessageDuration.important);
     } finally {
       _releaseBusy();
     }
@@ -186,7 +188,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     if (verified) {
       _complete(widget.onVerified);
     } else if (manual) {
-      showMessage(context, 'Your email is not verified yet. Open the link in your inbox first.');
+      showMessage(context, 'Your email is not verified yet. Open the link in your inbox first.',
+        variant: MessageDuration.important);
     }
   }
 

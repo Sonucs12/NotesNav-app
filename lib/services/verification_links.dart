@@ -4,32 +4,43 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Only accept Firebase Hosting links for the configured project, and only
-/// verifyEmail actions. Never follow a URL supplied in an email link.
-String? verificationActionCode(String raw, {required String projectId, required String apiKey}) {
-  if (raw.length > 16384 || projectId.isEmpty || apiKey.isEmpty) return null;
+/// Accept only this project's HTTPS Hosting verification actions. Firebase
+/// may generate the link with a different API key from the Android key.
+/// Never use the incoming key to configure Auth; check/apply the one-time
+/// code with the existing Firebase instance instead.
+String? verificationActionCode(String raw, {required String projectId}) {
+  if (raw.length > 16384 || projectId.isEmpty) return null;
   final host = '$projectId.firebaseapp.com';
-  Uri? uri = Uri.tryParse(raw);
-  for (var depth = 0; depth < 3; depth++) {
-    if (uri == null || uri.scheme != 'https' || uri.host != host ||
-        uri.userInfo.isNotEmpty || uri.hasPort && uri.port != 443) return null;
-    final params = uri.queryParametersAll;
-    String? single(String key) {
-      final values = params[key];
-      return values?.length == 1 ? values!.single : null;
-    }
-    if (uri.path == '/__/auth/action' || uri.path == '/__/auth/links') {
-      if (single('mode') == 'verifyEmail' && single('apiKey') == apiKey) {
+  try {
+    Uri? uri = Uri.tryParse(raw);
+    for (var depth = 0; depth < 3; depth++) {
+      if (uri == null || uri.scheme != 'https' || uri.host != host ||
+          uri.userInfo.isNotEmpty || (uri.hasPort && uri.port != 443)) {
+        return null;
+      }
+      if (uri.path != '/__/auth/action' && uri.path != '/__/auth/links') return null;
+      final params = uri.queryParametersAll;
+      String? single(String key) {
+        final values = params[key];
+        return values?.length == 1 ? values!.single : null;
+      }
+      final mode = single('mode');
+      if (mode == 'verifyEmail') {
         final code = single('oobCode');
-        if (code != null && code.isNotEmpty && code.length <= 4096) return code;
+        final key = single('apiKey');
+        return code != null && code.isNotEmpty && code.length <= 4096 &&
+            key != null && key.isNotEmpty ? code : null;
       }
       if (uri.path != '/__/auth/links' || params.containsKey('mode')) return null;
+      // Firebase uses a link containing the escaped action URL. Dart's
+      // queryParametersAll decodes its query value once.
+      if (params.containsKey('link') && params.containsKey('deep_link_id')) return null;
       final nested = single('link') ?? single('deep_link_id');
-      if (nested == null) return null;
+      if (nested == null || nested.isEmpty) return null;
       uri = Uri.tryParse(nested);
-    } else {
-      return null;
     }
+  } on FormatException {
+    return null;
   }
   return null;
 }
@@ -44,10 +55,12 @@ class VerificationLinks {
   bool _started = false;
   bool _draining = false;
   bool _again = false;
-  void Function(String)? _message;
+  void Function(String, bool)? _message;
+
+  void _notify(String message, {bool error = true}) => _message?.call(message, error);
   final _handled = <String>{};
 
-  void start(void Function(String) message) {
+  void start(void Function(String, bool) message) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android || _started) return;
     _started = true;
     _message = message;
@@ -80,7 +93,7 @@ class VerificationLinks {
         }
       } while (_started && _again);
     } on PlatformException {
-      _message?.call('Could not open the verification link. Verify in your browser or try again.');
+      _notify('Could not open the verification link. Verify in your browser or try again.');
     } on MissingPluginException {
       // Non-Android and older test hosts have no native link channel.
     } finally {
@@ -92,9 +105,9 @@ class VerificationLinks {
     try {
       final auth = FirebaseAuth.instance;
       final options = auth.app.options;
-      final code = verificationActionCode(link, projectId: options.projectId, apiKey: options.apiKey);
+      final code = verificationActionCode(link, projectId: options.projectId);
       if (code == null) {
-        _message?.call('This is not a supported NotesNav verification link. Open it in your browser.');
+        _notify('Could not read this verification link. Request a new email or open the link in your browser.');
         return;
       }
       if (!_handled.add(code)) return;
@@ -103,7 +116,7 @@ class VerificationLinks {
         final info = await auth.checkActionCode(code);
         final email = info.data['email'];
         if (info.operation != ActionCodeInfoOperation.verifyEmail || email is! String || email.trim().isEmpty) {
-          _message?.call('This link is not an email verification link.');
+          _notify('This link is not an email verification link.');
           return;
         }
         // Verify ownership of the address in the email. Do not sign in,
@@ -112,15 +125,15 @@ class VerificationLinks {
         if (!_started) return;
         verified.value = null;
         verified.value = email;
-        _message?.call('Email verified. Continue with the verified account.');
+        _notify('Email verified. Continue with the verified account.', error: false);
       } on FirebaseAuthException catch (error) {
         _handled.remove(code);
-        _message?.call(error.code == 'expired-action-code' || error.code == 'invalid-action-code'
+        _notify(error.code == 'expired-action-code' || error.code == 'invalid-action-code'
           ? 'This link has expired or was already used. Check verification or request a new email.'
           : 'Could not verify your email. Check your connection and try again.');
       }
     } catch (_) {
-      _message?.call('Could not verify your email. Try again or open the link in your browser.');
+      _notify('Could not verify your email. Try again or open the link in your browser.');
     }
   }
 }

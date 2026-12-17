@@ -81,7 +81,8 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
         Navigator.of(context).pop(AuthResult(signedIn: true, isNewUser: isNew));
       }
     } catch (error) {
-      if (mounted) showMessage(context, emailAuthError(error), error: true);
+      if (mounted) showMessage(context, emailAuthError(error), error: true,
+        variant: MessageDuration.important);
     } finally {
       if (mounted && !success) setState(() => _busy = false);
     }
@@ -98,9 +99,11 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     setState(() => _busy = true);
     try {
       await widget.service.resetPassword(_email.text.trim());
-      if (mounted) showMessage(context, 'If an account exists, a password reset link will be sent to your email.');
+      if (mounted) showMessage(context, 'If an account exists, a password reset link will be sent to your email.',
+        variant: MessageDuration.important);
     } catch (error) {
-      if (mounted) showMessage(context, emailAuthError(error), error: true);
+      if (mounted) showMessage(context, emailAuthError(error), error: true,
+        variant: MessageDuration.important);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
