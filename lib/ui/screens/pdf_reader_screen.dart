@@ -27,6 +27,7 @@ class PdfReaderScreen extends StatefulWidget {
     required this.note,
     required this.offlineService,
     this.localFilePath,
+    this.linkedDocument = false,
     this.onOfflineChanged,
     this.onSaved,
   });
@@ -34,6 +35,7 @@ class PdfReaderScreen extends StatefulWidget {
   final PdfNote note;
   final OfflinePdfService offlineService;
   final String? localFilePath;
+  final bool linkedDocument;
   final VoidCallback? onOfflineChanged;
   final ValueChanged<OfflineNoteMeta>? onSaved;
 
@@ -122,6 +124,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _progress.value = const (received: 0, total: null, phase: PdfTransferPhase.downloading);
     setState(() { _loadingPdf = true; _errorMsg = null; });
     try {
+      if (widget.linkedDocument) {
+        final path = widget.localFilePath;
+        if (path == null || !await File(path).exists()) throw const FormatException('Linked PDF unavailable.');
+        if (mounted && widget.offlineService.active.value) {
+          setState(() { _localPath = path; _loadingPdf = false; });
+        }
+        return;
+      }
       final meta = await widget.offlineService.getOfflineNote(widget.note.id);
       if (!mounted || !widget.offlineService.active.value) return;
       if (meta != null) {
@@ -150,7 +160,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       if (!mounted || !widget.offlineService.active.value) return;
       setState(() {
         _loadingPdf = false;
-        _errorMsg = 'Could not open the saved PDF. Its device key or file may be unavailable. Remove the offline copy and download it again if retry fails.';
+        _errorMsg = widget.linkedDocument ? 'Linked PDF unavailable. Return to Library Space and locate the file again.' : 'Could not open the saved PDF. Its device key or file may be unavailable. Remove the offline copy and download it again if retry fails.';
       });
     } finally {
       _opening = false;
@@ -313,7 +323,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
         actions: [
-          ValueListenableBuilder<bool>(
+          if (!widget.linkedDocument) ValueListenableBuilder<bool>(
             valueListenable: _saving,
             builder: (context, saving, _) => PdfDownloadIconButton(
               noteId: widget.note.id,
