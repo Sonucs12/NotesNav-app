@@ -15,6 +15,7 @@ import '../../services/offline_pdf_service.dart';
 import '../../services/profile_photo_cache.dart';
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
+import '../widgets/library_shelf_icon.dart';
 import '../widgets/premium_lock_sheet.dart';
 import '../widgets/education_select_sheet.dart';
 import 'onboarding/onboarding_screen.dart';
@@ -611,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             onPressed: _openOfflineLibrary,
-            icon: const Icon(Icons.library_books_outlined),
+            icon: const LibraryShelfIcon(),
             tooltip: 'Offline Library',
           ),
         ],
