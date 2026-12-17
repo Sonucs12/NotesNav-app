@@ -9,6 +9,8 @@ class _FakeAuth extends EmailAuthService {
   String? email;
   bool? register;
   @override
+  EmailVerificationSession? get pendingVerification => null;
+  @override
   Future<bool> authenticate(String email, String password, {required bool register}) async {
     submits++;
     this.email = email;

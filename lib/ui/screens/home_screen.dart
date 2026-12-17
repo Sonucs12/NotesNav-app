@@ -9,6 +9,7 @@ import '../../features/home/widgets/lazy_tab_stack.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
+import '../../services/email_auth_service.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../services/profile_photo_cache.dart';
 import '../widgets/messages.dart';
@@ -58,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
-  User? _user = FirebaseAuth.instance.currentUser;
+  User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
 
@@ -109,6 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _syncAccount(User? user) {
     if (!mounted) return Future<void>.value();
+    user = verifiedAccount(user);
     if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
     final changed = _user?.uid != user?.uid;
     if (user == null || changed) {

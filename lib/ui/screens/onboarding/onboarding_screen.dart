@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/note_models.dart';
 import '../../../services/notes_repository.dart';
+import '../../../services/email_auth_service.dart';
 import '../../widgets/education_fields.dart';
 import '../../widgets/auth_methods.dart';
 import '../../widgets/messages.dart';
@@ -44,7 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   NotesRepository? _repository;
   NotesRepository get _repo => _repository ??= widget.repository ?? NotesRepository();
   User? get _currentUser => widget.currentUser != null
-      ? widget.currentUser!() : FirebaseAuth.instance.currentUser;
+      ? widget.currentUser!() : verifiedAccount(FirebaseAuth.instance.currentUser);
   String? _profileUid;
   UserProfileData? _initial;
   UserProfileData? _draft;

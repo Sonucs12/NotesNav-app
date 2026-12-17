@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'controllers/settings_controller.dart';
 import 'services/firebase_options.dart';
 import 'ui/screens/home_screen.dart';
+import 'ui/screens/email_verification_screen.dart';
 import 'ui/screens/onboarding/onboarding_gate.dart';
 import 'ui/theme.dart';
 import 'ui/widgets/page_body.dart';
@@ -38,7 +39,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
     return ListenableBuilder(
       listenable: _settings,
       child: widget.firebaseReady
-          ? OnboardingGate(child: HomeScreen(settings: _settings))
+          ? PendingVerificationGate(child: OnboardingGate(child: HomeScreen(settings: _settings)))
           : _SetupRequiredScreen(),
       builder: (context, child) => MaterialApp(
         title: 'NotesNav',

@@ -1,6 +1,20 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_errors.dart';
+
+/// Google accounts already establish identity with their provider. Password
+/// accounts must verify their email before accessing account-scoped data.
+bool requiresEmailVerification(User? user) => user != null &&
+    !user.emailVerified && user.providerData.any((p) => p.providerId == 'password');
+
+User? verifiedAccount(User? user) => requiresEmailVerification(user) ? null : user;
+
+class EmailVerificationSession {
+  const EmailVerificationSession({required this.uid, required this.email});
+  final String uid;
+  final String email;
+}
 
 /// Uses the same Firebase project and UID-based account session as Google.
 class EmailAuthService {
@@ -12,6 +26,57 @@ class EmailAuthService {
         ? await auth.createUserWithEmailAndPassword(email: email, password: password)
         : await auth.signInWithEmailAndPassword(email: email, password: password);
     return result.additionalUserInfo?.isNewUser ?? register;
+  }
+
+  EmailVerificationSession? get pendingVerification {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !requiresEmailVerification(user)) return null;
+    return EmailVerificationSession(uid: user.uid, email: user.email ?? '');
+  }
+
+  User _sameUser(EmailVerificationSession session) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != session.uid) {
+      throw const AppFailure('Your session changed. Please sign in again.');
+    }
+    return user;
+  }
+
+  Future<bool> checkVerified(EmailVerificationSession session) async {
+    await _sameUser(session).reload();
+    final user = _sameUser(session);
+    if (!user.emailVerified) return false;
+    // Refresh the email_verified token claim before any protected reads.
+    await user.getIdToken(true);
+    return true;
+  }
+
+  String _cooldownKey(EmailVerificationSession session) =>
+      'notesnav_verify_sent_at:${session.uid}';
+
+  Future<DateTime?> resendAvailableAt(EmailVerificationSession session) async {
+    final prefs = await SharedPreferences.getInstance();
+    final sent = prefs.getInt(_cooldownKey(session));
+    return sent == null ? null : DateTime.fromMillisecondsSinceEpoch(sent)
+        .add(const Duration(seconds: 60));
+  }
+
+  Future<void> sendVerification(EmailVerificationSession session) async {
+    _sameUser(session);
+    final available = await resendAvailableAt(session);
+    if (available != null && available.isAfter(DateTime.now())) {
+      throw const AppFailure('Please wait before requesting another verification email.');
+    }
+    final prefs = await SharedPreferences.getInstance();
+    // Record the attempt, even if the network response is lost.
+    await prefs.setInt(_cooldownKey(session), DateTime.now().millisecondsSinceEpoch);
+    await _sameUser(session).sendEmailVerification();
+  }
+
+  Future<void> cancelVerification(EmailVerificationSession session) async {
+    if (FirebaseAuth.instance.currentUser?.uid == session.uid) {
+      await FirebaseAuth.instance.signOut();
+    }
   }
 
   Future<void> resetPassword(String email) =>

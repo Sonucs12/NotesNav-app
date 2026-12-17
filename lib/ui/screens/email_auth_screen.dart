@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../services/email_auth_service.dart';
 import '../widgets/google_auth_button.dart';
 import '../widgets/messages.dart';
+import 'email_verification_screen.dart';
 
 /// Separate keyboard-safe route; the login artwork is never rebuilt by typing.
 class EmailAuthScreen extends StatefulWidget {
@@ -25,6 +26,8 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
   bool _busy = false;
   bool _visible = false;
   bool _confirmVisible = false;
+  EmailVerificationSession? _pending;
+  bool _newAccount = false;
 
   @override
   void dispose() {
@@ -64,9 +67,19 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       if (!mounted) return;
       success = true;
       TextInput.finishAutofillContext();
-      // PopScope is unlocked before returning the successful result.
-      setState(() => _busy = false);
-      Navigator.of(context).pop(AuthResult(signedIn: true, isNewUser: isNew));
+      final pending = widget.service.pendingVerification;
+      if (pending != null) {
+        _password.clear();
+        _confirm.clear();
+        setState(() {
+          _busy = false;
+          _pending = pending;
+          _newAccount = isNew;
+        });
+      } else {
+        setState(() => _busy = false);
+        Navigator.of(context).pop(AuthResult(signedIn: true, isNewUser: isNew));
+      }
     } catch (error) {
       if (mounted) showMessage(context, emailAuthError(error), error: true);
     } finally {
@@ -95,6 +108,14 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pending = _pending;
+    if (pending != null) {
+      return EmailVerificationScreen(session: pending, service: widget.service,
+        sendInitially: _newAccount,
+        onVerified: () => Navigator.of(context).pop(AuthResult(signedIn: true, isNewUser: _newAccount)),
+        onCancelled: () => setState(() { _pending = null; _register = false; }),
+      );
+    }
     final theme = Theme.of(context);
     return PopScope(
       canPop: !_busy,
