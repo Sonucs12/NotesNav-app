@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../features/quiz/quiz_vibration.dart';
 
 import '../../features/quiz/quiz_utils.dart';
@@ -42,7 +43,9 @@ class QuizPlayScreen extends StatefulWidget {
 
 class _QuizPlayScreenState extends State<QuizPlayScreen> {
   List<QuizQuestionItem> _questions = const [];
-  List<GlobalKey> _questionKeys = const [];
+  final _questionScroll = ItemScrollController();
+  final _questionPositions = ItemPositionsListener.create();
+  int _attemptGeneration = 0;
   bool _loading = true;
   bool _viewAll = true;
   int _current = 0;
@@ -99,7 +102,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         widget.quiz.durationMinutes > 0 ? widget.quiz.durationMinutes : 15;
     setState(() {
       _questions = list;
-      _questionKeys = List.generate(list.length, (_) => GlobalKey());
+      _attemptGeneration++;
       _loading = false;
       _current = 0;
       _selected.clear();
@@ -211,22 +214,42 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   }
 
   void _jumpToQuestion(int index) {
+    if (!mounted || _submittedAttempt != null || index < 0 || index >= _questions.length) return;
     setState(() => _current = index);
-    if (_viewAll && index >= 0 && index < _questionKeys.length) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = _questionKeys[index].currentContext;
-        if (ctx != null) {
-          Scrollable.ensureVisible(
-            ctx,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
+    if (!_viewAll) return;
+    final generation = _attemptGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_viewAll || _submittedAttempt != null ||
+          generation != _attemptGeneration || !_questionScroll.isAttached) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _questionScroll.jumpTo(index: index);
+      } else {
+        unawaited(_questionScroll.scrollTo(index: index,
+          duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic));
+      }
+    });
+  }
+
+  void _changeViewMode(bool all) {
+    if (!mounted || _submittedAttempt != null || all == _viewAll) return;
+    if (_viewAll) {
+      final visible = _questionPositions.itemPositions.value
+          .where((p) => p.index < _questions.length &&
+            p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+          .toList()..sort((a,b) => a.itemLeadingEdge.compareTo(b.itemLeadingEdge));
+      if (visible.isNotEmpty) _current = visible.first.index;
     }
+    setState(() => _viewAll = all);
   }
 
   void _openPalette() {
+    if (_submittedAttempt != null) return;
+    if (_viewAll) {
+      final visible = _questionPositions.itemPositions.value
+          .where((p) => p.index < _questions.length && p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1)
+          .toList()..sort((a,b) => a.itemLeadingEdge.compareTo(b.itemLeadingEdge));
+      if (visible.isNotEmpty) _current = visible.first.index;
+    }
     showQuizPaletteSheet(
       context: context,
       quiz: widget.quiz,
@@ -235,7 +258,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       currentIndex: _current,
       isFunMode: _isFun,
       viewAll: _viewAll,
-      onViewModeChanged: (all) => setState(() => _viewAll = all),
+      onViewModeChanged: _changeViewMode,
       onJumpToQuestion: _jumpToQuestion,
       onProceedToSubmit: _confirmAndSubmit,
     );
@@ -342,7 +365,11 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   }
 
   Widget _buildAllQuestions(BuildContext context) {
-    return ListView.separated(
+    return ScrollablePositionedList.separated(
+      key: ValueKey(_attemptGeneration),
+      itemScrollController: _questionScroll,
+      itemPositionsListener: _questionPositions,
+      initialScrollIndex: _current,
       padding: UiSpacing.page.copyWith(top: 18, bottom: 32),
       itemCount: _questions.length + 1,
       separatorBuilder: (_, __) => SizedBox(height: _isFun ? 24 : 18),
@@ -358,10 +385,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
             label: const Text('Submit Quiz'),
           );
         }
-        return KeyedSubtree(
-          key: _questionKeys[index],
-          child: _buildQuestionCard(index),
-        );
+        return _buildQuestionCard(index);
       },
     );
   }

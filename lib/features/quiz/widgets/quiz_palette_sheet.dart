@@ -18,7 +18,7 @@ Future<void> showQuizPaletteSheet({
   required ValueChanged<int> onJumpToQuestion,
   required VoidCallback onProceedToSubmit,
 }) async {
-  final nextMode = await showAppBottomSheet<bool>(
+  final action = await showAppBottomSheet<Object>(
     context: context,
     builder: (ctx) {
       final theme = Theme.of(ctx);
@@ -173,8 +173,7 @@ Future<void> showQuizPaletteSheet({
                     return InkWell(
                       borderRadius: BorderRadius.circular(10),
                       onTap: () {
-                        Navigator.pop(ctx);
-                        onJumpToQuestion(i);
+                        if (ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx, i);
                       },
                       child: Stack(
                         clipBehavior: Clip.none,
@@ -267,8 +266,7 @@ Future<void> showQuizPaletteSheet({
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () {
-                  Navigator.pop(ctx);
-                  onProceedToSubmit();
+                  if (ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx, _PaletteAction.submit);
                 },
                 child: const Text('Proceed to Submit Test'),
               ),
@@ -279,10 +277,17 @@ Future<void> showQuizPaletteSheet({
     },
   );
   // The shared sheet waits for its exit animation before returning.
-  if (context.mounted && nextMode != null && nextMode != viewAll) {
-    onViewModeChanged(nextMode);
+  if (!context.mounted) return;
+  if (action is bool && action != viewAll) {
+    onViewModeChanged(action);
+  } else if (action is int) {
+    onJumpToQuestion(action);
+  } else if (action == _PaletteAction.submit) {
+    onProceedToSubmit();
   }
 }
+
+enum _PaletteAction { submit }
 
 class _PaletteStat extends StatelessWidget {
   const _PaletteStat({

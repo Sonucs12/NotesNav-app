@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/quiz/widgets/quiz_palette_sheet.dart';
 import 'package:notesnav_app/features/quiz/widgets/quiz_tags.dart';
+import 'package:notesnav_app/features/quiz/widgets/quiz_detail_sheet.dart';
+import 'package:notesnav_app/features/quiz/widgets/quiz_mode_graphic.dart';
 import 'package:notesnav_app/features/quiz/screens/quiz_result_screen.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/theme.dart';
@@ -13,6 +15,46 @@ const question = QuizQuestionItem(question: '2+2?', optionA: '3', optionB: '4',
   optionC: '5', optionD: '6', correct: 'B');
 
 void main() {
+  testWidgets('overview presents compact metrics and selects illustrated modes', (tester) async {
+    String? mode;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(onPressed: () => showQuizDetailSheet(
+        context: context, quiz: quiz, onStartQuiz: (value) => mode = value,
+      ), child: const Text('Open overview')),
+    ))));
+    await tester.tap(find.text('Open overview'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuizModeGraphic), findsNWidgets(2));
+    expect(find.text('Marking scheme'), findsOneWidget);
+    await tester.ensureVisible(find.text('Fun Mode'));
+    await tester.tap(find.text('Fun Mode'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start Fun Quiz'));
+    await tester.tap(find.text('Start Fun Quiz'));
+    await tester.pumpAndSettle();
+    expect(mode, 'fun');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('palette returns selected question after sheet closes', (tester) async {
+    int? selected;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(onPressed: () => showQuizPaletteSheet(
+        context: context, quiz: quiz, questions: List.filled(10, question),
+        selected: const {}, currentIndex: 0, isFunMode: false, viewAll: true,
+        onViewModeChanged: (_) {}, onJumpToQuestion: (i) => selected = i,
+        onProceedToSubmit: () {},
+      ), child: const Text('Open')),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('9'));
+    await tester.tap(find.text('9'));
+    await tester.pumpAndSettle();
+    expect(selected, 8);
+    expect(find.text('Question Palette'), findsNothing);
+  });
+
   testWidgets('palette closes when view mode changes and reopens with the current mode', (tester) async {
     var all = true;
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(body: Builder(
