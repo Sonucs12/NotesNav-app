@@ -27,9 +27,18 @@ jobs:
           cache: true
       - run: flutter create --no-pub --platforms=android --project-name notesnav_app .
       - run: rm -f test/widget_test.dart
+      - name: Prepare release signing identity
+        id: signing_identity
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 tool/release_signing_identity.py
       - run: python3 tool/configure_android.py
         env:
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          NOTESNAV_SIGNING_SHA256: ${{ steps.signing_identity.outputs.sha256 }}
+      - name: Test release signing identity helpers
+        run: python3 tool/test_release_signing_identity.py
       - name: Test PDF engine bundling
         run: python3 tool/test_fetch_pdf_engine.py
       - name: Bundle offline PDF engine
@@ -63,7 +72,10 @@ jobs:
         run: |
           set -o pipefail
           build_apk() {
-            flutter build apk --release "$@" \
+            local variant="$1"
+            shift
+            flutter build apk --release --obfuscate \
+            --split-debug-info="$RUNNER_TEMP/notesnav-symbols/$variant" "$@" \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD=${{ github.run_number }} \
             --dart-define=GITHUB_REPO=${{ github.repository }} \
@@ -74,7 +86,7 @@ jobs:
             --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }} \
             --dart-define=FIREBASE_ANDROID_APP_ID=${{ secrets.FIREBASE_ANDROID_APP_ID }}
           }
-          build_apk --split-per-abi 2>&1 | tee build.log || {
+          build_apk split --split-per-abi 2>&1 | tee build.log || {
               echo "### Build failed (error lines)" >> "$GITHUB_STEP_SUMMARY"
               echo '```' >> "$GITHUB_STEP_SUMMARY"
               grep -E "FAILURE:|What went wrong:|Execution failed|Error:|Exception|^\* What" -A 3 -B 1 build.log | tail -n 80 >> "$GITHUB_STEP_SUMMARY" || tail -n 80 build.log >> "$GITHUB_STEP_SUMMARY"
@@ -85,32 +97,33 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk release-apks/NotesNav-arm64.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk release-apks/NotesNav-armv7.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk release-apks/NotesNav-x64.apk
+          mapping=build/app/outputs/mapping/release/mapping.txt
+          if [ -f "$mapping" ]; then cp "$mapping" "$RUNNER_TEMP/notesnav-symbols/split/r8-mapping.txt"; fi
           # Older installed versions only know NotesNav.apk. Keep a universal
           # migration asset so they can upgrade on any previously supported ABI.
-          build_apk 2>&1 | tee build-universal.log
+          build_apk universal 2>&1 | tee build-universal.log
           cp build/app/outputs/flutter-apk/app-release.apk release-apks/NotesNav.apk
+          if [ -f "$mapping" ]; then cp "$mapping" "$RUNNER_TEMP/notesnav-symbols/universal/r8-mapping.txt"; fi
       - name: Verify APK contents
         run: python3 tool/verify_studio_apks.py
       - name: Sign with permanent key
         id: sign
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          EXPECTED_SHA256: ${{ steps.signing_identity.outputs.sha256 }}
           PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ]; then
+          if [ -z "$EXPECTED_SHA256" ]; then
             echo "::warning::No signing key. The APK will not be published as an update."
             exit 0
           fi
           export PASSWORD="$(printf '%s' "$PASSWORD" | tr -d '[:space:]')"
-          if ! printf '%s' "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/key.p12"; then
-            echo "::error::ANDROID_KEYSTORE is not valid keystore text. Paste the whole base64 contents."
-            exit 1
-          fi
+          trap 'rm -f "$RUNNER_TEMP/key.p12"' EXIT
+          test -s "$RUNNER_TEMP/key.p12"
           signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           for apk in release-apks/*.apk; do
             "$signer" sign --ks "$RUNNER_TEMP/key.p12" --ks-type pkcs12 \
               --ks-pass env:PASSWORD --key-pass env:PASSWORD "$apk"
-            "$signer" verify "$apk"
+            "$signer" verify --print-certs "$apk" | python3 tool/release_signing_identity.py --verify-apk
           done
           echo "signed=true" >> "$GITHUB_OUTPUT"
           {
@@ -118,6 +131,15 @@ jobs:
             echo 'Package: com.example.notesnav_app'
             "$signer" verify --print-certs release-apks/NotesNav-arm64.apk | grep -E 'SHA-1 digest|SHA-256 digest'
           } >> "$GITHUB_STEP_SUMMARY"
+      # Public-repo artifacts are not private. Never publish deobfuscation
+      # symbols or R8 mappings with APKs; retain only in a private repo.
+      - uses: actions/upload-artifact@v4
+        if: github.event.repository.private == true
+        with:
+          name: NotesNav-private-symbols-${{ github.run_number }}
+          path: ${{ runner.temp }}/notesnav-symbols/
+          retention-days: 30
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: NotesNav-Android

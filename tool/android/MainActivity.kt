@@ -44,6 +44,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/integrity")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "isTrustedInstallation") {
+                    result.success(ReleaseIntegrity.isTrusted(this))
+                } else result.notImplemented()
+            }
         verificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/verification_links")
         verificationChannel?.setMethodCallHandler { call, result ->
             if (call.method == "takeLinks") {

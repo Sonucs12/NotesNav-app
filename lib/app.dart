@@ -76,6 +76,36 @@ class _NotesNavAppState extends State<NotesNavApp> {
   }
 }
 
+/// Local-only screen; no account or Firebase services are started.
+class IntegrityBlockedApp extends StatelessWidget {
+  const IntegrityBlockedApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'NotesNav',
+      debugShowCheckedModeBanner: false,
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
+      home: Scaffold(
+        body: SafeArea(child: Center(child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.verified_user_outlined, size: 56),
+            const SizedBox(height: 20),
+            Text('App verification failed',
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            const Text('This installation could not be verified. Install NotesNav from its official download page.',
+              textAlign: TextAlign.center),
+          ]),
+        ))),
+      ),
+    );
+  }
+}
+
 class _SetupRequiredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

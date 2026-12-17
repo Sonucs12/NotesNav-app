@@ -71,6 +71,18 @@ if not (kotlin / "MainActivity.kt").exists():
 for source in pathlib.Path("tool/android").glob("*.kt"):
     shutil.copy(source, kotlin / source.name)
 
+# Pin the public release certificate digest, not the private key. Debug
+# builds remain usable; release builds without a valid identity are blocked.
+fingerprint = os.environ.get("NOTESNAV_SIGNING_SHA256", "").strip().replace(":", "").lower()
+if fingerprint and not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+    raise SystemExit("Invalid NotesNav signing certificate SHA-256")
+(kotlin / "ReleaseIntegrityConfig.kt").write_text(
+    'package com.example.notesnav_app\n\n'
+    'internal object ReleaseIntegrityConfig {\n'
+    f'    const val SHA256 = "{fingerprint}"\n'
+    '}\n', encoding="utf-8",
+)
+
 update_xml = pathlib.Path("android/app/src/main/res/xml")
 update_xml.mkdir(parents=True, exist_ok=True)
 (update_xml / "update_paths.xml").write_text(

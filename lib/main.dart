@@ -4,9 +4,16 @@ import 'package:flutter/widgets.dart';
 import 'app.dart';
 import 'services/firebase_options.dart';
 import 'services/network_monitor.dart';
+import 'services/release_integrity.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Check the signed release before initializing Firebase or loading account data.
+  if (!await checkReleaseIntegrity()) {
+    runApp(const IntegrityBlockedApp());
+    return;
+  }
 
   var firebaseReady = false;
   if (DefaultFirebaseOptions.isConfigured) {

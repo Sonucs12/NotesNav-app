@@ -44,6 +44,12 @@ Select your existing NotesNav Firebase project (`NEXT_PUBLIC_FIREBASE_PROJECT_ID
 **Option B (Build with `--dart-define` or GitHub Actions Secrets):**
 Pass `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_ANDROID_APP_ID` (and `FIREBASE_IOS_APP_ID` for iOS) via `--dart-define` or GitHub Actions repository secrets (see `.github/workflows/build-android.yml`).
 
+### Release hardening
+
+Official CI APKs use Dart obfuscation and split debug info for both split and universal builds. Flutter's default R8 release optimization remains enabled. Before compiling, CI derives the SHA-256 fingerprint from the single permanent PKCS#12 signing key already configured in Actions. All APKs are checked against that fingerprint after signing. Android release startup checks the installed package and its current signer locally before initializing Firebase. Debug/profile development builds are unaffected. Local release builds must export `NOTESNAV_SIGNING_SHA256` (the actual release certificate SHA-256) before `python3 tool/configure_android.py` and sign the resulting APK with that key; unconfigured or incorrectly signed release builds show an integrity error.
+
+Keep the private key and password in Actions secrets. Debug symbols and R8 mappings are not published by public-repository builds. Private-repository builds retain them for 30 days in a separate Actions artifact. For long-term symbolication, retain symbols from the exact build privately; public-repository CI symbols are discarded when the runner is cleaned up. Obfuscation and local signature checks are deterrents, not unbreakable DRM: they cannot hide code already in a public source repository, or substitute for server authorization. No premium PDF, Firebase rules, or App Check changes are made here.
+
 ### Android email verification links
 
 Enable Email/Password in Firebase Authentication. In Project settings, register Android package `com.example.notesnav_app` with the permanent release SHA-1 and SHA-256 (available in the Android signing job summary). Use Firebase's default Hosting domain `<project-id>.firebaseapp.com` and ensure its Android Digital Asset Links association is active. The build script generates the verified `/__/auth/links` intent filter from the existing `FIREBASE_PROJECT_ID` secret. For local builds, export that project ID before running `python3 tool/configure_android.py`.
