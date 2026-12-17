@@ -101,7 +101,8 @@ class VerificationLinks {
       if (_handled.length > 16) _handled.remove(_handled.first);
       try {
         final info = await auth.checkActionCode(code);
-        if (info.operation != ActionCodeInfoOperation.verifyEmail || info.data.email == null) {
+        final email = info.data['email'];
+        if (info.operation != ActionCodeInfoOperation.verifyEmail || email is! String || email.trim().isEmpty) {
           _message?.call('This link is not an email verification link.');
           return;
         }
@@ -109,7 +110,6 @@ class VerificationLinks {
         // switch accounts, or trust a UID from the incoming URL.
         await auth.applyActionCode(code);
         if (!_started) return;
-        final email = info.data.email!;
         verified.value = null;
         verified.value = email;
         _message?.call('Email verified. Continue with the verified account.');
