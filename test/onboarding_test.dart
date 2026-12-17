@@ -40,6 +40,24 @@ class _OnboardingRepo implements NotesRepository {
 }
 
 void main() {
+  testWidgets('post-registration tour reuses features and skips repeated login',
+      (tester) async {
+    var finished = false;
+    await tester.pumpWidget(MaterialApp(home: OnboardingScreen(
+      afterSignIn: true, onFinished: () => finished = true,
+    )));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.byType(EducationFields), findsNothing);
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    expect(finished, isTrue);
+  });
+
   testWidgets('onboarding graphics use full width and navigation stays in place', (tester) async {
     tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;

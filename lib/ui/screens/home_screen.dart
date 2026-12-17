@@ -10,12 +10,14 @@ import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/email_auth_service.dart';
+import '../../services/account_onboarding.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../services/profile_photo_cache.dart';
 import '../widgets/messages.dart';
 import '../widgets/notesnav_logo.dart';
 import '../widgets/premium_lock_sheet.dart';
-import '../widgets/profile_edit_sheet.dart';
+import '../widgets/education_select_sheet.dart';
+import 'onboarding/onboarding_screen.dart';
 import '../widgets/profile_shortcuts.dart';
 import 'auth_screen.dart';
 import 'course_notes_screen.dart';
@@ -62,6 +64,12 @@ class _HomeScreenState extends State<HomeScreen> {
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
+  bool _authOpen = false;
+  bool _profileReady = false;
+  bool _setupRunning = false;
+  String? _newTourUid;
+  String? _completedTourUid;
+  int _accountGeneration = 0;
 
   UserProfileData _profile = const UserProfileData();
   Set<String> _purchasedIds = const {};
@@ -113,6 +121,11 @@ class _HomeScreenState extends State<HomeScreen> {
     user = verifiedAccount(user);
     if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
     final changed = _user?.uid != user?.uid;
+    if (changed) {
+      _accountGeneration++;
+      _newTourUid = null;
+      _completedTourUid = null;
+    }
     if (user == null || changed) {
       unawaited(ProfilePhotoCache.instance.clear());
     }
@@ -127,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       _user = user;
       _profile = const UserProfileData();
+      _profileReady = false;
       _purchasedIds = const {};
       _purchasedNotes = const [];
       _myPosts = const [];
@@ -147,15 +161,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadProfile() async {
     final uid = _user?.uid;
-    if (uid == null) {
-      setState(() => _profile = const UserProfileData());
-      return;
-    }
+    if (uid == null) return;
+    final generation = _accountGeneration;
     try {
       final profile = await _repo.getUserProfile(uid);
-      if (mounted && _user?.uid == uid) setState(() => _profile = profile);
+      final pendingTour = await AccountOnboarding.isPending(uid);
+      if (!mounted || _user?.uid != uid || generation != _accountGeneration) return;
+      setState(() {
+        _profile = profile;
+        _profileReady = true;
+        if (pendingTour && _completedTourUid != uid) _newTourUid = uid;
+      });
+      _scheduleAccountSetup();
     } catch (e) {
-      if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load your profile. Try again.');
+      if (mounted && _user?.uid == uid && generation == _accountGeneration) {
+        showError(context, e, fallback: 'Could not load your profile. Try again.');
+      }
     }
   }
 
@@ -236,25 +257,80 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openAuth({bool initialSignUp = false}) async {
-    final result = await Navigator.of(context).push<AuthResult>(
-      MaterialPageRoute(
-        builder: (_) => AuthScreen(initialSignUp: initialSignUp),
-      ),
-    );
-    if (result?.signedIn == true && mounted) {
-      await _syncAccount(FirebaseAuth.instance.currentUser);
-      if (result!.isNewUser && mounted && _user != null) {
-        setState(() => _index = 5);
-        await showProfileEditSheet(
-          context: context,
-          initial: _profile,
-          repo: _repo,
-          onSave: (updated) async {
-            await _saveProfile(updated);
-            if (mounted) showMessage(context, 'Profile updated.');
-          },
-        );
+    if (_authOpen || _setupRunning) return;
+    _authOpen = true;
+    try {
+      final result = await Navigator.of(context).push<AuthResult>(
+        MaterialPageRoute(builder: (_) => AuthScreen(initialSignUp: initialSignUp)),
+      );
+      if (!mounted) return;
+      final user = verifiedAccount(FirebaseAuth.instance.currentUser);
+      if (user != null) {
+        if (result?.isNewUser == true) {
+          // The result is authoritative even if local preferences failed.
+          await _syncAccount(user);
+          if (!mounted || _user?.uid != user.uid) return;
+          if (_completedTourUid != user.uid) _newTourUid = user.uid;
+        } else {
+          await _syncAccount(user);
+        }
       }
+    } finally {
+      _authOpen = false;
+      if (mounted) {
+        setState(() {});
+        _scheduleAccountSetup();
+      }
+    }
+  }
+
+  void _scheduleAccountSetup() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_runAccountSetup());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _runAccountSetup() async {
+    final uid = _user?.uid;
+    if (uid == null || !_profileReady || _authOpen || _setupRunning ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final generation = _accountGeneration;
+    bool current() => mounted && _user?.uid == uid &&
+        generation == _accountGeneration;
+    final needsTour = _newTourUid == uid && _completedTourUid != uid;
+    if (!needsTour && hasCompleteCourse(_profile)) return;
+    _setupRunning = true;
+    try {
+      if (needsTour) {
+        final finished = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(builder: (routeContext) => PopScope(
+            canPop: false,
+            child: OnboardingScreen(
+              afterSignIn: true,
+              onFinished: () => Navigator.of(routeContext).pop(true),
+            ),
+          )),
+        );
+        if (!current() || finished != true) return;
+        _completedTourUid = uid;
+        _newTourUid = null;
+        await AccountOnboarding.complete(uid);
+      }
+      if (!current() || hasCompleteCourse(_profile)) return;
+      await showEducationSelectSheet(
+        context: context,
+        initial: _profile,
+        repo: _repo,
+        requiredSelection: true,
+        onSave: (updated) async {
+          if (!current()) throw StateError('Your account changed. Sign in again.');
+          await _saveEducation(updated);
+        },
+      );
+    } finally {
+      _setupRunning = false;
+      if (mounted) setState(() {});
     }
   }
 

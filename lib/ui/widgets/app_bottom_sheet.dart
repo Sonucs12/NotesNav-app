@@ -9,6 +9,7 @@ Future<T?> showAppBottomSheet<T>({
   required WidgetBuilder builder,
   double maxWidth = 640,
   Color? backgroundColor,
+  bool dismissible = true,
 }) async {
   final maxHeight = MediaQuery.sizeOf(context).height * 0.90;
   // Use the route's animation for both native header drags and scroll pulls.
@@ -19,9 +20,9 @@ Future<T?> showAppBottomSheet<T>({
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
-      enableDrag: true,
-      isDismissible: true,
+      showDragHandle: dismissible,
+      enableDrag: dismissible,
+      isDismissible: dismissible,
       transitionAnimationController: controller,
       constraints: BoxConstraints(maxHeight: maxHeight, maxWidth: maxWidth),
       backgroundColor: backgroundColor,
@@ -31,7 +32,10 @@ Future<T?> showAppBottomSheet<T>({
       clipBehavior: Clip.antiAlias,
       builder: (ctx) {
         route = ModalRoute.of(ctx);
-        return _SheetScrollDrag(controller: controller, child: builder(ctx));
+        final child = builder(ctx);
+        return dismissible
+            ? _SheetScrollDrag(controller: controller, child: child)
+            : PopScope(canPop: false, child: child);
       },
     );
   } finally {

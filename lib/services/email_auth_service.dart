@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, Tar
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_errors.dart';
+import 'account_onboarding.dart';
 
 /// Google accounts already establish identity with their provider. Password
 /// accounts must verify their email before accessing account-scoped data.
@@ -26,7 +27,10 @@ class EmailAuthService {
     final result = register
         ? await auth.createUserWithEmailAndPassword(email: email, password: password)
         : await auth.signInWithEmailAndPassword(email: email, password: password);
-    return result.additionalUserInfo?.isNewUser ?? register;
+    final isNew = result.additionalUserInfo?.isNewUser ?? register;
+    final uid = result.user?.uid;
+    if (isNew && uid != null) await AccountOnboarding.markPending(uid);
+    return isNew;
   }
 
   EmailVerificationSession? get pendingVerification {

@@ -6,6 +6,11 @@ import 'app_bottom_sheet.dart';
 import 'education_fields.dart';
 import 'messages.dart';
 
+bool hasCompleteCourse(UserProfileData profile) =>
+    profile.university.trim().isNotEmpty &&
+    profile.branch.trim().isNotEmpty &&
+    profile.semester.trim().isNotEmpty;
+
 /// Shared bottom sheet for selecting University -> Branch -> Semester using
 /// [NotesRepository]'s existing SWR-cached hierarchy calls.
 Future<void> showEducationSelectSheet({
@@ -14,9 +19,11 @@ Future<void> showEducationSelectSheet({
   required NotesRepository repo,
   required Future<void> Function(UserProfileData updated) onSave,
   String title = 'Personalize Course',
+  bool requiredSelection = false,
 }) {
   return showAppBottomSheet<void>(
     context: context,
+    dismissible: !requiredSelection,
     builder: (ctx) => _EducationSelectBody(
       initial: initial,
       repo: repo,
@@ -47,8 +54,7 @@ class _EducationSelectBodyState extends State<_EducationSelectBody> {
   late UserProfileData _draft = widget.initial;
   bool _saving = false;
 
-  bool get _complete => _draft.university.trim().isNotEmpty &&
-      _draft.branch.trim().isNotEmpty && _draft.semester.trim().isNotEmpty;
+  bool get _complete => hasCompleteCourse(_draft);
 
   Future<void> _save() async {
     if (_saving || !_complete) return;

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../models/note_models.dart';
 import '../../../services/notes_repository.dart';
 import '../../../services/email_auth_service.dart';
+import '../../../services/account_onboarding.dart';
 import '../../widgets/education_fields.dart';
 import '../../widgets/auth_methods.dart';
 import '../../widgets/messages.dart';
@@ -17,12 +18,16 @@ class OnboardingScreen extends StatefulWidget {
     super.key,
     required this.onFinished,
     this.allowSkip = false,
+    this.afterSignIn = false,
     this.currentUser,
     this.repository,
   });
   final VoidCallback onFinished;
   /// Returning users may explicitly skip, but Next always visits all six pages.
   final bool allowSkip;
+  /// Reuse the feature tour after registration; authentication is already done
+  /// and the shared mandatory course sheet is presented by HomeScreen.
+  final bool afterSignIn;
   final User? Function()? currentUser;
   final NotesRepository? repository;
 
@@ -33,7 +38,7 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   static const _login = 4;
   static const _course = 5;
-  static const _total = 6;
+  int get _total => widget.afterSignIn ? _login : 6;
   bool get _lastPage => _page == _total - 1;
   int _page = 0;
   bool _forward = true;
@@ -58,6 +63,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   void _next() {
+    if (widget.afterSignIn && _lastPage) {
+      widget.onFinished();
+      return;
+    }
     if (_page < _login) {
       if (_page == _login - 1) _user = _currentUser;
       _go(_page + 1);
@@ -117,6 +126,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     setState(() => _saving = true);
     try {
       if (changed) await _repo.updateUserEducation(uid, draft);
+      await AccountOnboarding.complete(uid);
       if (mounted) widget.onFinished();
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not save your course. Try again.');
@@ -323,7 +333,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 if (mounted) setState(() => _authBusy = busy);
               },
               onSignedIn: (_) {
-                if (mounted) setState(() => _user = _currentUser);
+                if (!mounted) return;
+                setState(() => _user = _currentUser);
+                final uid = _user?.uid;
+                // They have already seen the feature pages in this tour.
+                if (uid != null) AccountOnboarding.complete(uid);
               },
             )
             : Card(child: Padding(

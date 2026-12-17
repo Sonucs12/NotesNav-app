@@ -6,6 +6,7 @@ import 'package:notesnav_app/ui/screens/course_notes_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 import 'package:notesnav_app/ui/widgets/course_selection_row.dart';
 import 'package:notesnav_app/ui/widgets/education_fields.dart';
+import 'package:notesnav_app/ui/widgets/education_select_sheet.dart';
 import 'package:notesnav_app/ui/widgets/section_card.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
@@ -40,6 +41,51 @@ class _CourseRepo implements NotesRepository {
 }
 
 void main() {
+  test('course requires all three nonblank fields', () {
+    expect(hasCompleteCourse(const UserProfileData()), isFalse);
+    expect(hasCompleteCourse(const UserProfileData(
+      university: 'Test University', branch: 'CSE', semester: ' ')), isFalse);
+    expect(hasCompleteCourse(const UserProfileData(
+      university: 'Test University', branch: 'CSE', semester: '3rd Semester')), isTrue);
+  });
+
+  testWidgets('required course sheet blocks back and saves the existing UI',
+      (tester) async {
+    final repo = _CourseRepo();
+    var saves = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showEducationSelectSheet(
+          context: context, initial: const UserProfileData(), repo: repo,
+          requiredSelection: true, onSave: (_) async { saves++; },
+        ), child: const Text('Open'),
+      ),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EducationFields), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save Course')).onPressed, isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(EducationFields), findsOneWidget);
+    await tester.tap(find.text('Select university'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test University').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select branch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CSE').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select semester'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('3rd Semester').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save Course'));
+    await tester.pumpAndSettle();
+    expect(saves, 1);
+    expect(find.byType(EducationFields), findsNothing);
+  });
+
   testWidgets('shared course selector below search saves and refreshes course PDFs', (tester) async {
     final repo = _CourseRepo();
     var profile = const UserProfileData(university: 'Test University', branch: 'CSE',

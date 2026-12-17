@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../services/account_onboarding.dart';
 import 'google_logo.dart';
 import 'messages.dart';
 
@@ -65,6 +66,8 @@ class _GoogleAuthButtonState extends State<GoogleAuthButton> {
       stage = 'firebase-auth';
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final isNewUser = result.additionalUserInfo?.isNewUser ?? false;
+      final uid = result.user?.uid;
+      if (isNewUser && uid != null) await AccountOnboarding.markPending(uid);
       if (mounted) {
         widget.onSignedIn(AuthResult(signedIn: true, isNewUser: isNewUser));
       }
