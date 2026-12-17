@@ -21,7 +21,7 @@ void main() {
     addTearDown(controller.dispose);
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark),
       home: Scaffold(body: AppScrollbar(controller: controller,
-        child: ListView(controller: controller, itemCount: 100,
+        child: ListView.builder(controller: controller, itemCount: 100,
           itemBuilder: (_, i) => Text('Row $i'))))));
     await tester.pumpAndSettle();
     final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));

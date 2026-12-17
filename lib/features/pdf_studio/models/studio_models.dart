@@ -41,8 +41,8 @@ class StudioDraft {
 class StudioPdf {
   const StudioPdf({required this.id, required this.mode, required this.fileName,
     required this.path, required this.pages, required this.size, required this.json,
-    required this.createdAt, required this.draft});
-  final String id, fileName, path, json;
+    required this.createdAt, required this.draft, this.documentTitle = ''});
+  final String id, fileName, path, json, documentTitle;
   final StudioMode mode;
   final int pages, size, createdAt;
   final StudioDraft draft;

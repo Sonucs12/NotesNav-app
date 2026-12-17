@@ -61,6 +61,8 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(StudioFiles.channel, null));
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(storage: storage, engine: engine)));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
@@ -79,6 +81,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Upload images'), findsNothing);
     await tester.tap(figures);
+    await tester.pumpAndSettle();
+    final paste = find.text('Paste');
+    final support = find.text('Support page image');
+    final before = tester.getTopLeft(support);
+    await tester.tap(paste);
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.getTopLeft(support), before);
     await tester.pumpAndSettle();
     final upload = find.text('Upload images');
     await tester.dragUntilVisible(upload, find.byType(ListView).first, const Offset(0, -300));

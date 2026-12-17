@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -344,9 +343,16 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           _formRevision++; _output = item; _outputSnapshot = item.id;
           _sampleModes.remove(_mode); _modeOutputs[_mode] = item; _currentOutputs.add(_mode); });
         _changed(invalidateOutput: false);
-      } else if (mounted && _output != null && !await File(_output!.path).exists()) {
+      }
+      if (mounted && _modeOutputs.isNotEmpty) {
+        final ids = (await _storage.list()).map((e) => e.id).toSet();
         if (!mounted) return;
-        setState(() { _modeOutputs.remove(_mode); _currentOutputs.remove(_mode); _output = null; _outputSnapshot = null; });
+        final removed = _modeOutputs.keys.where((m) => !ids.contains(_modeOutputs[m]!.id)).toList();
+        if (removed.isNotEmpty) setState(() {
+          for (final mode in removed) { _modeOutputs.remove(mode); _currentOutputs.remove(mode); }
+          _output = _modeOutputs[_mode];
+          _outputSnapshot = _currentOutputs.contains(_mode) ? _output?.id : null;
+        });
       }
     } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
   }

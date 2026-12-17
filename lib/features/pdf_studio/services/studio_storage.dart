@@ -9,7 +9,9 @@ import '../models/studio_models.dart';
 import '../../../core/utils/account_scope.dart';
 
 class StudioStorage {
-  StudioStorage(this.userId);
+  StudioStorage(this.userId, {Future<Directory> Function()? documents})
+    : _documents = documents ?? getApplicationDocumentsDirectory;
+  final Future<Directory> Function() _documents;
   final String? userId;
   Future<Directory>? _rootFuture;
   Future<void> _writes = Future.value();
@@ -18,7 +20,7 @@ class StudioStorage {
   Future<List<StudioPdf>>? _savedCache;
 
   Future<Directory> get root => _rootFuture ??= () async {
-    final base = await getApplicationDocumentsDirectory();
+    final base = await _documents();
     final scope = accountStorageScope(userId, uidPrefix: '');
     return Directory(p.join(base.path, 'pdf_studio_v1', scope)).create(recursive: true);
   }();
@@ -76,7 +78,7 @@ class StudioStorage {
     final matches = <StudioPdf>[];
     for (final item in existing.where((e) => e.mode == mode)) {
       if (item.fileName == safeName || (title.isNotEmpty &&
-          await compute(studioDocumentTitle, (mode: item.mode, json: item.json)) == title)) {
+          item.documentTitle == title)) {
         matches.add(item);
       }
     }
@@ -89,13 +91,13 @@ class StudioStorage {
       final savedDraft = StudioDraft.fromJson(draft.toJson());
       final metadata = <String, dynamic>{
         'mode': mode.name, 'fileName': safeName, 'pages': pages, 'size': size,
-        'createdAt': created, 'draft': savedDraft.toJson(),
+        'createdAt': created, 'draft': savedDraft.toJson(), 'documentTitle': title,
       };
       final meta = File(p.join(dir.path, 'entry.json.tmp'));
       await meta.writeAsString(await compute(jsonEncode, metadata), flush: true);
       await meta.rename(p.join(dir.path, 'entry.json'));
       final pdf = StudioPdf(id: id, mode: mode, fileName: safeName, path: file.path,
-        pages: pages, size: size, json: savedDraft.json, createdAt: created, draft: savedDraft);
+        pages: pages, size: size, json: savedDraft.json, createdAt: created, draft: savedDraft, documentTitle: title);
       // Commit the complete new document before deleting replaced versions.
       final removed = <String>{};
       for (final old in matches) {
@@ -124,10 +126,12 @@ class StudioStorage {
         final file = File(p.join(entity.path, name));
         if (!await file.exists()) continue;
         final draft = StudioDraft.fromJson(Map<String, dynamic>.from(meta['draft'] as Map));
+        final mode = StudioMode.values.byName(meta['mode'] as String);
+        final title = meta['documentTitle'] as String? ?? await compute(studioDocumentTitle, (mode: mode, json: draft.json));
         result.add(StudioPdf(id: p.basename(entity.path),
-          mode: StudioMode.values.byName(meta['mode'] as String), fileName: name, path: file.path,
+          mode: mode, fileName: name, path: file.path,
           pages: meta['pages'] as int, size: await file.length(),
-          createdAt: meta['createdAt'] as int, json: draft.json, draft: draft));
+          createdAt: meta['createdAt'] as int, json: draft.json, draft: draft, documentTitle: title));
       } catch (_) {}
     }
     result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
