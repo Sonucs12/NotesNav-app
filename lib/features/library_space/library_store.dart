@@ -4,24 +4,27 @@ import '../../core/utils/account_scope.dart';
 
 class LibraryEntry {
   const LibraryEntry({required this.id, required this.parent, required this.name,
-    this.uri, this.size = 0, this.added = 0, this.opened = 0, this.pinned = false});
+    this.uri, this.size = 0, this.added = 0, this.opened = 0, this.pinned = false,
+    this.recentPinnedAt = 0});
   final String id, parent, name;
   final String? uri;
-  final int size, added, opened;
+  final int size, added, opened, recentPinnedAt;
   final bool pinned;
   bool get folder => uri == null;
   LibraryEntry copy({String? id, String? parent, String? name, String? uri,
-    int? size, int? opened, bool? pinned}) => LibraryEntry(
+    int? size, int? opened, bool? pinned, int? recentPinnedAt}) => LibraryEntry(
     id: id ?? this.id, parent: parent ?? this.parent, name: name ?? this.name,
     uri: uri ?? this.uri, size: size ?? this.size, added: added,
-    opened: opened ?? this.opened, pinned: pinned ?? this.pinned);
+    opened: opened ?? this.opened, pinned: pinned ?? this.pinned,
+    recentPinnedAt: recentPinnedAt ?? this.recentPinnedAt);
   Map<String, dynamic> toJson() => {'id':id,'parent':parent,'name':name,'uri':uri,
-    'size':size,'added':added,'opened':opened,'pinned':pinned};
+    'size':size,'added':added,'opened':opened,'pinned':pinned,'recentPinnedAt':recentPinnedAt};
   factory LibraryEntry.fromJson(Map json) => LibraryEntry(
     id: json['id'] as String, parent: json['parent'] as String, name: json['name'] as String,
     uri: json['uri'] as String?, size: (json['size'] as num?)?.toInt() ?? 0,
     added: (json['added'] as num?)?.toInt() ?? 0, opened: (json['opened'] as num?)?.toInt() ?? 0,
-    pinned: json['pinned'] == true);
+    pinned: json['pinned'] == true,
+    recentPinnedAt: (json['recentPinnedAt'] as num?)?.toInt() ?? 0);
 }
 class LibraryStore {
   LibraryStore(String? uid) : key = 'notesnav_library_space_v1:${accountStorageScope(uid)}';

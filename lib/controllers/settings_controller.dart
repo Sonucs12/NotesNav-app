@@ -18,26 +18,16 @@ class SettingsController extends ValueNotifier<AppSettings> {
 
   static const _themeKey = 'notesnav_theme';
   static const _autoDownloadKey = 'notesnav_auto_download_updates';
-  static const _homeTabKey = 'notesnav_last_home_tab';
-  int lastHomeTab = 0;
 
   Future<void>? _loading;
   Future<void> load() => _loading ??= _load();
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    lastHomeTab = prefs.getInt(_homeTabKey) ?? 0;
     value = value.copyWith(
       theme: prefs.getString(_themeKey),
       autoDownloadUpdates: prefs.getBool(_autoDownloadKey),
     );
-  }
-
-  Future<void> setLastHomeTab(int index) async {
-    await load();
-    lastHomeTab = index;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_homeTabKey, index);
   }
 
   Future<void> setTheme(String theme) async {

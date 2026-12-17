@@ -20,6 +20,17 @@ void main() {
     await tester.pump();
     expect(mounted, [0, 2]);
     expect(find.text('Tab 2: 0'), findsOneWidget);
+    await tester.tap(find.text('Tab 2: 0'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('Tab 2: 1'), findsOneWidget);
+    expect(mounted, [0, 2]);
     index.value = 0;
     await tester.pump();
     expect(find.text('Tab 0: 1'), findsOneWidget);

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
@@ -65,7 +67,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
-  bool _tabReady = false;
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
@@ -91,7 +92,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_restoreTab());
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
@@ -100,20 +100,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       unawaited(_syncAccount(user));
     });
-  }
-
-  Future<void> _restoreTab() async {
-    try {
-      await widget.settings.load();
-      if (mounted && !_tabReady) {
-        setState(() {
-          _index = widget.settings.lastHomeTab.clamp(0, _destinations.length - 1).toInt();
-          _tabReady = true;
-        });
-      }
-    } catch (_) {
-      if (mounted && !_tabReady) setState(() => _tabReady = true);
-    }
   }
 
   Future<void> _loadRecentFiles() async {
@@ -545,9 +531,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openNotesTab() => _selectTab(2);
   void _openQuizTab() => _selectTab(3);
   void _selectTab(int index) {
-    if (_index == index && _tabReady) return;
-    setState(() { _index = index; _tabReady = true; });
-    unawaited(widget.settings.setLastHomeTab(index).catchError((Object _) {}));
+    if (_index != index) setState(() => _index = index);
+  }
+
+  // Root Back should behave like Home on Android: keep the current activity
+  // and Flutter tree in its task. The OS can still reclaim the process.
+  Future<void> _backgroundTask() async {
+    try {
+      final moved = await const MethodChannel('notesnav/task').invokeMethod<bool>('background');
+      if (moved != true) await SystemNavigator.pop();
+    } on PlatformException {
+      await SystemNavigator.pop();
+    } on MissingPluginException {
+      await SystemNavigator.pop();
+    }
   }
   void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => PdfStudioScreen(userId: _user?.uid),
@@ -635,7 +632,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final wide = MediaQuery.sizeOf(context).width >= 640;
 
-    return Scaffold(
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    return PopScope<void>(
+      canPop: !android,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && android && ModalRoute.of(context)?.isCurrent == true) {
+          unawaited(_backgroundTask());
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
         actionsPadding: const EdgeInsets.only(right: 8),
@@ -670,7 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: !_tabReady ? const SizedBox.shrink() : wide
+      body: wide
           ? Row(
               children: [
                 NavigationRail(
@@ -691,13 +696,13 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             )
           : LazyTabStack(index: _index, children: pages),
-      bottomNavigationBar: wide || !_tabReady
+      bottomNavigationBar: wide
           ? null
           : _ScrollableBottomNav(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
             ),
-    );
+    ));
   }
 }
 

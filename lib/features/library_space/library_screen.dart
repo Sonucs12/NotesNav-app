@@ -166,7 +166,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
             if (!_active) return;
             final entry = _byId[widget.initialEntry];
             if (entry == null) return;
-            if (widget.initialOptions) { unawaited(_options(entry)); }
+            if (widget.initialOptions) { unawaited(_options(entry, recent: true)); }
             else { unawaited(_open(entry)); }
           });
         }
@@ -383,7 +383,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       if(copy){
         void copyTree(LibraryEntry entry, String parent) {
           final id = _id();
-          next.add(entry.copy(id: id, parent: parent, opened: 0));
+          next.add(entry.copy(id: id, parent: parent, opened: 0, recentPinnedAt: 0));
           if (entry.folder) {
             for (final child in _children[entry.id] ?? const <LibraryEntry>[]) {
               copyTree(child, id);
@@ -433,7 +433,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       if(_active&&_busy)setState(()=>_busy=false);
     }
   }
-  Future<void> _options(LibraryEntry e) async {
+  Future<void> _options(LibraryEntry e, {bool recent = false}) async {
     if(_busy)return;
     final action=await showAppBottomSheet<String>(context:context,builder:(ctx)=>ListView(
       shrinkWrap:true,primary:true,padding:const EdgeInsets.fromLTRB(12,0,12,16),children:[
@@ -444,6 +444,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
           ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
           ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
           if(e.folder)('pin',e.pinned?'Unpin folder':'Pin folder',Icons.push_pin_outlined),
+          if(recent && !e.folder)('recentPin', e.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
           if(!e.folder)...[('copy','Add to another folder',Icons.copy_outlined),('share','Share PDF',Icons.share_outlined),
             ('locate','Locate file',Icons.link),('info','File information',Icons.info_outline)],
           ('remove','Remove from Library',Icons.delete_outline),
@@ -459,6 +460,11 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       case 'locate':await _relink(e);break;
       case 'remove':await _remove([e]);break;
       case 'pin':await _run(()=>_save([for(final x in _entries)x.id==e.id?e.copy(pinned:!e.pinned):x]));break;
+      case 'recentPin':
+        await _run(() => _save([for (final x in _entries) x.id == e.id
+          ? x.copy(recentPinnedAt: x.recentPinnedAt > 0 ? 0 : DateTime.now().microsecondsSinceEpoch) : x],
+          clearSelection: false));
+        break;
       case 'share':await _run(()async{await StudioFiles.channel.invokeMethod<void>('shareLinkedPdf',{'uri':e.uri});});break;
       case 'info':await showAppBottomSheet<void>(context:context,builder:(ctx)=>Padding(
         padding:const EdgeInsets.fromLTRB(16,0,16,20),child:Column(mainAxisSize:MainAxisSize.min,
@@ -554,7 +560,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
             if(i<visible.length)return Material(color: Colors.transparent, child:_row(visible[i]));
             return Padding(padding:const EdgeInsets.only(top:12),child:LibraryRecentFilesCard(
               key: const PageStorageKey('library-recent-files'), entries: recent,
-              initiallyExpanded: false, onOpen: _open, onOptions: _options));
+              initiallyExpanded: false, onOpen: _open, onOptions: (e) => _options(e, recent: true)));
           },
         ))),
       if (selected.isNotEmpty) Material(

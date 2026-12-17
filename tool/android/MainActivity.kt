@@ -44,6 +44,12 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "background") {
+                    result.success(moveTaskToBack(true))
+                } else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/integrity")
             .setMethodCallHandler { call, result ->
                 if (call.method == "isTrustedInstallation") {
@@ -90,6 +96,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
         verificationChannel?.setMethodCallHandler(null)
         verificationChannel = null
         verificationLinks.clear()

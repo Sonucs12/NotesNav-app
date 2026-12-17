@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:notesnav_app/controllers/settings_controller.dart';
 import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
 import 'package:notesnav_app/features/library_space/library_screen.dart';
 import 'package:notesnav_app/features/library_space/library_store.dart';
@@ -13,17 +12,61 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('last home tab survives controller recreation', () async {
+  test('pinned recent PDFs survive storage and newer opens without affecting folder pinning', () async {
     SharedPreferences.setMockInitialValues({});
-    final first = SettingsController();
-    await first.load();
-    expect(first.lastHomeTab, 0);
-    await first.setLastHomeTab(3);
-    final second = SettingsController();
-    await second.load();
-    expect(second.lastHomeTab, 3);
-    first.dispose();
-    second.dispose();
+    final store = LibraryStore(null);
+    final entries = [
+      const LibraryEntry(id: 'old', parent: '', name: 'Old.pdf', uri: 'content://test/old',
+        opened: 1, recentPinnedAt: 10),
+      const LibraryEntry(id: 'second', parent: '', name: 'Second.pdf', uri: 'content://test/second',
+        opened: 2, recentPinnedAt: 11),
+      for (var i = 0; i < 8; i++) LibraryEntry(id: 'new$i', parent: '', name: 'New$i.pdf',
+        uri: 'content://test/new$i', opened: 100 + i),
+    ];
+    await store.save(entries);
+    final restored = await store.load();
+    expect(libraryRecentFiles(restored).map((e) => e.id), ['second', 'old', 'new7', 'new6', 'new5']);
+    expect(restored.first.pinned, isFalse);
+    expect(libraryRecentFiles([restored.first.copy(recentPinnedAt: 0), ...restored.skip(1)])
+      .map((e) => e.id), isNot(contains('old')));
+    expect(await LibraryStore('other').load(), isEmpty);
+  });
+
+  testWidgets('recent options pin and unpin without adding a pin icon to the row', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore(null);
+    await store.save(const [
+      LibraryEntry(id: 'a', parent: '', name: 'A.pdf', uri: 'content://test/a', opened: 1),
+      LibraryEntry(id: 'b', parent: '', name: 'B.pdf', uri: 'content://test/b', opened: 2),
+    ]);
+    final service = OfflinePdfService(checkNetwork: () async => true);
+    await tester.pumpWidget(MaterialApp(home: LibraryScreen(service: service, offline: OfflineScreen(
+      items: const <OfflineNoteMeta>[], reload: () async => [], onOpenOffline: (_) async => [],
+      onRemoveOffline: (_) async => [],
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Library Space'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Expand recent files'));
+    await tester.pumpAndSettle();
+    final card = find.byType(LibraryRecentFilesCard);
+    Finder row(String name) => find.descendant(of: card, matching: find.widgetWithText(CompactNoteRow, name));
+    Finder menu(String name) => find.descendant(of: row(name), matching: find.byTooltip('File options'));
+    await tester.ensureVisible(menu('A.pdf'));
+    await tester.tap(menu('A.pdf'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pin'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row('A.pdf')).dy, lessThan(tester.getTopLeft(row('B.pdf')).dy));
+    expect(find.descendant(of: row('A.pdf'), matching: find.byIcon(Icons.more_vert)), findsOneWidget);
+    expect(find.descendant(of: row('A.pdf'), matching: find.byIcon(Icons.push_pin_outlined)), findsNothing);
+    await tester.tap(menu('A.pdf'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unpin'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(row('B.pdf')).dy, lessThan(tester.getTopLeft(row('A.pdf')).dy));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('recent card toggles only from its arrow and never enables selection', (tester) async {
