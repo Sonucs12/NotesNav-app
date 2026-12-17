@@ -117,6 +117,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   }
 
   void _startCountdown() {
+    if (_finished) return;
     _timer?.cancel();
     _timer = null;
     _tick();
@@ -128,6 +129,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_finished) return;
     if (state != AppLifecycleState.resumed) {
       _timer?.cancel();
       _timer = null;
@@ -162,9 +164,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     final verified = await widget.service.checkVerified(widget.session);
     if (!mounted || _finished) return;
     if (verified) {
-      _finished = true;
-      _timer?.cancel();
-      widget.onVerified();
+      _complete(widget.onVerified);
     } else if (manual) {
       showMessage(context, 'Your email is not verified yet. Open the link in your inbox first.');
     }
@@ -173,10 +173,21 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
   Future<void> _cancel() => _run(() async {
     await widget.service.cancelVerification(widget.session);
     if (!mounted) return;
-    _finished = true;
-    _timer?.cancel();
-    widget.onCancelled();
+    _complete(widget.onCancelled);
   });
+
+  void _complete(VoidCallback callback) {
+    if (!mounted || _finished) return;
+    _timer?.cancel();
+    _timer = null;
+    // Stop the indeterminate progress indicator before notifying the parent.
+    // A route may remain mounted during its exit transition.
+    setState(() {
+      _finished = true;
+      _busy = false;
+    });
+    callback();
+  }
 
   @override
   void dispose() {
@@ -192,7 +203,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && !_busy) unawaited(_cancel());
+        if (!didPop && !_busy && !_finished) unawaited(_cancel());
       },
       child: Scaffold(
         appBar: AppBar(title: const Text('Verify your email'), automaticallyImplyLeading: false),
@@ -210,7 +221,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
                 Text(widget.session.email, textAlign: TextAlign.center,
                   style: theme.textTheme.titleMedium),
                 FilledButton(
-                  onPressed: _busy ? null : () => _run(() => _checkEmail(manual: true)),
+                  onPressed: _busy || _finished ? null : () => _run(() => _checkEmail(manual: true)),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
                   child: _busy ? const SizedBox.square(dimension: 20,
                     child: CircularProgressIndicator(strokeWidth: 2))
@@ -219,14 +230,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
                 ValueListenableBuilder<int>(valueListenable: _seconds,
                   builder: (context, seconds, child) => Column(
                     children: [
-                      TextButton(onPressed: _busy || seconds > 0 ? null : () => _run(_sendEmail),
+                      TextButton(onPressed: _busy || _finished || seconds > 0 ? null : () => _run(_sendEmail),
                         child: const Text('Resend verification email')),
                       if (seconds > 0)
                         Text('Resend available in $seconds seconds',
                           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                     ],
                   )),
-                TextButton(onPressed: _busy ? null : _cancel,
+                TextButton(onPressed: _busy || _finished ? null : _cancel,
                   child: const Text('Sign out')),
               ],
             ),

@@ -70,6 +70,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(completed, isTrue);
     expect(service.checks, 2);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, "I've verified my email")).onPressed, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets('existing pending account checks once without automatically resending', (tester) async {
@@ -86,5 +88,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.cancels, 1);
     expect(cancelled, isTrue);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'Sign out')).onPressed, isNull);
   });
 }
