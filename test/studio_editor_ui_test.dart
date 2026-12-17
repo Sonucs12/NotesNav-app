@@ -6,8 +6,32 @@ import 'package:notesnav_app/features/pdf_studio/screens/json_editor_screen.dart
 import 'package:notesnav_app/features/pdf_studio/widgets/studio_figure_assets.dart';
 import 'package:notesnav_app/features/pdf_studio/widgets/studio_json_panel.dart';
 import 'package:notesnav_app/ui/widgets/app_form_field.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_generation_card.dart';
+import 'package:notesnav_app/features/pdf_studio/services/pdf_engine_bridge.dart';
 
 void main() {
+  test('ready label counts document blocks and figures', () {
+    expect(studioReadyLabel('{"sections":[{"blocks":[{"type":"image"},{"type":"table"}]}]}'),
+      'Ready: 1 sections, 2 blocks, 1 tables, 1 images');
+  });
+
+  testWidgets('generation footer truncates long progress and shows percentage on narrow screens', (tester) async {
+    final progress = ValueNotifier<EngineProgress?>((step: 'Preparing a very long figure name that must not push the percentage out of the card', fraction: .24));
+    addTearDown(progress.dispose);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StudioGenerationCard(
+      output: null, stale: false, busy: true, generating: true, progress: progress,
+      hasJson: true, valid: true, invalid: false, onGenerate: () {},
+    ))));
+    expect(find.text('24%'), findsOneWidget);
+    expect(tester.widget<Text>(find.textContaining('Preparing a very long')).overflow, TextOverflow.ellipsis);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('figure detection resolves filenames, inline images and question figure aliases', () {
     final raw = jsonEncode({'sections': [
       {'heading': 'Data Warehouse', 'blocks': [

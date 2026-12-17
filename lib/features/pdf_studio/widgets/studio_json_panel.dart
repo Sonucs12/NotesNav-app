@@ -18,7 +18,9 @@ class StudioJsonPanel extends StatefulWidget {
   State<StudioJsonPanel> createState() => _StudioJsonPanelState();
 }
 
-class _StudioJsonPanelState extends State<StudioJsonPanel> {
+class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   late final _controller = TextEditingController(text: widget.value);
   String? _undo;
   late bool _empty = widget.value.trim().isEmpty;
@@ -63,12 +65,14 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> {
 
   Widget _tool(String title, IconData icon, VoidCallback action) => IconButton(
     tooltip: title, onPressed: widget.busy ? null : action,
-    visualDensity: VisualDensity.compact,
+    constraints: const BoxConstraints.tightFor(width: 38, height: 44),
+    padding: EdgeInsets.zero, visualDensity: VisualDensity.compact,
     icon: Icon(icon, size: 20),
   );
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return DecoratedBox(
@@ -105,15 +109,14 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> {
                 const SizedBox(width: 6),
                 Text('JSON', style: text.titleSmall),
                 Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal,
-                  reverse: true, child: Row(children: [
+                  child: Row(children: [
                     _tool('Paste JSON', Icons.content_paste, widget.onPaste),
                     _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
                     _tool('Format JSON', Icons.format_align_left, _format),
-                    _tool('Edit blocks', Icons.account_tree_outlined, widget.onBlocks),
-                    _tool('Full-screen editor', Icons.open_in_full, widget.onExpand),
-                    _tool('Copy AI prompt', Icons.auto_awesome, widget.onPrompt),
-                    if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
+                    _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
                     _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
+                    if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
+                    _tool('Full-screen editor', Icons.open_in_full, widget.onExpand),
                   ]))),
               ]),
             )),
@@ -128,7 +131,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> {
                 hintText: 'Paste NotesNav JSON',
                 border: InputBorder.none, enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.all(12),
+                contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               ),
             )),
           ],

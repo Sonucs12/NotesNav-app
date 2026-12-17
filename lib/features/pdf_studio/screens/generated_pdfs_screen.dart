@@ -3,6 +3,8 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
+import '../../../ui/widgets/app_bottom_sheet.dart';
+import '../../../ui/widgets/list_row_style.dart';
 import '../models/studio_models.dart';
 import '../services/studio_storage.dart';
 import '../services/studio_files.dart';
@@ -27,6 +29,27 @@ Future<void> shareStudioPdf(BuildContext context, StudioPdf pdf) async {
 Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf) => Navigator.of(context).push<void>(
   MaterialPageRoute(builder: (_) => StudioPreviewScreen(pdf: pdf)),
 );
+
+Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
+    showAppBottomSheet<void>(context: context, builder: (ctx) {
+      final theme = Theme.of(ctx);
+      final date = DateTime.fromMillisecondsSinceEpoch(pdf.createdAt).toLocal();
+      final localizations = MaterialLocalizations.of(ctx);
+      final fields = <(String, String)>[
+        ('File name', pdf.fileName), ('Document type', pdf.mode.label),
+        ('Size', formatFileSize(pdf.size)), ('Pages', '${pdf.pages}'),
+        ('Created', '${localizations.formatMediumDate(date)} · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}'),
+      ];
+      return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
+          const SheetHeading(title: 'PDF information', icon: Icons.info_outline),
+          for (final field in fields) Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+            SizedBox(width: 100, child: Text(field.$1, style: theme.textTheme.bodySmall)),
+            Expanded(child: Text(field.$2, style: materialListTitleStyle(ctx))),
+          ]),
+        ]),
+      ));
+    });
 
 class StudioPreviewScreen extends StatelessWidget {
   const StudioPreviewScreen({super.key, required this.pdf});
@@ -113,7 +136,9 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
                   if (action == 'download') await exportStudioPdf(context, pdf);
                   if (action == 'share') await shareStudioPdf(context, pdf);
                   if (action == 'delete') await _remove([pdf]);
+                  if (action == 'info') await showStudioPdfInfo(context, pdf);
                 }, itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'info', child: Text('PDF information')),
                   PopupMenuItem(value: 'edit', child: Text('Insert JSON into editor')),
                   PopupMenuItem(value: 'download', child: Text('Download')),
                   PopupMenuItem(value: 'share', child: Text('Share')),

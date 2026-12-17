@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -46,7 +47,24 @@ class PdfEngineBridge {
         'images': op == 'generate' || op == 'autoPlace' ? Map.of(draft.images) : <String, String>{},
         'supportPath': op == 'generate' ? draft.supportPath : null, 'requestPath': request.path,
       };
-      await compute(_writeRequest, payload);
+      // Auto-placement needs filenames only, not base64 image bytes.
+      // The web engine preloads and caches decoded assets before its PDF worker.
+      if (op == 'generate') {
+        progress.value = (step: 'Preparing document...', fraction: .02);
+        final port = ReceivePort();
+        final subscription = port.listen((message) {
+          if (!_disposed && message is String) progress.value = (step: message, fraction: .05);
+        });
+        try {
+          payload['progressPort'] = port.sendPort;
+          await compute(_writeRequest, payload);
+        } finally {
+          await subscription.cancel();
+          port.close();
+        }
+      } else {
+        await compute(_writeRequest, payload);
+      }
       if (_disposed) throw StateError('PDF Studio closed.');
       final raw = await _channel.invokeMethod<String>('run', request.path);
       if (raw == null) throw StateError('PDF engine returned no result.');
@@ -73,6 +91,8 @@ class PdfEngineBridge {
 
 Future<void> _writeRequest(Map<String, dynamic> payload) async {
   final paths = Map<String, String>.from(payload.remove('images') as Map);
+  final progress = payload.remove('progressPort') as SendPort?;
+  final autoPlace = payload['op'] == 'autoPlace';
   final options = Map<String, dynamic>.from(payload['options'] as Map)..remove('compress');
   var total = 0;
   Future<String> encodeImage(String path) async {
@@ -87,8 +107,13 @@ Future<void> _writeRequest(Map<String, dynamic> payload) async {
     return 'data:$type;base64,${base64Encode(await file.readAsBytes())}';
   }
   final images = <String, String>{};
+  var prepared = 0;
   for (final entry in paths.entries) {
-    if (await File(entry.value).exists()) images[entry.key] = await encodeImage(entry.value);
+    if (await File(entry.value).exists()) {
+      images[entry.key] = autoPlace ? '1' : await encodeImage(entry.value);
+    }
+    prepared++;
+    progress?.send('Reading figure files ($prepared/${paths.length})...');
   }
   options['imageFiles'] = images;
   final support = payload.remove('supportPath') as String?;

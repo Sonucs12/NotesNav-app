@@ -8,14 +8,13 @@ import '../../../ui/widgets/app_bottom_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/app_action_row.dart';
 import '../../../ui/widgets/app_select.dart';
 import '../../../ui/widgets/app_form_field.dart';
 import '../../../ui/widgets/section_card.dart';
 import '../../../ui/widgets/app_segmented_tabs.dart';
-import '../widgets/studio_figure_assets.dart';
+import '../widgets/studio_generation_card.dart';
 import '../widgets/studio_json_panel.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
@@ -48,8 +47,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   int _validationEpoch = 0;
   bool _childOpen = false;
 
-  String get _snapshot => jsonEncode(_draft.toJson());
-  bool get _stale => _output != null && (_outputSnapshot == null || _outputSnapshot != _snapshot);
+  bool get _stale => _output != null && _outputSnapshot == null;
 
   @override
   void initState() { super.initState(); unawaited(_load()); }
@@ -78,7 +76,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     });
   }
 
-  void _changed({bool validate = true}) {
+  void _changed({bool validate = true, bool invalidateOutput = true}) {
+    if (invalidateOutput) _outputSnapshot = null;
     _persist();
     if (validate) _scheduleValidation();
     if (mounted) setState(() { if (validate) _validation = null; _error = null; });
@@ -120,6 +119,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   void _replaceJson(String json) {
     _jsonRefreshTimer?.cancel();
+    if (_draft.json == json) return;
     _draft.json = json;
     _changed();
   }
@@ -214,13 +214,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
   }
 
-  Future<void> _images() async {
-    _validationTimer?.cancel();
-    _childOpen = true;
-    try {
-      await Navigator.push<void>(context, MaterialPageRoute(builder: (_) => StudioImagesScreen(
-        draft: _draft, mode: _mode, storage: _storage, engine: _engine, onChanged: _persist)));
-    } finally { _childOpen = false; if (mounted) _changed(); }
+  void _imageBusy(bool busy) {
+    if (!mounted) return;
+    if (busy) _validationTimer?.cancel();
+    _childOpen = busy;
+    setState(() => _busy = busy);
+    if (!busy) _scheduleValidation();
   }
 
   Future<void> _saved() async {
@@ -231,8 +230,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         builder: (_) => GeneratedPdfsScreen(storage: _storage)));
       if (mounted && item != null) {
         setState(() { _mode = item.mode; _drafts[_mode] = StudioDraft.fromJson(item.draft.toJson());
-          _formRevision++; _output = item; _outputSnapshot = _snapshot; });
-        _changed();
+          _formRevision++; _output = item; _outputSnapshot = item.id; });
+        _changed(invalidateOutput: false);
       }
     } finally { _childOpen = false; if (mounted) _scheduleValidation(); }
   }
@@ -240,7 +239,6 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Future<void> _generate() => _run(() async {
     final mode = _mode;
     final draft = StudioDraft.fromJson(_draft.toJson());
-    final snapshot = jsonEncode(draft.toJson());
     final result = await _engine.run(mode, draft, 'generate');
     try {
       final data = result.data;
@@ -257,8 +255,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         fileName: data['fileName']?.toString() ?? 'NotesNav.pdf',
         pages: (data['pages'] as num?)?.toInt() ?? 0);
       if (!mounted) return;
-      setState(() { _output = pdf; _outputSnapshot = snapshot; });
-      await previewStudioPdf(context, pdf);
+      setState(() { _output = pdf; _outputSnapshot = pdf.id; });
     } finally { await result.directory.delete(recursive: true); }
   }, generate: true);
 
@@ -282,16 +279,14 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     title: title, icon: icon, trailing: trailing, children: children,
   );
 
-  String? _figureJson;
-  StudioMode? _figureMode;
-  List<StudioFigure> _cachedFigures = const [];
-  List<StudioFigure> get _figures {
-    if (_figureJson != _draft.json || _figureMode != _mode) {
-      _figureJson = _draft.json;
-      _figureMode = _mode;
-      _cachedFigures = detectStudioFigures(_draft.json, _mode);
+  String? _statsJson;
+  String _readyLabelCache = 'Ready: JSON validated';
+  String get _readyLabel {
+    if (_statsJson != _draft.json) {
+      _statsJson = _draft.json;
+      _readyLabelCache = studioReadyLabel(_draft.json);
     }
-    return _cachedFigures;
+    return _readyLabelCache;
   }
 
   Widget _issues() {
@@ -302,10 +297,18 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (data == null && _error == null) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_error != null) ListTile(leading: Icon(Icons.error_outline, color: colors.error), title: Text(_error!)),
-      if (data != null) ListTile(contentPadding: EdgeInsets.zero,
-        leading: Icon(data['ok'] == true ? Icons.check_circle_outline : Icons.error_outline,
-          color: data['ok'] == true ? Colors.green : colors.error),
-        title: Text(data['ok'] == true ? 'JSON validated' : 'Fix JSON errors')),
+      if (data != null) Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
+          color: (data['ok'] == true ? const Color(0xFF10B981) : colors.error).withValues(alpha: .09),
+          border: Border.all(color: (data['ok'] == true ? const Color(0xFF10B981) : colors.error).withValues(alpha: .4))),
+        child: Row(spacing: 8, children: [
+          Icon(data['ok'] == true ? Icons.check_circle_outline : Icons.error_outline,
+            size: 20, color: data['ok'] == true ? const Color(0xFF10B981) : colors.error),
+          Expanded(child: Text(data['ok'] == true ? _readyLabel : 'Fix JSON errors',
+            style: Theme.of(context).textTheme.bodySmall)),
+        ]),
+      ),
       if (errors.isNotEmpty) ExpansionTile(initiallyExpanded: true,
         title: Text('${errors.length} errors'), children: [
           for (final error in errors.take(100)) ListTile(dense: true, title: Text(error)),
@@ -362,72 +365,39 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               onTap: _busy ? null : () => _prompt(launch: 'https://claude.ai')),
           ]),
           const SizedBox(height: 12),
-          _section('JSON editor', [
-            StudioJsonPanel(
-              key: ValueKey(_mode),
-              value: _draft.json,
-              busy: _busy,
-              onChanged: _jsonTyped,
-              onPaste: _paste,
-              onImport: _import,
-              onSample: _sample,
-              onPrompt: () => _prompt(),
-              onBlocks: () => _editor(blocks: true),
-              onExpand: _editor,
-            ),
-            Align(alignment: Alignment.centerRight, child: TextButton.icon(
-              onPressed: _busy || _draft.json.trim().isEmpty ? null : () => _validate(++_validationEpoch),
-              icon: const Icon(Icons.fact_check_outlined), label: const Text('Validate'),
-            )),
-            _issues(),
-          ], icon: Icons.data_object),
-          const SizedBox(height: 12),
-          SectionCard(icon: Icons.image_outlined, title: 'Figures & diagrams',
-            trailing: IconButton(tooltip: 'Manage images', onPressed: _busy ? null : _images,
-              icon: const Icon(Icons.chevron_right)),
-            children: [
-              Text(_figures.isEmpty ? '${_draft.images.length} uploaded images'
-                : '${_figures.where((f) => resolveStudioFigure(f.source, _draft.images) != null).length}/${_figures.length} attached',
-                style: Theme.of(context).textTheme.bodySmall),
-              if (_figures.isNotEmpty) Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final f in _figures.take(6))
-                  StudioFigureThumbnail(source: resolveStudioFigure(f.source, _draft.images),
-                    title: f.caption, size: 40),
-              ]),
-              OutlinedButton.icon(onPressed: _busy ? null : _images,
-                icon: const Icon(Icons.image_search_outlined), label: const Text('Manage figures')),
-            ],
+          StudioJsonPanel(
+            key: ValueKey(_mode),
+            value: _draft.json,
+            busy: _busy,
+            onChanged: _jsonTyped,
+            onPaste: _paste,
+            onImport: _import,
+            onSample: _sample,
+            onPrompt: () => _prompt(),
+            onBlocks: () => _editor(blocks: true),
+            onExpand: _editor,
           ),
-          if (output != null) ...[
-            const SizedBox(height: 12),
-            Card(margin: EdgeInsets.zero, child: ListTile(
-              leading: const Icon(Icons.picture_as_pdf_outlined), title: Text(output.fileName),
-              subtitle: Text(_stale ? 'Content changed · Regenerate' : '${output.pages} pages · ${formatFileSize(output.size)}'),
-              onTap: _busy ? null : () => previewStudioPdf(context, output),
-              trailing: IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined),
-                onPressed: _busy ? null : () => shareStudioPdf(context, output)))),
-          ],
+          const SizedBox(height: 8),
+          _issues(),
+          const SizedBox(height: 12),
+          StudioImagesScreen(
+            key: ValueKey((_mode, _formRevision)),
+            embedded: true, enabled: !_busy,
+            draft: _draft, mode: _mode, storage: _storage, engine: _engine,
+            onBusyChanged: _imageBusy,
+            onChanged: () => _changed(),
+          ),
           const SizedBox(height: 16),
         ]),
-      bottomNavigationBar: _loading ? null : SafeArea(child: Padding(padding: const EdgeInsets.all(12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (_generating) ValueListenableBuilder<EngineProgress?>(valueListenable: _engine.progress,
-            builder: (context, progress, _) => Padding(padding: const EdgeInsets.only(bottom: 8),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(progress == null ? 'Preparing PDF…' : '${progress.step} · ${(progress.fraction * 100).round()}%'),
-                const SizedBox(height: 6), LinearProgressIndicator(value: progress?.fraction),
-              ]))),
-          if (_busy && !_generating) const LinearProgressIndicator(),
-          Row(children: [
-            if (output != null && !_stale) ...[
-              Expanded(child: OutlinedButton(onPressed: _busy ? null : () => previewStudioPdf(context, output), child: const Text('Preview'))),
-              const SizedBox(width: 8),
-              Expanded(child: FilledButton.icon(onPressed: _busy ? null : () => exportStudioPdf(context, output),
-                icon: const Icon(Icons.download), label: const Text('Download'))),
-            ] else Expanded(child: FilledButton.icon(onPressed: _busy || _draft.json.trim().isEmpty ? null : _generate,
-              icon: const Icon(Icons.picture_as_pdf_outlined), label: Text(output == null ? 'Generate PDF' : 'Regenerate PDF'))),
-          ]),
-        ]))),
+      bottomNavigationBar: _loading ? null : SafeArea(
+        child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
+          output: output, stale: _stale, busy: _busy, generating: _generating,
+          progress: _engine.progress,
+          hasJson: _draft.json.trim().isNotEmpty, valid: _validation?['ok'] == true,
+          invalid: _validation?['ok'] == false,
+          onGenerate: _generate,
+        )),
+      ),
     );
   }
 }

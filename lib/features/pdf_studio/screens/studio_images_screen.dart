@@ -6,9 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../ui/widgets/messages.dart';
-import '../../../ui/widgets/section_card.dart';
 import '../../../ui/widgets/list_row_style.dart';
-import '../../../ui/widgets/app_select.dart';
 import '../widgets/studio_figure_assets.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
@@ -17,28 +15,39 @@ import '../services/studio_files.dart';
 
 class StudioImagesScreen extends StatefulWidget {
   const StudioImagesScreen({super.key, required this.draft, required this.mode,
-    required this.storage, required this.engine, required this.onChanged});
+    required this.storage, required this.engine, required this.onChanged,
+    this.embedded = false, this.enabled = true, this.onBusyChanged});
   final StudioDraft draft;
   final StudioMode mode;
   final StudioStorage storage;
   final PdfEngineBridge engine;
   final VoidCallback onChanged;
+  final bool embedded, enabled;
+  final ValueChanged<bool>? onBusyChanged;
   @override
   State<StudioImagesScreen> createState() => _StudioImagesScreenState();
 }
 
-class _StudioImagesScreenState extends State<StudioImagesScreen> {
+class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  bool get _disabled => _busy || !widget.enabled;
   bool _busy = false;
   String? _undoJson;
-  final _originals = <String, dynamic>{};
   StudioDraft get draft => widget.draft;
 
   Future<void> _perform(Future<void> Function() action) async {
-    if (_busy) return;
+    if (_disabled) return;
     setState(() => _busy = true);
+    widget.onBusyChanged?.call(true);
     try { await action(); }
     catch (e) { if (mounted) showError(context, e, fallback: 'Could not update figures.'); }
-    finally { if (mounted) setState(() => _busy = false); }
+    finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        widget.onBusyChanged?.call(false);
+      }
+    }
   }
 
   void _changed() {
@@ -112,13 +121,12 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
   }
   List<Map<String, dynamic>> _placed = const [];
 
-  void _attach(StudioFigure figure, dynamic source, {bool undo = false}) {
+  void _attach(StudioFigure figure, dynamic source) {
     final root = jsonDecode(draft.json);
     dynamic node = root;
     for (final key in figure.path) { node = node[key]; }
     if (node is! Map) return;
     _undoJson = draft.json;
-    if (!undo) _originals.putIfAbsent(figure.key, () => node[figure.field]);
     if (source == null) { node.remove(figure.field); }
     else { node[figure.field] = source; }
     draft.json = const JsonEncoder.withIndent('  ').convert(root);
@@ -131,7 +139,6 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
       if (data['json'] is String) {
         _undoJson = draft.json;
         draft.json = data['json'] as String;
-        _originals.clear();
         _placed = (data['placed'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
         _changed();
         if (mounted) showMessage(context, 'Matched ${(data['placed'] as List? ?? []).length} figures.');
@@ -144,20 +151,12 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
   Widget _thumbnail(String? source, String title) =>
     StudioFigureThumbnail(source: source, title: title);
 
-  Future<void> _choose(StudioFigure figure) async {
-    final name = await showAppSelectSheet<String>(context: context, title: 'Choose uploaded image',
-      options: [for (final item in draft.images.keys) SelectOption(value: item, label: item)],
-      selected: figure.source is String ? figure.source as String : null);
-    if (name != null && mounted) { _attach(figure, name); _changed(); }
-  }
-
-  Widget _figureRow(StudioFigure figure) {
+  Widget _figureRow(StudioFigure figure, String? source) {
     final theme = Theme.of(context);
-    final source = resolveStudioFigure(figure.source, draft.images);
     final attached = source != null;
     final status = attached ? const Color(0xFF10B981) : theme.colorScheme.onSurfaceVariant;
-    return Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      child: Row(spacing: 8, children: [
+    return Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(spacing: 6, children: [
         _thumbnail(source, figure.caption),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
           Row(spacing: 5, children: [
@@ -170,88 +169,147 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> {
             TextSpan(text: attached ? '✓ Ready' : 'Missing', style: TextStyle(color: status)),
           ]), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
         ])),
-        IconButton(tooltip: 'Paste image', onPressed: _busy ? null : () => _paste(figure: figure),
-          visualDensity: VisualDensity.compact, icon: const Icon(Icons.content_paste, size: 20)),
-        IconButton(tooltip: attached ? 'Replace' : 'Browse', onPressed: _busy ? null : () => _pick(figure: figure),
-          visualDensity: VisualDensity.compact, icon: const Icon(Icons.upload_outlined, size: 20)),
-        PopupMenuButton<String>(tooltip: 'More figure actions', enabled: !_busy,
-          onSelected: (action) async {
-            if (action == 'undo') {
-              _attach(figure, _originals.remove(figure.key), undo: true); _changed();
-            } else if (action == 'choose') { await _choose(figure); }
-          }, itemBuilder: (_) => [
-            if (draft.images.isNotEmpty) const PopupMenuItem(value: 'choose', child: Text('Choose uploaded image')),
-            if (_originals.containsKey(figure.key)) const PopupMenuItem(value: 'undo', child: Text('Restore original source')),
-          ], icon: const Icon(Icons.more_vert, size: 18)),
+        _action('Paste image', Icons.content_paste, () => _paste(figure: figure)),
+        _action(attached ? 'Replace' : 'Browse', Icons.upload_outlined, () => _pick(figure: figure)),
       ]));
+  }
+
+  Widget _action(String label, IconData icon, VoidCallback action) => IconButton(
+    tooltip: label, onPressed: _disabled ? null : action,
+    constraints: const BoxConstraints.tightFor(width: 36, height: 42),
+    padding: EdgeInsets.zero, visualDensity: VisualDensity.compact,
+    icon: Icon(icon, size: 20),
+  );
+
+  Map<String, String> _resolvedImages = const {};
+  List<StudioFigure>? _resolvedFigures;
+  List<String?> _sources = const [];
+  void _resolve(List<StudioFigure> figures) {
+    if (identical(_resolvedFigures, figures) &&
+        _resolvedImages.length == draft.images.length &&
+        _resolvedImages.entries.every((e) => draft.images[e.key] == e.value)) return;
+    _resolvedFigures = figures;
+    _resolvedImages = Map.of(draft.images);
+    _sources = [for (final figure in figures) resolveStudioFigure(figure.source, _resolvedImages)];
+  }
+
+  void _undo() {
+    if (_undoJson == null || _disabled) return;
+    draft.json = _undoJson!;
+    _undoJson = null;
+    _placed = const [];
+    _changed();
   }
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final figures = _figures();
-    final attached = figures.where((f) => resolveStudioFigure(f.source, draft.images) != null).length;
-    return Scaffold(appBar: AppBar(title: const Text('Figures & diagrams'), actions: [
-      IconButton(tooltip: 'Undo JSON change', icon: const Icon(Icons.undo), onPressed: _undoJson == null || _busy ? null : () {
-        draft.json = _undoJson!; _undoJson = null; _originals.clear(); _placed = const []; _changed();
-      }),
-    ]), body: ListView(padding: const EdgeInsets.all(12), children: [
-      if (_busy) const LinearProgressIndicator(),
-      SectionCard(icon: Icons.image_outlined, title: 'Figure & diagram images', children: [
-        Wrap(spacing: 8, runSpacing: 6, children: [
-          FilledButton.icon(onPressed: _busy ? null : () => _pick(), icon: const Icon(Icons.upload_file),
-            label: Text(draft.images.isEmpty ? 'Upload images' : 'Add more')),
-          OutlinedButton.icon(onPressed: _busy ? null : () => _paste(), icon: const Icon(Icons.content_paste),
-            label: const Text('Paste')),
-        ]),
-        if (figures.isNotEmpty) ...[
-          Row(children: [
-            Expanded(child: Text('Figure Placeholders (${figures.length})', style: Theme.of(context).textTheme.titleSmall)),
-            Text('$attached/${figures.length} attached', style: Theme.of(context).textTheme.bodySmall),
-          ]),
-          SizedBox(height: (figures.length * 66.0).clamp(66.0, 400.0).toDouble(),
-            child: ListView.separated(primary: false, itemCount: figures.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (_, index) => _figureRow(figures[index]))),
-        ] else const Text('No figure placeholders found. Import notes JSON first.'),
-        if (draft.images.isNotEmpty) ExpansionTile(
-          tilePadding: EdgeInsets.zero, title: Text('Uploaded images (${draft.images.length})'),
-          children: [
-            for (final entry in draft.images.entries)
-              ListTile(contentPadding: EdgeInsets.zero, leading: _thumbnail(entry.value, entry.key),
-                title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
-                trailing: IconButton(tooltip: 'Remove attachment', onPressed: _busy ? null : () {
-                  draft.images.remove(entry.key); _changed();
-                }, icon: const Icon(Icons.close))),
-          ]),
-      ]),
-      if (widget.mode != StudioMode.pyq) ...[
-        const SizedBox(height: 12),
-        SectionCard(icon: Icons.favorite_border, title: 'Support page image', children: [
-          Row(spacing: 8, children: [
-            _thumbnail(draft.supportPath, 'Support page'),
-            Expanded(child: Text(draft.supportPath == null ? 'Optional' : 'Image attached', style: materialListTitleStyle(context))),
-            IconButton(tooltip: 'Paste support image', onPressed: _busy ? null : () => _paste(support: true),
-              icon: const Icon(Icons.content_paste)),
-            IconButton(tooltip: draft.supportPath == null ? 'Add support page' : 'Change support page',
-              onPressed: _busy ? null : () => _pick(support: true), icon: const Icon(Icons.upload_outlined)),
-            if (draft.supportPath != null) IconButton(tooltip: 'Remove support page', onPressed: _busy ? null : () {
-              draft.supportPath = null; _changed();
-            }, icon: const Icon(Icons.close)),
-          ]),
-        ]),
-        const SizedBox(height: 12),
-        SectionCard(icon: Icons.auto_awesome_outlined, title: 'Auto-place figures', children: [
-          if (_placed.isNotEmpty) ...[
-            Text('${_placed.length} figures matched', style: Theme.of(context).textTheme.bodySmall),
-            for (final item in _placed) ListTile(contentPadding: EdgeInsets.zero,
-              leading: _thumbnail(resolveStudioFigure(item['filename'], draft.images), item['filename'].toString()),
-              title: Text(item['filename'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
-              subtitle: Text(item['sectionHeading']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+    _resolve(figures);
+    final attached = _sources.where((source) => source != null).length;
+    final panel = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 8), child: Row(spacing: 8, children: [
+        Icon(Icons.image_outlined, size: 20, color: colors.primary),
+        Expanded(child: Text('Figures & Diagrams', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+        if (_undoJson != null) _action('Undo JSON change', Icons.undo, _undo),
+      ])),
+      Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.outlineVariant)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 8, children: [
+            const Icon(Icons.image_outlined, size: 24),
+            Expanded(child: Text('Figure & Diagram Images', maxLines: 1,
+              overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context))),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9),
+                minimumSize: const Size(0, 36)),
+              onPressed: _disabled ? null : () => _pick(),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                const Icon(Icons.upload_outlined, size: 18),
+                Text(draft.images.isEmpty ? 'Upload images' : 'Add more', style: theme.textTheme.labelMedium),
+              ]),
+            ),
+          ])),
+          if (_busy) const LinearProgressIndicator(),
+          if (figures.isNotEmpty) ...[
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 6, children: [
+              Icon(Icons.image_outlined, size: 16, color: colors.primary),
+              Expanded(child: Text('Figure Placeholders (${figures.length})', maxLines: 1,
+                overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge)),
+              Text('$attached/${figures.length} attached', style: theme.textTheme.bodySmall),
+            ])),
+            const Divider(height: 1),
+            SizedBox(height: (figures.length * 62.0).clamp(62.0, 320.0).toDouble(),
+              child: ListView.separated(
+                key: const PageStorageKey('studio-figure-list'), primary: false,
+                padding: EdgeInsets.zero, itemCount: figures.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                itemBuilder: (_, index) => RepaintBoundary(
+                  key: ValueKey(figures[index].key),
+                  child: _figureRow(figures[index], _sources[index])),
+              )),
+          ] else const Padding(padding: EdgeInsets.all(12),
+            child: Text('No figure placeholders found. Import notes JSON first.')),
+          if (draft.images.isNotEmpty) ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+            title: Text('Uploaded images (${draft.images.length})', style: theme.textTheme.labelLarge),
+            children: [
+              for (final entry in draft.images.entries)
+                ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  leading: _thumbnail(entry.value, entry.key),
+                  title: Text(entry.key, maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
+                  trailing: _action('Remove attachment', Icons.close, () {
+                    draft.images.remove(entry.key); _changed();
+                  })),
+            ]),
+          if (widget.mode != StudioMode.pyq) ...[
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: Row(spacing: 8, children: [
+              if (draft.supportPath != null) _thumbnail(draft.supportPath, 'Support page')
+              else const Icon(Icons.favorite_border, size: 24),
+              Expanded(child: Text('Support Page Image', maxLines: 1,
+                overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context))),
+              if (draft.supportPath != null) _action('Remove support page', Icons.close, () {
+                draft.supportPath = null; _changed();
+              }),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 9),
+                  minimumSize: const Size(0, 36)),
+                onPressed: _disabled ? null : () => _pick(support: true),
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+                  const Icon(Icons.upload_outlined, size: 18),
+                  Text(draft.supportPath == null ? 'Add support page' : 'Change', style: theme.textTheme.labelMedium),
+                ]),
+              ),
+            ])),
+            if (draft.images.isNotEmpty) ...[
+              const Divider(height: 1),
+              Padding(padding: const EdgeInsets.all(10), child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(spacing: 8, children: [
+                    Expanded(child: Text('Auto-place figures', style: materialListTitleStyle(context))),
+                    TextButton(onPressed: _disabled ? null : _autoPlace, child: const Text('Sync into JSON')),
+                  ]),
+                  for (final item in _placed) ListTile(contentPadding: EdgeInsets.zero,
+                    leading: _thumbnail(resolveStudioFigure(item['filename'], draft.images), item['filename'].toString()),
+                    title: Text(item['filename'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
+                    subtitle: Text(item['sectionHeading']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+              )),
+            ],
           ],
-          OutlinedButton.icon(onPressed: _busy || draft.images.isEmpty ? null : _autoPlace,
-            icon: const Icon(Icons.auto_awesome), label: const Text('Sync into JSON')),
         ]),
-      ],
-    ]));
+      ),
+    ]);
+    return widget.embedded ? panel : Scaffold(
+      appBar: AppBar(title: const Text('Figures & diagrams')),
+      body: ListView(padding: const EdgeInsets.all(12), children: [panel]),
+    );
   }
 }
