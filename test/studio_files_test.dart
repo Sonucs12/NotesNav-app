@@ -38,6 +38,15 @@ void main() {
     expect(await StudioFiles.exportPdf('/private/test.pdf', 'test.pdf'), isFalse);
   });
 
+  test('multi-share sends selected local PDF paths', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'sharePdfs');
+      expect(call.arguments, {'paths': ['/private/a.pdf', '/private/b.pdf']});
+      return null;
+    });
+    await StudioFiles.sharePdfs(['/private/a.pdf', '/private/b.pdf']);
+  });
+
   test('share passes only the generated file path', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'sharePdf');

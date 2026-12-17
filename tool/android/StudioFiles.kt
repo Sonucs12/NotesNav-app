@@ -121,7 +121,12 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                         }
                         launch(Request(EXPORT, result, pdf = file), intent)
                     }
-                    "sharePdf" -> share(generatedPdf(call.argument<String>("path")), result)
+                    "sharePdf" -> share(listOf(generatedPdf(call.argument<String>("path"))), result)
+                    "sharePdfs" -> {
+                        val paths = call.argument<List<String>>("paths") ?: emptyList()
+                        require(paths.isNotEmpty() && paths.size <= 30) { "Select up to 30 PDFs to share." }
+                        share(paths.distinct().map { generatedPdf(it) }, result)
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -288,30 +293,41 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
         return raw.substringAfterLast('/').substringAfterLast('\\').take(240)
     }
 
-    private fun share(pdf: File, result: MethodChannel.Result) {
+    private fun share(pdfs: List<File>, result: MethodChannel.Result) {
         Thread {
             try {
+                require(pdfs.sumOf { it.length() } <= 512L * MB) { "Selected PDFs exceed 512 MB." }
                 val dir = File(shared, UUID.randomUUID().toString())
                 check(dir.mkdirs()) { "Could not prepare share." }
-                val copy = File(dir, pdf.name)
                 try {
-                    pdf.inputStream().use { input -> copy.outputStream().use { out -> copyLimited(input, out, MAX_PDF) } }
-                    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.share", copy)
+                    val uris = ArrayList<Uri>()
+                    val names = mutableSetOf<String>()
+                    for (pdf in pdfs) {
+                        var name = pdf.name
+                        var index = 2
+                        while (!names.add(name)) { name = "${pdf.nameWithoutExtension} (${index++}).pdf" }
+                        val copy = File(dir, name)
+                        pdf.inputStream().use { input -> copy.outputStream().use { out -> copyLimited(input, out, MAX_PDF) } }
+                        uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.share", copy))
+                    }
                     val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
                     shared.listFiles()?.filter { it != dir && it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
                     activity.runOnUiThread {
                         try {
                             check(!disposed && !activity.isFinishing) { "Studio closed." }
-                            val intent = Intent(Intent.ACTION_SEND).apply {
+                            val intent = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
                                 type = "application/pdf"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                clipData = ClipData.newRawUri(pdf.name, uri)
+                                if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first())
+                                else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                                clipData = ClipData.newRawUri("PDF", uris.first()).apply {
+                                    for (uri in uris.drop(1)) addItem(ClipData.Item(uri))
+                                }
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            activity.startActivity(Intent.createChooser(intent, "Share PDF")
+                            activity.startActivity(Intent.createChooser(intent, "Share PDFs")
                                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                             result.success(null)
-                        } catch (e: Exception) { result.error("studio_files", e.message, null) }
+                        } catch (e: Exception) { dir.deleteRecursively(); result.error("studio_files", e.message, null) }
                     }
                 } catch (e: Exception) { dir.deleteRecursively(); throw e }
             } catch (e: Exception) { activity.runOnUiThread { result.error("studio_files", e.message, null) } }

@@ -110,6 +110,12 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
     }
   }
 
+  Future<void> _shareSelected(List<StudioPdf> pdfs) async {
+    if (pdfs.length == 1) { await shareStudioPdf(context, pdfs.single); return; }
+    try { await StudioFiles.sharePdfs(pdfs.map((e) => e.path).toList()); }
+    catch (e) { if (mounted) showError(context, e, fallback: 'Could not share selected PDFs.'); }
+  }
+
   Future<void> _options(StudioPdf pdf) async {
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) => ListView(
       primary: true, shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
@@ -181,7 +187,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
           color: Theme.of(context).colorScheme.surfaceContainer,
           child: SafeArea(top: false, child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             _SavedAction(icon: Icons.download_outlined, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
-            _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.length == 1 ? () => shareStudioPdf(context, selected.single) : null),
+            _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.isEmpty ? null : () => _shareSelected(selected)),
             _SavedAction(icon: Icons.delete_outline, title: 'Delete', onTap: selected.isEmpty ? null : () => _remove(selected)),
             _SavedAction(icon: Icons.more_vert, title: 'More', onTap: selected.length == 1 ? () => _options(selected.single) : null),
           ]))),

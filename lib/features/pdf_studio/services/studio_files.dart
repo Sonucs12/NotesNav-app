@@ -26,6 +26,9 @@ class StudioFiles {
   static Future<void> sharePdf(String path) =>
     channel.invokeMethod<void>('sharePdf', {'path': path});
 
+  static Future<void> sharePdfs(List<String> paths) =>
+    channel.invokeMethod<void>('sharePdfs', {'paths': paths});
+
   /// Temporary imports are removed once copied to the persistent draft.
   static Future<void> release(StudioPickedFile file) async {
     if (p.basename(p.dirname(p.dirname(file.path))) != 'studio_imports') return;
