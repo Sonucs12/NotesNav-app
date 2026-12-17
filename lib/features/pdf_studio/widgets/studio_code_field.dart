@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../ui/widgets/app_scrollbar.dart';
 
 /// Native multiline Flutter editor. One scrollable owns both the text viewport
 /// and the draggable scrollbar, without nesting an extra vertical scroll view.
@@ -19,9 +20,8 @@ class _StudioCodeFieldState extends State<StudioCodeField> {
   void dispose() { _scroll.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: Scrollbar(
-      controller: _scroll, thumbVisibility: true, interactive: true,
-      thickness: 5, radius: const Radius.circular(4),
+    child: AppScrollbar(
+      controller: _scroll,
       child: TextField(
         controller: widget.controller, scrollController: _scroll,
         readOnly: widget.readOnly, onChanged: widget.onChanged,

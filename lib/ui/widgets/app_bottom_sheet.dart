@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'list_row_style.dart';
 
 /// Content-sized modal, capped at the available screen height. Dragging at
 /// the top of the content moves the whole route, not a second sheet extent.
@@ -251,6 +252,27 @@ class SheetHeading extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Compact shared sheet action with a stable icon/text inset and touch target.
+class AppSheetActionRow extends StatelessWidget {
+  const AppSheetActionRow({super.key, required this.icon, required this.title,
+    required this.onTap, this.destructive = false});
+  final IconData icon;
+  final String title;
+  final VoidCallback? onTap;
+  final bool destructive;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+      minTileHeight: 44, minVerticalPadding: 2, visualDensity: VisualDensity.compact,
+      leading: Icon(icon, size: 21, color: destructive ? colors.error : colors.onSurfaceVariant),
+      title: Text(title, style: materialListTitleStyle(context)),
+      onTap: onTap,
     );
   }
 }

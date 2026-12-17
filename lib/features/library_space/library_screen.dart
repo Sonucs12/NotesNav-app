@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/utils/file_size.dart';
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
@@ -15,24 +16,31 @@ import '../../ui/widgets/app_form_field.dart';
 import '../../ui/widgets/list_row_style.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/note_tile.dart';
-import '../../ui/widgets/section_card.dart';
+import '../../ui/widgets/app_scrollbar.dart';
+import 'library_recent_files_card.dart';
 import '../../ui/widgets/ui_spacing.dart';
 import '../pdf_studio/services/studio_files.dart';
 import 'library_store.dart';
 
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.service, required this.offline});
+  const LibraryScreen({super.key, required this.service, required this.offline,
+    this.initialEntry, this.initialOptions = false, this.onEntriesChanged});
   final OfflinePdfService service;
   final OfflineScreen offline;
+  final String? initialEntry;
+  final bool initialOptions;
+  final ValueChanged<List<LibraryEntry>>? onEntriesChanged;
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
 }
 class _LibraryScreenState extends State<LibraryScreen> {
-  final _pages = PageController();
+  late final _pages = PageController(initialPage: _index);
   final _offlineKey = GlobalKey<OfflineScreenState>();
   final _spaceKey = GlobalKey<_LibrarySpaceState>();
-  int _index = 0;
+  late int _index = widget.initialEntry == null ? 0 : 1;
   bool _spaceCanBack = false;
+  int _selectionCount = 0, _selectionTotal = 0;
+  bool get _selecting => _index == 1 && _selectionCount > 0;
 
   void _back() {
     if (_index == 1 && _spaceKey.currentState?.backWithinSpace() == true) return;
@@ -50,9 +58,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
     child: Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: _back),
-        title: Text('Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        title: Text(_selecting ? '$_selectionCount/$_selectionTotal' : 'Library', style: Theme.of(context).textTheme.titleLarge?.copyWith(
           fontSize: 20, color: Theme.of(context).colorScheme.onSurface)),
         actions: [
+          if (_selecting)
+            Checkbox(value: _selectionCount == _selectionTotal,
+              onChanged: (_) => _spaceKey.currentState?.toggleAll(),
+              semanticLabel: 'Select all')
+          else ...[
           IconButton(tooltip: 'Search files', icon: const Icon(Icons.search),
             onPressed: () {
               if (_index == 0) { _offlineKey.currentState?.openSearch(active: widget.service.active); }
@@ -64,20 +77,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
             IconButton(tooltip: 'Sort library', icon: const Icon(Icons.more_vert),
               onPressed: () => _spaceKey.currentState?.showSortSheet()),
           ],
+          ],
         ],
       ),
       body: Column(children: [
         Padding(padding: UiSpacing.page, child: AppSegmentedTabs<int>(
           items: const [AppTabItem(value:0,label:'Offline'),AppTabItem(value:1,label:'Library Space')],
-          selected:_index, onChanged:(i) => _pages.animateToPage(i,
+          selected:_index, onChanged:(i) { if (!_selecting) _pages.animateToPage(i,
             duration: MediaQuery.disableAnimationsOf(context) ? const Duration(milliseconds:1) : const Duration(milliseconds:260),
-            curve: Curves.easeOutCubic))),
-        Expanded(child: PageView(controller:_pages, onPageChanged:(i)=>setState(()=>_index=i),
+            curve: Curves.easeOutCubic); })),
+        Expanded(child: PageView(controller:_pages,
+          physics: _selecting ? const NeverScrollableScrollPhysics() : null, onPageChanged:(i)=>setState(()=>_index=i),
           children:[
             _KeepPage(child: OfflineScreen(key: _offlineKey, items: widget.offline.items,
               onOpenOffline: widget.offline.onOpenOffline, onRemoveOffline: widget.offline.onRemoveOffline,
               reload: widget.offline.reload)),
             _KeepPage(child: LibrarySpace(key: _spaceKey, service:widget.service,
+              initialEntry: widget.initialEntry, initialOptions: widget.initialOptions,
+              onEntriesChanged: widget.onEntriesChanged,
+              onSelectionChanged: (count, total) {
+                if (mounted && (_selectionCount != count || _selectionTotal != total)) {
+                  setState(() { _selectionCount = count; _selectionTotal = total; });
+                }
+              },
               onBackStateChanged: (value) {
                 if (mounted && _spaceCanBack != value) setState(() => _spaceCanBack = value);
               })),
@@ -98,9 +120,14 @@ class _KeepPageState extends State<_KeepPage> with AutomaticKeepAliveClientMixin
 }
 
 class LibrarySpace extends StatefulWidget {
-  const LibrarySpace({super.key, required this.service, this.onBackStateChanged});
+  const LibrarySpace({super.key, required this.service, this.onBackStateChanged,
+    this.onSelectionChanged, this.onEntriesChanged, this.initialEntry, this.initialOptions = false});
   final OfflinePdfService service;
   final ValueChanged<bool>? onBackStateChanged;
+  final void Function(int, int)? onSelectionChanged;
+  final ValueChanged<List<LibraryEntry>>? onEntriesChanged;
+  final String? initialEntry;
+  final bool initialOptions;
   @override
   State<LibrarySpace> createState()=>_LibrarySpaceState();
 }
@@ -115,6 +142,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   bool _ascending = true;
   String _filter = 'All files';
   bool _loading = true, _busy = false, _failed = false;
+  bool _initialHandled = false;
   int _seq=0;
   bool get _active => mounted && widget.service.active.value;
   String _id()=>'${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
@@ -130,7 +158,19 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> _load() async {
     try {
       final entries = await _store.load();
-      if(_active)setState((){_entries=entries;_index();_loading=false;_failed=false;});
+      if(_active) {
+        setState((){_entries=entries;_index();_loading=false;_failed=false;});
+        if (!_initialHandled && widget.initialEntry != null) {
+          _initialHandled = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!_active) return;
+            final entry = _byId[widget.initialEntry];
+            if (entry == null) return;
+            if (widget.initialOptions) { unawaited(_options(entry)); }
+            else { unawaited(_open(entry)); }
+          });
+        }
+      }
     } catch(_){if(_active)setState((){_loading=false;_failed=true;});}
   }
   Future<void> _run(Future<void> Function() action) async {
@@ -140,10 +180,14 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     catch(e){if(_active)showError(context,e,fallback:'Could not complete the library action.');}
     finally{if(_active)setState(()=>_busy=false);}
   }
-  Future<void> _save(List<LibraryEntry> next) async {
+  Future<void> _save(List<LibraryEntry> next, {bool clearSelection = true}) async {
     if(!_active)return;
     await _store.save(next);
-    if(_active){setState((){_entries=next;_index();_selected.clear();});_notifyBack();}
+    if(_active){
+      setState((){_entries=next;_index();if (clearSelection) _selected.clear();});
+      _notifyBack();
+      widget.onEntriesChanged?.call(List.unmodifiable(next));
+    }
   }
   String _path(String id){
     final names=<String>[], seen=<String>{};
@@ -158,7 +202,20 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     _notifyBack();
     if(_scroll.hasClients)_scroll.jumpTo(0);
   }
-  void _notifyBack() => widget.onBackStateChanged?.call(_parent.isNotEmpty || _selected.isNotEmpty);
+  void _notifyBack() {
+    widget.onBackStateChanged?.call(_parent.isNotEmpty || _selected.isNotEmpty);
+    widget.onSelectionChanged?.call(_selected.length, _visibleEntries().length);
+  }
+
+  void toggleAll() {
+    if (_busy) return;
+    final visible = _visibleEntries();
+    setState(() {
+      if (_selected.length == visible.length) { _selected.clear(); }
+      else { _selected..clear()..addAll(visible.map((e) => e.id)); }
+    });
+    _notifyBack();
+  }
 
   bool backWithinSpace() {
     if (_selected.isNotEmpty) {
@@ -309,21 +366,32 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   });
   Future<void> _move(List<LibraryEntry> entries,{bool copy=false})=>_run(()async{
     final excluded=<String>{};
-    if(!copy)for(final e in entries){if(e.folder)excluded.addAll(libraryDescendants(_entries,e.id));}
+    for(final e in entries){if(e.folder)excluded.addAll(libraryDescendants(_entries,e.id));}
     final dest=await showAppSelectSheet<String>(context:context,title:copy?'Add to another folder':'Move to folder',
       selected:null,options:[const SelectOption(value:'',label:'Library Space'),
       for(final f in _entries.where((e)=>e.folder&&!excluded.contains(e.id)))SelectOption(value:f.id,label:_path(f.id))]);
     if(dest==null||!_active)return;
     final next=[..._entries];
     for(final e in entries){
-      if(e.parent==dest||e.folder&&copy)continue;
+      if(e.parent==dest)continue;
       if(entries.any((other)=>other.id!=e.id&&other.folder&&libraryDescendants(_entries,other.id).contains(e.id)))continue;
       if(e.uri!=null&&next.any((x)=>x.id!=e.id&&x.parent==dest&&x.uri==e.uri)){
         if(!copy)next.removeWhere((x)=>x.id==e.id);
         continue;
       }
       if(e.folder&&_duplicate(next,dest,e.name,except:e.id)){showMessage(context,'A folder with that name already exists.');return;}
-      if(copy){next.add(e.copy(id:_id(),parent:dest));}
+      if(copy){
+        void copyTree(LibraryEntry entry, String parent) {
+          final id = _id();
+          next.add(entry.copy(id: id, parent: parent, opened: 0));
+          if (entry.folder) {
+            for (final child in _children[entry.id] ?? const <LibraryEntry>[]) {
+              copyTree(child, id);
+            }
+          }
+        }
+        copyTree(e, dest);
+      }
       else{final i=next.indexWhere((x)=>x.id==e.id);if(i>=0)next[i]=e.copy(parent:dest);}
     }
     await _save(next);
@@ -343,7 +411,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       path=await StudioFiles.channel.invokeMethod<String>('openLinkedPdf',{'uri':e.uri});
       if(path==null)throw StateError('File unavailable');
       if(!_active)return;
-      await _save([for(final x in _entries)x.id==e.id?e.copy(opened:DateTime.now().millisecondsSinceEpoch):x]);
+      await _save([for(final x in _entries)x.id==e.id?e.copy(opened:DateTime.now().millisecondsSinceEpoch):x], clearSelection: false);
       if(!_active)return;
       setState(()=>_busy=false);
       final route=MaterialPageRoute<void>(builder:(_)=>PdfReaderScreen(
@@ -369,7 +437,9 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     if(_busy)return;
     final action=await showAppBottomSheet<String>(context:context,builder:(ctx)=>ListView(
       shrinkWrap:true,primary:true,padding:const EdgeInsets.fromLTRB(12,0,12,16),children:[
-        SheetHeading(title:e.name,icon:e.folder?Icons.folder_outlined:Icons.picture_as_pdf_outlined),
+        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          child: SheetHeading(title:e.name,icon:e.folder?Icons.folder_outlined:Icons.picture_as_pdf_outlined,
+            compact: true, maxLines: 2)),
         for(final (key,label,icon) in [
           ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
           ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
@@ -377,8 +447,8 @@ class _LibrarySpaceState extends State<LibrarySpace> {
           if(!e.folder)...[('copy','Add to another folder',Icons.copy_outlined),('share','Share PDF',Icons.share_outlined),
             ('locate','Locate file',Icons.link),('info','File information',Icons.info_outline)],
           ('remove','Remove from Library',Icons.delete_outline),
-        ])ListTile(leading:Icon(icon,color:key=='remove'?Theme.of(ctx).colorScheme.error:null),
-          title:Text(label,style:materialListTitleStyle(ctx)),onTap:()=>Navigator.pop(ctx,key)),
+        ])AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
+          onTap: () => Navigator.pop(ctx, key)),
       ]));
     if(!_active)return;
     switch(action){
@@ -414,19 +484,17 @@ class _LibrarySpaceState extends State<LibrarySpace> {
         : 'Date unavailable';
     final subtitle = e.folder ? date : e.size > 0 ? formatFileSize(e.size) : 'Size unavailable';
     return CompactNoteRow(
-      leading: !search && _selected.isNotEmpty ? Checkbox(value:selected,onChanged:(_)=>select()):
-        Icon(e.folder?Icons.folder_rounded:Icons.picture_as_pdf_rounded,color:e.folder?const Color(0xFFE7B85B):const Color(0xFFEF7777),size:28),
+      leading: Icon(e.folder?Icons.folder_rounded:Icons.picture_as_pdf_rounded,color:e.folder?const Color(0xFFE7B85B):const Color(0xFFEF7777),size:28),
       title: e.name, subtitle: search ? '${_path(e.parent)} · $subtitle' : subtitle,
-      trailing: IconButton(tooltip:'File options',icon:Icon(e.pinned?Icons.push_pin_outlined:Icons.more_vert),
-        onPressed: _busy ? null : onOptions ?? ()=>_options(e)),
+      trailing: !search && _selected.isNotEmpty
+        ? Checkbox(value: selected, onChanged: _busy ? null : (_) => select(), semanticLabel: 'Select ${e.name}')
+        : IconButton(tooltip:'File options',icon:Icon(e.pinned?Icons.push_pin_outlined:Icons.more_vert),
+          onPressed: _busy ? null : onOptions ?? ()=>_options(e)),
       onTap: onOpen ?? ()=>_selected.isNotEmpty?select():unawaited(_open(e)),
       onLongPress: search ? null : select,
     );
   }
-  @override
-  Widget build(BuildContext context){
-    if(_loading)return const Center(child:CircularProgressIndicator());
-    if(_failed)return Center(child:TextButton(onPressed:()=>unawaited(_load()),child:const Text('Could not read Library Space. Retry')));
+  List<LibraryEntry> _visibleEntries() {
     final visible = (_children[_parent] ?? const <LibraryEntry>[]).where((e) =>
       _filter == 'All files' || (_filter == 'Folders only' ? e.folder : !e.folder)).toList();
     visible.sort((a,b){
@@ -435,18 +503,41 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       final order=switch(_sort){'Size'=>a.size.compareTo(b.size),'Date added'=>a.added.compareTo(b.added),_=>a.name.toLowerCase().compareTo(b.name.toLowerCase())};
       return order==0?a.id.compareTo(b.id):(_ascending ? order : -order);
     });
-    final recent=_entries.where((e)=>!e.folder&&e.opened>0).toList()..sort((a,b)=>b.opened.compareTo(a.opened));
+    return visible;
+  }
+
+  Future<void> _shareSelected(List<LibraryEntry> entries) => _run(() async {
+    await StudioFiles.channel.invokeMethod<void>('shareLinkedPdfs',
+      {'uris': entries.map((e) => e.uri!).toSet().toList()});
+  });
+
+  Future<void> _selectionMore(List<LibraryEntry> entries) async {
+    if (_busy) return;
+    if (entries.length == 1) { await _options(entries.single); return; }
+    final choice = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      ListView(primary: true, shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
+        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          child: SheetHeading(title: '${entries.length} selected', compact: true)),
+        AppSheetActionRow(icon: Icons.copy_outlined, title: 'Copy names', onTap: () => Navigator.pop(ctx, 'names')),
+        AppSheetActionRow(icon: Icons.select_all, title: 'Select all', onTap: () => Navigator.pop(ctx, 'all')),
+      ]));
+    if (!_active) return;
+    if (choice == 'names') {
+      await Clipboard.setData(ClipboardData(text: entries.map((e) => e.name).join('\n')));
+      if (_active) showMessage(context, 'Names copied.');
+    } else if (choice == 'all' && _selected.length != _visibleEntries().length) { toggleAll(); }
+  }
+
+  @override
+  Widget build(BuildContext context){
+    if(_loading)return const Center(child:CircularProgressIndicator());
+    if(_failed)return Center(child:TextButton(onPressed:()=>unawaited(_load()),child:const Text('Could not read Library Space. Retry')));
+    final visible = _visibleEntries();
+    final recent = libraryRecentFiles(_entries);
     final selected=_entries.where((e)=>_selected.contains(e.id)).toList();
     return Column(children:[
       Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Column(spacing:8,children:[
         AppBreadcrumbs(items: _crumbs, onSelected: _go),
-        if (selected.isNotEmpty) Row(children:[
-          IconButton(onPressed:()=>backWithinSpace(),icon:const Icon(Icons.close),tooltip:'Cancel selection'),
-          Expanded(child:Text('${selected.length} selected')),
-          IconButton(onPressed:_busy?null:()=>_move(selected),icon:const Icon(Icons.drive_file_move_outline),tooltip:'Move selected'),
-          IconButton(onPressed:_busy?null:()=>_remove(selected),icon:const Icon(Icons.delete_outline),tooltip:'Remove selected'),
-        ]),
-        if(_busy)const LinearProgressIndicator(),
       ])),
       Expanded(child: visible.isEmpty && !(_parent.isEmpty && _filter == 'All files' && recent.isNotEmpty)
         ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(
@@ -456,17 +547,48 @@ class _LibrarySpaceState extends State<LibrarySpace> {
               if (_parent.isEmpty && _filter == 'All files')
                 const Text('Tap + to add folders or PDFs.', textAlign: TextAlign.center),
             ])))
-        : Scrollbar(controller:_scroll,child:ListView.builder(
+        : AppScrollbar(controller:_scroll,child:ListView.builder(
           controller:_scroll,padding:const EdgeInsets.fromLTRB(12,0,12,12),
           itemCount:visible.length+(_parent.isEmpty&&_filter=='All files'&&recent.isNotEmpty?1:0),
           itemBuilder:(ctx,i){
             if(i<visible.length)return Material(color: Colors.transparent, child:_row(visible[i]));
-            return Padding(padding:const EdgeInsets.only(top:12),child:SectionCard(icon:Icons.history,title:'Recent files',children:[
-              SectionCardRows(children:[for(final e in recent.take(5))_row(e)])
-            ]));
+            return Padding(padding:const EdgeInsets.only(top:12),child:LibraryRecentFilesCard(
+              key: const PageStorageKey('library-recent-files'), entries: recent,
+              initiallyExpanded: false, onOpen: _open, onOptions: _options));
           },
         ))),
-
+      if (selected.isNotEmpty) Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: SafeArea(top: false, child: Row(children: [
+          _LibrarySelectionAction(icon: Icons.share_outlined, title: 'Share',
+            onTap: _busy || selected.any((e) => e.folder) ? null : () => _shareSelected(selected)),
+          _LibrarySelectionAction(icon: Icons.copy_outlined, title: 'Copy',
+            onTap: _busy ? null : () => _move(selected, copy: true)),
+          _LibrarySelectionAction(icon: Icons.delete_outline, title: 'Remove',
+            onTap: _busy ? null : () => _remove(selected)),
+          _LibrarySelectionAction(icon: Icons.drive_file_move_outline, title: 'Move',
+            onTap: _busy ? null : () => _move(selected)),
+          _LibrarySelectionAction(icon: Icons.more_vert, title: 'More',
+            onTap: _busy ? null : () => _selectionMore(selected)),
+        ])),
+      ),
     ]);
+  }
+}
+
+class _LibrarySelectionAction extends StatelessWidget {
+  const _LibrarySelectionAction({required this.icon, required this.title, required this.onTap});
+  final IconData icon;
+  final String title;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant.withValues(alpha: onTap == null ? .38 : 1);
+    return Expanded(child: InkWell(onTap: onTap, child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10), child: Column(mainAxisSize: MainAxisSize.min, spacing: 4,
+        children: [Icon(icon, color: color, size: 23), Text(title, maxLines: 1,
+          style: theme.textTheme.labelMedium?.copyWith(color: color))]),
+    )));
   }
 }

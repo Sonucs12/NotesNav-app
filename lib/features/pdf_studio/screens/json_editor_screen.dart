@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../ui/widgets/app_scrollbar.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
 
@@ -322,7 +323,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
             ])),
           const Divider(height: 1),
           if (_rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No matches.')))
-          else Flexible(child: Scrollbar(controller: _blockScroll, thumbVisibility: true,
+          else Flexible(child: AppScrollbar(controller: _blockScroll,
             child: ListView.separated(
               controller: _blockScroll, primary: false, shrinkWrap: true, itemCount: _rows.length,
               separatorBuilder: (_, __) => const Divider(height: 1),

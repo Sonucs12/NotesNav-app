@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../../ui/widgets/app_scrollbar.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:path/path.dart' as p;
 
@@ -267,7 +268,7 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
             SectionCardRows(children: [
               const Divider(height: 1),
               SizedBox(height: (figures.length * 62.0).clamp(62.0, 320.0).toDouble(),
-                child: Scrollbar(controller: _figureScroll, thumbVisibility: true,
+                child: AppScrollbar(controller: _figureScroll,
                   child: ListView.separated(
                   controller: _figureScroll,
                   key: const PageStorageKey('studio-figure-list'), primary: false,

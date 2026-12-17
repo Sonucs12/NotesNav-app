@@ -28,6 +28,10 @@ ThemeData appTheme(Brightness brightness) {
       bodyMedium: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
       bodySmall: text.bodySmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
     ),
+    scrollbarTheme: const ScrollbarThemeData(
+      thickness: WidgetStatePropertyAll(5.0), radius: Radius.circular(4),
+      interactive: true,
+    ),
     appBarTheme: AppBarTheme(
       centerTitle: false,
       titleTextStyle: text.titleLarge?.copyWith(

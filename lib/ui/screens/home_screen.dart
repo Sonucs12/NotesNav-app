@@ -26,6 +26,8 @@ import 'dashboard_screen.dart';
 import 'my_notes_screen.dart';
 import 'offline_screen.dart';
 import '../../features/library_space/library_screen.dart';
+import '../../features/library_space/library_store.dart';
+import '../../features/library_space/library_recent_files_card.dart';
 import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
 import 'purchases_screen.dart';
@@ -63,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
+  bool _tabReady = false;
+  final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
@@ -87,6 +91,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreTab());
+    unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
     _loadOffline();
@@ -94,6 +100,30 @@ class _HomeScreenState extends State<HomeScreen> {
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       unawaited(_syncAccount(user));
     });
+  }
+
+  Future<void> _restoreTab() async {
+    try {
+      await widget.settings.load();
+      if (mounted && !_tabReady) {
+        setState(() {
+          _index = widget.settings.lastHomeTab.clamp(0, _destinations.length - 1).toInt();
+          _tabReady = true;
+        });
+      }
+    } catch (_) {
+      if (mounted && !_tabReady) setState(() => _tabReady = true);
+    }
+  }
+
+  Future<void> _loadRecentFiles() async {
+    final service = _offline;
+    try {
+      final entries = await LibraryStore(service.userId).load();
+      if (mounted && identical(service, _offline) && service.active.value) {
+        _recentFiles.value = libraryRecentFiles(entries);
+      }
+    } catch (_) { /* local library remains accessible for retry */ }
   }
 
   Future<void> _checkStartupUpdate() async {
@@ -105,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _authSub?.cancel();
     _updates.dispose();
+    _recentFiles.dispose();
     super.dispose();
   }
 
@@ -149,7 +180,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadingPurchases = false;
       _loadingPosts = false;
     });
-    if (changed) unawaited(_loadOffline());
+    if (changed) {
+      _recentFiles.value = const [];
+      unawaited(_loadRecentFiles());
+      unawaited(_loadOffline());
+    }
     return _accountLoad = _loadUserData();
   }
 
@@ -404,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openOfflineLibrary() {
+  void _openOfflineLibrary({String? recentId, bool recentOptions = false}) {
     final service = _offline;
     final initialItems = _offlineItems;
     Navigator.of(context).push(
@@ -416,6 +451,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     body: const Center(child: Text('Account changed. Reopen Library.')))
                 : LibraryScreen(
             service: service,
+            initialEntry: recentId, initialOptions: recentOptions,
+            onEntriesChanged: (entries) {
+              if (mounted && identical(service, _offline) && service.active.value) {
+                _recentFiles.value = libraryRecentFiles(entries);
+              }
+            },
             offline: OfflineScreen(
             items: initialItems,
             reload: () async {
@@ -503,7 +544,11 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openSearchTab() => _selectTab(1);
   void _openNotesTab() => _selectTab(2);
   void _openQuizTab() => _selectTab(3);
-  void _selectTab(int index) { if (_index != index) setState(() => _index = index); }
+  void _selectTab(int index) {
+    if (_index == index && _tabReady) return;
+    setState(() { _index = index; _tabReady = true; });
+    unawaited(widget.settings.setLastHomeTab(index).catchError((Object _) {}));
+  }
   void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => PdfStudioScreen(userId: _user?.uid),
   ));
@@ -513,7 +558,14 @@ class _HomeScreenState extends State<HomeScreen> {
   DashboardScreen _dashboardFor(String name) {
     if (_dashboardName != name || _dashboard == null) {
       _dashboardName = name;
-      _dashboard = DashboardScreen(name: name, onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab);
+      _dashboard = DashboardScreen(name: name, onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
+        recentFiles: ValueListenableBuilder<List<LibraryEntry>>(
+          valueListenable: _recentFiles,
+          builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() : LibraryRecentFilesCard(
+            entries: entries, initiallyExpanded: true,
+            onOpen: (entry) => _openOfflineLibrary(recentId: entry.id),
+            onOptions: (entry) => _openOfflineLibrary(recentId: entry.id, recentOptions: true)),
+        ));
     }
     return _dashboard!;
   }
@@ -577,7 +629,7 @@ class _HomeScreenState extends State<HomeScreen> {
         offlineService: _offline,
         offlineItems: _offlineItems,
         onOfflineChanged: _loadOffline,
-        onExplore: () => setState(() => _index = 1),
+        onExplore: () => _selectTab(1),
       ),
     ];
 
@@ -607,7 +659,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => setState(() => _index = 1),
+            onPressed: () => _selectTab(1),
             icon: const Icon(Icons.search),
             tooltip: 'Quick Search',
           ),
@@ -618,12 +670,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: wide
+      body: !_tabReady ? const SizedBox.shrink() : wide
           ? Row(
               children: [
                 NavigationRail(
                   selectedIndex: _index,
-                  onDestinationSelected: (i) => setState(() => _index = i),
+                  onDestinationSelected: _selectTab,
                   labelType: NavigationRailLabelType.all,
                   destinations: _destinations
                       .map(
@@ -639,11 +691,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             )
           : LazyTabStack(index: _index, children: pages),
-      bottomNavigationBar: wide
+      bottomNavigationBar: wide || !_tabReady
           ? null
           : _ScrollableBottomNav(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: _selectTab,
             ),
     );
   }

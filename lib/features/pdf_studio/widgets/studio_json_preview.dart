@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../ui/widgets/app_scrollbar.dart';
 
 /// Large documents use a virtualized read-only viewport. The raw JSON is kept
 /// intact; the toolbar can open the block editor or full native text editor.
@@ -27,8 +28,7 @@ class _StudioJsonPreviewState extends State<StudioJsonPreview> {
     builder: (context, snapshot) {
       final lines = snapshot.data;
       if (lines == null) return const Center(child: Text('Preparing JSON preview…'));
-      return Scrollbar(controller: _scroll, thumbVisibility: true, interactive: true,
-        thickness: 5, radius: const Radius.circular(4),
+      return AppScrollbar(controller: _scroll,
         child: ListView.builder(
           controller: _scroll, primary: false,
           padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),

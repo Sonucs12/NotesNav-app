@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'app_scrollbar.dart';
 
 import 'app_search_field.dart';
 import 'ui_spacing.dart';
@@ -38,7 +39,7 @@ class _AppFileSearchPageState<T> extends State<AppFileSearchPage<T>> {
   Widget _body() {
     if (_query.isEmpty) return const SizedBox.expand();
     if (_results.isEmpty) return const Center(child: Text('No matching files'));
-    return Scrollbar(controller: _scroll, child: ListView.builder(
+    return AppScrollbar(controller: _scroll, child: ListView.builder(
       controller: _scroll, padding: UiSpacing.page,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: _results.length, itemBuilder: (context, i) => widget.rowBuilder(context, _results[i]),

@@ -10,11 +10,13 @@ class DashboardScreen extends StatelessWidget {
     required this.name,
     required this.onOpenMyNotes,
     required this.onOpenQuizzes,
+    this.recentFiles,
   });
 
   final String name;
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
+  final Widget? recentFiles;
 
   @override
   Widget build(BuildContext context) => PageBody(
@@ -30,6 +32,7 @@ class DashboardScreen extends StatelessWidget {
             accent: Theme.of(context).colorScheme.tertiary, onTap: onOpenQuizzes),
         ],
       ),
+      if (recentFiles != null) recentFiles!,
     ],
   );
 }

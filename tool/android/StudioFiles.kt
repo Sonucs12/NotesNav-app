@@ -85,6 +85,21 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                         if (file.name == "preview.pdf" && file.parentFile?.parentFile == root) file.parentFile?.deleteRecursively()
                         result.success(null)
                     }
+                    "shareLinkedPdfs" -> {
+                        val values = call.argument<List<String>>("uris") ?: emptyList()
+                        require(values.isNotEmpty() && values.size <= 500) { "Select up to 500 PDFs." }
+                        val uris = ArrayList(values.map { linkedUri(it) }.distinct())
+                        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                            type = "application/pdf"
+                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                            clipData = ClipData.newRawUri("PDF", uris.first()).apply {
+                                for (uri in uris.drop(1)) addItem(ClipData.Item(uri))
+                            }
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        activity.startActivity(Intent.createChooser(intent, "Share PDFs"))
+                        result.success(null)
+                    }
                     "shareLinkedPdf" -> {
                         val uri = linkedUri(call.argument<String>("uri"))
                         val intent = Intent(Intent.ACTION_SEND).apply {

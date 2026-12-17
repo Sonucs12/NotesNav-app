@@ -42,6 +42,7 @@ class _AppBreadcrumbsState extends State<AppBreadcrumbs> {
                 minimumSize: const Size(0, 44),
               ),
               child: Text(widget.items[i].label, style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: i == widget.items.length - 1 ? FontWeight.w500 : null,
                 color: i == widget.items.length - 1 ? theme.colorScheme.onSurface : theme.colorScheme.onSurfaceVariant)),
             ),
           ],
