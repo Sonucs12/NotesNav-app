@@ -255,7 +255,7 @@
     "study": true
   },
   {
-    "url": "https://goalkicker.com/CBook/",
+    "url": "https://downloads.goalkicker.com/CBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -265,7 +265,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/CPlusPlusBook/",
+    "url": "https://downloads.goalkicker.com/CPlusPlusBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -275,7 +275,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/JavaBook/",
+    "url": "https://downloads.goalkicker.com/JavaBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -285,7 +285,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/PythonBook/",
+    "url": "https://downloads.goalkicker.com/PythonBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -295,7 +295,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/JavaScriptBook/",
+    "url": "https://downloads.goalkicker.com/JavaScriptBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -305,7 +305,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/TypeScriptBook/",
+    "url": "https://downloads.goalkicker.com/TypeScriptBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -315,7 +315,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/ReactJSBook/",
+    "url": "https://downloads.goalkicker.com/ReactJSBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -325,7 +325,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/NodeJSBook/",
+    "url": "https://downloads.goalkicker.com/NodeJSBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -335,7 +335,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/CSharpBook/",
+    "url": "https://downloads.goalkicker.com/CSharpBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -345,7 +345,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/KotlinBook/",
+    "url": "https://downloads.goalkicker.com/KotlinBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -355,7 +355,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/HTML5Book/",
+    "url": "https://downloads.goalkicker.com/HTML5Book/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -365,7 +365,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/CSSBook/",
+    "url": "https://downloads.goalkicker.com/CSSBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -375,7 +375,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/SQLBook/",
+    "url": "https://downloads.goalkicker.com/SQLBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -385,7 +385,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/MySQLBook/",
+    "url": "https://downloads.goalkicker.com/MySQLBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -395,7 +395,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/PostgreSQLBook/",
+    "url": "https://downloads.goalkicker.com/PostgreSQLBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -405,7 +405,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/GitBook/",
+    "url": "https://downloads.goalkicker.com/GitBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -415,7 +415,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/LinuxBook/",
+    "url": "https://downloads.goalkicker.com/LinuxBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -425,7 +425,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/AndroidBook/",
+    "url": "https://downloads.goalkicker.com/AndroidBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -435,7 +435,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/AlgorithmsBook/",
+    "url": "https://downloads.goalkicker.com/AlgorithmsBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -445,7 +445,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/PHPBook/",
+    "url": "https://downloads.goalkicker.com/PHPBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -455,7 +455,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/SwiftBook/",
+    "url": "https://downloads.goalkicker.com/SwiftBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -465,7 +465,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/ReactNativeBook/",
+    "url": "https://downloads.goalkicker.com/ReactNativeBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -475,7 +475,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/MongoDBBook/",
+    "url": "https://downloads.goalkicker.com/MongoDBBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -485,7 +485,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/BashBook/",
+    "url": "https://downloads.goalkicker.com/BashBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -495,7 +495,7 @@
     ]
   },
   {
-    "url": "https://goalkicker.com/RBook/",
+    "url": "https://downloads.goalkicker.com/RBook/",
     "publisher": "GoalKicker",
     "official": false,
     "type": "book",
@@ -581,7 +581,8 @@
     "type": "book",
     "tags": "python programming",
     "paths": [
-      "/wp/think-python-2e/"
+      "/wp/think-python-2e/",
+      "/thinkpython2/"
     ]
   },
   {

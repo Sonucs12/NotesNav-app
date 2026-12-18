@@ -62,6 +62,6 @@ class WebPdfRecents {
     _update((rows) => rows.where((e) => e.id != id).toList(), active);
 
   static PdfNote noteFor(LibraryEntry e) => PdfNote(id: e.id, title: e.name,
-    filePath: e.uri, isPyq: e.parent == 'pyq', subjectId: 'external-web',
+    filePath: e.uri ?? '', isPyq: e.parent == 'pyq', subjectId: 'external-web',
     subjectName: 'Web resources', semesterId: 'external', semesterName: 'External');
 }

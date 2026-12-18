@@ -65,6 +65,8 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\bnext[. ]?js\b'), 'nextjs')
   .replaceAll(RegExp(r'\bnode[. ]?js\b'), 'nodejs')
   .replaceAll(RegExp(r'\btextbooks?\b|\bbooks\b'), 'book')
+  .replaceAllMapped(RegExp(r'\b(engineering\s+)?(math(?:s|ematics)?|physics)\s*(?:[- ]\s*)?(iii|ii|i)\b'), (m) => (m[1] ?? '') + m[2]! + ' ' + (m[3] == 'iii' ? '3' : m[3] == 'ii' ? '2' : '1'))
+  .replaceAll(RegExp(r'\bmaths?\b'), 'mathematics')
   .replaceAll(RegExp(r'\boperating systems?\b'), 'os')
   .replaceAll(RegExp(r'\binternet of things\b'), 'iot')
   .replaceAll(RegExp(r'\bdatabase management systems?\b'), 'dbms')
@@ -192,6 +194,13 @@ class WebResourceIndex {
     final domain = terms.intersection(_domains);
     final subject = terms.intersection(_branches);
     if (domain.isEmpty || terms.length < 2) return const [];
+    // General reference books are related resources, not official university publications.
+    if ((terms.contains('book') || filter == WebFilter.book) && !terms.contains('official')) {
+      final general = terms.difference({..._domains, ..._branches}).where((t) => !_semester(t) && !_year(t)).toSet();
+      if (general.any((t) => !{'book','pdf','btech','engineering'}.contains(t))) {
+        add(search(general.join(' '), WebFilter.book));
+      }
+    }
     if (years.isNotEmpty && (subject.isNotEmpty || terms.contains('aptitude') ||
         terms.any(_semester))) {
       final relaxed = terms.difference(years);

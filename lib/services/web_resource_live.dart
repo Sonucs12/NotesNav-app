@@ -164,6 +164,12 @@ class _LiveWebLookup {
           source.type != filter.name && !(source.study && filter == WebFilter.pyq)) continue;
       if (source.study && terms.any((term) => _branches.contains(term) && !words.contains(term)) &&
           !(words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2')))) continue;
+      if (source.type == 'book') {
+        final topical = terms.difference({..._categories, ..._domains, ..._branches, 'pdf','official','engineering','btech'})
+            .where((t) => !_semester(t) && !_year(t)).toList();
+        if (topical.isNotEmpty && !topical.any(words.contains)) continue;
+        if (!terms.contains('book') && filter != WebFilter.book && topical.isEmpty) continue;
+      }
       ranked.add((source: source, score: terms.where(words.contains).length * 3 + (source.official ? 1 : 0)));
     }
     ranked.sort((a,b) => b.score.compareTo(a.score));

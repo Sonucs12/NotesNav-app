@@ -5820,7 +5820,77 @@
       "official": true,
       "type": "syllabus",
       "format": "pdf",
-      "tags": "beu btech semester1 2026 2030 group c firstyear engineering drawing"
+      "tags": "beu btech semester1 2026 2030 group c firstyear engineering drawing mechanical civil chemical aeronautical robotics mining mechatronics communication skills engineering mathematics 1 linear algebra differential calculus integral calculus vector calculus engineering chemistry introduction ai engineering graphics design programming problem solving 100101 100102 100103 100105 100107 100112"
+    },
+    {
+      "title": "Think Python, 2nd Edition",
+      "url": "https://greenteapress.com/thinkpython2/thinkpython2.pdf",
+      "sourceUrl": "https://greenteapress.com/wp/think-python-2e/",
+      "publisher": "Green Tea Press",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "python programming book"
+    },
+    {
+      "title": "Introduction to Drafting and AutoCAD 3D",
+      "url": "https://opentextbc.ca/autocad3d/open/download?type=print_pdf",
+      "sourceUrl": "https://opentextbc.ca/autocad3d/",
+      "publisher": "BCcampus",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "engineering graphics drawing design cad book"
+    },
+    {
+      "title": "Operating Systems: Three Easy Pieces — Introduction",
+      "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/intro.pdf",
+      "sourceUrl": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+      "publisher": "University of Wisconsin–Madison",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "os operating systems introduction book"
+    },
+    {
+      "title": "Operating Systems: Three Easy Pieces — Processes",
+      "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-intro.pdf",
+      "sourceUrl": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+      "publisher": "University of Wisconsin–Madison",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "os operating systems process cpu virtualization book"
+    },
+    {
+      "title": "Node.js Notes for Professionals",
+      "url": "https://downloads.goalkicker.com/NodeJSBook/NodeJSNotesForProfessionals.pdf",
+      "sourceUrl": "https://goalkicker.com/NodeJSBook/",
+      "publisher": "GoalKicker",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "nodejs javascript backend book"
+    },
+    {
+      "title": "PHP Notes for Professionals",
+      "url": "https://downloads.goalkicker.com/PHPBook/PHPNotesForProfessionals.pdf",
+      "sourceUrl": "https://goalkicker.com/PHPBook/",
+      "publisher": "GoalKicker",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "php programming book"
+    },
+    {
+      "title": "PostgreSQL Notes for Professionals",
+      "url": "https://downloads.goalkicker.com/PostgreSQLBook/PostgreSQLNotesForProfessionals.pdf",
+      "sourceUrl": "https://goalkicker.com/PostgreSQLBook/",
+      "publisher": "GoalKicker",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "postgresql database dbms sql book"
     }
   ]
 }
