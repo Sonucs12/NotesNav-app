@@ -5,13 +5,26 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-/// Switch the real theme once, then fade a transient image of the old frame.
-/// Avoid interpolating ThemeData (and rebuilding its dependants) on every tick.
-/// The snapshot stays in memory, is never saved, and is released after the fade.
+typedef ThemeTransitionBuilder = Widget Function(
+  BuildContext context, Brightness brightness, Duration animationDuration,
+  Widget? child,
+);
+
+/// Own the effective brightness so the old frame is captured before the real
+/// theme changes, including changes to the device's system theme.
 class ThemeCrossfade extends StatefulWidget {
-  const ThemeCrossfade({super.key, required this.mode, required this.child});
+  const ThemeCrossfade({super.key, required this.mode, required this.builder,
+    this.child, this.captureFrame});
   final ValueListenable<String> mode;
-  final Widget child;
+  final ThemeTransitionBuilder builder;
+  final Widget? child;
+
+  /// Optional capture override for deterministic tests of both paths.
+  @visibleForTesting
+  final ui.Image? Function(RenderRepaintBoundary boundary, double pixelRatio)? captureFrame;
+
+  static const duration = Duration(milliseconds: 350);
+  static const curve = Curves.easeInOutCubic;
 
   @override
   State<ThemeCrossfade> createState() => _ThemeCrossfadeState();
@@ -20,12 +33,13 @@ class ThemeCrossfade extends StatefulWidget {
 class _ThemeCrossfadeState extends State<ThemeCrossfade>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _boundary = GlobalKey();
+  final _previous = ValueNotifier<ui.Image?>(null);
   late final _fade = AnimationController(vsync: this,
-    duration: const Duration(milliseconds: 240))..addStatusListener(_status);
+    duration: ThemeCrossfade.duration)..addStatusListener(_status);
   late final Animation<double> _opacity = ReverseAnimation(
-    _fade.drive(CurveTween(curve: Curves.easeOutCubic)));
-  ui.Image? _previous;
+    _fade.drive(CurveTween(curve: ThemeCrossfade.curve)));
   Brightness? _brightness;
+  Duration _themeDuration = Duration.zero;
   int _revision = 0;
 
   Brightness _effective() => switch (widget.mode.value) {
@@ -33,6 +47,9 @@ class _ThemeCrossfadeState extends State<ThemeCrossfade>
     'dark' => Brightness.dark,
     _ => View.of(context).platformDispatcher.platformBrightness,
   };
+
+  bool get _reduceMotion =>
+      View.of(context).platformDispatcher.accessibilityFeatures.disableAnimations;
 
   @override
   void initState() {
@@ -53,7 +70,7 @@ class _ThemeCrossfadeState extends State<ThemeCrossfade>
     if (oldWidget.mode != widget.mode) {
       oldWidget.mode.removeListener(_changed);
       widget.mode.addListener(_changed);
-      _brightness = _effective();
+      _changed();
     }
   }
 
@@ -62,55 +79,66 @@ class _ThemeCrossfadeState extends State<ThemeCrossfade>
     if (mounted) _changed();
   }
 
+  @override
+  void didChangeAccessibilityFeatures() {
+    if (mounted && _reduceMotion) _clear();
+  }
+
+  ui.Image? _capture() {
+    try {
+      final boundary = _boundary.currentContext?.findRenderObject();
+      if (boundary is! RenderRepaintBoundary || !boundary.hasSize ||
+          boundary.size.isEmpty) return null;
+      // Cap temporary image memory to roughly 5 MB. Capture the composited
+      // frame (including an interrupted fade) to avoid flashing on fast taps.
+      final area = boundary.size.width * boundary.size.height;
+      final ratio = math.min(math.min(View.of(context).devicePixelRatio, 1.25),
+        math.sqrt(1250000 / area));
+      final override = widget.captureFrame;
+      return override != null ? override(boundary, ratio) :
+        boundary.toImageSync(pixelRatio: ratio);
+    } catch (_) {
+      // Some renderers/platform views cannot capture a frame. Use the native
+      // animated theme in that case instead of switching without a transition.
+      return null;
+    }
+  }
+
   void _changed() {
     if (!mounted) return;
     final next = _effective();
     if (_brightness == next) return;
-    _brightness = next;
-    final view = View.of(context);
-    if (view.platformDispatcher.accessibilityFeatures.disableAnimations) {
-      _clear();
-      return;
-    }
-    ui.Image? image;
-    try {
-      final boundary = _boundary.currentContext?.findRenderObject();
-      if (boundary is RenderRepaintBoundary && boundary.hasSize &&
-          !boundary.size.isEmpty) {
-        // Limit temporary GPU memory even on high-DPI phones.
-        final ratio = math.min(view.devicePixelRatio, 1.5);
-        image = boundary.toImageSync(pixelRatio: ratio);
-      }
-    } catch (_) { /* No snapshot available: apply the theme immediately. */ }
-    if (image == null) {
-      _clear();
-      return;
-    }
+    final reduced = _reduceMotion;
+    final image = reduced ? null : _capture();
     final revision = ++_revision;
     _fade.stop();
     _fade.value = 0;
-    final old = _previous;
-    setState(() => _previous = image);
-    _release(old);
-    // Begin only after the frame containing the new theme has been laid out.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && revision == _revision) _fade.forward();
+    _replaceImage(image);
+    setState(() {
+      _brightness = next;
+      _themeDuration = image == null && !reduced
+          ? ThemeCrossfade.duration : Duration.zero;
     });
+    if (image != null) {
+      // Start after the first new-theme frame, with the old frame fully opaque.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && revision == _revision) _fade.forward();
+      });
+    }
   }
 
-  void _release(ui.Image? image) {
-    if (image == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+  void _replaceImage(ui.Image? image) {
+    final old = _previous.value;
+    _previous.value = image;
+    if (old != null && !identical(old, image)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
   }
 
   void _clear() {
     ++_revision;
     _fade.stop();
-    final old = _previous;
-    if (old != null) {
-      setState(() => _previous = null);
-      _release(old);
-    }
+    _replaceImage(null);
   }
 
   void _status(AnimationStatus status) {
@@ -122,23 +150,31 @@ class _ThemeCrossfadeState extends State<ThemeCrossfade>
     widget.mode.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
     _fade.dispose();
-    _previous?.dispose();
+    _previous.value?.dispose();
+    _previous.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    textDirection: TextDirection.ltr,
-    children: [
-      RepaintBoundary(key: _boundary, child: widget.child),
-      if (_previous != null)
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: _boundary,
+    child: Stack(
+      fit: StackFit.expand,
+      textDirection: TextDirection.ltr,
+      children: [
+        RepaintBoundary(child: widget.builder(context, _brightness!,
+          _themeDuration, widget.child)),
         Positioned.fill(child: IgnorePointer(child: ExcludeSemantics(
-          child: FadeTransition(opacity: _opacity, child: RepaintBoundary(
-            child: RawImage(image: _previous, fit: BoxFit.fill,
-              filterQuality: FilterQuality.low),
-          )),
+          child: ValueListenableBuilder<ui.Image?>(
+            valueListenable: _previous,
+            builder: (_, image, __) => image == null ? const SizedBox.shrink() :
+              FadeTransition(opacity: _opacity, child: RepaintBoundary(
+                child: RawImage(key: const ValueKey('theme-transition-frame'),
+                  image: image, fit: BoxFit.fill, filterQuality: FilterQuality.low),
+              )),
+          ),
         ))),
-    ],
+      ],
+    ),
   );
 }
