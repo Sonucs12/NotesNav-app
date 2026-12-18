@@ -568,6 +568,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
               search: search.search,
+              watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {
