@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:notesnav_app/services/global_pdf_search.dart';
+import 'package:notesnav_app/services/global_search_history.dart';
 import 'package:notesnav_app/services/swr_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/ui/screens/global_search_screen.dart';
@@ -14,6 +15,83 @@ import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('history learns only exact names and opened PDFs, persists and isolates accounts', () async {
+    final history = GlobalSearchHistory(userId: 'alice');
+    final results = [SearchPdfResult.fromJson({
+      'id': 'note', 'title': 'Artificial Intelligence Unit 2',
+      'subjectName': 'Artificial Intelligence',
+      'driveUrl': 'https://example.invalid/not-in-history.pdf',
+    })];
+    await history.rememberExactMatch('Artificial Intell', results);
+    expect(history.entries.value, isEmpty);
+    await history.rememberExactMatch(' ARTIFICIAL  INTELLIGENCE ', results);
+    expect(history.entries.value.single.title, 'Artificial Intelligence');
+    expect(history.entries.value.single.kind, SearchSuggestionKind.subject);
+    await history.rememberOpened(results.single.note);
+    await history.rememberExactMatch('artificial intelligence unit 2', results);
+    expect(history.entries.value.map((e) => e.title), [
+      'Artificial Intelligence Unit 2', 'Artificial Intelligence',
+    ]);
+    expect(history.entries.value.first.kind, SearchSuggestionKind.notes);
+    final reopened = GlobalSearchHistory(userId: 'alice');
+    await reopened.load();
+    expect(reopened.entries.value.map((e) => e.title), history.entries.value.map((e) => e.title));
+    final bob = GlobalSearchHistory(userId: 'bob');
+    await bob.load();
+    expect(bob.entries.value, isEmpty);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys().map((key) => prefs.getString(key)).join(), isNot(contains('https://')));
+    for (var i = 0; i < 35; i++) {
+      await history.remember('Topic $i', SearchSuggestionKind.subject);
+    }
+    expect(history.entries.value.length, 30);
+    expect(history.entries.value.first.title, 'Topic 34');
+    await history.remove(history.entries.value.first);
+    expect(history.entries.value.first.title, 'Topic 33');
+    await history.retire();
+    await history.rememberOpened(results.single.note);
+    final afterLogout = GlobalSearchHistory(userId: 'alice');
+    await afterLogout.load();
+    expect(afterLogout.entries.value, isEmpty);
+  });
+
+  testWidgets('local suggestion fills search and starts immediately without fetching while filtering', (tester) async {
+    final history = GlobalSearchHistory(userId: 'alice');
+    await history.remember('Data Mining', SearchSuggestionKind.subject);
+    await history.remember('Computer Networks', SearchSuggestionKind.subject);
+    final queries = <String>[];
+    await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
+      history: history, search: (q) async { queries.add(q); return [
+        SearchPdfResult.fromJson({'id': 'n', 'title': 'Data Mining Unit 1', 'subjectName': 'Data Mining'}),
+      ]; },
+      purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (_) {}, onToggleOffline: (_) {},
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent searches'), findsOneWidget);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'Data');
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Suggestions'), findsOneWidget);
+    expect(find.text('Computer Networks'), findsNothing);
+    expect(queries, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('search-suggestion-data mining')));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'Data Mining');
+    expect(queries, ['data mining']);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(NoteTile, 'Data Mining Unit 1'), findsOneWidget);
+    expect(queries, ['data mining']);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent searches'), findsOneWidget);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(history.entries.value, isEmpty);
+    expect(find.text('Recent searches'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('PDF-only search shares ranking, deduplicates requests and removes premium URLs', () async {
     int calls = 0;
     var now = DateTime(2026, 1, 1);
@@ -193,13 +271,18 @@ void main() {
     double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
     await tester.pump(const Duration(milliseconds: 100));
     expect(opacity(), 0);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(opacity(), 0);
-    final staticContent = tester.widget(content);
-    final searchField = tester.widget(find.byType(TextField));
-    await tester.pump(const Duration(milliseconds: 300));
+    // Route durations differ by platform. Step through the transition rather
+    // than assuming it finishes at a specific test-clock timestamp.
+    final route = ModalRoute.of(tester.element(fade))!;
+    for (var i = 0; i < 24 && opacity() == 0; i++) {
+      if (route.animation?.status != AnimationStatus.completed) expect(opacity(), 0);
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(opacity(), greaterThan(0));
     expect(opacity(), lessThan(1));
+    final staticContent = tester.widget(content);
+    final searchField = tester.widget(find.byType(TextField));
+    await tester.pump(const Duration(milliseconds: 30));
     expect(identical(tester.widget(content), staticContent), isTrue);
     expect(identical(tester.widget(find.byType(TextField)), searchField), isTrue);
     await tester.pumpAndSettle();
