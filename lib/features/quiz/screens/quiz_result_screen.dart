@@ -145,7 +145,6 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           valueListenable: _filter,
           builder: (context, selected, _) => AppSegmentedTabs<QuizFilterStatus>(
             selected: selected,
-            fitWidth: true,
             onChanged: (value) => animateAppTabPage(context, _pages, _filters.indexOf(value)),
             items: [
               AppTabItem(value: QuizFilterStatus.all, label: 'All', count: _reviews[QuizFilterStatus.all]!.length),
@@ -157,6 +156,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
             ],
           ),
         )),
+        const SizedBox(height: UiSpacing.courseResultsGap),
         Expanded(child: AppSwipeTabPager(
           pageKey: const ValueKey('quiz-review-pager'),
           controller: _pages, itemCount: _filters.length, fadePages: false,
