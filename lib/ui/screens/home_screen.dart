@@ -551,6 +551,8 @@ class _HomeScreenState extends State<HomeScreen> {
             try {
               await _repo.deleteUserPost(uid, post.id);
               if (!current()) return;
+              _myPosts = _myPosts.where((p) => p.id != post.id).toList();
+              _postsRevision.value++;
               await _loadPosts();
               if (mounted) showMessage(context, 'Deleted "${post.title}".');
             } catch (e) {
@@ -661,6 +663,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [
       _dashboardFor(name),
       QuickSearchScreen(
+        active: _index == 1,
         repo: _repo,
         purchasedIds: _purchasedIds,
         offlineIds: _offlineIds,
@@ -668,6 +671,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onToggleOffline: _toggleOffline,
       ),
       CourseNotesScreen(
+        active: _index == 2,
         userEmail: _user?.email,
         profile: _profile,
         repo: _repo,
