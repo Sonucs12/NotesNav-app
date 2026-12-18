@@ -128,8 +128,11 @@ void main() {
     expect(tester.getRect(pager).right, 360);
     expect(find.byKey(const ValueKey('quiz-laurel-garland')), findsOneWidget);
     expect(find.text('Score Summary'), findsOneWidget);
-    expect(find.text('All').hitTestable(), findsOneWidget);
-    expect(find.text('Skipped').hitTestable(), findsOneWidget);
+    final tabs = find.byType(AppSegmentedTabs<QuizFilterStatus>);
+    for (final label in ['All', 'Correct', 'Incorrect', 'Skipped']) {
+      expect(find.descendant(of: tabs, matching: find.text(label)).hitTestable(),
+        findsOneWidget, reason: '$label review tab must be visible');
+    }
     // Keep the score mounted and use the visible portion of the review pager.
     final before = tester.widget(graphic);
     final visible = tester.getRect(pager).intersect(const Rect.fromLTWH(0, 0, 360, 1200));
@@ -157,6 +160,8 @@ void main() {
     final summary = find.text('Score Summary');
     final before = tester.widget(summary);
     expect(tester.widget<Text>(counter).data, '0%');
+    // Establish the ticker's initial frame before advancing elapsed time.
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     final mid = int.parse(tester.widget<Text>(counter).data!.replaceAll('%', ''));
     expect(mid, greaterThan(0));
