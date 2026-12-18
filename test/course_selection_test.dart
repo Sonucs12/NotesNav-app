@@ -38,6 +38,13 @@ class _CourseRepo implements NotesRepository {
   }
 
   @override
+  Stream<List<PdfNote>> watchCourseNotesAndPyqs(String semId, List<String> subjectIds,
+      {bool Function()? isActive}) async* {
+    if (isActive?.call() == false) return;
+    yield await getCourseNotesAndPyqs(semId, subjectIds);
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

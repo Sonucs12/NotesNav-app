@@ -92,7 +92,10 @@ void main() {
   });
 
   testWidgets('stale results stay visible while refresh runs and clearing ignores old results', (tester) async {
-    final updates = StreamController<List<SearchPdfResult>>();
+    var cancellations = 0;
+    final updates = StreamController<List<SearchPdfResult>>.broadcast(
+      onCancel: () => cancellations++,
+    );
     SearchPdfResult note(String title) => SearchPdfResult.fromJson({'id': 'n', 'title': title});
     await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
       search: (_) async => const [],
@@ -113,8 +116,12 @@ void main() {
     updates.add([note('AI Unit 3')]);
     await tester.pumpAndSettle();
     expect(find.text('AI Unit 3'), findsNothing);
-    await updates.close();
+    expect(cancellations, 1);
     await tester.pumpWidget(const SizedBox());
+    // A broadcast controller can close even after its last listener cancels.
+    // Do not block a guarded widget pump on a cancelled single-listener stream.
+    unawaited(updates.close());
+    await tester.pump();
   });
 
   test('search metadata stays compact without losing cached branch details', () {

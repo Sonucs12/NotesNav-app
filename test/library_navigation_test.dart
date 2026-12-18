@@ -34,13 +34,18 @@ void main() {
       ), child: const Text('Dashboard recent')),
     ))));
     await tester.tap(find.text('Dashboard recent'));
-    await tester.pumpAndSettle();
+    // The linked reader checks a real file asynchronously; in a widget test
+    // only drive the route transition, not the native PDF/loading animation.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PdfReaderScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
     expect(opened, 1);
     expect(calls, ['openLinkedPdf']);
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
     expect(find.text('Dashboard recent'), findsOneWidget);
     expect(calls, ['openLinkedPdf', 'releaseLinkedPdf']);
   });

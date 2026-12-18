@@ -124,11 +124,15 @@ void main() {
     await tester.pumpAndSettle();
     final pager = find.byKey(const ValueKey('quiz-review-pager'));
     final graphic = find.byKey(const ValueKey('quiz-score-graphic'));
-    final before = tester.widget(graphic);
     expect(tester.getRect(pager).left, 0);
     expect(tester.getRect(pager).right, 360);
-    final top = tester.getTopLeft(pager);
-    await tester.dragFrom(top + const Offset(320, 24), const Offset(-300, 0));
+    // Collapse the score header before interacting with the review viewport.
+    final nested = tester.state<NestedScrollViewState>(find.byType(NestedScrollView));
+    nested.outerController.jumpTo(nested.outerController.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final before = tester.widget(graphic);
+    expect(pager.hitTestable(), findsOneWidget);
+    await tester.drag(pager, const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(
       find.byType(AppSegmentedTabs<QuizFilterStatus>)).selected, QuizFilterStatus.correct);
