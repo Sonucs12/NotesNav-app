@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
-import 'app_progress.dart';
 
 import '../../core/utils/file_size.dart';
-
 import '../../controllers/update_controller.dart';
-import '../../controllers/settings_controller.dart';
 import '../../services/update_service.dart';
-import 'section_card.dart';
+import 'app_progress.dart';
 import 'messages.dart';
 import 'settings_detail_row.dart';
+import 'ui_spacing.dart';
 
 class UpdateCard extends StatelessWidget {
-  const UpdateCard({super.key, required this.updates, required this.settings});
+  const UpdateCard({super.key, required this.updates});
   final UpdateController updates;
-  final SettingsController settings;
 
   Future<void> _run(BuildContext context, Future<void> Function() action) async {
     await action();
@@ -24,23 +21,34 @@ class UpdateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: updates,
-    child: ListenableBuilder(
-      listenable: settings,
-      builder: (context, _) => SettingsDetailRow(
-        title: 'Auto download updates',
-        subtitle: 'Download on launch using Wi-Fi or mobile data.',
-        trailing: Switch(
-          value: settings.value.autoDownloadUpdates,
-          onChanged: settings.setAutoDownloadUpdates,
-        ),
-      ),
-    ),
-    builder: (context, autoDownload) {
+    builder: (context, _) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
       final next = updates.update;
       final downloading = updates.status == UpdateStatus.downloading;
       final downloaded = updates.hasDownloadedUpdate;
       final dp = updates.downloadProgress;
       final pct = (updates.progress * 100).clamp(0, 100).round();
+      final current = updates.status == UpdateStatus.current && next == null;
+      final failed = updates.status == UpdateStatus.failed;
+      final status = switch (updates.status) {
+        UpdateStatus.checking => 'Checking for updates…',
+        UpdateStatus.preparing => 'Preparing update…',
+        UpdateStatus.downloading => dp?.waitingForNetwork == true
+            ? 'Waiting for internet…' : 'Downloading update…',
+        UpdateStatus.installing => 'Opening installer…',
+        UpdateStatus.permissionRequired => 'Installation permission required',
+        UpdateStatus.readyToInstall => 'Update ready to install',
+        UpdateStatus.failed => next == null ? 'Could not check for updates' : 'Update failed',
+        _ => current ? 'App is latest version'
+            : next != null ? 'App update available' : 'App update',
+      };
+      final accent = current ? const Color(0xFF2E9D62)
+          : failed ? colors.error
+          : next != null ? const Color(0xFFE8B54B) : colors.primary;
+      final foreground = current ? Colors.white
+          : failed ? colors.onError
+          : next != null ? const Color(0xFF332300) : colors.onPrimary;
       final label = switch (updates.status) {
         UpdateStatus.checking => 'Checking…',
         UpdateStatus.preparing => 'Preparing…',
@@ -48,47 +56,62 @@ class UpdateCard extends StatelessWidget {
         UpdateStatus.installing => 'Opening installer…',
         _ => downloaded ? 'Install update' : 'Download update',
       };
-      return SectionCard(
-        icon: Icons.system_update_outlined,
-        title: next == null ? 'App update' : 'Update available',
-        children: [
-          autoDownload!,
-          Text(appBuild == 0 ? 'This is a local build.'
-              : next == null ? 'Installed: build $appBuild'
-              : 'Build ${next.build} is ready'
-                '${next.size > 0 ? ' (${formatMegabytes(next.size)} MB)' : ''}. You have $appBuild.'),
-          if (updates.status == UpdateStatus.current)
-            const Text('You have the latest version.'),
-          if (updates.message != null)
-            Text(updates.message!)
-          else if (downloaded && !downloading)
-            const Text('Download complete. Ready to install.'),
-          if (downloading) ...[
-            Text(dp?.waitingForNetwork == true
-                ? 'Waiting for internet…'
-                : 'Downloading in background. You can leave this screen.'),
-            AppLinearProgress(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
-            if (dp != null)
-              Text(
-                '${formatMegabytes(dp.receivedBytes)} MB'
-                '${dp.totalBytes > 0 ? " of ${formatMegabytes(dp.totalBytes)} MB · $pct%" : ""}',
-              ),
-          ],
-          if (next != null)
-            FilledButton.icon(
-              onPressed: updates.busy ? null : () => _run(context, () => updates.install(
-                downloadOnly: !downloaded,
-              )),
-              icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),
-              label: Text(label),
-            )
-          else
-            OutlinedButton(
-              onPressed: updates.busy || appBuild == 0 ? null : () => _run(context, () => updates.check()),
-              child: Text(updates.status == UpdateStatus.checking
-                  ? 'Checking…' : 'Check for updates'),
-            ),
-        ],
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: UiSpacing.cardGap,
+            children: [
+              Row(spacing: 12, children: [
+                CircleAvatar(
+                  radius: 21,
+                  backgroundColor: accent,
+                  foregroundColor: foreground,
+                  child: Icon(current ? Icons.check_rounded
+                      : failed ? Icons.error_outline
+                      : next != null ? Icons.system_update_rounded : Icons.system_update_outlined,
+                    size: 23),
+                ),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(status, style: settingsDetailTitleStyle(context)),
+                    Text(next != null ? 'Build ${next.build}'
+                      : appBuild > 0 ? 'Build $appBuild' : 'Local build',
+                      style: theme.textTheme.bodySmall),
+                  ],
+                )),
+              ]),
+              if (updates.status == UpdateStatus.permissionRequired)
+                const Text('Allow installation from this source.'),
+              if (downloading) ...[
+                AppLinearProgress(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
+                if (dp != null)
+                  Text(
+                    '${formatMegabytes(dp.receivedBytes)} MB'
+                    '${dp.totalBytes > 0 ? " / ${formatMegabytes(dp.totalBytes)} MB · $pct%" : ""}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+              if (next != null)
+                FilledButton.icon(
+                  onPressed: updates.busy ? null : () => _run(context, () => updates.install(
+                    downloadOnly: !downloaded,
+                  )),
+                  icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),
+                  label: Text(label),
+                )
+              else
+                OutlinedButton(
+                  onPressed: updates.busy || appBuild == 0 ? null : () => _run(context, () => updates.check()),
+                  child: Text(updates.status == UpdateStatus.checking ? 'Checking…' : 'Check for updates'),
+                ),
+            ],
+          ),
+        ),
       );
     },
   );

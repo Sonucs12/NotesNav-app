@@ -71,7 +71,8 @@ void main() {
     expect(storage.loads, 1);
     await tester.tap(find.byTooltip('Saved PDFs'));
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 1));
     expect(engine.validations, 1);

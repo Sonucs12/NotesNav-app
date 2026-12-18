@@ -114,7 +114,23 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        UpdateCard(updates: updates, settings: settings),
+        ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) => Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SettingsDetailRow(
+                title: 'Auto download updates',
+                subtitle: 'Download on launch using Wi-Fi or mobile data.',
+                trailing: Switch(
+                  value: settings.value.autoDownloadUpdates,
+                  onChanged: settings.setAutoDownloadUpdates,
+                ),
+              ),
+            ),
+          ),
+        ),
+        UpdateCard(updates: updates),
       ],
     );
   }
