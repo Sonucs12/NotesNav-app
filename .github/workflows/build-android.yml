@@ -10,9 +10,6 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  RELEASE_REPO: ${{ vars.RELEASE_REPO || github.repository }}
-
 jobs:
   android:
     permissions:
@@ -85,7 +82,7 @@ jobs:
             --split-debug-info="$RUNNER_TEMP/notesnav-symbols/$variant" "$@" \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD=${{ github.run_number }} \
-            --dart-define=GITHUB_REPO="$RELEASE_REPO" \
+            --dart-define=GITHUB_REPO=${{ github.repository }} \
             --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
             --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} \
             --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} \
@@ -192,23 +189,6 @@ jobs:
         with:
           name: NotesNav-Android
           path: android
-      - name: Publish public distribution release
-        if: vars.RELEASE_REPO != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PUBLISH_TOKEN }}
-        run: |
-          set -euo pipefail
-          test "$RELEASE_REPO" = "Sonucs12/NotesNav-releases"
-          test -n "$GH_TOKEN" || { echo "::error::Configure RELEASE_PUBLISH_TOKEN"; exit 1; }
-          test "$(gh repo view "$RELEASE_REPO" --json visibility --jq .visibility)" = PUBLIC
-          tag="build-${{ github.run_number }}"
-          # Publish only signed distributable APKs, never source or symbols.
-          if gh release view "$tag" --repo "$RELEASE_REPO" >/dev/null 2>&1; then
-            gh release upload "$tag" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk --repo "$RELEASE_REPO" --clobber
-            gh release edit "$tag" --repo "$RELEASE_REPO" --draft=false --latest
-          else
-            gh release create "$tag" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk --repo "$RELEASE_REPO" --title "NotesNav build ${{ github.run_number }}" --notes "Official NotesNav Android distribution." --latest
-          fi
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
