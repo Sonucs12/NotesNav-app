@@ -99,8 +99,8 @@ class SearchPdfResult {
 }
 
 /// Same server-side KV / SearchTrie ranking as NotesHunt. No Firestore scan
-/// or KV credentials in the app. A bounded, five-minute query cache mirrors
-/// the website's dedupe window; concurrent identical requests share a future.
+/// or KV credentials in the app. A bounded, thirty-minute query cache serves fresh data locally;
+/// concurrent identical requests share a future.
 class GlobalPdfSearch {
   GlobalPdfSearch({Future<http.Response> Function(Uri)? get, SwrCache? cache,
     String? userId,
@@ -113,7 +113,9 @@ class GlobalPdfSearch {
   final Future<http.Response> Function(Uri) _get;
   final SwrCache _cache;
   final String _prefix, _baseUrl;
-  static const ttl = Duration(minutes: 5);
+  static const ttl = Duration(minutes: 30);
+  static const maxStale = Duration(days: 7);
+  int _generation = 0;
   static const cacheLimit = 80;
   static String normalize(String text) => text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
@@ -124,7 +126,7 @@ class GlobalPdfSearch {
     final results = await _cache.fetch<List<SearchPdfResult>>(
       key: '$_prefix$key',
       ttl: ttl,
-      staleIfError: const Duration(days: 7),
+      staleIfError: maxStale,
       fetcher: () => _fetch(key),
       encode: (items) => items.map((r) => r.toCacheJson()).toList(),
       decode: (raw) => List.unmodifiable((raw as List).map((e) =>
@@ -132,6 +134,29 @@ class GlobalPdfSearch {
     );
     try { await _cache.trimPrefix(_prefix, cacheLimit); } catch (_) {}
     return results;
+  }
+
+  /// Emit local results immediately and revalidate only if expired.
+  Stream<List<SearchPdfResult>> watch(String raw, {void Function()? onMiss}) async* {
+    final query = normalize(raw);
+    if (!RegExp(r'[a-z0-9]{2}', caseSensitive: false).hasMatch(query)) {
+      yield const [];
+      return;
+    }
+    final generation = _generation;
+    final key = query.length > 256 ? query.substring(0, 256) : query;
+    bool active() => generation == _generation;
+    yield* _cache.watch<List<SearchPdfResult>>(
+      key: '$_prefix$key', ttl: ttl, maxStale: maxStale,
+      fetcher: () => _fetch(key),
+      encode: (items) => items.map((r) => r.toCacheJson()).toList(),
+      decode: (raw) => List.unmodifiable((raw as List).map((e) =>
+        SearchPdfResult.fromCacheJson(Map<String, dynamic>.from(e as Map)))),
+      onMiss: onMiss, isActive: active,
+    );
+    if (active()) {
+      try { await _cache.trimPrefix(_prefix, cacheLimit); } catch (_) {}
+    }
   }
 
   Future<List<SearchPdfResult>> _fetch(String query) async {
@@ -153,5 +178,8 @@ class GlobalPdfSearch {
     return List.unmodifiable(results);
   }
 
-  Future<void> clear() => _cache.invalidatePrefix(_prefix);
+  Future<void> clear() {
+    _generation++;
+    return _cache.invalidatePrefix(_prefix);
+  }
 }
