@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,12 +38,83 @@ void main() {
     expect(pair.first.last.subtitle, 'BEU · Data Mining');
     await search.search('DATA MINING');
     expect(calls, 1);
-    now = now.add(const Duration(minutes: 6));
+    now = now.add(const Duration(minutes: 31));
     await search.search('data mining');
     expect(calls, 2);
     await search.clear();
     await search.search('data mining');
     expect(calls, 3);
+  });
+
+  test('true SWR emits stale immediately, deduplicates refresh and skips equal updates', () async {
+    var now = DateTime(2026, 1, 1);
+    var calls = 0;
+    Completer<http.Response>? gate;
+    http.Response response(String title) => http.Response(jsonEncode({
+      'pdfs': [{'id': 'n', 'title': title}],
+    }), 200);
+    final search = GlobalPdfSearch(cache: SwrCache(now: () => now), get: (_) async {
+      calls++;
+      return gate == null ? response('AI Unit 1') : await gate!.future;
+    });
+    final cold = await search.watch('AI').toList();
+    expect(cold.single.single.note.title, 'AI Unit 1');
+    now = now.add(const Duration(minutes: 29));
+    expect((await search.watch('ai').toList()).single.single.note.title, 'AI Unit 1');
+    expect(calls, 1);
+    now = now.add(const Duration(minutes: 2));
+    gate = Completer<http.Response>();
+    final first = StreamIterator(search.watch('AI'));
+    final second = StreamIterator(search.watch('ai'));
+    expect(await first.moveNext(), isTrue);
+    expect(first.current.single.note.title, 'AI Unit 1');
+    expect(await second.moveNext(), isTrue);
+    final next1 = first.moveNext();
+    final next2 = second.moveNext();
+    // Complete the pending API only after the stale results were emitted.
+    await Future<void>.delayed(Duration.zero);
+    gate!.complete(response('AI Unit 2'));
+    expect(await next1, isTrue);
+    expect(await next2, isTrue);
+    expect(first.current.single.note.title, 'AI Unit 2');
+    expect(second.current.single.note.title, 'AI Unit 2');
+    expect(await first.moveNext(), isFalse);
+    expect(await second.moveNext(), isFalse);
+    expect(calls, 2);
+    now = now.add(const Duration(minutes: 31));
+    gate = Completer<http.Response>()..complete(response('AI Unit 2'));
+    expect((await search.watch('AI').toList()).length, 1);
+    expect(calls, 3);
+    gate = Completer<http.Response>()..complete(http.Response('unavailable', 503));
+    now = now.add(const Duration(minutes: 31));
+    expect((await search.watch('AI').toList()).single.single.note.title, 'AI Unit 2');
+    expect(calls, 4);
+  });
+
+  testWidgets('stale results stay visible while refresh runs and clearing ignores old results', (tester) async {
+    final updates = StreamController<List<SearchPdfResult>>();
+    SearchPdfResult note(String title) => SearchPdfResult.fromJson({'id': 'n', 'title': title});
+    await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
+      search: (_) async => const [],
+      watchSearch: (_, onMiss) => updates.stream,
+      purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (_) {}, onToggleOffline: (_) {},
+    )));
+    await tester.enterText(find.byType(TextField), 'AI');
+    await tester.pump(const Duration(milliseconds: 501));
+    updates.add([note('AI Unit 1')]);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Unit 1'), findsOneWidget);
+    updates.add([note('AI Unit 2')]);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Unit 2'), findsOneWidget);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    updates.add([note('AI Unit 3')]);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Unit 3'), findsNothing);
+    await updates.close();
+    await tester.pumpWidget(const SizedBox());
   });
 
   test('search metadata stays compact without losing cached branch details', () {
