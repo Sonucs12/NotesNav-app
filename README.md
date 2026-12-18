@@ -70,3 +70,5 @@ Open **Search notes → Web search** in the Android app. This feature searches a
 - PDFs open in the existing reader and can be saved to Offline Library. Ordinary web pages open at their original source. External resources may disappear or restrict access; a third-party link is not proof of an authentic examination paper.
 
 To refresh the index manually, open **Actions → Refresh educational web index → Run workflow**, or run `python tool/crawl_education_search.py` from the repository root. Add additional allowed public sources by reviewing their crawling and access policies first. The crawler indexes link metadata, not the entire internet or the full text of PDF documents.
+
+AKU Bihar is an automated crawl source. Scribd and Studocu are curated, link-only sources: their document pages can appear in results, but the crawler does not access those platforms or extract their restricted PDFs. Users open the original page under the publisher's normal access rules.
