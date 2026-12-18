@@ -33,7 +33,7 @@ void main() {
         home: Scaffold(body: DashboardScreen(name: 'Sonu',
           onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++))));
       await tester.pumpAndSettle();
-      expect(find.text('Welcome,'), findsOneWidget);
+      expect(find.text('Hiii 😊'), findsOneWidget);
       expect(find.text('Sonu'), findsOneWidget);
       expect(find.text('Your Dashboard'), findsNothing);
       await tester.tap(find.text('View your notes'));
