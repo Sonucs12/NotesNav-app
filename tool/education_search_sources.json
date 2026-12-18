@@ -66,5 +66,15 @@
       "/syllabus/cse",
       "/pdfs/"
     ]
+  },
+  {
+    "url": "https://www.alpharesult.in/pyq/download",
+    "publisher": "Alpha Result",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech alpha result alpharesult",
+    "paths": [
+      "/pyq/download"
+    ]
   }
 ]

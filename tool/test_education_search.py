@@ -1,5 +1,6 @@
+import time
 import unittest
-from crawl_education_search import Links, allowed, canonical, title_for
+from crawl_education_search import Links, allowed, canonical, crawl, title_for
 
 class CrawlerTest(unittest.TestCase):
     def test_scope(self):
@@ -9,6 +10,24 @@ class CrawlerTest(unittest.TestCase):
         self.assertFalse(allowed(src, "https://other.edu/pdf/a.pdf"))
         self.assertIsNone(canonical(src["url"], "javascript:alert(1)"))
         self.assertIsNone(canonical(src["url"], "https://user@example.edu/pdf/a.pdf"))
+
+    def test_pdf_links_are_indexed_without_fetching(self):
+        source = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"],
+                  "publisher": "Example", "official": False, "type": "pyq", "tags": "cse"}
+        class Fetcher:
+            deadline = time.monotonic() + 10
+            def permitted(self, url):
+                return not url.endswith("blocked.pdf")
+            def request(self, url, limit):
+                if url != source["url"]:
+                    raise AssertionError("Unexpected PDF request")
+                return (b'<a href="/pdf/a.pdf">CSE question paper</a>'
+                        b'<a href="/pdf/blocked.pdf">Blocked</a>', "text/html")
+        result = crawl(source, Fetcher(), {})
+        self.assertEqual(set(result), {"https://example.edu/pdf/a.pdf"})
+        row = result["https://example.edu/pdf/a.pdf"]
+        self.assertEqual(row["format"], "pdf")
+        self.assertNotIn("checkedAt", row)
 
     def test_links(self):
         parser = Links()

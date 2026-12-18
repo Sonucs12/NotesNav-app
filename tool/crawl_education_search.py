@@ -90,7 +90,7 @@ class Fetcher:
         self.last = {}
         self.deadline = time.monotonic() + 420
 
-    def request(self, url, limit, pdf=False):
+    def request(self, url, limit):
         if time.monotonic() > self.deadline:
             raise TimeoutError("crawl budget exhausted")
         host = u.urlsplit(url).hostname
@@ -100,8 +100,6 @@ class Fetcher:
             time.sleep(wait)
         self.last[host] = time.monotonic()
         headers = {"User-Agent": AGENT, "Accept-Encoding": "identity"}
-        if pdf:
-            headers["Range"] = "bytes=0-1023"
         with self.opener.open(req.Request(url, headers=headers), timeout=12) as response:
             return response.read(limit + 1), response.headers.get("Content-Type", "")
 
@@ -166,11 +164,16 @@ def crawl(source, fetcher, existing):
         budget -= 1
         try:
             pdf = u.urlsplit(url).path.lower().endswith(".pdf")
-            body, content_type = fetcher.request(url, 1024 if pdf else MAX_PAGE, pdf)
-            if b"%PDF-" in body[:1024]:
+            if pdf:
+                row = resource(source, url, parent, title_for(url, hint), "pdf")
+                row.pop("checkedAt", None)
+                found[url] = row
+                continue
+            body, content_type = fetcher.request(url, MAX_PAGE)
+            if content_type.split(";", 1)[0].strip().lower() == "application/pdf":
                 found[url] = resource(source, url, parent, title_for(url, hint), "pdf")
                 continue
-            if pdf or len(body) > MAX_PAGE or "html" not in content_type.lower():
+            if len(body) > MAX_PAGE or "html" not in content_type.lower():
                 continue
             parser = Links()
             parser.feed(body.decode("utf-8", "replace"))
