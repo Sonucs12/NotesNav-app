@@ -39,16 +39,17 @@ class _RobotsRules {
   bool allows(Uri uri) => !denied.any((rule) => rule.hasMatch(uri.path));
 }
 
-List<WebResource> _extractLiveLinks(({_LiveSource source, String body, _RobotsRules robots}) input) {
+List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body, _RobotsRules robots, String hint, String tags}) input) {
   final source = input.source;
   final document = html.parse(input.body);
   final found = <String, WebResource>{};
+  final pageTitle = document.querySelector('title')?.text.trim() ?? '';
   for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data]').take(1500)) {
     final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'];
     if (href == null) continue;
     final Uri uri;
-    try { uri = source.uri.resolve(href).removeFragment(); } on FormatException { continue; }
-    if (!source.allows(uri) || !input.robots.allows(uri) || uri == source.uri) continue;
+    try { uri = input.page.resolve(href).removeFragment(); } on FormatException { continue; }
+    if (!source.allows(uri) || !input.robots.allows(uri) || uri == input.page) continue;
     final path = uri.path.toLowerCase();
     final pdf = path.endsWith('.pdf');
     final name = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
@@ -56,13 +57,22 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, String body, _RobotsRu
     final filename = name.replaceFirst(RegExp(r'\.(pdf|html?)$', caseSensitive: false), '')
         .replaceAll(RegExp(r'[_-]+'), ' ');
     final label = node.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final title = ('$label $filename').trim();
+    final generic = label.isEmpty || RegExp(r'^(download|view|open|pdf|click here)( pdf)?$', caseSensitive: false).hasMatch(label);
+    final title = (pdf && generic && input.hint.isNotEmpty
+        ? input.hint : pdf && generic && pageTitle.isNotEmpty && input.page != source.uri
+        ? '$pageTitle $filename' : '$label $filename').trim();
+    var tags = '${input.tags} ${source.tags}';
+    final ownTerms = _tokens('$title ${uri.path}');
+    if (source.uri.host == 'www.akubihar.com' && (ownTerms.contains('cse') ||
+        RegExp(r'\b(?:105|051)\d{3}\b').hasMatch(title))) {
+      tags += ' cse';
+    }
     if (title.isEmpty) continue;
     final url = uri.toString();
     found[url] = WebResource(title: title.length > 300 ? title.substring(0, 300) : title,
-      url: url, sourceUrl: source.uri.toString(), publisher: source.publisher,
+      url: url, sourceUrl: input.page.toString(), publisher: source.publisher,
       official: source.official, type: source.type, format: pdf ? 'pdf' : 'page',
-      tags: source.tags);
+      tags: tags);
     if (found.length >= 300) break;
   }
   return found.values.toList();
@@ -71,6 +81,8 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, String body, _RobotsRu
 class _LiveWebLookup {
   Future<List<_LiveSource>>? _sources;
   final _blockedUntil = <String, DateTime>{};
+  final _rules = <String, ({DateTime at, _RobotsRules rules})>{};
+  final _nextRequest = <String, DateTime>{};
   final _cache = <String, ({DateTime at, Future<List<WebResource>> result})>{};
   Future<List<_LiveSource>> _loadSources() async {
     final raw = jsonDecode(await rootBundle.loadString('tool/education_search_sources.json')) as List;
@@ -96,13 +108,48 @@ class _LiveWebLookup {
       hosts.putIfAbsent(row.source.uri.host, () => []).add(row.source);
     }
     final controller = StreamController<List<WebResource>>();
+    var cancelled = false;
+    controller.onCancel = () { cancelled = true; };
     // Different sites run in parallel; pages on the same host stay sequential.
     unawaited(Future.wait<void>(hosts.values.map((group) async {
       for (var i = 0; i < group.length; i++) {
         if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 1200));
+        if (cancelled) break;
         try {
-          final batch = await _cached(group[i]);
-          if (batch.isNotEmpty && !controller.isClosed) controller.add(batch);
+          final source = group[i];
+          final first = await _cached(source, source.uri);
+          if (first.isNotEmpty && !controller.isClosed && !cancelled) controller.add(first);
+          final visited = <String>{source.uri.toString()};
+          final queue = <({WebResource row, int depth})>[];
+          void enqueue(List<WebResource> rows, int depth) {
+            if (depth > 2) return;
+            final queryTerms = terms.where((term) => !_domains.contains(term) &&
+              !_categories.contains(term) && !{'pdf','official','btech'}.contains(term)).toSet();
+            final candidates = <({WebResource row, int score})>[];
+            for (final row in rows) {
+              if (row.isPdf || visited.contains(row.url)) continue;
+              final words = _tokens('${row.title} ${row.tags} ${Uri.parse(row.url).path}');
+              if (queryTerms.any((term) => (_semester(term) || _year(term)) &&
+                  words.any((word) => _semester(term) ? _semester(word) : _year(word)) &&
+                  !words.contains(term))) continue;
+              final score = queryTerms.where(words.contains).length;
+              if (score == 0 && queryTerms.isNotEmpty && depth > 1) continue;
+              candidates.add((row: row, score: score));
+            }
+            candidates.sort((a,b) => b.score.compareTo(a.score));
+            queue.addAll(candidates.take(12).map((item) => (row: item.row, depth: depth)));
+          }
+          enqueue(first, 1);
+          var budget = 12;
+          while (queue.isNotEmpty && budget > 0 && !cancelled) {
+            final next = queue.removeAt(0);
+            if (!visited.add(next.row.url)) continue;
+            budget--;
+            final batch = await _cached(source, Uri.parse(next.row.url),
+              hint: next.row.title, tags: next.row.tags);
+            if (batch.isNotEmpty && !controller.isClosed && !cancelled) controller.add(batch);
+            enqueue(batch, next.depth+1);
+          }
         } catch (_) {
           // One unavailable source must not stop other sources.
         }
@@ -111,12 +158,13 @@ class _LiveWebLookup {
     yield* controller.stream;
   }
 
-  Future<List<WebResource>> _cached(_LiveSource source) {
-    final key = source.uri.toString();
+  Future<List<WebResource>> _cached(_LiveSource source, Uri page, {String hint = '', String tags = ''}) {
+    final key = '${source.uri}|$page';
+    if (_cache.length > 160) _cache.remove(_cache.keys.first);
     final cached = _cache[key];
     final now = DateTime.now();
     if (cached != null && now.difference(cached.at) < const Duration(minutes: 5)) return cached.result;
-    final result = _fetch(source);
+    final result = _fetch(source, page, hint: hint, tags: tags);
     _cache[key] = (at: now, result: result);
     return result;
   }
@@ -145,18 +193,31 @@ class _LiveWebLookup {
       type: response.headers['content-type'] ?? '');
   }
 
-  Future<List<WebResource>> _fetch(_LiveSource source) async {
+  Future<List<WebResource>> _fetch(_LiveSource source, Uri uri, {required String hint, required String tags}) async {
     final client = http.Client();
     try {
       return await (() async {
-        final rules = await _get(client, source.uri.resolve('/robots.txt'));
-        if (![200,404,410].contains(rules.status)) return <WebResource>[];
-        final robots = _RobotsRules(rules.text);
-        if (!source.allows(source.uri) || !robots.allows(source.uri) || robots.delay > 2) return <WebResource>[];
-        await Future<void>.delayed(Duration(milliseconds: (robots.delay*1000).ceil()));
-        final page = await _get(client, source.uri);
+        final host = uri.host;
+        final cachedRules = _rules[host];
+        final _RobotsRules robots;
+        if (cachedRules != null && DateTime.now().difference(cachedRules.at) < const Duration(minutes: 5)) {
+          robots = cachedRules.rules;
+        } else {
+          final rules = await _get(client, source.uri.resolve('/robots.txt'));
+          if (![200,404,410].contains(rules.status)) return <WebResource>[];
+          robots = _RobotsRules(rules.text);
+          _rules[host] = (at: DateTime.now(), rules: robots);
+        }
+        if (!source.allows(uri) || !robots.allows(uri) || robots.delay > 2) return <WebResource>[];
+        final now = DateTime.now();
+        final next = _nextRequest[host] ?? now;
+        final start = next.isAfter(now) ? next : now;
+        _nextRequest[host] = start.add(Duration(milliseconds: (robots.delay*1000).ceil()));
+        final delay = start.difference(now);
+        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        final page = await _get(client, uri);
         if (page.status != 200 || !page.type.toLowerCase().contains('html')) return <WebResource>[];
-        return compute(_extractLiveLinks, (source: source, body: page.text, robots: robots));
+        return compute(_extractLiveLinks, (source: source, page: uri, body: page.text, robots: robots, hint: hint, tags: tags));
       })().timeout(const Duration(seconds: 15));
     } catch (_) {
       return const [];

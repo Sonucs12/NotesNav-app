@@ -67,6 +67,18 @@ void main() {
     expect(sbte.every((r) => r.type == 'syllabus' && r.isPdf), isTrue);
   });
 
+  test('direct PDFs outrank matching pages and replace their source page', () {
+    final page = index.resources.firstWhere((r) => r.type == 'pyq');
+    final direct = WebResource(title: page.title, url: 'https://example.edu/paper.pdf',
+      sourceUrl: page.url, publisher: page.publisher, official: false,
+      type: 'pyq', format: 'pdf', tags: page.tags);
+    final matches = WebResourceIndex([...index.resources, direct])
+      .search('BEU CSE 5th sem PYQ', WebFilter.all);
+    expect(matches.first.url, direct.url);
+    expect(matches.any((r) => r.url == page.url), isFalse);
+    expect(matches.where((r) => !r.isPdf), isNotEmpty);
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {
@@ -117,6 +129,7 @@ void main() {
     unawaited(service.controller.close());
     await tester.pumpAndSettle();
     expect(find.text('5 matching resources'), findsOneWidget);
+    expect(find.byType(Card), findsOneWidget);
     expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
     await tester.pumpWidget(const SizedBox.shrink());
   });

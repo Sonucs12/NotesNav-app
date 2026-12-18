@@ -9,6 +9,7 @@ import '../../services/web_resource_search.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/messages.dart';
+import '../widgets/list_row_style.dart';
 import '../widgets/ui_spacing.dart';
 
 class WebSearchScreen extends StatefulWidget {
@@ -239,14 +240,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   Widget _row(WebResource resource) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Card(key: ValueKey(resource.url), child: Padding(padding: const EdgeInsets.all(12), child: Column(
+    return Padding(key: ValueKey(resource.url), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(
       crossAxisAlignment: CrossAxisAlignment.start, spacing: 8,
       children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
           Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : Icons.language,
             color: resource.isPdf ? colors.error : colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-            Text(resource.title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+            Text(resource.title, style: materialListTitleStyle(context)),
             Text(resource.publisher, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),
@@ -264,7 +265,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           TextButton(onPressed: () => _openLink(resource.sourceUrl), child: const Text('Original source')),
         ]),
       ],
-    )));
+    ));
   }
 
   Widget _intro() => ListView(padding: UiSpacing.page, children: [
@@ -297,12 +298,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           ],
         ]);
       }
-      return SizedBox(height: 44, child: state.busy
-        ? const Center(child: LinearProgressIndicator())
-        : state.done ? const SizedBox.shrink()
-        : Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-          onPressed: () => _findLive(force: true),
-          icon: const Icon(Icons.travel_explore), label: const Text('Search websites for more'))));
+      if (state.busy) return const Padding(
+        padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator(minHeight: 2));
+      if (state.done) return const SizedBox.shrink();
+      return Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+        onPressed: () => _findLive(force: true),
+        icon: const Icon(Icons.travel_explore, size: 18),
+        label: const Text('Search websites for more'),
+        style: TextButton.styleFrom(visualDensity: VisualDensity.compact)));
     });
 
   Widget _resultBody() => ValueListenableBuilder(
@@ -313,25 +316,30 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (rows.isEmpty) return Center(child: Padding(padding: UiSpacing.page,
         child: _status(empty: true)));
       final positions = <String, int>{for (var i = 0; i < rows.length; i++) rows[i].url: i+1};
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: _status(empty: false)),
-        Expanded(child: ListView.builder(
-          key: const PageStorageKey('web-resource-results'),
-          padding: UiSpacing.page,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          itemCount: rows.length + 2,
-          findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
-          itemBuilder: (context, i) {
-            if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 8),
-              child: Text(rows.length.toString() + ' matching resources',
-                style: Theme.of(context).textTheme.bodySmall));
-            if (i == rows.length + 1) return const Padding(padding: EdgeInsets.all(12),
-              child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.'));
-            return _row(rows[i-1]);
-          },
-        )),
-      ]);
+      return Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: ListView.builder(
+            key: const PageStorageKey('web-resource-results'),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            itemCount: rows.length + 2,
+            findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
+            itemBuilder: (context, i) {
+              if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(rows.length.toString() + ' matching resources',
+                    style: Theme.of(context).textTheme.bodySmall),
+                  _status(empty: false),
+                ]));
+              if (i == rows.length + 1) return const Padding(padding: EdgeInsets.all(12),
+                child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.'));
+              return _row(rows[i-1]);
+            },
+          ),
+        ),
+      );
     });
 
   @override
@@ -343,7 +351,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         valueListenable: _selectedFilter,
         builder: (context, filter, _) => AppSegmentedTabs<WebFilter>(
           items: _tabs, selected: filter, onChanged: _changeFilter))),
-      const SizedBox(height: UiSpacing.courseResultsGap),
+      const SizedBox(height: 4),
       Expanded(child: RepaintBoundary(child: ValueListenableBuilder(
         valueListenable: _loadState,
         builder: (context, state, _) => state.loading ? const Center(child: CircularProgressIndicator())

@@ -634,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _openingGlobalSearch = false;
   bool _openingWebSearch = false;
 
-  Future<void> _openWebSearch() async {
+  Future<void> _openWebSearch({String query = ''}) async {
     if (_openingWebSearch) return;
     _openingWebSearch = true;
     final service = _offline;
@@ -647,7 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (!isActive || !active()) return Scaffold(
               appBar: AppBar(title: const Text('Web search')),
               body: const Center(child: Text('Account changed. Open search again.')));
-            return WebSearchScreen(preference: preference, onOpenPdf: (note) {
+            return WebSearchScreen(initialQuery: query, preference: preference, onOpenPdf: (note) {
               if (active()) _openNote(note);
             });
           },
@@ -674,6 +674,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
               history: history,
+              onWebSearch: (query) { if (active()) unawaited(_openWebSearch(query: query)); },
               search: search.search,
               watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,
@@ -816,15 +817,10 @@ class _HomeScreenState extends State<HomeScreen> {
         actionsPadding: const EdgeInsets.only(right: 8),
         title: const NotesNavBrand(),
         actions: [
-          TextButton.icon(
-            onPressed: _openWebSearch,
-            icon: const Icon(Icons.travel_explore, size: 20),
-            label: const Text('Web search'),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-              textStyle: Theme.of(context).textTheme.labelMedium,
-            ),
+          IconButton(
+            onPressed: () => _openWebSearch(),
+            icon: const Icon(Icons.travel_explore),
+            tooltip: 'Web search',
           ),
           IconButton(
             onPressed: _openGlobalSearch,

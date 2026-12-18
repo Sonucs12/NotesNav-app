@@ -199,10 +199,13 @@ class WebResourceIndex {
       results.add((resource: resource, score: score));
     }
     results.sort((a,b) {
+      if (a.resource.isPdf != b.resource.isPdf) return a.resource.isPdf ? -1 : 1;
       final score = b.score.compareTo(a.score);
       return score != 0 ? score : a.resource.title.compareTo(b.resource.title);
     });
-    return results.map((row) => row.resource).toList(growable: false);
+    final pdfSources = {for (final row in results) if (row.resource.isPdf) row.resource.sourceUrl};
+    return results.where((row) => row.resource.isPdf || !pdfSources.contains(row.resource.url))
+      .map((row) => row.resource).toList(growable: false);
   }
 }
 

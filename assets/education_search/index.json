@@ -230,6 +230,16 @@
       "type": "pyq",
       "format": "page",
       "tags": "beu btech cse semester8 pyq alpha result alpharesult"
+    },
+    {
+      "title": "BEU CSE 5th semester Database Management Systems question paper (2022)",
+      "url": "https://ncechandi.ac.in/wp-content/uploads/2023/07/DBMS5th-semester-CSE.pdf",
+      "sourceUrl": "https://ncechandi.ac.in/wp-content/uploads/2023/07/DBMS5th-semester-CSE.pdf",
+      "publisher": "Nalanda College of Engineering, Chandi",
+      "official": false,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "beu btech cse semester5 dbms database management systems 105502 2022"
     }
   ]
 }
