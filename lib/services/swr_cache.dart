@@ -61,6 +61,46 @@ class SwrCache {
     return values[key] as T;
   }
 
+  /// Opt-in stale-while-revalidate for display-only catalog metadata.
+  /// A fresh entry emits once without I/O; a usable stale entry emits first,
+  /// then shares the normal deduplicated refresh. Equal content never emits
+  /// again, but its successful refresh still renews the cache timestamp.
+  /// Authorization and payment callers must keep using the strict fetch API.
+  Stream<T> watch<T>({
+    required String key,
+    required Duration ttl,
+    required Duration maxStale,
+    required Future<T> Function() fetcher,
+    required Object? Function(T value) encode,
+    required T Function(Object? raw) decode,
+    void Function()? onMiss,
+    bool Function()? isActive,
+  }) async* {
+    bool active() => isActive?.call() ?? true;
+    final cached = await _read<T>(key, decode);
+    if (!active()) return;
+    final usable = _within(cached, maxStale);
+    if (usable) {
+      // Capture before yielding so comparison reflects the displayed data.
+      final previous = jsonEncode(encode(cached!.value));
+      yield cached.value;
+      if (!active() || _within(cached, ttl)) return;
+      try {
+        final fresh = await fetch<T>(key: key, ttl: ttl,
+          fetcher: fetcher, encode: encode, decode: decode);
+        if (active() && jsonEncode(encode(fresh)) != previous) yield fresh;
+      } catch (_) {
+        // A failed revalidation must never replace displayed cached data.
+      }
+      return;
+    }
+    onMiss?.call();
+    if (!active()) return;
+    final fresh = await fetch<T>(key: key, ttl: ttl,
+      fetcher: fetcher, encode: encode, decode: decode);
+    if (active()) yield fresh;
+  }
+
   /// Claims each missing key before starting the network batch. A subject
   /// request and a semester request can therefore share the same pending result.
   Future<Map<String, T>> fetchMany<T>({
