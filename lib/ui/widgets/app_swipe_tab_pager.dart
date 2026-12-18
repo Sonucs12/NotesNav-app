@@ -15,13 +15,15 @@ void animateAppTabPage(BuildContext context, PageController controller, int inde
 
 class AppSwipeTabPager extends StatelessWidget {
   const AppSwipeTabPager({super.key, this.pageKey, required this.controller,
-    required this.itemCount, required this.onPageChanged, required this.itemBuilder});
+    required this.itemCount, required this.onPageChanged, required this.itemBuilder,
+    this.fadePages = true});
 
   final Key? pageKey;
   final PageController controller;
   final int itemCount;
   final ValueChanged<int> onPageChanged;
   final IndexedWidgetBuilder itemBuilder;
+  final bool fadePages;
 
   @override
   Widget build(BuildContext context) => PageView.builder(
@@ -32,7 +34,9 @@ class AppSwipeTabPager extends StatelessWidget {
       onPageChanged(index);
       FocusManager.instance.primaryFocus?.unfocus();
     },
-    itemBuilder: (context, index) => AnimatedBuilder(
+    itemBuilder: (context, index) => !fadePages
+      ? itemBuilder(context, index)
+      : AnimatedBuilder(
       animation: controller,
       child: itemBuilder(context, index),
       builder: (context, child) {
