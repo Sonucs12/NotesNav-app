@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/utils/file_size.dart';
 
 import '../../models/note_models.dart';
+import '../../core/utils/pdf_order.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/app_file_search_page.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -154,10 +155,11 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final notes = widget.items.where((item) => item.isPyq != true).toList();
-    final pyqs = widget.items.where((item) => item.isPyq == true).toList();
+    final ordered = orderStudyPdfs(widget.items, keyOf: PdfOrderKey.fromOffline);
+    final notes = ordered.where((item) => item.isPyq != true).toList();
+    final pyqs = ordered.where((item) => item.isPyq == true).toList();
     final both = notes.isNotEmpty && pyqs.isNotEmpty;
-    final visible = both ? (_tab == 'notes' ? notes : pyqs) : widget.items;
+    final visible = both ? (_tab == 'notes' ? notes : pyqs) : ordered;
     return SectionCard(
       icon: Icons.book_outlined,
       title: widget.subject,

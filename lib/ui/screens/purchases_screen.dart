@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../core/utils/pdf_order.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/page_body.dart';
@@ -61,7 +62,7 @@ class PurchasesScreen extends StatelessWidget {
                 )
               else
                 SectionCardRows(
-                  children: notes
+                  children: orderPdfNotes(notes)
                       .map(
                         (note) => NoteTile(
                           note: note,

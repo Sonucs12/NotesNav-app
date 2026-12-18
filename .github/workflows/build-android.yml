@@ -86,7 +86,27 @@ jobs:
             --dart-define=FIREBASE_STORAGE_BUCKET=${{ secrets.FIREBASE_STORAGE_BUCKET }} \
             --dart-define=FIREBASE_ANDROID_APP_ID=${{ secrets.FIREBASE_ANDROID_APP_ID }}
           }
-          build_apk split --split-per-abi 2>&1 | tee build.log || {
+          # sdkmanager occasionally downloads a truncated NDK ZIP on hosted
+          # runners. Retry that specific infrastructure failure, not code errors.
+          build_with_ndk_retry() {
+            local log="$1"
+            shift
+            local attempt ndk ndk_dir
+            for attempt in 1 2 3; do
+              if build_apk "$@" 2>&1 | tee "$log"; then return 0; fi
+              if ! grep -qiE 'Error reading Zip content|ZipException|zip END header not found' "$log"; then return 1; fi
+              ndk=$(sed -nE 's/.*NDK \(Side by side\) ([0-9]+(\.[0-9]+)+).*/\1/p' "$log" | tail -n 1)
+              if [ -z "$ndk" ] || [ "$attempt" -eq 3 ]; then return 1; fi
+              echo "::warning::NDK $ndk archive download failed; retrying Android SDK installation (attempt $attempt)."
+              ndk_dir="$ANDROID_HOME/ndk/$ndk"
+              if [ -d "$ndk_dir" ] && [ ! -s "$ndk_dir/source.properties" ]; then
+                rm -rf -- "$ndk_dir"
+              fi
+              sleep 10
+            done
+            return 1
+          }
+          build_with_ndk_retry build.log split --split-per-abi || {
               echo "### Build failed (error lines)" >> "$GITHUB_STEP_SUMMARY"
               echo '```' >> "$GITHUB_STEP_SUMMARY"
               grep -E "FAILURE:|What went wrong:|Execution failed|Error:|Exception|^\* What" -A 3 -B 1 build.log | tail -n 80 >> "$GITHUB_STEP_SUMMARY" || tail -n 80 build.log >> "$GITHUB_STEP_SUMMARY"
@@ -101,7 +121,7 @@ jobs:
           if [ -f "$mapping" ]; then cp "$mapping" "$RUNNER_TEMP/notesnav-symbols/split/r8-mapping.txt"; fi
           # Older installed versions only know NotesNav.apk. Keep a universal
           # migration asset so they can upgrade on any previously supported ABI.
-          build_apk universal 2>&1 | tee build-universal.log
+          build_with_ndk_retry build-universal.log universal || exit 1
           cp build/app/outputs/flutter-apk/app-release.apk release-apks/NotesNav.apk
           if [ -f "$mapping" ]; then cp "$mapping" "$RUNNER_TEMP/notesnav-symbols/universal/r8-mapping.txt"; fi
       - name: Verify APK contents

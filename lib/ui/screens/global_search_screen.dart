@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
+import '../../core/utils/pdf_order.dart';
 import '../../services/global_pdf_search.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_swipe_tab_pager.dart';
@@ -56,9 +57,14 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     try {
       final results = await widget.search(query);
       if (!mounted || epoch != _epoch) return;
+      final ordered = orderStudyPdfs(results, keyOf: (r) => PdfOrderKey(
+        title: r.note.title, subjectName: r.subject.isEmpty ? r.note.subjectName : r.subject,
+        subjectId: r.note.subjectId, semester: r.semester.isEmpty ? r.note.semesterName ?? r.note.semesterId : r.semester,
+        university: r.university.isEmpty ? r.note.universityId : r.university, isPyq: r.note.isPyq,
+      ));
       setState(() {
-        _notes = results.where((r) => !r.note.isPyq).toList();
-        _pyqs = results.where((r) => r.note.isPyq).toList();
+        _notes = ordered.where((r) => !r.note.isPyq).toList();
+        _pyqs = ordered.where((r) => r.note.isPyq).toList();
         if (_selected == 'notes' && _notes.isEmpty && _pyqs.isNotEmpty) _selected = 'pyq';
         else if (_selected == 'pyq' && _pyqs.isEmpty && _notes.isNotEmpty) _selected = 'notes';
         _loading = false; _failed = false;

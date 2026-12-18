@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../core/utils/pdf_order.dart';
 import '../../services/notes_repository.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_select.dart';
@@ -303,8 +304,8 @@ class _QuickResultsState extends State<_QuickResults> {
   late List<PdfNote> _filteredPyqs;
 
   void _split() {
-    _notes = widget.notes.where((note) => !note.isPyq).toList();
-    _pyqs = widget.notes.where((note) => note.isPyq).toList();
+    _notes = orderPdfNotes(widget.notes.where((note) => !note.isPyq));
+    _pyqs = orderPdfNotes(widget.notes.where((note) => note.isPyq));
     _filter();
   }
   void _filter() {

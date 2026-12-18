@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../core/utils/pdf_order.dart';
 import '../../services/notes_repository.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
@@ -198,8 +199,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       if (filtered.isEmpty) continue;
       grouped.add((
         subject: s,
-        notes: filtered.where((n) => !n.isPyq).toList(),
-        pyqs: filtered.where((n) => n.isPyq).toList(),
+        notes: orderPdfNotes(filtered.where((n) => !n.isPyq)),
+        pyqs: orderPdfNotes(filtered.where((n) => n.isPyq)),
       ));
     }
 
