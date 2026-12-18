@@ -39,7 +39,7 @@ class PdfLoadingProgress extends StatelessWidget {
               else if (waiting)
                 Icon(Icons.wifi_off_outlined, size: 32, color: colors.primary)
               else
-                const CircularProgressIndicator(),
+                const AppLoadingIndicator(),
               Text(
                 fraction != null
                   ? '$label ${(fraction * 100).toStringAsFixed(0)}% (${size(received)} / ${size(total)})'

@@ -58,12 +58,18 @@ class _WelcomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
-            Text('Hiii 😊', style: theme.textTheme.titleMedium?.copyWith(
+            Text('Hiii 😊,', style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant)),
-            _WelcomeName(key: ValueKey(name), name: name),
-            Text('Your study companion for BEU & SBTE Bihar students.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 2,
+              children: [
+                _WelcomeName(key: ValueKey(name), name: name),
+                Text('Your study companion for BEU & SBTE Bihar students.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant)),
+              ],
+            ),
             const OnboardingGraphics(features: _features, compact: true),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -135,7 +136,7 @@ class _GoogleAuthButtonState extends State<GoogleAuthButton> {
                                 if (_busy)
                                   const SizedBox.square(
                                     dimension: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                    child: AppLoadingIndicator(strokeWidth: 2),
                                   )
                                 else
                                   const GoogleLogo(size: 20),

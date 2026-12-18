@@ -17,9 +17,11 @@ class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProvide
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final visible = TickerMode.of(context);
+    if (reducedMotion || !visible) {
       _controller.stop();
-      _controller.value = 1;
+      if (reducedMotion) _controller.value = 1;
     } else if (!_controller.isAnimating) {
       _controller.repeat(reverse: true);
     }
@@ -30,7 +32,8 @@ class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProvide
   @override
   Widget build(BuildContext context) => RepaintBoundary(child: FadeTransition(
     opacity: _opacity,
-    child: _SkeletonScope(child: widget.child),
+    // Cache static shapes separately so opacity ticks do not repaint them.
+    child: RepaintBoundary(child: _SkeletonScope(child: widget.child)),
   ));
 }
 
@@ -65,7 +68,7 @@ class SkeletonListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    const row = Padding(
       padding: EdgeInsets.symmetric(vertical: 8),
       child: Row(
         spacing: 16,
@@ -85,6 +88,9 @@ class SkeletonListTile extends StatelessWidget {
         ],
       ),
     );
+    // A standalone row also shares one pulse rather than four tickers.
+    return context.dependOnInheritedWidgetOfExactType<_SkeletonScope>() == null
+        ? const _SkeletonPulse(child: row) : row;
   }
 }
 

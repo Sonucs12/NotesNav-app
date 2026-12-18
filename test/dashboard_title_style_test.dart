@@ -16,6 +16,9 @@ void main() {
     expect(tester.widget<SlideTransition>(slide).position.value.dy, lessThan(0));
     await tester.pumpAndSettle();
     expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
+    expect(find.text('Hiii 😊,'), findsOneWidget);
+    final description = find.text('Your study companion for BEU & SBTE Bihar students.');
+    expect(tester.getTopLeft(description).dy - tester.getBottomLeft(name).dy, closeTo(2, .5));
     final cards = find.byType(Card);
     expect(cards, findsNWidgets(3));
     expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
@@ -33,7 +36,7 @@ void main() {
         home: Scaffold(body: DashboardScreen(name: 'Sonu',
           onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++))));
       await tester.pumpAndSettle();
-      expect(find.text('Hiii 😊'), findsOneWidget);
+      expect(find.text('Hiii 😊,'), findsOneWidget);
       expect(find.text('Your study companion for BEU & SBTE Bihar students.'), findsOneWidget);
       expect(find.text('Sonu'), findsOneWidget);
       expect(find.text('Your Dashboard'), findsNothing);

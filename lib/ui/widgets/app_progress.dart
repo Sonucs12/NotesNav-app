@@ -1,5 +1,25 @@
 import 'package:flutter/material.dart';
 
+/// Shared indeterminate loading icon. Native animation stays inside its own
+/// paint boundary; the parent and nearby text need not rebuild on ticks.
+class AppLoadingIndicator extends StatelessWidget {
+  const AppLoadingIndicator({super.key, this.strokeWidth = 4,
+    this.backgroundColor, this.strokeCap});
+  final double strokeWidth;
+  final Color? backgroundColor;
+  final StrokeCap? strokeCap;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CircularProgressIndicator(
+      value: MediaQuery.disableAnimationsOf(context) ? .25 : null,
+      strokeWidth: strokeWidth, backgroundColor: backgroundColor,
+      strokeCap: strokeCap,
+    ),
+  );
+}
+
+
 /// Animate from the currently painted value to each real progress update.
 class AppLinearProgress extends StatelessWidget {
   const AppLinearProgress({super.key, required this.value, this.height = 6});
@@ -40,7 +60,9 @@ class AppCircularProgress extends StatelessWidget {
       value: fraction, strokeWidth: strokeWidth,
       backgroundColor: backgroundColor, strokeCap: StrokeCap.round,
     );
-    return RepaintBoundary(child: target == null ? ring(null) :
+    if (target == null) return AppLoadingIndicator(strokeWidth: strokeWidth,
+      backgroundColor: backgroundColor, strokeCap: StrokeCap.round);
+    return RepaintBoundary(child:
       TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),

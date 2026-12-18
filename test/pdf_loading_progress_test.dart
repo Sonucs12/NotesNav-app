@@ -2,8 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/services/pdf_transfer.dart';
 import 'package:notesnav_app/ui/widgets/pdf_loading_progress.dart';
+import 'package:notesnav_app/ui/widgets/app_progress.dart';
 
 void main() {
+  testWidgets('shared loading icon isolates animation and honors reduced motion', (tester) async {
+    var builds = 0;
+    Widget view(bool reduced) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduced), child: child!),
+      home: Scaffold(body: Builder(builder: (_) {
+        builds++;
+        return const AppLoadingIndicator();
+      })),
+    );
+    await tester.pumpWidget(view(false));
+    final initial = builds;
+    final indicator = find.byType(CircularProgressIndicator);
+    expect(tester.widget<CircularProgressIndicator>(indicator).value, isNull);
+    expect(find.ancestor(of: indicator, matching: find.byType(RepaintBoundary)), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(builds, initial);
+    await tester.pumpWidget(view(true));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CircularProgressIndicator>(indicator).value, .25);
+  });
+
   testWidgets('download progress only rebuilds the progress area', (tester) async {
     final progress = ValueNotifier<PdfLoadingSnapshot>(const
       (received: 0, total: null, phase: PdfTransferPhase.downloading));
