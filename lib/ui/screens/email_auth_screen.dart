@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/app_progress.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/email_auth_service.dart';
@@ -201,7 +202,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                     onPressed: _busy ? null : _submit,
                     style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
                     child: _busy ? const SizedBox.square(dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: AppLoadingIndicator(strokeWidth: 2))
                       : Text(_register ? 'Register' : 'Login'),
                   ),
                   Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,
