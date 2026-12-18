@@ -22,9 +22,9 @@ object QuizVibration {
                     result.success(null)
                     return@setMethodCallHandler
                 }
-                // Web-format timings arrive from the shared Flutter helper.
-                // Keep the original defaults for callers without arguments.
-                val fallback = if (call.method == "correct") listOf(40L) else listOf(35L, 40L, 35L)
+                // Longer native pulses allow slower vibration motors to spin up.
+                val correct = call.method == "correct"
+                val fallback = if (correct) listOf(75L) else listOf(65L, 55L, 85L)
                 val supplied = (call.arguments as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }
                 val pattern = supplied?.takeIf { it == fallback } ?: fallback
                 // Android waveforms start with an off interval; web patterns start on.
@@ -36,8 +36,12 @@ object QuizVibration {
                 }
                 if (vibrator != null && vibrator.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= 26) {
-                        val effect = if (call.method == "correct") {
-                            VibrationEffect.createOneShot(pattern[0], VibrationEffect.DEFAULT_AMPLITUDE)
+                        val amplitudeControl = vibrator.hasAmplitudeControl()
+                        val effect = if (correct) {
+                            VibrationEffect.createOneShot(pattern[0],
+                                if (amplitudeControl) 220 else VibrationEffect.DEFAULT_AMPLITUDE)
+                        } else if (amplitudeControl) {
+                            VibrationEffect.createWaveform(waveform, intArrayOf(0, 230, 0, 255), -1)
                         } else {
                             VibrationEffect.createWaveform(waveform, -1)
                         }

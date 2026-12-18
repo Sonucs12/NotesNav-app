@@ -143,6 +143,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('result counter animates to the real score without rebuilding summary', (tester) async {
+    await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: const Scaffold(
+      body: QuizResultScreen(
+        attempt: QuizAttemptRecord(quizId: 'q', quizTitle: 'Math practice',
+          subject: 'Math', mode: 'test', score: 8, total: 5, correctCount: 4,
+          wrongCount: 1, completedAtIso: ''),
+        questions: [],
+      ),
+    )));
+    final counter = find.byKey(const ValueKey('quiz-animated-percentage'));
+    final marks = find.byKey(const ValueKey('quiz-animated-marks'));
+    final summary = find.text('Score Summary');
+    final before = tester.widget(summary);
+    expect(tester.widget<Text>(counter).data, '0%');
+    await tester.pump(const Duration(milliseconds: 500));
+    final mid = int.parse(tester.widget<Text>(counter).data!.replaceAll('%', ''));
+    expect(mid, greaterThan(0));
+    expect(mid, lessThan(80));
+    expect(tester.widget(summary), same(before));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(counter).data, '80%');
+    expect(tester.widget<Text>(marks).data, '8 / 10 Marks');
+    expect(tester.widget(summary), same(before));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('result heading and text-only retake action share a row', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(
       body: QuizResultScreen(

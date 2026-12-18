@@ -68,7 +68,7 @@ void main() {
     await QuizVibration.correct();
     await QuizVibration.wrong();
     expect(calls.map((call) => call.method), ['correct', 'wrong']);
-    expect(calls[0].arguments, [40]);
-    expect(calls[1].arguments, [35, 40, 35]);
+    expect(calls[0].arguments, [75]);
+    expect(calls[1].arguments, [65, 55, 85]);
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
 }
