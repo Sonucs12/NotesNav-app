@@ -6,10 +6,13 @@ class _LiveSource {
   _LiveSource(Map<String, dynamic> json)
     : uri = Uri.parse(json['url'] as String), publisher = json['publisher'] as String,
       official = json['official'] == true, type = json['type'] as String,
-      tags = json['tags'] as String, paths = (json['paths'] as List).cast<String>();
+      tags = json['tags'] as String, paths = (json['paths'] as List).cast<String>(),
+      study = json['study'] == true,
+      branches = (json['branches'] as Map?)?.map((k,v) => MapEntry(k.toString(), v.toString())) ?? const <String,String>{};
   final Uri uri;
   final String publisher, type, tags;
-  final bool official;
+  final bool official, study;
+  final Map<String, String> branches;
   final List<String> paths;
 
   bool allows(Uri link) => WebResource.validUrl(link.toString()) &&
@@ -39,8 +42,45 @@ class _RobotsRules {
   bool allows(Uri uri) => !denied.any((rule) => rule.hasMatch(uri.path));
 }
 
+List<WebResource> _extractStudyLinks(_LiveSource source, String body) {
+  final document = html.parse(body);
+  final found = <String, WebResource>{};
+  var semester = '', subject = '';
+  for (final node in document.querySelectorAll('h2, h3, a[href]')) {
+    final label = node.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (node.localName == 'h2') {
+      final match = RegExp(r'\b([1-8])(?:st|nd|rd|th)?\s*semester\b', caseSensitive: false).firstMatch(label);
+      semester = match == null ? '' : 'semester' + match[1]!;
+      subject = '';
+      continue;
+    }
+    if (node.localName == 'h3') { subject = label; continue; }
+    if (!RegExp(r'^(PDF|PYQ)', caseSensitive: false).hasMatch(label) ||
+        RegExp(r'₹|\b(?:premium|locked|purchase)\b', caseSensitive: false).hasMatch(label)) continue;
+    final uri = Uri.tryParse(node.attributes['href'] ?? '');
+    if (uri == null || !WebResource.validUrl(uri.toString())) continue;
+    String url;
+    if (uri.host == 'drive.google.com') {
+      final match = RegExp(r'^/file/d/([A-Za-z0-9_-]+)/view/?$').firstMatch(uri.path);
+      if (match == null) continue;
+      url = Uri.https('drive.google.com', '/uc', {'export':'download', 'id':match[1]!}).toString();
+    } else if (uri.host == 'res.cloudinary.com' && uri.path.startsWith('/dyyagvui1/') &&
+        uri.path.contains('/upload/') && uri.path.toLowerCase().endsWith('.pdf') && !uri.hasQuery) {
+      url = uri.toString();
+    } else { continue; }
+    final title = label.replaceFirst(RegExp(r'^(PDF|PYQ)\s*', caseSensitive: false), '').trim();
+    if (title.isEmpty) continue;
+    found[url] = WebResource(title: title.length > 300 ? title.substring(0,300) : title,
+      url: url, sourceUrl: source.uri.toString(), publisher: source.publisher, official: false,
+      type: label.toUpperCase().startsWith('PYQ') ? 'pyq' : 'notes', format: 'pdf',
+      tags: [source.tags,semester,subject].join(' '));
+  }
+  return found.values.toList();
+}
+
 List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body, _RobotsRules robots, String hint, String tags}) input) {
   final source = input.source;
+  if (source.study) return _extractStudyLinks(source, input.body);
   final document = html.parse(input.body);
   final found = <String, WebResource>{};
   final pageTitle = document.querySelector('title')?.text.trim() ?? '';
@@ -71,6 +111,17 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
       if (archiveYear != null) archiveYear].join(' ');
     if (source.tags.contains('gate') && RegExp(r'^cs(?:\d|_|-|$)', caseSensitive: false).hasMatch(filename)) {
       tags += ' cse';
+    }
+    if (source.branches.isNotEmpty) {
+      final route = RegExp(r'/pyq/download/(\d+)/sem-([1-8])(?:/|$)').firstMatch(uri.path) ??
+        RegExp(r'/pyq/download/(\d+)/sem-([1-8])(?:/|$)').firstMatch(input.page.path);
+      if (route != null && source.branches.containsKey(route[1])) {
+        tags += ' ' + source.branches[route[1]]! + ' semester' + route[2]!;
+      }
+    }
+    if (source.type == 'syllabus' && source.tags.contains('beu') &&
+        RegExp(r'/Group [AB]/', caseSensitive: false).hasMatch(uri.path)) {
+      tags += ' semester1 semester2 firstyear';
     }
     if (source.uri.host == 'www.akubihar.com' && (ownTerms.contains('cse') ||
         RegExp(r'\b(?:105|051)\d{3}\b').hasMatch(title))) {
@@ -107,9 +158,12 @@ class _LiveWebLookup {
       final words = _tokens([source.tags, source.publisher, source.type].join(' '));
       if ((filter == WebFilter.official || terms.contains('official')) && !source.official) continue;
       if (terms.any((term) => _domains.contains(term) && !words.contains(term))) continue;
-      if (terms.any((term) => _categories.contains(term) && term != source.type)) continue;
+      if (terms.any((term) => _categories.contains(term) && term != source.type &&
+          !(source.study && term == 'pyq'))) continue;
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes].contains(filter) &&
-          source.type != filter.name) continue;
+          source.type != filter.name && !(source.study && filter == WebFilter.pyq)) continue;
+      if (source.study && terms.any((term) => _branches.contains(term) && !words.contains(term)) &&
+          !(words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2')))) continue;
       ranked.add((source: source, score: terms.where(words.contains).length * 3 + (source.official ? 1 : 0)));
     }
     ranked.sort((a,b) => b.score.compareTo(a.score));
@@ -127,6 +181,21 @@ class _LiveWebLookup {
         if (cancelled) break;
         try {
           final source = group[i];
+          if (source.branches.isNotEmpty) {
+            final requested = terms.where(_semester).map((s) => int.parse(s.substring(8))).toSet();
+            final sems = requested.isEmpty ? [1,2,3,4,5,6,7,8] : requested.toList();
+            final branchTerms = terms.intersection(_branches);
+            for (final branch in source.branches.entries) {
+              if (branchTerms.isNotEmpty && !_tokens(branch.value).containsAll(branchTerms)) continue;
+              for (final sem in sems) {
+                if (cancelled) break;
+                final uri = source.uri.replace(path: source.uri.path + '/' + branch.key + '/sem-' + sem.toString());
+                final batch = await _cached(source, uri, tags: branch.value + ' semester' + sem.toString());
+                if (batch.isNotEmpty && !controller.isClosed && !cancelled) controller.add(batch);
+              }
+            }
+            continue;
+          }
           final first = await _cached(source, source.uri);
           if (first.isNotEmpty && !controller.isClosed && !cancelled) controller.add(first);
           final visited = <String>{source.uri.toString()};
