@@ -132,6 +132,11 @@ class PdfNote {
         'branchName': branchName,
       };
 
+  /// Catalog and purchase-list metadata never need premium delivery URLs.
+  PdfNote withoutPremiumDelivery() => !isPremium ? this : PdfNote.fromJson({
+    ...toJson(), 'driveUrl': '', 'cloudinaryUrl': '', 'filePath': '', 'isDriveLink': false,
+  });
+
   factory PdfNote.fromJson(Map<String, dynamic> json) =>
       PdfNote.fromMap(json['id'] as String? ?? '', json);
 }

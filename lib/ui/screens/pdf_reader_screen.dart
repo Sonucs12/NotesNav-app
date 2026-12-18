@@ -152,12 +152,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         }
         return;
       }
-      final url = widget.note.resolvedPdfUrl;
-      if (url == null || url.isEmpty) {
-        setState(() => _loadingPdf = false);
-        return;
-      }
-      await _fetchToTempCache(url);
+      await _fetchToTempCache();
     } catch (e) {
       if (!mounted || !widget.offlineService.active.value) return;
       setState(() {
@@ -169,7 +164,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     }
   }
 
-  Future<void> _fetchToTempCache(String url) async {
+  Future<void> _fetchToTempCache() async {
     if (!mounted || !widget.offlineService.active.value) return;
 
     _viewerTransfer?.cancel();
@@ -208,6 +203,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
       if (!mounted || !widget.offlineService.active.value) return;
       await widget.offlineService.requireDownloadNetwork();
+      if (!mounted || !widget.offlineService.active.value) return;
+      final url = await widget.offlineService.resolveDownloadUrl(widget.note);
       if (!mounted || !widget.offlineService.active.value) return;
       final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.${identityHashCode(this)}.part');
       partial = partFile;

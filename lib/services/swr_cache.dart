@@ -233,13 +233,15 @@ class SwrCache {
     await prefs.remove('$_prefix$key');
   }
 
-  Future<void> invalidatePrefix(String prefix) async {
+  Future<void> invalidatePrefix(String prefix) => invalidateMatching((key) => key.startsWith(prefix));
+
+  Future<void> invalidateMatching(bool Function(String) matches) async {
     final prefs = await _getPrefs();
     final keys = <String>{
-      ..._memory.keys.where((key) => key.startsWith(prefix)),
-      ..._inflight.keys.where((key) => key.startsWith(prefix)),
-      ...prefs.getKeys().where((key) => key.startsWith('$_prefix$prefix'))
-        .map((key) => key.substring(_prefix.length)),
+      ..._memory.keys.where(matches),
+      ..._inflight.keys.where(matches),
+      ...prefs.getKeys().where((key) => key.startsWith(_prefix))
+        .map((key) => key.substring(_prefix.length)).where(matches),
     };
     await Future.wait(keys.map(invalidate));
   }

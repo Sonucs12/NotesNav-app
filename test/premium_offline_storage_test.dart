@@ -9,6 +9,25 @@ import 'package:notesnav_app/services/premium_pdf_cipher.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('premium metadata hides delivery links and network access uses verifier', () async {
+    const note = PdfNote(id: 'p', title: 'Paid', isPremium: true,
+      driveUrl: 'https://example.invalid/private', cloudinaryUrl: 'https://example.invalid/paid.pdf',
+      filePath: 'private.pdf');
+    expect(note.withoutPremiumDelivery().resolvedPdfUrl, isNull);
+    var calls = 0;
+    final service = OfflinePdfService(userId: 'alice', authorizePremium: (n) async {
+      calls++;
+      expect(n.id, 'p');
+      return 'https://example.invalid/authorized.pdf';
+    });
+    expect(await service.resolveDownloadUrl(note), 'https://example.invalid/authorized.pdf');
+    expect(calls, 1);
+    final guest = OfflinePdfService(authorizePremium: (_) async {
+      fail('guest should not request premium access');
+    });
+    await expectLater(guest.resolveDownloadUrl(note), throwsA(anything));
+  });
+
   test('save premium from viewer memory, reopen offline and migrate owned legacy PDF', () async {
     final root = await Directory.systemTemp.createTemp('premium-offline-');
     addTearDown(() => root.delete(recursive: true));
