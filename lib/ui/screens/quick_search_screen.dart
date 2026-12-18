@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
@@ -23,9 +24,11 @@ class QuickSearchScreen extends StatefulWidget {
     required this.offlineIds,
     required this.onOpenNote,
     required this.onToggleOffline,
+    this.active = true,
   });
 
   final NotesRepository repo;
+  final bool active;
   final Set<String> purchasedIds;
   final Set<String> offlineIds;
   final void Function(PdfNote note) onOpenNote;
@@ -64,6 +67,15 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
   void initState() {
     super.initState();
     _loadUniversities();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuickSearchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final subjectId = _subjectId;
+    if (widget.active && !oldWidget.active && subjectId != null) {
+      _selectSubject(subjectId, revalidate: true);
+    }
   }
 
   Future<void> _loadUniversities() async {
@@ -142,28 +154,30 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     }
   }
 
-  Future<void> _selectSubject(String id) async {
-    if (_subjectId == id) return;
+  Future<void> _selectSubject(String id, {bool revalidate = false}) async {
+    if (_subjectId == id && !revalidate) return;
     final generation = ++_generation;
-    setState(() {
-      _subjectId = id;
-      _notes = const [];
-      _loadingNotes = true;
-    });
+    if (!revalidate) {
+      setState(() {
+        _subjectId = id;
+        _notes = const [];
+        _loadingNotes = true;
+      });
+    }
     try {
       bool current() => mounted && generation == _generation && _subjectId == id;
       await for (final list in widget.repo.watchNotesBySubject(id, isActive: current)) {
         if (!current()) return;
-        setState(() {
-          _loadingNotes = false;
-          _notes = list.map((note) => PdfNote.fromJson({
+        final next = list.map((note) => PdfNote.fromJson({
           ...note.toJson(),
           'subjectId': id,
           'subjectName': _subjects.where((s) => s.id == id).firstOrNull?.name ?? note.subjectName,
           'semesterId': _semesterId,
           'semesterName': _semesters.where((s) => s.id == _semesterId).firstOrNull?.name ?? note.semesterName,
-          })).toList();
-        });
+        })).toList();
+        if (!_loadingNotes && jsonEncode(_notes.map((n) => n.toJson()).toList()) ==
+            jsonEncode(next.map((n) => n.toJson()).toList())) continue;
+        setState(() { _notes = next; _loadingNotes = false; });
       }
     } catch (e) {
       if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load notes. Try again.');
