@@ -109,6 +109,13 @@ QuizAnswerSummary summarizeQuizAnswers(
   );
 }
 
+/// Round up partial seconds so the clock never displays zero before expiry.
+int quizRemainingSeconds(DateTime deadline, DateTime now) {
+  final remaining = deadline.difference(now).inMicroseconds;
+  if (remaining <= 0) return 0;
+  return (remaining + Duration.microsecondsPerSecond - 1) ~/ Duration.microsecondsPerSecond;
+}
+
 String formatQuizClock(int totalSeconds) {
   final clamped = totalSeconds < 0 ? 0 : totalSeconds;
   final m = (clamped ~/ 60).toString().padLeft(2, '0');
