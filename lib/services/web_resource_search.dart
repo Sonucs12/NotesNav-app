@@ -187,7 +187,8 @@ class WebResourceIndex {
         (terms.contains('syllabus') || filter == WebFilter.syllabus) &&
         !terms.contains('aptitude')) {
       final aptitude = terms.difference(_branches)..add('aptitude');
-      add(search(aptitude.join(' '), filter, preference: preference));
+      add(search(aptitude.join(' '), filter, preference: preference)
+          .where((row) => _tokens(row.title + ' ' + row.tags).contains('aptitude')).toList());
     }
     final targetYear = years.map(int.parse).fold<int>(0, math.max);
     int yearOf(WebResource row) => _tokens(row.title).where(_year)
