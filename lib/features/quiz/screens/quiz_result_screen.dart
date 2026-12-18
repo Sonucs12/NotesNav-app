@@ -10,6 +10,7 @@ import '../../../ui/widgets/smooth_scroll.dart';
 import '../../../ui/widgets/ui_spacing.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/page_body.dart';
+import '../../../ui/widgets/section_card.dart';
 import '../quiz_utils.dart';
 import '../widgets/quiz_tags.dart';
 import '../widgets/quiz_ask_ai_button.dart';
@@ -143,14 +144,15 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           valueListenable: _filter,
           builder: (context, selected, _) => AppSegmentedTabs<QuizFilterStatus>(
             selected: selected,
+            fitWidth: true,
             onChanged: (value) => animateAppTabPage(context, _pages, _filters.indexOf(value)),
             items: [
-              AppTabItem(value: QuizFilterStatus.all, label: 'All (${_reviews[QuizFilterStatus.all]!.length})'),
-              AppTabItem(value: QuizFilterStatus.correct, label: 'Correct (${_reviews[QuizFilterStatus.correct]!.length})',
+              AppTabItem(value: QuizFilterStatus.all, label: 'All', count: _reviews[QuizFilterStatus.all]!.length),
+              AppTabItem(value: QuizFilterStatus.correct, label: 'Correct', count: _reviews[QuizFilterStatus.correct]!.length,
                 activeColor: const Color(0xFF059669)),
-              AppTabItem(value: QuizFilterStatus.wrong, label: 'Incorrect (${_reviews[QuizFilterStatus.wrong]!.length})',
+              AppTabItem(value: QuizFilterStatus.wrong, label: 'Incorrect', count: _reviews[QuizFilterStatus.wrong]!.length,
                 activeColor: const Color(0xFFE11D48)),
-              AppTabItem(value: QuizFilterStatus.unanswered, label: 'Skipped (${_reviews[QuizFilterStatus.unanswered]!.length})'),
+              AppTabItem(value: QuizFilterStatus.unanswered, label: 'Skipped', count: _reviews[QuizFilterStatus.unanswered]!.length),
             ],
           ),
         )),
@@ -207,68 +209,77 @@ class _ScorePresentation extends StatelessWidget {
     const red = Color(0xFFF43F5E);
     final metadata = [subject, semester, branch].where((s) => s.trim().isNotEmpty).join(' · ');
 
+    final achievementTitle = award.title.split('!').first + '!';
+    final description = att.resolvedPercentage >= 90
+        ? 'Outstanding precision. Keep it up!'
+        : att.resolvedPercentage >= 75
+            ? 'Excellent performance. Keep improving!'
+            : att.resolvedPercentage >= 50
+                ? 'Review the missed questions and aim higher.'
+                : 'Review your mistakes and try again.';
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       RepaintBoundary(child: DecoratedBox(
         key: const ValueKey('quiz-score-graphic'),
         decoration: BoxDecoration(gradient: RadialGradient(
-          center: const Alignment(0, -.15), radius: 1.2,
-          colors: [award.color.withValues(alpha: .18), colors.surface.withValues(alpha: 0)],
+          center: const Alignment(0, -.20), radius: 1.05,
+          colors: [award.color.withValues(alpha: .20), colors.surface.withValues(alpha: 0)],
         )),
         child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(spacing: 12, children: [
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Column(spacing: 3, children: [
-                Text(att.quizTitle, textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                if (metadata.isNotEmpty) Text(metadata, textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+          child: Column(children: [
+            _AchievementGraphic(percentage: att.resolvedPercentage,
+              score: att.score, totalMarks: att.resolvedTotalMarks, color: award.color),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(spacing: 6, children: [
+                Text(achievementTitle, textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall?.copyWith(color: award.color)),
+                Text(description, textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant, height: 1.3)),
               ])),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Expanded(child: Center(child: _ScoreRing(percentage: att.resolvedPercentage,
-                score: att.score, totalMarks: att.resolvedTotalMarks, color: award.color))),
-              Expanded(child: Padding(padding: const EdgeInsets.only(right: 12),
-                child: Column(spacing: 6, children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(shape: BoxShape.circle,
-                      color: award.color.withValues(alpha: .10),
-                      boxShadow: [BoxShadow(color: award.color.withValues(alpha: .16), blurRadius: 26)]),
-                    child: Icon(Icons.emoji_events_outlined, color: award.color, size: 42)),
-                  Text(award.title, textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: award.color)),
-                  Text(award.description, textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, height: 1.25)),
-                ]),
-              )),
-            ]),
-            const SizedBox(height: 4),
           ]),
         )),
       )),
       Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640),
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Column(spacing: 12, children: [
-            if (total > 0)
-              ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(height: 7,
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  if (correct > 0) Expanded(flex: correct, child: const ColoredBox(color: green)),
-                  if (wrong > 0) Expanded(flex: wrong, child: const ColoredBox(color: red)),
-                  if (skipped > 0) Expanded(flex: skipped, child: ColoredBox(color: colors.outlineVariant)),
-                  if (correct + wrong + skipped == 0) Expanded(child: ColoredBox(color: colors.outlineVariant)),
-                ]))),
-            Row(children: [
-              Expanded(child: _ResultMetric(label: 'Correct', value: '$correct', color: green)),
-              Expanded(child: _ResultMetric(label: 'Incorrect', value: '$wrong', color: red)),
-              Expanded(child: _ResultMetric(label: 'Skipped', value: '$skipped', color: colors.onSurfaceVariant)),
-            ]),
-            Row(children: [
-              if (att.timeSpentSeconds > 0)
-                Expanded(child: _ResultMetric(icon: Icons.schedule, label: 'Time taken',
-                  value: formatQuizDurationSpent(att.timeSpentSeconds), color: colors.onSurface)),
-              Expanded(child: _ResultMetric(icon: Icons.track_changes, label: 'Accuracy',
-                value: '$accuracy%', color: colors.onSurface)),
-            ]),
+        child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
+            Text(att.quizTitle, textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+            if (metadata.isNotEmpty) Text(metadata, textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
           ]),
+        ),
+      )),
+      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: SectionCard(icon: Icons.bar_chart_outlined, title: 'Score Summary',
+            trailing: Text('$total questions', style: theme.textTheme.bodySmall),
+            children: [
+              if (total > 0)
+                ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(height: 8,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    if (correct > 0) Expanded(flex: correct, child: const ColoredBox(color: green)),
+                    if (wrong > 0) Expanded(flex: wrong, child: const ColoredBox(color: red)),
+                    if (skipped > 0) Expanded(flex: skipped, child: ColoredBox(color: colors.outlineVariant)),
+                    if (correct + wrong + skipped == 0) Expanded(child: ColoredBox(color: colors.outlineVariant)),
+                  ]))),
+              Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(children: [
+                Expanded(child: _ResultMetric(icon: Icons.check_circle_outline, label: 'Correct', value: '$correct', color: green, stackedIcon: true)),
+                Expanded(child: _ResultMetric(icon: Icons.cancel_outlined, label: 'Incorrect', value: '$wrong', color: red, stackedIcon: true)),
+                Expanded(child: _ResultMetric(icon: Icons.help_outline, label: 'Skipped', value: '$skipped', color: colors.onSurfaceVariant, stackedIcon: true)),
+              ])),
+              DecoratedBox(decoration: BoxDecoration(
+                color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                  child: Row(children: [
+                    if (att.timeSpentSeconds > 0)
+                      Expanded(child: _ResultMetric(icon: Icons.schedule, label: 'Time taken',
+                        value: formatQuizDurationSpent(att.timeSpentSeconds), color: colors.onSurface)),
+                    Expanded(child: _ResultMetric(icon: Icons.track_changes, label: 'Accuracy',
+                      value: '$accuracy%', color: colors.onSurface)),
+                  ]))),
+            ],
+          ),
         ),
       )),
     ]);
@@ -276,25 +287,115 @@ class _ScorePresentation extends StatelessWidget {
 }
 
 class _ResultMetric extends StatelessWidget {
-  const _ResultMetric({required this.label, required this.value, required this.color, this.icon});
+  const _ResultMetric({required this.label, required this.value, required this.color,
+    this.icon, this.stackedIcon = false});
   final String label, value;
   final Color color;
   final IconData? icon;
+  final bool stackedIcon;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(spacing: 2, children: [
-      Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min,
-        spacing: 5, children: [
-          if (icon != null) Icon(icon, size: 18, color: color),
-          Flexible(child: Text(value, style: theme.textTheme.titleLarge?.copyWith(
-            color: color, fontWeight: FontWeight.w700), textAlign: TextAlign.center)),
-        ]),
+    return Column(spacing: 4, children: [
+      if (stackedIcon && icon != null) Icon(icon, size: 22, color: color),
+      Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 5, children: [
+        if (!stackedIcon && icon != null) Icon(icon, size: 18, color: color),
+        Flexible(child: Text(value, style: theme.textTheme.titleLarge?.copyWith(
+          color: color, fontWeight: FontWeight.w700), textAlign: TextAlign.center)),
+      ]),
       Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         textAlign: TextAlign.center),
     ]);
   }
+}
+
+/// Reuse the score ring. The garland entrance only composites its own layer;
+/// review tabs never restart either animation.
+class _AchievementGraphic extends StatelessWidget {
+  const _AchievementGraphic({required this.percentage, required this.score,
+    required this.totalMarks, required this.color});
+  final int percentage, score, totalMarks;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = math.min(340.0, constraints.maxWidth);
+      return SizedBox(width: width, height: 240, child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero
+                : const Duration(milliseconds: 650),
+            curve: Curves.easeOutCubic,
+            builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
+            child: RepaintBoundary(child: CustomPaint(
+              key: const ValueKey('quiz-laurel-garland'),
+              painter: _LaurelPainter(color),
+            )),
+          )),
+          Positioned(top: 12, child: Icon(Icons.emoji_events_outlined, color: color, size: 36)),
+          Positioned(top: 58, child: _ScoreRing(percentage: percentage,
+            score: score, totalMarks: totalMarks, color: color)),
+        ],
+      ));
+    });
+  }
+}
+
+class _LaurelPainter extends CustomPainter {
+  const _LaurelPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Scale the symmetric artwork around its centre, preserving leaf geometry.
+    final scale = math.min(size.width / 340, 1.0);
+    canvas.save();
+    canvas.translate((size.width - 340 * scale) / 2, (size.height - 240 * scale) / 2);
+    canvas.scale(scale);
+    final stem = Paint()..color = color.withValues(alpha: .62)
+      ..style = PaintingStyle.stroke..strokeWidth = 1.8..strokeCap = StrokeCap.round;
+    final leaf = Paint()..style = PaintingStyle.fill;
+    for (var side = 0; side < 2; side++) {
+      canvas.save();
+      if (side == 1) { canvas.translate(340, 0); canvas.scale(-1, 1); }
+      final branch = Path()..moveTo(158, 213)
+        ..cubicTo(75, 204, 54, 137, 92, 65);
+      canvas.drawPath(branch, stem);
+      const leaves = <(double, double, double)>[
+        (89, 74, .55), (77, 96, .26), (73, 120, -.08),
+        (79, 145, -.42), (93, 168, -.68), (116, 188, -.98), (141, 204, -1.24),
+      ];
+      for (final (x, y, angle) in leaves) {
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(angle);
+        leaf.color = color.withValues(alpha: .78);
+        final outer = Path()..moveTo(0, 3)..cubicTo(-15, 1, -20, -10, -12, -24)
+          ..cubicTo(-1, -18, 4, -7, 0, 3)..close();
+        canvas.drawPath(outer, leaf);
+        leaf.color = color.withValues(alpha: .46);
+        final inner = Path()..moveTo(1, 3)..cubicTo(16, 2, 20, -10, 14, -23)
+          ..cubicTo(3, -18, -3, -7, 1, 3)..close();
+        canvas.drawPath(inner, leaf);
+        canvas.restore();
+      }
+      leaf.color = color.withValues(alpha: .55);
+      for (final point in const [Offset(50, 52), Offset(51, 174), Offset(113, 35)]) {
+        canvas.drawCircle(point, 2, leaf);
+      }
+      canvas.restore();
+    }
+    leaf.color = color.withValues(alpha: .68);
+    canvas.drawOval(const Rect.fromLTWH(161, 215, 18, 5), leaf);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _LaurelPainter oldDelegate) => oldDelegate.color != color;
 }
 
 class _ScoreRing extends StatelessWidget {
@@ -315,8 +416,8 @@ class _ScoreRing extends StatelessWidget {
     final theme = Theme.of(context);
     final pct = percentage.clamp(0, 100) / 100.0;
     return SizedBox(
-      width: 144,
-      height: 144,
+      width: 152,
+      height: 152,
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: pct),
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 800),
@@ -335,7 +436,7 @@ class _ScoreRing extends StatelessWidget {
               children: [
                 Text(
                   '$percentage%',
-                  style: theme.textTheme.headlineMedium?.copyWith(
+                  style: theme.textTheme.headlineLarge?.copyWith(
                     fontWeight: FontWeight.w900,
                     color: color,
                   ),
