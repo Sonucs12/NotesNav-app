@@ -1,11 +1,15 @@
 package com.example.notesnav_app
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.Settings
+import android.util.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -18,43 +22,45 @@ object QuizVibration {
                 return@setMethodCallHandler
             }
             try {
-                if (Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) {
-                    result.success(null)
+                if (context.checkSelfPermission(Manifest.permission.VIBRATE) != PackageManager.PERMISSION_GRANTED) {
+                    result.success("unavailable")
                     return@setMethodCallHandler
                 }
-                // Longer native pulses allow slower vibration motors to spin up.
-                val correct = call.method == "correct"
-                val fallback = if (correct) listOf(75L) else listOf(65L, 55L, 85L)
-                val supplied = (call.arguments as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }
-                val pattern = supplied?.takeIf { it == fallback } ?: fallback
-                // Android waveforms start with an off interval; web patterns start on.
-                val waveform = longArrayOf(0L, *pattern.toLongArray())
                 val vibrator = if (Build.VERSION.SDK_INT >= 31) {
                     context.getSystemService(VibratorManager::class.java)?.defaultVibrator
                 } else {
                     context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 }
-                if (vibrator != null && vibrator.hasVibrator()) {
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        val amplitudeControl = vibrator.hasAmplitudeControl()
-                        val effect = if (correct) {
-                            VibrationEffect.createOneShot(pattern[0],
-                                if (amplitudeControl) 220 else VibrationEffect.DEFAULT_AMPLITUDE)
-                        } else if (amplitudeControl) {
-                            VibrationEffect.createWaveform(waveform, intArrayOf(0, 230, 0, 255), -1)
-                        } else {
-                            VibrationEffect.createWaveform(waveform, -1)
-                        }
-                        vibrator.vibrate(effect)
-                    } else if (call.method == "correct") {
-                        vibrator.vibrate(pattern[0])
-                    } else {
-                        vibrator.vibrate(waveform, -1)
-                    }
+                if (vibrator == null || !vibrator.hasVibrator()) {
+                    result.success("unavailable")
+                    return@setMethodCallHandler
                 }
-                result.success(null)
-            } catch (_: Exception) {
-                result.success(null)
+                val correct = call.method == "correct"
+                val pulse = 110L
+                val waveform = longArrayOf(0L, 100L, 70L, 140L)
+                val audio = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                // Quiz outcome feedback is interactive media.
+                // Android still controls vibration intensity and policy.
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val effect = if (correct) VibrationEffect.createOneShot(pulse, VibrationEffect.DEFAULT_AMPLITUDE)
+                        else VibrationEffect.createWaveform(waveform, -1)
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_MEDIA))
+                    } else {
+                        vibrator.vibrate(effect, audio)
+                    }
+                } else if (correct) {
+                    vibrator.vibrate(pulse, audio)
+                } else {
+                    vibrator.vibrate(waveform, -1, audio)
+                }
+                result.success("requested")
+            } catch (e: Exception) {
+                Log.w("QuizVibration", "Could not request quiz vibration", e)
+                result.success("failed")
             }
         }
     }

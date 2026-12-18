@@ -48,11 +48,17 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
   int _attemptGeneration = 0;
   bool _loading = true;
   bool _viewAll = true;
-  int _current = 0;
+  final _currentIndex = ValueNotifier<int>(0);
+  int get _current => _currentIndex.value;
+  set _current(int value) => _currentIndex.value = value;
   final Map<int, int> _selected = {};
-  final Map<int, bool> _revealed = {};
+  final _answerStates = <int, ValueNotifier<({int? selected, bool revealed})>>{};
+  final _answeredCount = ValueNotifier<int>(0);
   final List<Timer> _revealTimers = [];
-  int _sprinkleBurst = 0;
+  final _sprinkleBurst = ValueNotifier<int>(0);
+
+  ValueNotifier<({int? selected, bool revealed})> _answerState(int index) =>
+      _answerStates.putIfAbsent(index, () => ValueNotifier((selected: _selected[index], revealed: false)));
   QuizAttemptRecord? _submittedAttempt;
   final _secondsLeft = ValueNotifier<int>(0);
   DateTime _startedAt = DateTime.now();
@@ -73,6 +79,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _secondsLeft.dispose();
+    _currentIndex.dispose();
+    _answeredCount.dispose();
+    _sprinkleBurst.dispose();
+    for (final state in _answerStates.values) { state.dispose(); }
     for (final t in _revealTimers) {
       t.cancel();
     }
@@ -109,7 +119,11 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
       _loading = false;
       _current = 0;
       _selected.clear();
-      _revealed.clear();
+      _answeredCount.value = 0;
+      _sprinkleBurst.value = 0;
+      for (final state in _answerStates.values) {
+        state.value = (selected: null, revealed: false);
+      }
       _submittedAttempt = null;
       _startedAt = DateTime.now();
       _deadline = _startedAt.add(Duration(minutes: durationMins));
@@ -140,34 +154,38 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
   }
 
   void _selectOption(int qIndex, int? optIndex) {
-    if (_submittedAttempt != null) return;
+    if (_submittedAttempt != null || qIndex < 0 || qIndex >= _questions.length) return;
+    final state = _answerState(qIndex);
     if (optIndex == null) {
-      if (!_isFun) {
-        setState(() {
-          _selected.remove(qIndex);
-          _current = qIndex;
-        });
+      if (!_isFun && _selected.remove(qIndex) != null) {
+        _current = qIndex;
+        state.value = (selected: null, revealed: false);
+        _answeredCount.value = _selected.length;
       }
       return;
     }
-    if (_isFun) {
-      if (_selected.containsKey(qIndex)) return;
-      final isCorrect = optIndex == _questions[qIndex].correctIndex;
-      // Feedback runs immediately, independently of the answer UI update.
-      unawaited(QuizVibration.answer(isCorrect: isCorrect));
-      if (isCorrect) {
-        _sprinkleBurst++;
-      } else {
-        final t = Timer(const Duration(seconds: 1), () {
-          if (mounted && _submittedAttempt == null) setState(() => _revealed[qIndex] = true);
-        });
-        _revealTimers.add(t);
-      }
+    if (_isFun && _selected.containsKey(qIndex)) return;
+    if (_selected[qIndex] == optIndex) return;
+    _selected[qIndex] = optIndex;
+    _current = qIndex;
+    state.value = (selected: optIndex, revealed: false);
+    _answeredCount.value = _selected.length;
+    if (!_isFun) return;
+    final isCorrect = optIndex == _questions[qIndex].correctIndex;
+    unawaited(QuizVibration.answer(isCorrect: isCorrect));
+    if (isCorrect) {
+      _sprinkleBurst.value++;
+    } else {
+      final generation = _attemptGeneration;
+      late final Timer timer;
+      timer = Timer(const Duration(seconds: 1), () {
+        _revealTimers.remove(timer);
+        if (mounted && _submittedAttempt == null && generation == _attemptGeneration) {
+          state.value = (selected: optIndex, revealed: true);
+        }
+      });
+      _revealTimers.add(timer);
     }
-    setState(() {
-      _selected[qIndex] = optIndex;
-      _current = qIndex;
-    });
   }
 
   Future<void> _confirmAndSubmit() async {
@@ -232,7 +250,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
 
   void _jumpToQuestion(int index) {
     if (!mounted || _submittedAttempt != null || index < 0 || index >= _questions.length) return;
-    setState(() => _current = index);
+    _current = index;
     if (!_viewAll) return;
     final generation = _attemptGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -338,12 +356,15 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: colors.outlineVariant),
                 ),
-                child: Text(
-                  '${_selected.length}/${_questions.length} Done',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.onSurface,
-                      ),
+                child: ValueListenableBuilder<int>(
+                  valueListenable: _answeredCount,
+                  builder: (_, count, __) => Text(
+                    '$count/${_questions.length} Done',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.onSurface,
+                        ),
+                  ),
                 ),
               ),
             ),
@@ -370,7 +391,10 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
                           ],
                         ),
           if (_isFun && _submittedAttempt == null)
-            Positioned.fill(child: QuizSprinklesOverlay(burstKey: _sprinkleBurst)),
+            Positioned.fill(child: ValueListenableBuilder<int>(
+              valueListenable: _sprinkleBurst,
+              builder: (_, burst, __) => QuizSprinklesOverlay(burstKey: burst),
+            )),
         ],
       ),
     );
@@ -409,28 +433,36 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
   }
 
   Widget _buildSingleQuestion(BuildContext context) {
-    return QuizSingleQuestionLayout(
-      index: _current,
-      total: _questions.length,
-      onPrevious: () => setState(() => _current--),
-      onNext: () => setState(() => _current++),
-      onFinish: _confirmAndSubmit,
-      question: _buildQuestionCard(_current, showHint: true),
+    return ValueListenableBuilder<int>(
+      valueListenable: _currentIndex,
+      builder: (_, index, __) => QuizSingleQuestionLayout(
+        index: index,
+        total: _questions.length,
+        onPrevious: () { if (_current > 0) _current--; },
+        onNext: () { if (_current < _questions.length - 1) _current++; },
+        onFinish: _confirmAndSubmit,
+        question: _buildQuestionCard(index, showHint: true),
+      ),
     );
   }
 
   Widget _buildQuestionCard(int index, {bool showHint = false}) {
-    return QuizQuestionCard(
-      question: _questions[index],
-      subject: widget.quiz.subject,
-      quizTitle: widget.quiz.title,
-      index: index,
-      total: _questions.length,
-      selectedOption: _selected[index],
-      isFunMode: _isFun,
-      revealed: _revealed[index] == true,
-      showHint: showHint,
-      onSelectOption: (opt) => _selectOption(index, opt),
+    return RepaintBoundary(
+      child: ValueListenableBuilder<({int? selected, bool revealed})>(
+        valueListenable: _answerState(index),
+        builder: (_, state, __) => QuizQuestionCard(
+          question: _questions[index],
+          subject: widget.quiz.subject,
+          quizTitle: widget.quiz.title,
+          index: index,
+          total: _questions.length,
+          selectedOption: state.selected,
+          isFunMode: _isFun,
+          revealed: state.revealed,
+          showHint: showHint,
+          onSelectOption: (opt) => _selectOption(index, opt),
+        ),
+      ),
     );
   }
 }
