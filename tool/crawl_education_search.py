@@ -53,9 +53,17 @@ class Links(html.parser.HTMLParser):
         self.parts = []
         self.title = []
         self.in_title = False
+        self.heading = None
+        self.heading_parts = []
+        self.semester = ""
+        self.subject = ""
+        self.study_links = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag in ("h2", "h3"):
+            self.heading = tag
+            self.heading_parts = []
         if tag == "a":
             self.href = attrs.get("href")
             self.parts = [attrs.get("title") or ""]
@@ -71,11 +79,24 @@ class Links(html.parser.HTMLParser):
             self.parts.append(data)
         if self.in_title:
             self.title.append(data)
+        if self.heading:
+            self.heading_parts.append(data)
 
     def handle_endtag(self, tag):
         if tag == "a" and self.href:
-            self.links.append((self.href, clean(" ".join(self.parts))))
+            label = clean(" ".join(self.parts))
+            self.links.append((self.href, label))
+            self.study_links.append((self.href, label, self.semester, self.subject))
             self.href = None
+        if tag == self.heading:
+            text = clean(" ".join(self.heading_parts))
+            if tag == "h2":
+                match = re.search(r"\b([1-8])(?:st|nd|rd|th)?\s*semester\b", text, re.I)
+                self.semester = "semester" + match[1] if match else ""
+                self.subject = ""
+            elif tag == "h3":
+                self.subject = text
+            self.heading = None
         if tag == "title":
             self.in_title = False
 
@@ -141,11 +162,45 @@ def title_for(url, text):
     return text if filename.lower() in text.lower() else clean(text + " — " + filename)
 
 
+def study_resource(source, page, href, label, semester, subject):
+    # Index only visible document links; do not resolve purchase links.
+    if not re.match(r"^(PDF|PYQ)\s", label, re.I) or re.search(r"₹|\b(?:premium|locked|purchase)\b", label, re.I):
+        return None
+    link = canonical(page, href)
+    if not link:
+        return None
+    parsed = u.urlsplit(link)
+    if parsed.hostname == "drive.google.com":
+        match = re.fullmatch(r"/file/d/([A-Za-z0-9_-]+)/view/?", parsed.path)
+        if not match:
+            return None
+        link = "https://drive.google.com/uc?export=download&id=" + match[1]
+    elif not (parsed.hostname == "res.cloudinary.com"
+              and parsed.path.startswith("/dyyagvui1/")
+              and parsed.path.lower().endswith(".pdf")
+              and "/upload/" in parsed.path and not parsed.query):
+        return None
+    title = clean(re.sub(r"^(PDF|PYQ)\s+", "", label, flags=re.I))
+    if not title:
+        return None
+    return dict(title=title, url=link, sourceUrl=page, publisher=source["publisher"],
+                official=False, type="pyq" if label.upper().startswith("PYQ ") else "notes",
+                format="pdf", tags=clean(" ".join([source["tags"], semester, subject])))
+
+
 def resource(source, url, parent, title, fmt):
     tags = source["tags"]
     if "akubihar.com" in u.urlsplit(url).hostname and "/papers/" in url:
         tags = "aku beu archive btech"
     path = u.unquote(u.urlsplit(url).path)
+    if source.get("branches"):
+        match = re.search(r"/pyq/download/(\d+)/sem-([1-8])(?:/|$)", path)
+        if not match:
+            match = re.search(r"/pyq/download/(\d+)/sem-([1-8])(?:/|$)", u.urlsplit(parent).path)
+        if match and match[1] in source["branches"]:
+            tags += " " + source["branches"][match[1]] + " semester" + match[2]
+    if source["type"] == "syllabus" and "beu" in tags and re.search(r"/Group [AB]/", path, re.I):
+        tags += " semester1 semester2 firstyear"
     if "akubihar.com" in u.urlsplit(url).hostname and re.search(r"\b(?:cse|cs)\b|(?:105|051)\d{3}", title, re.I):
         tags += " cse"
     if "gate" in tags:
@@ -208,6 +263,12 @@ def crawl(source, fetcher, existing):
                 continue
             parser = Links()
             parser.feed(body.decode("utf-8", "replace"))
+            if source.get("study"):
+                for href, label, semester, subject in parser.study_links:
+                    row = study_resource(source, url, href, label, semester, subject)
+                    if row:
+                        found[row["url"]] = row
+                continue
             if url != root:
                 found[url] = resource(source, url, parent,
                     title_for(url, hint or "".join(parser.title)), "page")
@@ -215,6 +276,8 @@ def crawl(source, fetcher, existing):
             for href, label in parser.links[:10000]:
                 link = canonical(url, href)
                 if not allowed(source, link) or link in visited or u.urlsplit(link).query:
+                    continue
+                if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):
                     continue
                 suffix = pathlib.PurePosixPath(u.urlsplit(link).path).suffix.lower()
                 if suffix == ".pdf":

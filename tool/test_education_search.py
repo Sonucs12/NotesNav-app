@@ -1,6 +1,6 @@
 import time
 import unittest
-from crawl_education_search import Links, allowed, canonical, crawl, title_for
+from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
     def test_scope(self):
@@ -47,6 +47,28 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(sum(r["format"] == "pdf" for r in result.values()), 151)
         self.assertIn("https://example.edu/paper/a.html", result)
         self.assertIn("checkedAt", result["https://example.edu/paper/a.html"])
+
+    def test_study_public_notes_and_pyq_are_distinct(self):
+        source = {"publisher": "NotesNav", "tags": "beu cse"}
+        page = "https://notesnav.vercel.app/study/bihar-engineering-university/cse"
+        parser = Links()
+        parser.feed('<h2>5th semester</h2><h3>Artificial Intelligence</h3>'
+                    '<a href="https://drive.google.com/file/d/abc123/view">PDF AI Unit1</a>'
+                    '<a href="https://drive.google.com/file/d/xyz/view">PYQ AI 2024</a>'
+                    '<a href="https://drive.google.com/file/d/paid/view">PDF Unit2 ₹19</a>')
+        rows = [study_resource(source, page, *link) for link in parser.study_links]
+        self.assertEqual(rows[0]["type"], "notes")
+        self.assertEqual(rows[1]["type"], "pyq")
+        self.assertIn("semester5 Artificial Intelligence", rows[0]["tags"])
+        self.assertIsNone(rows[2])
+
+    def test_alpha_branch_metadata(self):
+        source = {"url": "https://www.alpharesult.in/pyq/download", "publisher": "Alpha Result",
+                  "official": False, "type": "pyq", "tags": "beu",
+                  "branches": {"101": "civil"}}
+        url = source["url"] + "/101/sem-1"
+        row = resource(source, url, source["url"], "Civil PYQs", "page")
+        self.assertIn("civil semester1", row["tags"])
 
     def test_links(self):
         parser = Links()
