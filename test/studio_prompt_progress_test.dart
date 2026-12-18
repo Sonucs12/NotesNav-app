@@ -27,6 +27,14 @@ void main() {
     await tester.pumpAndSettle();
     final scroll = find.descendant(of: find.byType(StudioPromptSheet), matching: find.byType(SingleChildScrollView));
     final controller = tester.widget<SingleChildScrollView>(scroll).controller!;
+    final sheet = tester.getRect(find.byType(StudioPromptSheet));
+    final scrollbar = tester.getRect(find.descendant(
+      of: find.byType(StudioPromptSheet), matching: find.byType(Scrollbar)));
+    expect(scrollbar.right, closeTo(sheet.right, .1));
+    expect(scrollbar.left, closeTo(sheet.left, .1));
+    final promptRect = tester.getRect(find.text(prompt));
+    expect(promptRect.left - sheet.left, closeTo(16, .1));
+    expect(sheet.right - promptRect.right, greaterThanOrEqualTo(16));
     final header = tester.getTopLeft(find.text('AI prompt'));
     await tester.drag(scroll, const Offset(0, -250));
     await tester.pumpAndSettle();
