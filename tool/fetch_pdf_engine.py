@@ -2,6 +2,9 @@
 import hashlib
 import io
 import json
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 import time
 import urllib.request
@@ -52,8 +55,25 @@ def verify(raw, read_asset):
         payload[name] = data
     return payload
 
+def download_pinned_apk():
+    # Use the CI token only through gh, which handles authenticated asset
+    # redirects without forwarding credentials to the download origin.
+    if os.environ.get("GH_TOKEN"):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "NotesNav-armv7.apk"
+            subprocess.run(
+                ["gh", "release", "download", "build-85",
+                 "--repo", "Sonucs12/NotesNav-app",
+                 "--pattern", "NotesNav-armv7.apk", "--dir", folder],
+                check=True, timeout=120,
+            )
+            if not 0 < target.stat().st_size <= 64 * 1024 * 1024:
+                raise ValueError("Invalid pinned APK size")
+            return target.read_bytes()
+    return download(RELEASE_APK, 64 * 1024 * 1024)
+
 def from_release():
-    apk = download(RELEASE_APK, 64 * 1024 * 1024)
+    apk = download_pinned_apk()
     if hashlib.sha256(apk).hexdigest() != RELEASE_SHA256:
         raise ValueError("Pinned APK SHA-256 mismatch")
     with zipfile.ZipFile(io.BytesIO(apk)) as archive:
