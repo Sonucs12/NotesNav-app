@@ -65,7 +65,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
-  late GlobalPdfSearch _globalSearch = GlobalPdfSearch(userId: _user?.uid);
+  late GlobalPdfSearch _globalSearch;
   final _searchAccessRevision = ValueNotifier<int>(0);
   late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
@@ -96,6 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _globalSearch = GlobalPdfSearch(userId: _user?.uid);
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());

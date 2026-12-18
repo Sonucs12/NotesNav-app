@@ -153,10 +153,15 @@ class NotesRepository {
         final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
         for (var i = 0; i < ids.length; i += 10) {
           final batch = ids.sublist(i, (i + 10).clamp(0, ids.length));
-          final results = await Future.wait([
-            _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
-            _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
-          ]);
+          final results = batch.length == 1
+              ? [await _db.collection('pdfNotes').where(Filter.or(
+                  Filter('subjectId', isEqualTo: batch.single),
+                  Filter('subjectIds', arrayContains: batch.single),
+                )).get()]
+              : await Future.wait([
+                  _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
+                  _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
+                ]);
           for (final snap in results) {
             for (final doc in snap.docs) {
               final data = doc.data();
