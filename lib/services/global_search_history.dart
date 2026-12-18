@@ -122,7 +122,7 @@ class GlobalSearchHistory {
       }
     }
     for (final result in results) {
-      final subject = result.subject.isNotEmpty ? result.subject : result.note.subjectName;
+      final subject = result.subject.isNotEmpty ? result.subject : (result.note.subjectName ?? '');
       if (subject.isNotEmpty && GlobalPdfSearch.normalize(subject) == key) {
         return remember(subject, SearchSuggestionKind.subject);
       }
