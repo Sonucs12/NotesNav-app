@@ -5,6 +5,36 @@ import 'package:notesnav_app/ui/screens/offline_screen.dart';
 import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
+  testWidgets('offline removal requires shared destructive confirmation', (tester) async {
+    const item = OfflineNoteMeta(id: 'a', title: 'AI Unit 1', filePath: '/a.pdf',
+      sizeBytes: 1024, savedAtIso: '', isPremium: false);
+    var removals = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      items: const [item], reload: () async => const [item],
+      onOpenOffline: (_) async => const [item],
+      onRemoveOffline: (_) async { removals++; return const []; },
+    ))));
+    await tester.pumpAndSettle();
+    Future<void> chooseDelete() async {
+      await tester.tap(find.byTooltip('File options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete offline file'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('Delete offline file?'), findsOneWidget);
+      expect(removals, 0);
+    }
+    await chooseDelete();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('AI Unit 1'), findsOneWidget);
+    await chooseDelete();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(removals, 1);
+    expect(find.text('AI Unit 1'), findsNothing);
+  });
+
   test('legacy downloads retain path and recover metadata', () {
     final old = OfflineNoteMeta.fromJson({
       'id': 'a', 'title': 'Unit 1', 'filePath': '/a.pdf',

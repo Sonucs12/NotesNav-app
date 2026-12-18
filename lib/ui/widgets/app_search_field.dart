@@ -77,7 +77,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
     final field = TextField(
           controller: _controller,
           autofocus: widget.autofocus,
-          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
+          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w400),
           textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,
           onChanged: widget.onChanged,
@@ -115,7 +115,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
             ),
             hintText: widget.hintText,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(
-              fontSize: 14, color: colors.onSurfaceVariant,
+              fontSize: 16, fontWeight: FontWeight.w400, color: colors.onSurfaceVariant,
             ),
             border: InputBorder.none,
             enabledBorder: InputBorder.none,

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../services/account_onboarding.dart';
+import '../../services/google_account_history.dart';
+import 'google_account_sheet.dart';
 import 'google_logo.dart';
 import 'messages.dart';
 
@@ -46,11 +48,27 @@ class _GoogleAuthButtonState extends State<GoogleAuthButton> {
         return;
       }
       stage = 'account-selection';
-      final googleUser = await GoogleSignIn(
+      final history = GoogleAccountHistory.instance;
+      final accounts = await history.load();
+      if (!mounted) return;
+      final choice = await showGoogleAccountSheet(context: context, accounts: accounts, onRemove: history.remove);
+      if (!mounted || choice == null) return;
+      final google = GoogleSignIn(
         serverClientId: webClientId.trim().isEmpty ? null : webClientId.trim(),
-      ).signIn();
+      );
+      // The saved name is not a credential. v6 uses the provider's own
+      // chooser; clear its previous selection so another account is possible.
+      try { await google.signOut(); } catch (_) {}
+      if (!mounted) return;
+      final googleUser = await google.signIn();
       if (googleUser == null) {
         if (mounted) showMessage(context, 'Google sign-in was canceled.');
+        return;
+      }
+      final expected = choice.account;
+      if (expected != null && googleUser.email.trim().toLowerCase() != expected.key) {
+        try { await google.signOut(); } catch (_) {}
+        if (mounted) showMessage(context, 'Choose the saved Google account, or use Login with another account.', error: true);
         return;
       }
       stage = 'google-token';
@@ -69,6 +87,7 @@ class _GoogleAuthButtonState extends State<GoogleAuthButton> {
       final isNewUser = result.additionalUserInfo?.isNewUser ?? false;
       final uid = result.user?.uid;
       if (isNewUser && uid != null) await AccountOnboarding.markPending(uid);
+      if (result.user != null) await history.rememberUser(result.user);
       if (mounted) {
         widget.onSignedIn(AuthResult(signedIn: true, isNewUser: isNewUser));
       }

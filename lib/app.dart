@@ -11,6 +11,7 @@ import 'ui/widgets/page_body.dart';
 import 'ui/widgets/messages.dart';
 import 'ui/widgets/section_card.dart';
 import 'ui/widgets/smooth_scroll.dart';
+import 'ui/widgets/theme_crossfade.dart';
 
 class NotesNavApp extends StatefulWidget {
   const NotesNavApp({super.key, required this.firebaseReady});
@@ -24,6 +25,8 @@ class NotesNavApp extends StatefulWidget {
 class _NotesNavAppState extends State<NotesNavApp> {
   final _settings = SettingsController();
   final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final _lightTheme = appTheme(Brightness.light);
+  late final _darkTheme = appTheme(Brightness.dark);
   VerificationLinks? _verificationLinks;
 
   @override
@@ -53,7 +56,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return ThemeCrossfade(mode: _settings.theme, child: ListenableBuilder(
       listenable: _settings.theme,
       child: widget.firebaseReady
           ? PendingVerificationGate(child: OnboardingGate(child: HomeScreen(settings: _settings)))
@@ -63,8 +66,9 @@ class _NotesNavAppState extends State<NotesNavApp> {
         scaffoldMessengerKey: _messenger,
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
-        theme: appTheme(Brightness.light),
-        darkTheme: appTheme(Brightness.dark),
+        theme: _lightTheme,
+        darkTheme: _darkTheme,
+        themeAnimationDuration: Duration.zero,
         themeMode: switch (_settings.theme.value) {
           'light' => ThemeMode.light,
           'dark' => ThemeMode.dark,
@@ -72,7 +76,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
         },
         home: child,
       ),
-    );
+    ));
   }
 }
 
