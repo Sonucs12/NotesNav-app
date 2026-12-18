@@ -98,5 +98,53 @@
       "/exam-papers-and-syllabus.html",
       "/doc/2025/"
     ]
+  },
+  {
+    "url": "https://gate2026.iitg.ac.in/download.html",
+    "publisher": "IIT Guwahati · GATE archive",
+    "official": true,
+    "type": "pyq",
+    "tags": "gate",
+    "paths": [
+      "/download.html",
+      "/doc/download/2021/",
+      "/doc/download/2022/",
+      "/doc/download/2023/",
+      "/doc/download/2024/",
+      "/doc/download/2025/"
+    ]
+  },
+  {
+    "url": "https://gate2026.iitg.ac.in/QPs-answer-keys.html",
+    "publisher": "IIT Guwahati · GATE",
+    "official": true,
+    "type": "pyq",
+    "tags": "gate 2026",
+    "paths": [
+      "/QPs-answer-keys.html",
+      "/doc/download/2026/QPs/"
+    ]
+  },
+  {
+    "url": "https://www.bcebhagalpur.ac.in/library/previous-year-question-papers/",
+    "publisher": "Bhagalpur College of Engineering",
+    "official": true,
+    "type": "pyq",
+    "tags": "beu aku btech",
+    "paths": [
+      "/library/previous-year-question-papers/",
+      "/wp-content/uploads/"
+    ]
+  },
+  {
+    "url": "https://www.bcebhagalpur.ac.in/syllabus/",
+    "publisher": "Bhagalpur College of Engineering",
+    "official": true,
+    "type": "syllabus",
+    "tags": "aku btech",
+    "paths": [
+      "/syllabus/",
+      "/wp-content/uploads/"
+    ]
   }
 ]

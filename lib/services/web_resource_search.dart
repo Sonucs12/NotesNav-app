@@ -264,7 +264,7 @@ WebResourceIndex decodeWebIndex(String text) {
   }
   final seen = <String>{};
   final items = <WebResource>[];
-  for (final value in (raw['resources'] as List).take(4000)) {
+  for (final value in (raw['resources'] as List).take(8000)) {
     final item = WebResource.fromJson(value);
     if (item != null && seen.add(item.url)) items.add(item);
   }
@@ -277,16 +277,97 @@ class WebResourceService {
   static const _asset = 'assets/education_search/index.json';
   static const _cacheKey = 'public_education_index_v2';
   static const _stampKey = 'public_education_index_stamp_v2';
-  static const _maxBytes = 2 * 1024 * 1024;
+  static const _maxBytes = 6 * 1024 * 1024;
+  static const _liveKey = 'public_education_discovered_v1';
+  static const _liveLimit = 1500;
   static final _endpoint = Uri.parse('https://raw.githubusercontent.com/Sonucs12/NotesNav-app/main/assets/education_search/index.json');
   WebResourceIndex? _memory;
   Future<WebResourceIndex>? _loading;
   Future<WebResourceIndex?>? _refreshing;
   DateTime? _attempted;
   final _live = _LiveWebLookup();
+  final _discovered = <String, WebResource>{};
+  bool _discoveryLoaded = false;
+  bool _discoveryDirty = false;
+  Future<void>? _saving;
+  Timer? _saveTimer;
 
-  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) =>
-      _live.searchBatches(query, filter);
+  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) async* {
+    await _loadDiscovered();
+    await for (final batch in _live.searchBatches(query, filter)) {
+      // Store public PDF metadata only, never queries or private account data.
+      for (final row in batch) {
+        if (!row.isPdf || _discovered.containsKey(row.url)) continue;
+        _discovered[row.url] = row;
+        _discoveryDirty = true;
+      }
+      while (_discovered.length > _liveLimit) {
+        _discovered.remove(_discovered.keys.first);
+      }
+      if (_discoveryDirty) {
+        _saveTimer ??= Timer(const Duration(seconds: 2), () {
+          _saveTimer = null;
+          unawaited(_saveDiscovered());
+        });
+      }
+      yield batch;
+    }
+  }
+
+  Future<void> _loadDiscovered() async {
+    if (_discoveryLoaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_liveKey);
+      if (raw != null && raw.length <= _maxBytes) {
+        final rows = jsonDecode(raw);
+        if (rows is List) {
+          for (final value in rows.take(_liveLimit)) {
+            final row = WebResource.fromJson(value);
+            if (row != null && row.isPdf) _discovered.putIfAbsent(row.url, () => row);
+          }
+        }
+      }
+    } catch (_) {
+      // An old or corrupt cache must not block public search.
+    }
+    _discoveryLoaded = true;
+  }
+
+  Future<void> _saveDiscovered() async {
+    if (_saving != null) return;
+    final future = _writeDiscovered();
+    _saving = future;
+    try { await future; } finally { _saving = null; }
+    if (_discoveryDirty) {
+      _saveTimer ??= Timer(const Duration(seconds: 2), () {
+        _saveTimer = null;
+        unawaited(_saveDiscovered());
+      });
+    }
+  }
+
+  Future<void> _writeDiscovered() async {
+    if (!_discoveryDirty) return;
+    _discoveryDirty = false;
+    final rows = _discovered.values.toList();
+    try {
+      final text = await compute(_encodeDiscovered, rows);
+      final prefs = await SharedPreferences.getInstance();
+      if (text.length <= _maxBytes) await prefs.setString(_liveKey, text);
+    } catch (_) {
+      // Search remains available even when persistence fails.
+    }
+  }
+
+  Future<WebResourceIndex> _withDiscovered(WebResourceIndex base) async {
+    await _loadDiscovered();
+    if (_discovered.isEmpty) return base;
+    final known = base.resources.map((row) => row.url).toSet();
+    final extra = _discovered.values.where((row) => !known.contains(row.url)).toList();
+    if (extra.isEmpty) return base;
+    return compute(_mergePublicResources, [...base.resources, ...extra]);
+  }
 
   Future<List<WebResource>> liveSearch(String query, WebFilter filter) async {
     final found = <String, WebResource>{};
@@ -297,8 +378,8 @@ class WebResourceService {
   }
 
   Future<WebResourceIndex> load() async {
-    if (_memory != null) return _memory!;
-    return _loading ??= _read().whenComplete(() => _loading = null);
+    final base = _memory ?? await (_loading ??= _read().whenComplete(() => _loading = null));
+    return _withDiscovered(base);
   }
 
   Future<WebResourceIndex> _read() async {
@@ -342,7 +423,7 @@ class WebResourceService {
       await prefs.setString(_cacheKey, text);
       await prefs.setInt(_stampKey, now.millisecondsSinceEpoch);
       _memory = index;
-      return index;
+      return await _withDiscovered(index);
     } catch (_) {
       return null;
     } finally {
@@ -350,3 +431,13 @@ class WebResourceService {
     }
   }
 }
+
+WebResourceIndex _mergePublicResources(List<WebResource> rows) => WebResourceIndex(rows);
+
+String _encodeDiscovered(List<WebResource> rows) => jsonEncode([
+  for (final row in rows) {
+    'title': row.title, 'url': row.url, 'sourceUrl': row.sourceUrl,
+    'publisher': row.publisher, 'official': row.official, 'type': row.type,
+    'format': row.format, 'tags': row.tags,
+  }
+]);

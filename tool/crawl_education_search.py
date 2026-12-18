@@ -1,5 +1,6 @@
 """Index public educational links. No search API or PDF hosting."""
 import collections
+import concurrent.futures
 import datetime as dt
 import html.parser
 import json
@@ -15,9 +16,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
 SOURCES = ROOT / "tool/education_search_sources.json"
 AGENT = "NotesNavResourceIndex/1.0 (+https://github.com/Sonucs12/NotesNav-app)"
-MAX_ITEMS = 1800
-MAX_PAGE = 1024 * 1024
-MAX_INDEX = 2 * 1024 * 1024
+MAX_ITEMS = 6000
+MAX_PAGE = 2 * 1024 * 1024
+MAX_INDEX = 6 * 1024 * 1024
+PAGE_BUDGET = 100
 
 
 def clean(text):
@@ -84,24 +86,32 @@ class NoRedirect(req.HTTPRedirectHandler):
 
 
 class Fetcher:
-    def __init__(self):
+    def __init__(self, deadline=None):
         self.opener = req.build_opener(NoRedirect())
         self.rules = {}
         self.last = {}
-        self.deadline = time.monotonic() + 420
+        self.deadline = deadline if deadline is not None else time.monotonic() + 420
+        self.blocked = set()
 
     def request(self, url, limit):
         if time.monotonic() > self.deadline:
             raise TimeoutError("crawl budget exhausted")
         host = u.urlsplit(url).hostname
+        if host in self.blocked:
+            raise OSError('Source temporarily unavailable')
         delay = max(1.2, self.rules.get(host, (None, 0))[1])
         wait = delay - (time.monotonic() - self.last.get(host, 0))
         if wait > 0:
             time.sleep(wait)
         self.last[host] = time.monotonic()
         headers = {"User-Agent": AGENT, "Accept-Encoding": "identity"}
-        with self.opener.open(req.Request(url, headers=headers), timeout=12) as response:
-            return response.read(limit + 1), response.headers.get("Content-Type", "")
+        try:
+            with self.opener.open(req.Request(url, headers=headers), timeout=12) as response:
+                return response.read(limit + 1), response.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 429):
+                self.blocked.add(host)
+            raise
 
     def permitted(self, url):
         host = u.urlsplit(url).hostname
@@ -136,6 +146,17 @@ def resource(source, url, parent, title, fmt):
     if "akubihar.com" in u.urlsplit(url).hostname and "/papers/" in url:
         tags = "aku beu archive btech"
     path = u.unquote(u.urlsplit(url).path)
+    if "akubihar.com" in u.urlsplit(url).hostname and re.search(r"\b(?:cse|cs)\b|(?:105|051)\d{3}", title, re.I):
+        tags += " cse"
+    if "gate" in tags:
+        year = re.search(r"/(?:download/)?(20\d{2})(?:/|$)", path)
+        if year:
+            tags += " " + year[1]
+        code = pathlib.PurePosixPath(path).stem.upper()
+        if re.match(r"CS(?:\d|_|-|$)", code):
+            tags += " cse"
+        if re.match(r"GA(?:\d|_|-|$)", code):
+            tags += " aptitude"
     match = re.search(r"/S0?([1-8])/", path, re.I)
     if match:
         tags += " semester" + match[1]
@@ -145,15 +166,28 @@ def resource(source, url, parent, title, fmt):
 
 
 def crawl(source, fetcher, existing):
-    queue = collections.deque([(source["url"], source["url"], "")])
-    for item in existing.values():
-        if allowed(source, item["url"]) and item["url"] != source["url"]:
-            queue.append((item["url"], item["sourceUrl"], item["title"]))
-    visited = set()
-    found = {}
-    pending = []
-    # Spend each run on a bounded set of pages, rotating discovered links.
-    budget = 30
+    root = source["url"]
+    # Revisit oldest listing pages first; already known PDFs need no requests.
+    queue = collections.deque([(root, root, "")])
+    old_pages = [item for item in existing.values()
+                 if item["format"] == "page" and item["url"] != root
+                 and allowed(source, item["url"])]
+    old_pages.sort(key=lambda item: (item.get("checkedAt", ""), item["url"]))
+    queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
+    queued = {row[0] for row in queue}
+    visited, found = set(), {}
+    budget = PAGE_BUDGET
+
+    def save_pdf(url, parent, hint):
+        if not fetcher.permitted(url):
+            return
+        prior = existing.get(url)
+        if prior and prior["format"] == "pdf":
+            return
+        row = resource(source, url, parent, title_for(url, hint), "pdf")
+        row.pop("checkedAt", None)
+        found[url] = row
+
     while queue and budget and time.monotonic() < fetcher.deadline:
         url, parent, hint = queue.popleft()
         if url in visited or not allowed(source, url):
@@ -161,14 +195,11 @@ def crawl(source, fetcher, existing):
         visited.add(url)
         if not fetcher.permitted(url):
             continue
+        if u.urlsplit(url).path.lower().endswith(".pdf"):
+            save_pdf(url, parent, hint)
+            continue
         budget -= 1
         try:
-            pdf = u.urlsplit(url).path.lower().endswith(".pdf")
-            if pdf:
-                row = resource(source, url, parent, title_for(url, hint), "pdf")
-                row.pop("checkedAt", None)
-                found[url] = row
-                continue
             body, content_type = fetcher.request(url, MAX_PAGE)
             if content_type.split(";", 1)[0].strip().lower() == "application/pdf":
                 found[url] = resource(source, url, parent, title_for(url, hint), "pdf")
@@ -177,25 +208,34 @@ def crawl(source, fetcher, existing):
                 continue
             parser = Links()
             parser.feed(body.decode("utf-8", "replace"))
-            if url != source["url"]:
-                found[url] = resource(source, url, parent, title_for(url, hint or "".join(parser.title)), "page")
-            for href, text in parser.links:
+            if url != root:
+                found[url] = resource(source, url, parent,
+                    title_for(url, hint or "".join(parser.title)), "page")
+            fresh = []
+            for href, label in parser.links[:10000]:
                 link = canonical(url, href)
-                if not allowed(source, link) or link in visited:
-                    continue
-                if u.urlsplit(link).query:
+                if not allowed(source, link) or link in visited or u.urlsplit(link).query:
                     continue
                 suffix = pathlib.PurePosixPath(u.urlsplit(link).path).suffix.lower()
-                if suffix not in ("", ".pdf", ".html", ".htm"):
-                    continue
-                pending.append((link, url, text))
-            # Prefer unindexed documents. Keep breadth and cap each page.
-            pending = sorted(set(pending), key=lambda x: (x[0] in existing, not x[0].lower().endswith(".pdf"), x[0]))
-            queue.extendleft(reversed(pending[:250]))
-            pending.clear()
+                if suffix == ".pdf":
+                    generic = not label or label.lower() in {"download", "pdf", "view", "open", "click here", "download pdf"}
+                    save_pdf(link, url, hint if generic and hint and url != root else label)
+                elif suffix in ("", ".html", ".htm") and link not in queued:
+                    queued.add(link)
+                    title = title_for(link, label)
+                    fresh.append((link, url, title))
+                    # Keep the frontier across runs, without claiming it was fetched.
+                    if link not in existing and link not in found:
+                        row = resource(source, link, url, title, "page")
+                        row.pop("checkedAt", None)
+                        found[link] = row
+            queue.extend(fresh)
         except urllib.error.HTTPError as exc:
             if exc.code in (404, 410):
                 existing.pop(url, None)
+                found.pop(url, None)
+            if exc.code in (403, 429):
+                break
         except (OSError, ValueError, UnicodeError):
             continue
     return found
@@ -204,18 +244,41 @@ def crawl(source, fetcher, existing):
 def main():
     data = json.loads(INDEX.read_text(encoding="utf-8"))
     existing = {item["url"]: item for item in data["resources"]}
-    fetcher = Fetcher()
+    groups = collections.defaultdict(list)
     for source in json.loads(SOURCES.read_text(encoding="utf-8")):
-        found = crawl(source, fetcher, existing)
-        print(source["publisher"], len(found), "resources checked")
-        existing.update(found)
-    # Preserve useful prior entries on transient source failures.
-    rows = sorted(existing.values(), key=lambda row: (not row["official"], row["format"] != "pdf", row["title"], row["url"]))[:MAX_ITEMS]
-    output = json.dumps({"version": 1, "resources": rows}, ensure_ascii=False, indent=2) + "\n"
-    if not rows or len(output.encode("utf-8")) > MAX_INDEX:
-        raise RuntimeError("Refusing invalid index")
+        groups[u.urlsplit(source["url"]).hostname].append(source)
+    deadline = time.monotonic() + 420
+
+    def crawl_host(sources):
+        local = dict(existing)
+        fetcher = Fetcher(deadline)
+        for source in sources:
+            found = crawl(source, fetcher, local)
+            local.update(found)
+            print(source["publisher"], len(found), "new or refreshed links", flush=True)
+        return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local)
+
+    # Parallelize hosts, never simultaneous crawling within a host.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(crawl_host, groups.values()))
+    for updates, removed in results:
+        for url in removed:
+            existing.pop(url, None)
+        existing.update(updates)
+    rows = sorted(existing.values(), key=lambda row: (
+        row["format"] != "pdf", not row["official"], row["title"], row["url"]))[:MAX_ITEMS]
+    # Compact JSON saves bandwidth and permits substantially more documents.
+    def encode(items):
+        return json.dumps({"version": 1, "resources": items}, ensure_ascii=False,
+                          separators=(",", ":")) + "\n"
+    output = encode(rows)
+    while rows and len(output.encode("utf-8")) > MAX_INDEX:
+        rows = rows[:max(0, len(rows) - 100)]
+        output = encode(rows)
+    if not rows:
+        raise RuntimeError("Refusing empty index")
     INDEX.write_text(output, encoding="utf-8")
-    print("Indexed", len(rows), "resources")
+    print("Indexed", len(rows), "resources;", sum(row["format"] == "pdf" for row in rows), "PDF links")
 
 
 if __name__ == "__main__":

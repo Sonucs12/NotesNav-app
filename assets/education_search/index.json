@@ -270,6 +270,86 @@
       "type": "syllabus",
       "format": "pdf",
       "tags": "gate 2025 cse"
+    },
+    {
+      "title": "GATE 2026 CSE question paper (Set 1)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2026/QPs/CS1.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/QPs-answer-keys.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2026 pyq aptitude"
+    },
+    {
+      "title": "GATE 2026 CSE question paper (Set 2)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2026/QPs/CS2.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/QPs-answer-keys.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2026 pyq aptitude"
+    },
+    {
+      "title": "GATE 2025 CSE question paper (Set 1)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2025/CS12025.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2025 pyq aptitude"
+    },
+    {
+      "title": "GATE 2025 CSE question paper (Set 2)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2025/CS22025.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2025 pyq aptitude"
+    },
+    {
+      "title": "GATE 2024 CSE question paper (Set 1)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2024/CS124S5.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2024 pyq aptitude"
+    },
+    {
+      "title": "GATE 2024 CSE question paper (Set 2)",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2024/CS224S6.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2024 pyq aptitude"
+    },
+    {
+      "title": "GATE 2023 CSE question paper",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2023/cs_2023.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2023 pyq aptitude"
+    },
+    {
+      "title": "GATE 2021 CSE question paper",
+      "url": "https://gate2026.iitg.ac.in/doc/download/2021/cs_2021.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/download.html",
+      "publisher": "IIT Guwahati · GATE archive",
+      "official": true,
+      "type": "pyq",
+      "format": "pdf",
+      "tags": "gate cse 2021 pyq aptitude"
     }
   ]
 }

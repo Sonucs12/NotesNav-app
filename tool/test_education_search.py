@@ -29,6 +29,25 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(row["format"], "pdf")
         self.assertNotIn("checkedAt", row)
 
+    def test_many_pdfs_do_not_consume_page_budget(self):
+        source = {"url": "https://example.edu/start", "paths": ["/start", "/pdf", "/paper"],
+                  "publisher": "Example", "official": False, "type": "pyq", "tags": "cse"}
+        class Fetcher:
+            deadline = time.monotonic() + 10
+            def permitted(self, url):
+                return True
+            def request(self, url, limit):
+                if url == source["url"]:
+                    links = ''.join(f'<a href="/pdf/{i}.pdf">Paper {i}</a>' for i in range(150))
+                    return (links + '<a href="/paper/a.html">Subject</a>').encode(), "text/html"
+                if url.endswith("a.html"):
+                    return b'<a href="/pdf/extra.pdf">Download</a>', "text/html"
+                raise AssertionError("Unexpected PDF fetch")
+        result = crawl(source, Fetcher(), {})
+        self.assertEqual(sum(r["format"] == "pdf" for r in result.values()), 151)
+        self.assertIn("https://example.edu/paper/a.html", result)
+        self.assertIn("checkedAt", result["https://example.edu/paper/a.html"])
+
     def test_links(self):
         parser = Links()
         parser.feed('<a href="/pdf/CS.pdf"><b>Computer Science</b></a><iframe src="/pdf/b.pdf"></iframe>')

@@ -58,7 +58,7 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
         .replaceAll(RegExp(r'[_-]+'), ' ');
     final label = node.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     final generic = label.isEmpty || RegExp(r'^(download|view|open|pdf|click here)( pdf)?$', caseSensitive: false).hasMatch(label);
-    final title = (pdf && generic && input.hint.isNotEmpty
+    var title = (pdf && generic && input.hint.isNotEmpty
         ? input.hint : pdf && generic && pageTitle.isNotEmpty && input.page != source.uri
         ? '$pageTitle $filename' : '$label $filename').trim();
     final ownTerms = _tokens('$title ${uri.path}');
@@ -66,11 +66,17 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     // Inherit the semester of a subject listing, but never overwrite an explicit one.
     final ownSemesters = ownTerms.where(_semester).toSet();
     final semesters = ownSemesters.isNotEmpty ? ownSemesters : inherited.where(_semester).toSet();
-    var tags = [source.tags, ...semesters, ...ownTerms.where(_year)].join(' ');
+    final archiveYear = RegExp(r'/doc/download/(20\d{2})/').firstMatch(uri.path)?.group(1);
+    var tags = [source.tags, ...semesters, ...ownTerms.where(_year),
+      if (archiveYear != null) archiveYear].join(' ');
+    if (source.tags.contains('gate') && RegExp(r'^cs(?:\d|_|-|$)', caseSensitive: false).hasMatch(filename)) {
+      tags += ' cse';
+    }
     if (source.uri.host == 'www.akubihar.com' && (ownTerms.contains('cse') ||
         RegExp(r'\b(?:105|051)\d{3}\b').hasMatch(title))) {
       tags += ' cse';
     }
+    if (archiveYear != null && pdf && !title.contains(archiveYear)) title = 'GATE $archiveYear $title';
     if (title.isEmpty) continue;
     final url = uri.toString();
     found[url] = WebResource(title: title.length > 300 ? title.substring(0, 300) : title,
@@ -126,7 +132,7 @@ class _LiveWebLookup {
           final visited = <String>{source.uri.toString()};
           final queue = <({WebResource row, int depth})>[];
           void enqueue(List<WebResource> rows, int depth) {
-            if (depth > 2) return;
+            if (depth > 3) return;
             final queryTerms = terms.where((term) => !_domains.contains(term) &&
               !_categories.contains(term) && !{'pdf','official','btech'}.contains(term)).toSet();
             final candidates = <({WebResource row, int score})>[];
@@ -141,10 +147,10 @@ class _LiveWebLookup {
               candidates.add((row: row, score: score));
             }
             candidates.sort((a,b) => b.score.compareTo(a.score));
-            queue.addAll(candidates.take(12).map((item) => (row: item.row, depth: depth)));
+            queue.addAll(candidates.take(24).map((item) => (row: item.row, depth: depth)));
           }
           enqueue(first, 1);
-          var budget = 12;
+          var budget = 24;
           while (queue.isNotEmpty && budget > 0 && !cancelled) {
             final next = queue.removeAt(0);
             if (!visited.add(next.row.url)) continue;
