@@ -20,6 +20,8 @@ import '../widgets/note_tile.dart';
 import '../widgets/pdf_double_tap_zoom.dart';
 import '../widgets/pdf_reader_tap.dart';
 import '../widgets/pdf_loading_progress.dart';
+import '../../features/pdf_contents/pdf_contents_controller.dart';
+import '../../features/pdf_contents/pdf_contents_sheet.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
@@ -49,6 +51,9 @@ class PdfReaderScreen extends StatefulWidget {
 
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final PdfViewerController _viewerController = PdfViewerController();
+  final _contents = PdfContentsController();
+  final _contentsReady = ValueNotifier(false);
+  bool _contentsOpen = false;
   final _doubleTapZoom = PdfDoubleTapZoom();
   String? _localPath;
   String? _tempPath;
@@ -106,6 +111,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void _accountChanged() {
     if (!widget.offlineService.active.value) {
       _viewerTransfer?.cancel();
+      _contents.reset();
+      _contentsReady.value = false;
       if (mounted) setState(() { _localPath = null; _tempPath = null; _premiumBytes = null; });
     }
   }
@@ -119,8 +126,49 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _progress.dispose();
     _fullscreen.dispose();
     _saving.dispose();
+    _contents.dispose();
+    _contentsReady.dispose();
     _viewerTransfer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _openContents() async {
+    if (_contentsOpen || !_contents.ready || !_viewerController.isReady ||
+        !widget.offlineService.active.value) return;
+    _contentsOpen = true;
+    try {
+      unawaited(_contents.load(accountScope: widget.offlineService.scope,
+        filePath: _tempPath ?? _localPath,
+        protected: widget.note.isPremium || _premiumBytes != null));
+      final entry = await showPdfContentsSheet(context, _contents);
+      if (!mounted || !widget.offlineService.active.value || !_viewerController.isReady ||
+          !_contents.ready || entry == null) return;
+      final duration = MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 250);
+      if (entry.destination != null) {
+        await _viewerController.goToDest(entry.destination, duration: duration);
+      } else if (entry.rect != null) {
+        await _viewerController.goToRectInsidePage(pageNumber: entry.page, rect: entry.rect!,
+          anchor: PdfPageAnchor.topCenter, duration: duration);
+      } else {
+        await _viewerController.goToPage(pageNumber: entry.page,
+          anchor: PdfPageAnchor.topCenter, duration: duration);
+      }
+      _showControls();
+    } catch (_) {
+      if (mounted && widget.offlineService.active.value) {
+        showMessage(context, 'Could not navigate to that heading.', error: true);
+      }
+    } finally {
+      _contents.cancel();
+      _contentsOpen = false;
+    }
+  }
+
+  void _retryViewer() {
+    _contents.reset();
+    _contentsReady.value = false;
+    setState(() => _reloadNonce++);
   }
 
   Future<void> _initPdf() async {
@@ -325,6 +373,13 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
         actions: [
+          if (hasDocument) ValueListenableBuilder<bool>(
+            valueListenable: _contentsReady,
+            builder: (_, ready, __) => IconButton(
+              tooltip: 'Table of Contents', icon: const Icon(Icons.format_list_bulleted),
+              onPressed: ready ? _openContents : null,
+            ),
+          ),
           if (widget.linkedDocument) ...widget.localActions.map((action) => action(context)),
           if (!widget.linkedDocument) ValueListenableBuilder<bool>(
             valueListenable: _saving,
@@ -373,6 +428,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           onViewerReady: (document, controller) {
                             _doubleTapZoom.reset();
                             onReady(document, controller);
+                            if (mounted && widget.offlineService.active.value) {
+                              _contents.attach(document);
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && widget.offlineService.active.value && _contents.ready) {
+                                  _contentsReady.value = true;
+                                }
+                              });
+                            }
                             if (!_reportedOpened && mounted && widget.offlineService.active.value) {
                               _reportedOpened = true;
                               widget.onOpened?.call();
@@ -498,7 +561,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                                     size: 48, color: colors.error),
                                 Text(msg, textAlign: TextAlign.center),
                                 FilledButton.icon(
-                                  onPressed: () => setState(() => _reloadNonce++),
+                                  onPressed: _retryViewer,
                                   icon: const Icon(Icons.refresh),
                                   label: const Text('Retry'),
                                 ),

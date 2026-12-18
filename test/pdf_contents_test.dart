@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/features/pdf_contents/pdf_heading_detector.dart';
+import 'package:notesnav_app/features/pdf_contents/pdf_contents_controller.dart';
+import 'package:notesnav_app/features/pdf_contents/pdf_contents_sheet.dart';
+
+PdfHeadingLine line(String text, double height, double top) =>
+  (text: text, height: height, left: 30.0, top: top, right: 300.0, bottom: top-height);
+
+void main() {
+  test('detects unit and numbered subheading without ordinary paragraphs', () {
+    final result = detectPdfHeadings([
+      (page: 2, height: 800.0, lines: [
+        line('Unit 1: Introduction to AI', 20, 700),
+        line('1.1 Search techniques', 14, 650),
+        line('This is a long ordinary paragraph describing how the algorithms work in practice.', 10, 620),
+        line('Another ordinary paragraph containing a sentence about the topic in this chapter.', 10, 600),
+        line('Page 2', 10, 20),
+      ]),
+    ]);
+    expect(result.map((e) => e.title), ['Unit 1: Introduction to AI', '1.1 Search techniques']);
+    expect(result.map((e) => e.depth), [0, 1]);
+    expect(result.every((e) => e.page == 2), isTrue);
+  });
+
+  test('empty scanned page produces no guessed headings', () {
+    expect(detectPdfHeadings([(page: 1, height: 800.0, lines: <PdfHeadingLine>[])]), isEmpty);
+  });
+
+  testWidgets('contents expand and select heading without a selected page footer', (tester) async {
+    final controller = PdfContentsController();
+    controller.state.value = const PdfContentsState(original: true, finished: true, entries: [
+      PdfContentsEntry(title: 'Unit 1', page: 1, depth: 0),
+      PdfContentsEntry(title: 'Subheading', page: 3, depth: 1),
+    ]);
+    PdfContentsEntry? picked;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      TextButton(onPressed: () async {picked = await showPdfContentsSheet(context, controller);},
+        child: const Text('Open'))))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Table of Contents'), findsOneWidget);
+    expect(find.textContaining('Selected page'), findsNothing);
+    await tester.tap(find.byTooltip('Collapse heading'));
+    await tester.pumpAndSettle();
+    expect(find.text('Subheading'), findsNothing);
+    await tester.tap(find.byTooltip('Expand heading'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Subheading'));
+    await tester.pumpAndSettle();
+    expect(picked?.page, 3);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+}
