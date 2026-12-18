@@ -15,6 +15,13 @@ class NotesRepository {
   final FirebaseFirestore _db;
   final SwrCache _cache;
 
+  Future<void> clearLegacyPremiumMetadata() async {
+    await _cache.invalidatePrefix('notes:v2:');
+    // The new purchase key is also under user-purchases:, so match only old keys.
+    await _cache.invalidateMatching((key) => key.startsWith('user-purchases:') &&
+      !key.startsWith('user-purchases:v2:'));
+  }
+
   static const _hierarchyTtl = Duration(hours: 24);
   static const _listTtl = Duration(minutes: 5);
   static const _subjectTtl = Duration(minutes: 30);
@@ -138,7 +145,7 @@ class NotesRepository {
   Future<Map<String, List<PdfNote>>> _subjectNotes(List<String> subjectIds, {
     bool refresh = false,
   }) async {
-    const prefix = 'notes:v2:';
+    const prefix = 'notes:v3:';
     final keys = subjectIds.where((id) => id.isNotEmpty).toSet()
         .map((id) => '$prefix$id');
     final result = await _cache.fetchMany<List<PdfNote>>(
@@ -149,7 +156,7 @@ class NotesRepository {
       staleIfError: const Duration(days: 7),
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
-          .map(PdfNote.fromJson).toList(),
+          .map((json) => PdfNote.fromJson(json).withoutPremiumDelivery()).toList(),
       fetcher: _fetchSubjectBatch,
     );
     return {for (final entry in result.entries)
@@ -157,7 +164,7 @@ class NotesRepository {
   }
 
   Future<Map<String, List<PdfNote>>> _fetchSubjectBatch(List<String> missing) async {
-    const prefix = 'notes:v2:';
+    const prefix = 'notes:v3:';
     final ids = missing.map((key) => key.substring(prefix.length)).toList();
     final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
     for (var i = 0; i < ids.length; i += 10) {
@@ -180,7 +187,7 @@ class NotesRepository {
             if (rawIds is List) ...rawIds.whereType<String>(),
           };
           for (final id in batch.where(matches.contains)) {
-            bySubject[id]![doc.id] = PdfNote.fromMap(doc.id, {...data, 'subjectId': id});
+            bySubject[id]![doc.id] = PdfNote.fromMap(doc.id, {...data, 'subjectId': id}).withoutPremiumDelivery();
           }
         }
       }
@@ -194,14 +201,14 @@ class NotesRepository {
 
   Stream<Map<String, List<PdfNote>>> _watchSubjectNotes(List<String> subjectIds,
       {bool Function()? isActive}) {
-    const prefix = 'notes:v2:';
+    const prefix = 'notes:v3:';
     return _cache.watchMany<List<PdfNote>>(
       keys: subjectIds.where((id) => id.isNotEmpty).map((id) => '$prefix$id'),
       ttl: _subjectTtl, maxStale: _subjectMaxStale,
       fetcher: _fetchSubjectBatch,
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
-        .map(PdfNote.fromJson).toList(),
+        .map((json) => PdfNote.fromJson(json).withoutPremiumDelivery()).toList(),
       isActive: isActive,
     ).map((result) => {for (final entry in result.entries)
       entry.key.substring(prefix.length): entry.value});
@@ -271,7 +278,7 @@ class NotesRepository {
     bool refresh = false,
   }) =>
       _swrList<PdfNote>(
-        key: 'user-purchases:$userId',
+        key: 'user-purchases:v2:$userId',
         ttl: _listTtl,
         refresh: refresh,
         fetcher: () async {
@@ -295,14 +302,14 @@ class NotesRepository {
                 .where(FieldPath.documentId, whereIn: chunk)
                 .get();
             for (final doc in snap.docs) {
-              notes.add(PdfNote.fromMap(doc.id, doc.data()));
+              notes.add(PdfNote.fromMap(doc.id, doc.data()).withoutPremiumDelivery());
             }
           }
           notes.sort((a, b) => a.title.compareTo(b.title));
           return notes;
         },
         toJson: (n) => n.toJson(),
-        fromJson: PdfNote.fromJson,
+        fromJson: (json) => PdfNote.fromJson(json).withoutPremiumDelivery(),
       );
 
   /// Mirrors `["seller-payment", uploaderId]` SWR key with 5-minute TTL.
