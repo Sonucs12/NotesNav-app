@@ -23,7 +23,7 @@ class _ThemeCrossfadeState extends State<ThemeCrossfade>
   late final _fade = AnimationController(vsync: this,
     duration: const Duration(milliseconds: 240))..addStatusListener(_status);
   late final Animation<double> _opacity = ReverseAnimation(
-    CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic));
+    _fade.drive(CurveTween(curve: Curves.easeOutCubic)));
   ui.Image? _previous;
   Brightness? _brightness;
   int _revision = 0;
