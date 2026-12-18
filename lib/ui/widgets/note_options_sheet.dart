@@ -58,9 +58,8 @@ Future<void> showNoteOptionsSheet({
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(spacing: 8, children: [
-                Expanded(child: isUnlocked
-                  ? FilledButton(onPressed: () { Navigator.pop(ctx); onOpen(); }, child: const Text('Open PDF'))
-                  : const OutlinedButton(onPressed: null, child: Text('Open PDF'))),
+                if (isUnlocked)
+                  Expanded(child: FilledButton(onPressed: () { Navigator.pop(ctx); onOpen(); }, child: const Text('Open PDF'))),
                 Expanded(child: isUnlocked
                   ? OutlinedButton(
                       onPressed: () { Navigator.pop(ctx); onToggleOffline(); },

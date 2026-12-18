@@ -66,7 +66,7 @@ void main() {
     expect(all.compactMetadata, 'BEU · 1st Year · All branches');
   });
 
-  testWidgets('locked search options show full details and safe side-by-side actions', (tester) async {
+  testWidgets('locked search options show full details and only unlock action', (tester) async {
     PdfNote? opened;
     await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
       search: (_) async => [SearchPdfResult.fromJson({
@@ -84,10 +84,9 @@ void main() {
     await tester.longPress(find.text('AI Unit 5'));
     await tester.pumpAndSettle();
     expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsOneWidget);
-    final open = find.widgetWithText(OutlinedButton, 'Open PDF');
+    expect(find.text('Open PDF'), findsNothing);
     final unlock = find.widgetWithText(FilledButton, 'Unlock PDF');
-    expect(tester.widget<OutlinedButton>(open).onPressed, isNull);
-    expect(tester.getCenter(open).dy, closeTo(tester.getCenter(unlock).dy, .1));
+    expect(unlock, findsOneWidget);
     expect(find.byType(Divider), findsNothing);
     await tester.tap(unlock);
     await tester.pumpAndSettle();
