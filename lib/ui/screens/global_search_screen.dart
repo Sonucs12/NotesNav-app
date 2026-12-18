@@ -15,12 +15,10 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline,
-    this.showIntroduction = false});
+    required this.onOpenNote, required this.onToggleOffline});
   final Future<List<SearchPdfResult>> Function(String) search;
   final Set<String> purchasedIds, offlineIds;
   final ValueChanged<PdfNote> onOpenNote, onToggleOffline;
-  final bool showIntroduction;
   @override
   State<GlobalSearchScreen> createState() => _GlobalSearchScreenState();
 }
@@ -30,17 +28,17 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   int _epoch = 0;
   String _query = '', _selected = 'notes';
   bool _loading = false, _failed = false;
-  late bool _showIntroduction = widget.showIntroduction;
+  bool _animateIntroduction = true;
   List<SearchPdfResult> _notes = const [], _pyqs = const [];
 
   void _change(String value) {
     final query = GlobalPdfSearch.normalize(value);
-    if (query == _query) return;
+    if (query == _query && _debounce?.isActive != true) return;
     _debounce?.cancel();
     final epoch = ++_epoch;
     setState(() {
       _query = query; _failed = false;
-      if (query.isNotEmpty) _showIntroduction = false;
+      if (query.isNotEmpty) _animateIntroduction = false;
       _notes = const []; _pyqs = const [];
       _loading = RegExp(r'[a-z0-9]{2}').hasMatch(query);
     });
@@ -50,7 +48,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   void _submit(String value) {
     final query = GlobalPdfSearch.normalize(value);
     if (query != _query) _change(value);
-    if (_debounce?.isActive != true && !_failed) return;
+    // Submitting does not bypass the typing debounce. Only an explicit
+    // retry of a failed request starts immediately.
+    if (!_failed || _debounce?.isActive == true) return;
     _debounce?.cancel();
     final epoch = ++_epoch;
     setState(() { _loading = true; _failed = false; });
@@ -112,7 +112,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         children: [
           Padding(padding: UiSpacing.page, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: !_showIntroduction,
+            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: false,
               onChanged: _change, onSubmitted: _submit),
           ))),
           Expanded(child: _loading
@@ -123,8 +123,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   TextButton(onPressed: () => _submit(_query), child: const Text('Retry')),
                 ]))
               : _query.isEmpty
-                ? (_showIntroduction ? const _GlobalSearchIntroduction()
-                  : const EmptyState(Icons.search, 'Search across all universities and branches.'))
+                ? _GlobalSearchIntroduction(animate: _animateIntroduction)
                 : !hasResults
                   ? const EmptyState(Icons.search_off, 'No PDFs found.')
                   : _SearchResultsTabs(
@@ -141,10 +140,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 }
 
 
-/// Lightweight, one-time feature introduction. Only the illustration/card
+/// Lightweight feature introduction, animated once per screen opening. Only the illustration/card
 /// animates; the result list and search field are never part of its animation.
 class _GlobalSearchIntroduction extends StatelessWidget {
-  const _GlobalSearchIntroduction();
+  const _GlobalSearchIntroduction({required this.animate});
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +189,7 @@ class _GlobalSearchIntroduction extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
           const SizedBox(height: 16),
-          Text('Try a subject or PDF title in the search bar above.',
+          Text('Type a subject name or PDF title.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),
         ]),
@@ -198,8 +198,8 @@ class _GlobalSearchIntroduction extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.only(top: 12, bottom: 12),
       child: RepaintBoundary(child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: MediaQuery.disableAnimationsOf(context)
+        tween: Tween(begin: animate ? 0.0 : 1.0, end: 1.0),
+        duration: !animate || MediaQuery.disableAnimationsOf(context)
           ? Duration.zero : const Duration(milliseconds: 420),
         curve: Curves.easeOutCubic,
         child: content,
