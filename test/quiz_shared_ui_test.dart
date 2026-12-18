@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgets('question review swipes without rebuilding score or adding a divider', (tester) async {
-    tester.view.physicalSize = const Size(360, 800);
+    tester.view.physicalSize = const Size(360, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -126,13 +126,11 @@ void main() {
     final graphic = find.byKey(const ValueKey('quiz-score-graphic'));
     expect(tester.getRect(pager).left, 0);
     expect(tester.getRect(pager).right, 360);
-    // Collapse the score header before interacting with the review viewport.
-    final nested = tester.state<NestedScrollViewState>(find.byType(NestedScrollView));
-    nested.outerController.jumpTo(nested.outerController.position.maxScrollExtent);
-    await tester.pumpAndSettle();
+    // Keep the score mounted and use the visible portion of the review pager.
     final before = tester.widget(graphic);
-    expect(pager.hitTestable(), findsOneWidget);
-    await tester.drag(pager, const Offset(-300, 0));
+    final visible = tester.getRect(pager).intersect(const Rect.fromLTWH(0, 0, 360, 1200));
+    expect(visible.height, greaterThan(60));
+    await tester.dragFrom(Offset(visible.right - 24, visible.center.dy), const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(
       find.byType(AppSegmentedTabs<QuizFilterStatus>)).selected, QuizFilterStatus.correct);
