@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import '../../ui/widgets/confirm_dialog.dart';
 import 'package:flutter/services.dart';
 import '../../core/utils/file_size.dart';
-import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
-import '../../ui/screens/pdf_reader_screen.dart';
+import 'library_pdf_open.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
 import '../../ui/widgets/app_file_search_page.dart';
 import '../../ui/widgets/app_breadcrumbs.dart';
@@ -403,34 +402,23 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     await _save([for(final x in _entries)x.id==e.id?e.copy(uri:row['uri'] as String,size:(row['size'] as num?)?.toInt()??0):x]);
   });
   Future<void> _open(LibraryEntry e) async {
-    if(_busy||!_active)return;
-    if(e.folder){_go(e.id);return;}
-    String? path;
-    setState(()=>_busy=true);
+    if (_busy || !_active) return;
+    if (e.folder) { _go(e.id); return; }
+    setState(() => _busy = true);
     try {
-      path=await StudioFiles.channel.invokeMethod<String>('openLinkedPdf',{'uri':e.uri});
-      if(path==null)throw StateError('File unavailable');
-      if(!_active)return;
-      await _save([for(final x in _entries)x.id==e.id?e.copy(opened:DateTime.now().millisecondsSinceEpoch):x], clearSelection: false);
-      if(!_active)return;
-      setState(()=>_busy=false);
-      final route=MaterialPageRoute<void>(builder:(_)=>PdfReaderScreen(
-        note:PdfNote(id:'library-${e.id}',title:e.name),
-        offlineService:widget.service,localFilePath:path,linkedDocument:true));
-      await Navigator.of(context).push(route);
-      await route.completed;
-    } catch(_){
-      if(_active){
-        setState(()=>_busy=false);
-        final locate = await showConfirmDialog(context: context,
-          title: 'PDF unavailable',
-          message: 'The file may have moved, been removed, or lost access. Locate the original PDF again.',
-          confirmLabel: 'Locate file');
-        if(locate==true&&_active)await _relink(e);
-      }
-    }finally{
-      if(path!=null){try{await StudioFiles.channel.invokeMethod<void>('releaseLinkedPdf',{'path':path});}catch(_){}}
-      if(_active&&_busy)setState(()=>_busy=false);
+      await openLibraryPdf(context: context, service: widget.service, entry: e,
+        isActive: () => _active,
+        onOpened: (time) => _save([for (final x in _entries)
+          x.id == e.id ? x.copy(opened: time) : x], clearSelection: false),
+        onLocate: () async {
+          if (!_active) return;
+          setState(() => _busy = false);
+          await _relink(e);
+        });
+    } catch (error) {
+      if (_active) showError(context, error, fallback: 'Could not open the PDF.');
+    } finally {
+      if (_active && _busy) setState(() => _busy = false);
     }
   }
   Future<void> _options(LibraryEntry e, {bool recent = false}) async {
