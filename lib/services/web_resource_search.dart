@@ -61,6 +61,7 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
 
 String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'[_-]+'), ' ')
+  .replaceAll(RegExp(r'\b(pd|pdfs)\b'), 'pdf')
   .replaceAll(RegExp(r'\b(appitude|aptitute|aptiude|aptitud|apptitude)\b'), 'aptitude')
   .replaceAll(RegExp(r'\b(sllabus|syllbus|syllbas|sylabus|syllubus|syllabuss)\b'), 'syllabus')
   .replaceAll(RegExp(r'\b(artifical|artficial)\b'), 'artificial')
@@ -159,6 +160,52 @@ class WebResourceIndex {
     return ((1 + idf.clamp(0, 3)) * (term == 'aptitude' ? 2.8 : 1)).toDouble();
   }
 
+  // Relax only an explicit year, and include GATE's common aptitude syllabus.
+  // Related PDFs are never counted as exact matches.
+  List<WebResource> relatedPdfs(String query, WebFilter filter, {
+    String preference = '', required List<WebResource> matches,
+  }) {
+    final terms = _queryTerms(query);
+    final seen = matches.map((row) => row.url).toSet();
+    final candidates = <WebResource>[];
+    void add(List<WebResource> rows) {
+      for (final row in rows) {
+        if (row.isPdf && seen.add(row.url)) candidates.add(row);
+      }
+    }
+    final years = terms.where(_year).toSet();
+    final domain = terms.intersection(_domains);
+    final subject = terms.intersection(_branches);
+    if (domain.isEmpty || terms.length < 2) return const [];
+    if (years.isNotEmpty && (subject.isNotEmpty || terms.contains('aptitude') ||
+        terms.any(_semester))) {
+      final relaxed = terms.difference(years);
+      // Keep university, branch, semester, type and official/PDF filters.
+      add(search(relaxed.join(' '), filter, preference: preference));
+    }
+    if (domain.contains('gate') && subject.isNotEmpty &&
+        (terms.contains('syllabus') || filter == WebFilter.syllabus) &&
+        !terms.contains('aptitude')) {
+      final aptitude = terms.difference(_branches)..add('aptitude');
+      add(search(aptitude.join(' '), filter, preference: preference));
+    }
+    final targetYear = years.map(int.parse).fold<int>(0, math.max);
+    int yearOf(WebResource row) => _tokens(row.title).where(_year)
+        .map(int.parse).fold<int>(0, math.max);
+    candidates.sort((a,b) {
+      final ay = yearOf(a), by = yearOf(b);
+      if (targetYear != 0) {
+        final distance = (ay-targetYear).abs().compareTo((by-targetYear).abs());
+        if (distance != 0) return distance;
+      }
+      final sameBranch = subject.intersection(_tokens(b.title + ' ' + b.tags)).length
+          .compareTo(subject.intersection(_tokens(a.title + ' ' + a.tags)).length);
+      if (sameBranch != 0) return sameBranch;
+      return by.compareTo(ay);
+    });
+    return candidates.take(20).toList(growable: false);
+  }
+
   bool needsLive(String query, WebFilter filter, {String preference = ''}) {
     final matches = search(query, filter, preference: preference);
     if (matches.length < 3) return true;
@@ -227,8 +274,8 @@ WebResourceIndex decodeWebIndex(String text) {
 class WebResourceService {
   static final instance = WebResourceService();
   static const _asset = 'assets/education_search/index.json';
-  static const _cacheKey = 'public_education_index_v1';
-  static const _stampKey = 'public_education_index_stamp_v1';
+  static const _cacheKey = 'public_education_index_v2';
+  static const _stampKey = 'public_education_index_stamp_v2';
   static const _maxBytes = 2 * 1024 * 1024;
   static final _endpoint = Uri.parse('https://raw.githubusercontent.com/Sonucs12/NotesNav-app/main/assets/education_search/index.json');
   WebResourceIndex? _memory;

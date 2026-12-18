@@ -76,5 +76,27 @@
     "paths": [
       "/pyq/download"
     ]
+  },
+  {
+    "url": "https://gate2026.iitg.ac.in/exam-papers-and-syllabus.html",
+    "publisher": "GATE 2026 · IIT Guwahati",
+    "official": true,
+    "type": "syllabus",
+    "tags": "gate 2026",
+    "paths": [
+      "/exam-papers-and-syllabus.html",
+      "/doc/GATE2026_Syllabus/"
+    ]
+  },
+  {
+    "url": "https://gate2025.iitr.ac.in/exam-papers-and-syllabus.html",
+    "publisher": "GATE 2025 · IIT Roorkee",
+    "official": true,
+    "type": "syllabus",
+    "tags": "gate 2025",
+    "paths": [
+      "/exam-papers-and-syllabus.html",
+      "/doc/2025/"
+    ]
   }
 ]

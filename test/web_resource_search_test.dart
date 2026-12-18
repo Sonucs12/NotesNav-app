@@ -47,6 +47,21 @@ void main() {
     expect(note.semesterName, 'External');
   });
 
+  test('related PDFs include shared GATE aptitude and older CSE without changing exact results', () {
+    const older = WebResource(title: 'GATE 2026 CSE syllabus',
+      url: 'https://example.edu/cs2026.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: true, type: 'syllabus', format: 'pdf', tags: 'gate cse 2026');
+    final combined = WebResourceIndex([...index.resources, older]);
+    const query = 'GATE 2027 CSE syllabus PD';
+    final matches = combined.search(query, WebFilter.all);
+    expect(matches, hasLength(1));
+    expect(matches.single.title, contains('2027'));
+    final related = combined.relatedPdfs(query, WebFilter.all, matches: matches);
+    expect(related.map((r) => r.url), containsAll([older.url,
+      'https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf']));
+    expect(related.every((r) => r.isPdf && r.tags.contains('gate')), isTrue);
+  });
+
   test('misspelled aptitude search ranks general aptitude first', () {
     final matches = index.search('gate cse appitude sllabus', WebFilter.all);
     expect(matches.first.url, endsWith('GA_GATE2027_Syllabus.pdf'));
@@ -97,7 +112,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(find.text('GATE 2027 Computer Science and Information Technology syllabus'), findsOneWidget);
-    await tester.tap(find.text('View PDF'));
+    expect(find.text('View PDF'), findsNothing);
+    expect(find.text('Original source'), findsNothing);
+    expect(find.text('Related PDFs'), findsOneWidget);
+    await tester.tap(find.text('GATE 2027 Computer Science and Information Technology syllabus'));
     await tester.pumpAndSettle();
     expect(opened?.resolvedPdfUrl, endsWith('CS_GATE2027_Syllabus.pdf'));
     expect(service.loads, 1);

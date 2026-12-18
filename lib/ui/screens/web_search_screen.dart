@@ -29,8 +29,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   late final _service = widget.service ?? WebResourceService.instance;
   late final _field = AppSearchField(hintText: 'Search the educational web…',
     controller: _controller, onChanged: _change, onSubmitted: _submit);
-  final _results = ValueNotifier<({String query, List<WebResource> rows})>(
-    (query: '', rows: const []));
+  final _results = ValueNotifier<({String query, List<WebResource> rows, List<WebResource> related})>(
+    (query: '', rows: const [], related: const []));
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: true, failed: false));
   final _liveState = ValueNotifier<({bool busy, bool done})>((busy: false, done: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
@@ -188,13 +188,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final request = (index: index, query: query, filter: _filter, preference: widget.preference);
     final rows = index.resources.length > 250 ? await compute(_rank, request) : _rank(request);
     if (!mounted || revision != _rankRevision) return;
-    _publish(rows);
+    _publish(rows.matches, related: rows.related);
   }
 
-  void _publish(List<WebResource> rows) {
+  void _publish(List<WebResource> rows, {List<WebResource> related = const []}) {
     final previous = _results.value;
-    if (previous.query == _query && listEquals(previous.rows, rows)) return;
-    _results.value = (query: _query, rows: rows);
+    if (previous.query == _query && listEquals(previous.rows, rows) &&
+        listEquals(previous.related, related)) return;
+    _results.value = (query: _query, rows: rows, related: related);
   }
 
   void _example(String query) {
@@ -243,10 +244,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   Widget _row(WebResource resource) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Padding(key: ValueKey(resource.url), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start, spacing: 8,
-      children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
+    return InkWell(
+      key: ValueKey(resource.url),
+      borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
+      onTap: () => _open(resource),
+      onLongPress: resource.sourceUrl != resource.url
+          ? () => unawaited(_openLink(resource.sourceUrl)) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
           Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : Icons.language,
             color: resource.isPdf ? colors.error : colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
@@ -254,21 +260,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             Text(resource.publisher, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),
-              if (resource.official)
-                Text('Official source', style: theme.textTheme.labelSmall?.copyWith(color: colors.primary))
-              else
-                Text('Third-party source', style: theme.textTheme.labelSmall),
+              Text(resource.official ? 'Official source' : 'Third-party source',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: resource.official ? colors.primary : null)),
             ]),
           ])),
         ]),
-        Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          FilledButton.tonalIcon(onPressed: () => _open(resource),
-            icon: Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : Icons.open_in_new, size: 18),
-            label: Text(resource.isPdf ? 'View PDF' : 'Open page')),
-          TextButton(onPressed: () => _openLink(resource.sourceUrl), child: const Text('Original source')),
-        ]),
-      ],
-    ));
+      ),
+    );
   }
 
   Widget _intro() => ListView(padding: UiSpacing.page, children: [
@@ -316,47 +315,63 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     builder: (context, snapshot, _) {
       if (snapshot.query.isEmpty) return _intro();
       final allRows = snapshot.rows;
-      if (allRows.isEmpty) return Center(child: Padding(padding: UiSpacing.page,
-        child: _status(empty: true)));
+      final related = snapshot.related;
+      if (allRows.isEmpty && related.isEmpty) return Center(child: Padding(
+        padding: UiSpacing.page, child: _status(empty: true)));
       return ValueListenableBuilder<bool>(
         valueListenable: _showWebPages,
         builder: (context, expanded, _) {
-      final pdfs = allRows.where((row) => row.isPdf).toList();
-      final pages = allRows.length - pdfs.length;
-      final hasAlternatives = pdfs.isNotEmpty && pages > 0;
-      final rows = hasAlternatives && !expanded ? pdfs : allRows;
-      final positions = <String, int>{for (var i = 0; i < rows.length; i++) rows[i].url: i+1};
-      return Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Card(
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          child: ListView.builder(
-            key: const PageStorageKey('web-resource-results'),
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            itemCount: rows.length + 2 + (hasAlternatives ? 1 : 0),
-            findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
-            itemBuilder: (context, i) {
-              if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(allRows.length.toString() + ' matching resources',
-                    style: Theme.of(context).textTheme.bodySmall),
-                  _status(empty: false),
-                ]));
-              if (hasAlternatives && i == rows.length + 1) return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: TextButton.icon(
-                  onPressed: () => _showWebPages.value = !expanded,
-                  icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-                  label: Text(expanded ? 'Hide web pages' : 'Show $pages web pages'),
-                ));
-              if (i == rows.length + 1 + (hasAlternatives ? 1 : 0)) return const Padding(padding: EdgeInsets.all(12),
-                child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.'));
-              return _row(rows[i-1]);
-            },
-          ),
-        ),
-      );
+          final pdfs = allRows.where((row) => row.isPdf).toList();
+          final pages = allRows.where((row) => !row.isPdf).toList();
+          final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
+          final primary = hasAlternatives ? pdfs : allRows;
+          final entries = <Object>[
+            ...primary,
+            if (related.isNotEmpty) ...['Related PDFs', ...related],
+            if (hasAlternatives) ...['web-pages', if (expanded) ...pages],
+          ];
+          final positions = <String, int>{
+            for (var i = 0; i < entries.length; i++)
+              if (entries[i] is WebResource) (entries[i] as WebResource).url: i+1,
+          };
+          return Align(alignment: Alignment.topCenter,
+            child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  key: const PageStorageKey('web-resource-results'),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: entries.length + 2,
+                  findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
+                  itemBuilder: (context, i) {
+                    if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${allRows.length} matching ${allRows.length == 1 ? 'resource' : 'resources'}',
+                          style: Theme.of(context).textTheme.bodySmall),
+                        _status(empty: false),
+                      ]));
+                    if (i == entries.length + 1) return Padding(padding: const EdgeInsets.all(12),
+                      child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.',
+                        style: Theme.of(context).textTheme.bodySmall));
+                    final entry = entries[i-1];
+                    if (entry is WebResource) return _row(entry);
+                    if (entry == 'web-pages') return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: TextButton.icon(
+                        onPressed: () => _showWebPages.value = !expanded,
+                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                        label: Text(expanded ? 'Hide web pages' : 'Show ${pages.length} web pages'),
+                      ));
+                    return Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                      child: Text('Related PDFs', style: Theme.of(context).textTheme.titleSmall));
+                  },
+                ),
+              ),
+            ),
+          );
         },
       );
     });
@@ -385,5 +400,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
 WebResourceIndex _makeIndex(List<WebResource> rows) => WebResourceIndex(rows);
 
-List<WebResource> _rank(({WebResourceIndex index, String query, WebFilter filter, String preference}) request) =>
-    request.index.search(request.query, request.filter, preference: request.preference);
+({List<WebResource> matches, List<WebResource> related}) _rank(
+    ({WebResourceIndex index, String query, WebFilter filter, String preference}) request) {
+  final matches = request.index.search(request.query, request.filter, preference: request.preference);
+  final related = request.index.relatedPdfs(request.query, request.filter,
+    preference: request.preference, matches: matches);
+  return (matches: matches, related: related);
+}

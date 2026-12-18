@@ -240,6 +240,36 @@
       "type": "pyq",
       "format": "pdf",
       "tags": "beu btech cse semester5 dbms database management systems 105502 2022"
+    },
+    {
+      "title": "GATE 2026 Computer Science and Information Technology syllabus",
+      "url": "https://gate2026.iitg.ac.in/doc/GATE2026_Syllabus/CS_2026_Syllabus.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/exam-papers-and-syllabus.html",
+      "publisher": "GATE 2026 · IIT Guwahati",
+      "official": true,
+      "type": "syllabus",
+      "format": "pdf",
+      "tags": "gate 2026 cse"
+    },
+    {
+      "title": "GATE 2026 General Aptitude syllabus",
+      "url": "https://gate2026.iitg.ac.in/doc/GATE2026_Syllabus/GA_2026_Syllabus.pdf",
+      "sourceUrl": "https://gate2026.iitg.ac.in/exam-papers-and-syllabus.html",
+      "publisher": "GATE 2026 · IIT Guwahati",
+      "official": true,
+      "type": "syllabus",
+      "format": "pdf",
+      "tags": "gate 2026 ga"
+    },
+    {
+      "title": "GATE 2025 Computer Science and Information Technology syllabus",
+      "url": "https://gate2025.iitr.ac.in/doc/2025/GATE%20_CS_2025_Syllabus.pdf",
+      "sourceUrl": "https://gate2025.iitr.ac.in/exam-papers-and-syllabus.html",
+      "publisher": "GATE 2025 · IIT Roorkee",
+      "official": true,
+      "type": "syllabus",
+      "format": "pdf",
+      "tags": "gate 2025 cse"
     }
   ]
 }
