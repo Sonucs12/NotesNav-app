@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../../models/note_models.dart';
 import '../../../ui/widgets/app_segmented_tabs.dart';
+import '../../../ui/widgets/app_swipe_tab_pager.dart';
+import '../../../ui/widgets/smooth_scroll.dart';
+import '../../../ui/widgets/ui_spacing.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/page_body.dart';
 import '../quiz_utils.dart';
@@ -30,254 +33,267 @@ class QuizResultScreen extends StatefulWidget {
 }
 
 class _QuizResultScreenState extends State<QuizResultScreen> {
-  QuizFilterStatus _filter = QuizFilterStatus.all;
+  static const _filters = [QuizFilterStatus.all, QuizFilterStatus.correct,
+    QuizFilterStatus.wrong, QuizFilterStatus.unanswered];
+  final _filter = ValueNotifier(QuizFilterStatus.all);
+  final _pages = PageController();
+  late Map<QuizFilterStatus, List<_ReviewItem>> _reviews;
+
+  @override
+  void initState() {
+    super.initState();
+    _indexReview();
+  }
+
+  @override
+  void didUpdateWidget(covariant QuizResultScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.attempt, widget.attempt) ||
+        !identical(oldWidget.questions, widget.questions)) {
+      _indexReview();
+    }
+  }
+
+  void _indexReview() {
+    _reviews = {for (final filter in _filters) filter: <_ReviewItem>[]};
+    for (var i = 0; i < widget.questions.length; i++) {
+      final q = widget.questions[i];
+      final pick = widget.attempt.answers['$i'];
+      final status = pick == null ? QuizFilterStatus.unanswered
+          : pick == q.correctIndex ? QuizFilterStatus.correct : QuizFilterStatus.wrong;
+      final item = _ReviewItem(question: q, index: i, pickedIndex: pick, status: status);
+      _reviews[QuizFilterStatus.all]!.add(item);
+      _reviews[status]!.add(item);
+    }
+  }
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    _pages.dispose();
+    super.dispose();
+  }
+
+  Widget _inset(Widget child) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640), child: child,
+    )),
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final att = widget.attempt;
-    final questions = widget.questions;
-    final marks = att.marksPerQuestion;
-    final totalQuestions =
-        att.total > 0 ? att.total : questions.length;
-    final correctCount = att.resolvedCorrectCount;
-    final wrongCount = att.wrongCount;
-    final unansweredCount = att.unansweredCount > 0 || questions.isEmpty
-        ? att.unansweredCount
-        : (totalQuestions - correctCount - wrongCount).clamp(0, totalQuestions);
-    final totalMarks = att.resolvedTotalMarks;
-    final pct = att.resolvedPercentage;
-    final attemptedCount = correctCount + wrongCount;
-    final accuracy =
-        attemptedCount > 0 ? ((correctCount / attemptedCount) * 100).round() : 0;
-    final award = getQuizAward(pct);
-
-    final reviewItems = <_ReviewItem>[];
-    var countAll = 0;
-    var countCorrect = 0;
-    var countWrong = 0;
-    var countUnanswered = 0;
-
-    for (var i = 0; i < questions.length; i++) {
-      final q = questions[i];
-      final pick = att.answers['$i'];
-      final status = pick == null
-          ? QuizFilterStatus.unanswered
-          : pick == q.correctIndex
-              ? QuizFilterStatus.correct
-              : QuizFilterStatus.wrong;
-      countAll++;
-      switch (status) {
-        case QuizFilterStatus.correct:
-          countCorrect++;
-        case QuizFilterStatus.wrong:
-          countWrong++;
-        case QuizFilterStatus.unanswered:
-          countUnanswered++;
-        case QuizFilterStatus.all:
-          break;
-      }
-      if (_filter == QuizFilterStatus.all || _filter == status) {
-        reviewItems.add(
-          _ReviewItem(
-            question: q,
-            index: i,
-            pickedIndex: pick,
-            status: status,
-          ),
-        );
-      }
-    }
-
-    final subject = att.subject.isNotEmpty
-        ? att.subject
-        : (widget.quiz?.subject ?? '');
-    final semester = att.semester.isNotEmpty
-        ? att.semester
-        : (widget.quiz?.semester ?? '');
-    final branch = att.branch.isNotEmpty
-        ? att.branch
-        : (widget.quiz?.branch ?? '');
+    final subject = att.subject.isNotEmpty ? att.subject : widget.quiz?.subject ?? '';
+    final semester = att.semester.isNotEmpty ? att.semester : widget.quiz?.semester ?? '';
+    final branch = att.branch.isNotEmpty ? att.branch : widget.quiz?.branch ?? '';
+    final award = getQuizAward(att.resolvedPercentage);
 
     Future<void> shareScoreCard() async {
-      final text =
-          'I scored ${att.score}/$totalMarks Marks ($pct%) in ${att.quizTitle}'
+      final text = 'I scored ${att.score}/${att.resolvedTotalMarks} Marks (${att.resolvedPercentage}%) in ${att.quizTitle}'
           '${subject.isNotEmpty ? ' ($subject)' : ''} on NotesNav! — ${award.title}';
       await Clipboard.setData(ClipboardData(text: text));
-      if (context.mounted) {
-        showMessage(context, 'Score card copied to clipboard!');
-      }
+      if (context.mounted) showMessage(context, 'Score card copied to clipboard!');
     }
 
-    return PageBody(
-      title: 'Quiz Results',
-      titleTrailing: widget.onRetake == null ? null : OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          backgroundColor: colors.surfaceContainerHigh,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+    final header = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _inset(Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 12),
+        child: PageBodyHeading(title: 'Quiz Results',
+          trailing: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            if (widget.onRetake != null)
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(backgroundColor: colors.surfaceContainerHigh,
+                  padding: const EdgeInsets.symmetric(horizontal: 12)),
+                onPressed: widget.onRetake, child: const Text('Retake Quiz'),
+              ),
+            IconButton(tooltip: 'Share Score Card', onPressed: shareScoreCard,
+              icon: const Icon(Icons.share_outlined)),
+          ]),
         ),
-        onPressed: widget.onRetake,
-        child: const Text('Retake Quiz'),
-      ),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.outlineVariant),
-            color: colors.surfaceContainerHigh,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: 12,
-            children: [
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: colors.secondaryContainer,
-                  foregroundColor: colors.onSecondaryContainer,
-                  shape: const StadiumBorder(),
-                  visualDensity: VisualDensity.compact,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                ),
-                onPressed: shareScoreCard,
-                icon: const Icon(Icons.share_outlined, size: 16),
-                label: const Text('Share Score Card'),
-              ),
-              _ScoreRing(
-                percentage: pct,
-                score: att.score,
-                totalMarks: totalMarks,
-                color: award.color,
-              ),
-              Text(
-                '$marks MARKS / CORRECT',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              QuizTagsRow(
-                alignment: WrapAlignment.center,
-                subject: subject,
-                semester: semester,
-                branch: branch,
-                leading: QuizTagChip(label: award.badge, icon: Icons.workspace_premium_outlined),
-              ),
-              Text(
-                att.quizTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                award.title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: award.color,
-                ),
-              ),
-              Text(
-                award.description,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 2.2,
-                children: [
-                  _ResultStatBox(
-                    icon: Icons.check_circle_outline,
-                    label: 'Correct',
-                    value: '$correctCount / $totalQuestions',
-                    sub: '+${correctCount * marks} Marks',
-                    color: const Color(0xFF10B981),
-                  ),
-                  _ResultStatBox(
-                    icon: Icons.cancel_outlined,
-                    label: 'Incorrect',
-                    value: '$wrongCount / $totalQuestions',
-                    sub: '0 Marks',
-                    color: const Color(0xFFF43F5E),
-                  ),
-                  _ResultStatBox(
-                    icon: Icons.help_outline,
-                    label: 'Skipped',
-                    value: '$unansweredCount',
-                    sub: 'Unanswered',
-                    color: colors.onSurfaceVariant,
-                  ),
-                  _ResultStatBox(
-                    icon: Icons.schedule,
-                    label: 'Time & Accuracy',
-                    value: att.timeSpentSeconds > 0
-                        ? formatQuizDurationSpent(att.timeSpentSeconds)
-                        : '$accuracy%',
-                    sub: att.timeSpentSeconds > 0
-                        ? 'Accuracy $accuracy%'
-                        : 'Accuracy',
-                    color: colors.primary,
-                  ),
-                ],
-              ),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.arrow_back, size: 18),
-                  label: const Text('Back to Quizzes'),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (questions.isNotEmpty) ...[
-          Text(
-            'Detailed Question Review',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          AppSegmentedTabs<QuizFilterStatus>(
-            selected: _filter,
-            onChanged: (v) => setState(() => _filter = v),
+      )),
+      _ScorePresentation(attempt: att, questionCount: widget.questions.length,
+        subject: subject, semester: semester, branch: branch, award: award),
+      _inset(Padding(
+        padding: const EdgeInsets.only(top: UiSpacing.pageGap),
+        child: FilledButton.icon(onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back, size: 18), label: const Text('Back to Quizzes')),
+      )),
+      if (widget.questions.isNotEmpty)
+        _inset(Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 6),
+          child: SizedBox(width: double.infinity, child: Text('Detailed Question Review',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+        )),
+    ]);
+
+    if (widget.questions.isEmpty) {
+      return SmoothScroll(builder: (_, controller) => SingleChildScrollView(
+        controller: controller, child: header,
+      ));
+    }
+    // Only the tab bar listens to selection. Review pages are built lazily,
+    // and the full-width score graphic is outside the tab update subtree.
+    return NestedScrollView(
+      headerSliverBuilder: (_, __) => [SliverToBoxAdapter(child: header)],
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _inset(ValueListenableBuilder<QuizFilterStatus>(
+          valueListenable: _filter,
+          builder: (context, selected, _) => AppSegmentedTabs<QuizFilterStatus>(
+            selected: selected,
+            onChanged: (value) => animateAppTabPage(context, _pages, _filters.indexOf(value)),
             items: [
-              AppTabItem(
-                value: QuizFilterStatus.all,
-                label: 'All ($countAll)',
-              ),
-              AppTabItem(
-                value: QuizFilterStatus.correct,
-                label: 'Correct ($countCorrect)',
-                activeColor: const Color(0xFF059669),
-              ),
-              AppTabItem(
-                value: QuizFilterStatus.wrong,
-                label: 'Incorrect ($countWrong)',
-                activeColor: const Color(0xFFE11D48),
-              ),
-              AppTabItem(
-                value: QuizFilterStatus.unanswered,
-                label: 'Skipped ($countUnanswered)',
-              ),
+              AppTabItem(value: QuizFilterStatus.all, label: 'All (${_reviews[QuizFilterStatus.all]!.length})'),
+              AppTabItem(value: QuizFilterStatus.correct, label: 'Correct (${_reviews[QuizFilterStatus.correct]!.length})',
+                activeColor: const Color(0xFF059669)),
+              AppTabItem(value: QuizFilterStatus.wrong, label: 'Incorrect (${_reviews[QuizFilterStatus.wrong]!.length})',
+                activeColor: const Color(0xFFE11D48)),
+              AppTabItem(value: QuizFilterStatus.unanswered, label: 'Skipped (${_reviews[QuizFilterStatus.unanswered]!.length})'),
             ],
           ),
-          for (final item in reviewItems)
-            _ReviewQuestionCard(item: item, marksPerQuestion: marks,
-              subject: att.subject, quizTitle: att.quizTitle),
-        ],
-      ],
+        )),
+        Expanded(child: AppSwipeTabPager(
+          pageKey: const ValueKey('quiz-review-pager'),
+          controller: _pages, itemCount: _filters.length, fadePages: false,
+          onPageChanged: (index) => _filter.value = _filters[index],
+          itemBuilder: (context, index) {
+            final items = _reviews[_filters[index]]!;
+            return ListView.separated(
+              key: PageStorageKey('quiz-review-${_filters[index].name}'),
+              primary: true,
+              padding: const EdgeInsets.only(bottom: 12),
+              itemCount: items.isEmpty ? 1 : items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: UiSpacing.cardGap),
+              itemBuilder: (_, i) => _inset(SizedBox(width: double.infinity,
+                child: items.isEmpty
+                    ? const Padding(padding: EdgeInsets.all(16), child: Text('No questions in this category.',
+                        textAlign: TextAlign.center))
+                    : _ReviewQuestionCard(item: items[i], marksPerQuestion: att.marksPerQuestion,
+                        subject: subject, quizTitle: att.quizTitle),
+              )),
+            );
+          },
+        )),
+      ]),
     );
+  }
+}
+
+/// Edge-to-edge score art. No enclosing card or side margin. Theme-aware
+/// gradient and soft glow are painted once, independently of review swipes.
+class _ScorePresentation extends StatelessWidget {
+  const _ScorePresentation({required this.attempt, required this.questionCount,
+    required this.subject, required this.semester, required this.branch, required this.award});
+  final QuizAttemptRecord attempt;
+  final int questionCount;
+  final String subject, semester, branch;
+  final QuizAward award;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final att = attempt;
+    final total = att.total > 0 ? att.total : questionCount;
+    final correct = att.resolvedCorrectCount;
+    final wrong = att.wrongCount;
+    final skipped = att.unansweredCount > 0 || questionCount == 0 ? att.unansweredCount
+        : (total - correct - wrong).clamp(0, total);
+    final attempted = correct + wrong;
+    final accuracy = attempted > 0 ? (correct / attempted * 100).round() : 0;
+    const green = Color(0xFF10B981);
+    const red = Color(0xFFF43F5E);
+    final metadata = [subject, semester, branch].where((s) => s.trim().isNotEmpty).join(' · ');
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      RepaintBoundary(child: DecoratedBox(
+        key: const ValueKey('quiz-score-graphic'),
+        decoration: BoxDecoration(gradient: RadialGradient(
+          center: const Alignment(0, -.15), radius: 1.2,
+          colors: [award.color.withValues(alpha: .18), colors.surface.withValues(alpha: 0)],
+        )),
+        child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(spacing: 12, children: [
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(spacing: 3, children: [
+                Text(att.quizTitle, textAlign: TextAlign.center,
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                if (metadata.isNotEmpty) Text(metadata, textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+              ])),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Expanded(child: Center(child: _ScoreRing(percentage: att.resolvedPercentage,
+                score: att.score, totalMarks: att.resolvedTotalMarks, color: award.color))),
+              Expanded(child: Padding(padding: const EdgeInsets.only(right: 12),
+                child: Column(spacing: 6, children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(shape: BoxShape.circle,
+                      color: award.color.withValues(alpha: .10),
+                      boxShadow: [BoxShadow(color: award.color.withValues(alpha: .16), blurRadius: 26)]),
+                    child: Icon(Icons.emoji_events_outlined, color: award.color, size: 42)),
+                  Text(award.title, textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: award.color)),
+                  Text(award.description, textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant, height: 1.25)),
+                ]),
+              )),
+            ]),
+            const SizedBox(height: 4),
+          ]),
+        )),
+      )),
+      Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640),
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(spacing: 12, children: [
+            if (total > 0)
+              ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(height: 7,
+                child: Row(children: [
+                  if (correct > 0) Expanded(flex: correct, child: const ColoredBox(color: green)),
+                  if (wrong > 0) Expanded(flex: wrong, child: const ColoredBox(color: red)),
+                  if (skipped > 0) Expanded(flex: skipped, child: ColoredBox(color: colors.outlineVariant)),
+                  if (correct + wrong + skipped == 0) Expanded(child: ColoredBox(color: colors.outlineVariant)),
+                ]))),
+            Row(children: [
+              Expanded(child: _ResultMetric(label: 'Correct', value: '$correct', color: green)),
+              Expanded(child: _ResultMetric(label: 'Incorrect', value: '$wrong', color: red)),
+              Expanded(child: _ResultMetric(label: 'Skipped', value: '$skipped', color: colors.onSurfaceVariant)),
+            ]),
+            Row(children: [
+              if (att.timeSpentSeconds > 0)
+                Expanded(child: _ResultMetric(icon: Icons.schedule, label: 'Time taken',
+                  value: formatQuizDurationSpent(att.timeSpentSeconds), color: colors.onSurface)),
+              Expanded(child: _ResultMetric(icon: Icons.track_changes, label: 'Accuracy',
+                value: '$accuracy%', color: colors.onSurface)),
+            ]),
+          ]),
+        ),
+      )),
+    ]);
+  }
+}
+
+class _ResultMetric extends StatelessWidget {
+  const _ResultMetric({required this.label, required this.value, required this.color, this.icon});
+  final String label, value;
+  final Color color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(spacing: 2, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min,
+        spacing: 5, children: [
+          if (icon != null) Icon(icon, size: 18, color: color),
+          Flexible(child: Text(value, style: theme.textTheme.titleLarge?.copyWith(
+            color: color, fontWeight: FontWeight.w700), textAlign: TextAlign.center)),
+        ]),
+      Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        textAlign: TextAlign.center),
+    ]);
   }
 }
 
@@ -303,15 +319,17 @@ class _ScoreRing extends StatelessWidget {
       height: 144,
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: pct),
-        duration: const Duration(milliseconds: 800),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 800),
         curve: Curves.easeOutCubic,
-        builder: (_, value, __) => CustomPaint(
+        builder: (_, value, child) => CustomPaint(
           painter: _RingPainter(
             progress: value,
             color: color,
             trackColor: color.withValues(alpha: 0.16),
           ),
-          child: Center(
+          child: child,
+        ),
+        child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -332,7 +350,6 @@ class _ScoreRing extends StatelessWidget {
               ],
             ),
           ),
-        ),
       ),
     );
   }
@@ -379,76 +396,6 @@ class _RingPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RingPainter old) =>
       old.progress != progress || old.color != color;
-}
-
-class _ResultStatBox extends StatelessWidget {
-  const _ResultStatBox({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.sub,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final String sub;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 2,
-        children: [
-          Row(
-            spacing: 4,
-            children: [
-              Icon(icon, size: 14, color: color),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _ReviewItem {
@@ -521,16 +468,8 @@ class _ReviewQuestionCard extends StatelessWidget {
                           : null,
                 ),
                 const Spacer(),
-                Text(
-                  '$marksPerQuestion Marks',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
               ],
             ),
-            const Divider(height: 1),
             Text(
               q.question,
               style: theme.textTheme.bodyLarge?.copyWith(
