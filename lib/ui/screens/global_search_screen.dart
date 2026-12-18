@@ -76,12 +76,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final unlocked = _unlocked(note);
     final saved = widget.offlineIds.contains(note.id);
     return NoteTile(key: ValueKey(note.id), note: note,
-      subtitle: result.subtitle.isEmpty ? null : result.subtitle,
+      subtitleWidget: result.subtitle.isEmpty && !result.hasStructuredMetadata ? null :
+        _SearchResultMetadata(result: result),
       isUnlocked: unlocked, isSavedOffline: saved,
       onTap: () { FocusManager.instance.primaryFocus?.unfocus(); widget.onOpenNote(note); },
       onSaveOffline: () => widget.onToggleOffline(note),
       onLongPress: () => showNoteOptionsSheet(context: context, note: note,
         isUnlocked: unlocked, isSavedOffline: saved,
+        details: result.details,
+        pairedActions: true,
         onOpen: () => widget.onOpenNote(note),
         onToggleOffline: () => widget.onToggleOffline(note)),
     );
@@ -123,6 +126,29 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     )),
         ],
       )),
+    );
+  }
+}
+
+/// Compact metadata is specific to search; the PDF row and download state
+/// remain shared with all other note lists.
+class _SearchResultMetadata extends StatelessWidget {
+  const _SearchResultMetadata({required this.result});
+  final SearchPdfResult result;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final subjectStyle = theme.textTheme.bodySmall?.copyWith(height: 1.2);
+    final metaStyle = subjectStyle?.copyWith(fontSize: 11);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+      children: [
+        if (result.subject.isNotEmpty)
+          Text(result.subject, style: subjectStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (result.compactMetadata.isNotEmpty)
+          Text(result.compactMetadata, style: metaStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (!result.hasStructuredMetadata)
+          Text(result.subtitle, style: metaStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ],
     );
   }
 }

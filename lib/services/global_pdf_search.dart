@@ -6,16 +6,77 @@ import 'swr_cache.dart';
 
 /// Public search metadata only. Never cache purchase entitlements or premium URLs.
 class SearchPdfResult {
-  const SearchPdfResult(this.note, this.subtitle);
+  const SearchPdfResult(this.note, this.subtitle, {
+    this.university = '', this.subject = '', this.semester = '', this.branches = const [],
+  });
   final PdfNote note;
+  // Full legacy subtitle remains available for old cached search entries.
   final String subtitle;
+  final String university, subject, semester;
+  final List<String> branches;
 
-  Map<String, dynamic> toCacheJson() => {'note': note.toJson(), 'subtitle': subtitle};
+  bool get hasStructuredMetadata => university.isNotEmpty || subject.isNotEmpty ||
+    semester.isNotEmpty || branches.isNotEmpty;
+
+  String get branchSummary {
+    if (branches.isEmpty) return '';
+    if (branches.any((b) => RegExp(r'\ball\s+branches?\b|\ball\s+branch\b', caseSensitive: false).hasMatch(b))) {
+      return 'All branches';
+    }
+    return branches.length == 1 ? branches.single : '${branches.length} branches';
+  }
+
+  String get compactMetadata => [
+    university, semester.replaceAll(RegExp(r'\bsemester\b', caseSensitive: false), 'Sem'),
+    branchSummary,
+  ].where((e) => e.isNotEmpty).join(' · ');
+
+  List<({String label, String value})> get details => [
+    if (university.isNotEmpty) (label: 'University', value: university),
+    if (subject.isNotEmpty) (label: 'Subject', value: subject),
+    if (semester.isNotEmpty) (label: 'Semester', value: semester),
+    if (branches.isNotEmpty) (label: 'Branches', value: branches.join(', ')),
+    if (!hasStructuredMetadata && subtitle.isNotEmpty) (label: 'Course details', value: subtitle),
+  ];
+
+  Map<String, dynamic> toCacheJson() => {
+    'note': note.toJson(), 'subtitle': subtitle,
+    'metadata': {'universityAcronym': university, 'subjectName': subject,
+      'semesterName': semester, 'branches': branches},
+  };
+
+  static String _text(Object? value) => value is String ? value.trim() : '';
+  static List<String> _branches(Object? values, Object? fallback) {
+    final names = values is List ? values.whereType<String>().map((e) => e.trim())
+      .where((e) => e.isNotEmpty).toSet().toList() : <String>[];
+    if (names.isEmpty && _text(fallback).isNotEmpty) names.add(_text(fallback));
+    return List.unmodifiable(names);
+  }
 
   factory SearchPdfResult.fromCacheJson(Map<String, dynamic> data) {
     final raw = Map<String, dynamic>.from(data['note'] as Map);
+    final metadata = data['metadata'];
+    if (metadata is Map) {
+      final safe = SearchPdfResult.fromJson({...raw, ...Map<String, dynamic>.from(metadata)});
+      return SearchPdfResult(safe.note, _text(data['subtitle']),
+        university: safe.university, subject: safe.subject, semester: safe.semester, branches: safe.branches);
+    }
     final safe = SearchPdfResult.fromJson(raw);
-    return SearchPdfResult(safe.note, data['subtitle'] as String? ?? '');
+    final legacy = _text(data['subtitle']);
+    // Migrate ordered legacy metadata only when known fields identify boundaries.
+    final parts = legacy.split(' · ').where((e) => e.isNotEmpty).toList();
+    final subject = _text(safe.note.subjectName);
+    final semester = _text(safe.note.semesterName);
+    final subjectIndex = subject.isEmpty ? -1 : parts.indexOf(subject);
+    final semesterIndex = semester.isEmpty ? -1 : parts.indexOf(semester);
+    final first = subjectIndex >= 0 ? subjectIndex : semesterIndex;
+    final last = semesterIndex >= 0 ? semesterIndex : subjectIndex;
+    if (first >= 0 && first <= 1 && last >= first &&
+        (subject.isEmpty || subjectIndex >= 0) && (semester.isEmpty || semesterIndex >= 0)) {
+      return SearchPdfResult(safe.note, legacy, university: first == 1 ? parts.first : '',
+        subject: subject, semester: semester, branches: _branches(parts.skip(last + 1).toList(), safe.note.branchName));
+    }
+    return SearchPdfResult(safe.note, legacy);
   }
 
   factory SearchPdfResult.fromJson(Map<String, dynamic> data) {
@@ -27,17 +88,13 @@ class SearchPdfResult {
         safe.remove(key);
       }
     }
-    final branches = safe['branches'];
-    final branch = branches is List
-        ? branches.whereType<String>().where((e) => e.trim().isNotEmpty).toSet().join(' · ')
-        : safe['branchName'] as String? ?? '';
-    final subtitle = <String>[
-      safe['universityAcronym'] as String? ?? '',
-      safe['subjectName'] as String? ?? '',
-      safe['semesterName'] as String? ?? '',
-      branch,
-    ].where((e) => e.trim().isNotEmpty).join(' · ');
-    return SearchPdfResult(PdfNote.fromJson(safe), subtitle);
+    final university = _text(safe['universityAcronym']);
+    final subject = _text(safe['subjectName']);
+    final semester = _text(safe['semesterName']);
+    final branches = _branches(safe['branches'], safe['branchName']);
+    final subtitle = [university, subject, semester, ...branches].where((e) => e.isNotEmpty).join(' · ');
+    return SearchPdfResult(PdfNote.fromJson(safe), subtitle,
+      university: university, subject: subject, semester: semester, branches: branches);
   }
 }
 

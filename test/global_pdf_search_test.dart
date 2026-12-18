@@ -45,6 +45,56 @@ void main() {
     expect(calls, 3);
   });
 
+  test('search metadata stays compact without losing cached branch details', () {
+    final result = SearchPdfResult.fromJson({
+      'id': 'n', 'title': 'Artificial Intelligence Unit5', 'universityAcronym': 'BEU',
+      'subjectName': 'Artificial Intelligence', 'semesterName': '5th semester',
+      'branches': ['CSE AIML', 'CSE', 'CSE IoT', 'CSE AI', 'CSE'],
+    });
+    expect(result.compactMetadata, 'BEU · 5th Sem · 4 branches');
+    expect(result.details.last.value, 'CSE AIML, CSE, CSE IoT, CSE AI');
+    final cached = SearchPdfResult.fromCacheJson(result.toCacheJson());
+    expect(cached.compactMetadata, result.compactMetadata);
+    expect(cached.details, result.details);
+    final legacy = SearchPdfResult.fromCacheJson({'note': result.note.toJson(), 'subtitle': result.subtitle});
+    expect(legacy.compactMetadata, result.compactMetadata);
+    expect(legacy.details, result.details);
+    final all = SearchPdfResult.fromJson({
+      'id': 'a', 'title': 'Math', 'semesterName': '1st Year',
+      'branches': ['1st Year all Branch'], 'universityAcronym': 'BEU',
+    });
+    expect(all.compactMetadata, 'BEU · 1st Year · All branches');
+  });
+
+  testWidgets('locked search options show full details and safe side-by-side actions', (tester) async {
+    PdfNote? opened;
+    await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
+      search: (_) async => [SearchPdfResult.fromJson({
+        'id': 'n', 'title': 'AI Unit 5', 'isPremium': true, 'universityAcronym': 'BEU',
+        'subjectName': 'Artificial Intelligence', 'semesterName': '5th semester',
+        'branches': ['CSE AIML', 'CSE', 'CSE IoT', 'CSE AI'],
+      })], purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (note) => opened = note, onToggleOffline: (_) {},
+    )));
+    await tester.enterText(find.byType(TextField), 'AI');
+    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pumpAndSettle();
+    expect(find.text('BEU · 5th Sem · 4 branches'), findsOneWidget);
+    expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsNothing);
+    await tester.longPress(find.text('AI Unit 5'));
+    await tester.pumpAndSettle();
+    expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsOneWidget);
+    final open = find.widgetWithText(OutlinedButton, 'Open PDF');
+    final unlock = find.widgetWithText(FilledButton, 'Unlock PDF');
+    expect(tester.widget<OutlinedButton>(open).onPressed, isNull);
+    expect(tester.getCenter(open).dy, closeTo(tester.getCenter(unlock).dy, .1));
+    expect(find.byType(Divider), findsNothing);
+    await tester.tap(unlock);
+    await tester.pumpAndSettle();
+    expect(opened?.id, 'n');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('global search debounces, shows shared tabs and routes locked PDF taps', (tester) async {
     var calls = 0;
     PdfNote? opened;

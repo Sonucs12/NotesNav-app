@@ -24,7 +24,14 @@ void main() {
     ))));
     expect(theme.dialogTheme.insetPadding, const EdgeInsets.all(24));
     expect(theme.dialogTheme.constraints, const BoxConstraints(minWidth: 320, maxWidth: 480));
-    expect(theme.dialogTheme.titleTextStyle?.fontSize, theme.textTheme.titleMedium?.fontSize);
+    expect(theme.dialogTheme.titleTextStyle?.fontSize, 18);
+    expect(theme.dialogTheme.titleTextStyle?.fontWeight, FontWeight.w700);
+    final shape = theme.dialogTheme.shape as RoundedRectangleBorder;
+    expect(shape.borderRadius, BorderRadius.circular(28));
+    expect(shape.side.width, 1);
+    expect(shape.side.color, theme.colorScheme.onSurface.withValues(alpha: .14));
+    final light = appTheme(Brightness.light);
+    expect((light.dialogTheme.shape as RoundedRectangleBorder).side.color, light.colorScheme.onSurface.withValues(alpha: .10));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(Material).last).width, greaterThan(0));

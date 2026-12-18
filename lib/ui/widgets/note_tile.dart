@@ -20,6 +20,7 @@ class NoteTile extends StatelessWidget {
     this.onSaveOffline,
     this.onLongPress,
     this.subtitle,
+    this.subtitleWidget,
   });
 
   final PdfNote note;
@@ -29,6 +30,7 @@ class NoteTile extends StatelessWidget {
   final VoidCallback? onSaveOffline;
   final VoidCallback? onLongPress;
   final String? subtitle;
+  final Widget? subtitleWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,7 @@ class NoteTile extends StatelessWidget {
           : const NoteTypeIcon.notes(),
       title: note.title,
       subtitle: subtitle,
+      subtitleWidget: subtitleWidget,
       trailing: locked
           ? Icon(Icons.lock_outline, color: Colors.amber.shade700,
               size: 22, semanticLabel: 'Locked note')
@@ -169,6 +172,7 @@ class CompactNoteRow extends StatelessWidget {
     required this.trailing,
     required this.onTap,
     this.subtitle,
+    this.subtitleWidget,
     this.onLongPress,
   });
 
@@ -177,6 +181,7 @@ class CompactNoteRow extends StatelessWidget {
   final Widget trailing;
   final VoidCallback onTap;
   final String? subtitle;
+  final Widget? subtitleWidget;
   final VoidCallback? onLongPress;
 
   @override
@@ -200,7 +205,7 @@ class CompactNoteRow extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      subtitle: subtitleWidget ?? (subtitle == null ? null : Text(subtitle!)),
       trailing: SizedBox.square(
         dimension: UiSpacing.actionTarget,
         child: trailing,

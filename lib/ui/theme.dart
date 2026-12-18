@@ -60,7 +60,12 @@ ThemeData appTheme(Brightness brightness) {
       constraints: mobile
           ? const BoxConstraints(minWidth: 320, maxWidth: 480)
           : null,
-      titleTextStyle: text.titleMedium?.copyWith(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: colors.onSurface.withValues(alpha: brightness == Brightness.dark ? .14 : .10)),
+      ),
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 18,
         color: colors.onSurface,
         fontWeight: FontWeight.w700,
         height: 1.3,
