@@ -178,6 +178,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('intro waits for navigation and animates only its isolated content', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => GlobalSearchScreen(search: (_) async => const [],
+          purchasedIds: const {}, offlineIds: const {},
+          onOpenNote: (_) {}, onToggleOffline: (_) {}),
+      )), child: const Text('Open search')),
+    ))));
+    await tester.tap(find.text('Open search'));
+    await tester.pump();
+    final fade = find.byKey(const ValueKey('global-search-intro-fade'));
+    final content = find.byKey(const ValueKey('global-search-intro-content'));
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacity(), 0);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(opacity(), 0);
+    final staticContent = tester.widget(content);
+    final searchField = tester.widget(find.byType(TextField));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(opacity(), greaterThan(0));
+    expect(opacity(), lessThan(1));
+    expect(identical(tester.widget(content), staticContent), isTrue);
+    expect(identical(tester.widget(find.byType(TextField)), searchField), isTrue);
+    await tester.pumpAndSettle();
+    expect(opacity(), 1);
+    await tester.enterText(find.byType(TextField), 'AI');
+    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pump();
+    expect(opacity(), 1); // Clearing does not replay the introduction.
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('search introduction returns on clear and on every new opening', (tester) async {
     Widget screen(int opening) => MaterialApp(home: GlobalSearchScreen(
       key: ValueKey(opening),

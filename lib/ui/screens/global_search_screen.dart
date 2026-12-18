@@ -171,11 +171,64 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 }
 
 
-/// Lightweight feature introduction, animated once per screen opening. Only the illustration/card
-/// animates; the result list and search field are never part of its animation.
-class _GlobalSearchIntroduction extends StatelessWidget {
+/// Animate once on each opening, after the route entrance has settled.
+class _GlobalSearchIntroduction extends StatefulWidget {
   const _GlobalSearchIntroduction({required this.animate});
   final bool animate;
+
+  @override
+  State<_GlobalSearchIntroduction> createState() => _GlobalSearchIntroductionState();
+}
+
+class _GlobalSearchIntroductionState extends State<_GlobalSearchIntroduction>
+    with SingleTickerProviderStateMixin {
+  late final _entrance = AnimationController(vsync: this,
+    duration: const Duration(milliseconds: 720));
+  // About 120 ms of breathing room after navigation, then a 600 ms entrance.
+  late final _fade = _entrance.drive(CurveTween(
+    curve: const Interval(.17, 1, curve: Curves.easeOutCubic)));
+  late final _slide = _fade.drive(Tween<Offset>(
+    begin: const Offset(0, .065), end: Offset.zero));
+  Animation<double>? _routeAnimation;
+  bool _started = false;
+
+  void _detachRoute() {
+    _routeAnimation?.removeStatusListener(_routeStatus);
+    _routeAnimation = null;
+  }
+
+  void _routeStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted) {
+      _detachRoute();
+      _entrance.forward();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.animate || MediaQuery.disableAnimationsOf(context)) {
+      _detachRoute();
+      _entrance.value = 1;
+      _started = true;
+    } else if (!_started) {
+      _started = true;
+      final route = ModalRoute.of(context)?.animation;
+      if (route != null && route.status != AnimationStatus.completed) {
+        _routeAnimation = route;
+        route.addStatusListener(_routeStatus);
+      } else {
+        _entrance.forward();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _detachRoute();
+    _entrance.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -228,14 +281,16 @@ class _GlobalSearchIntroduction extends StatelessWidget {
     ));
     return SingleChildScrollView(
       padding: const EdgeInsets.only(top: 12, bottom: 12),
-      child: RepaintBoundary(child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: animate ? 0.0 : 1.0, end: 1.0),
-        duration: !animate || MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero : const Duration(milliseconds: 420),
-        curve: Curves.easeOutCubic,
-        child: content,
-        builder: (_, value, child) => Opacity(opacity: value,
-          child: Transform.translate(offset: Offset(0, 14 * (1 - value)), child: child)),
+      child: RepaintBoundary(child: FadeTransition(
+        key: const ValueKey('global-search-intro-fade'),
+        opacity: _fade,
+        child: SlideTransition(
+          position: _slide,
+          transformHitTests: false,
+          // Retain the static illustration, shadows and text in their own layer.
+          child: RepaintBoundary(
+            key: const ValueKey('global-search-intro-content'), child: content),
+        ),
       )),
     );
   }
