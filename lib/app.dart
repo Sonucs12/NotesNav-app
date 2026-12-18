@@ -56,27 +56,23 @@ class _NotesNavAppState extends State<NotesNavApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ThemeCrossfade(mode: _settings.theme, child: ListenableBuilder(
-      listenable: _settings.theme,
+    return ThemeCrossfade(mode: _settings.theme,
       child: widget.firebaseReady
           ? PendingVerificationGate(child: OnboardingGate(child: HomeScreen(settings: _settings)))
           : _SetupRequiredScreen(),
-      builder: (context, child) => MaterialApp(
+      builder: (context, brightness, animationDuration, child) => MaterialApp(
         title: 'NotesNav',
         scaffoldMessengerKey: _messenger,
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),
         theme: _lightTheme,
         darkTheme: _darkTheme,
-        themeAnimationDuration: Duration.zero,
-        themeMode: switch (_settings.theme.value) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system,
-        },
+        themeAnimationDuration: animationDuration,
+        themeAnimationCurve: ThemeCrossfade.curve,
+        themeMode: brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light,
         home: child,
       ),
-    ));
+    );
   }
 }
 
