@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Web parity: 40 ms for correct, 35 ms on / 40 ms off / 35 ms on for wrong.
+/// Distinct native answer pulses, long enough for slower vibration motors.
 class QuizVibration {
   static const _channel = MethodChannel('notesnav/quiz_vibration');
 
-  // The web player uses navigator.vibrate(40) and [35, 40, 35].
-  static const correctPattern = <int>[40];
-  static const wrongPattern = <int>[35, 40, 35];
+  // Slightly longer than the web pulses so Android motors can spin up.
+  static const correctPattern = <int>[75];
+  static const wrongPattern = <int>[65, 55, 85];
 
   static Future<void> correct() => answer(isCorrect: true);
   static Future<void> wrong() => answer(isCorrect: false);
@@ -22,11 +22,11 @@ class QuizVibration {
       } else if (defaultTargetPlatform == TargetPlatform.iOS) {
         // iOS system haptics do not expose arbitrary millisecond waveforms.
         if (correct) {
-          await HapticFeedback.lightImpact();
+          await HapticFeedback.mediumImpact();
         } else {
-          await HapticFeedback.mediumImpact();
+          await HapticFeedback.heavyImpact();
           await Future<void>.delayed(Duration(milliseconds: wrongPattern[0] + wrongPattern[1]));
-          await HapticFeedback.mediumImpact();
+          await HapticFeedback.heavyImpact();
         }
       }
     } catch (_) {
