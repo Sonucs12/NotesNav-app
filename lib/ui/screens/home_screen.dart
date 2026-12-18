@@ -632,6 +632,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // The existing course-filter Quick Search tab remains unchanged.
   bool _openingGlobalSearch = false;
+  bool _openingWebSearch = false;
+
+  Future<void> _openWebSearch() async {
+    if (_openingWebSearch) return;
+    _openingWebSearch = true;
+    final service = _offline;
+    final preference = '${_profile.university} ${_profile.branch} ${_profile.semester}';
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+        ValueListenableBuilder<bool>(valueListenable: service.active,
+          builder: (context, isActive, _) {
+            if (!isActive || !active()) return Scaffold(
+              appBar: AppBar(title: const Text('Web search')),
+              body: const Center(child: Text('Account changed. Open search again.')));
+            return WebSearchScreen(preference: preference, onOpenPdf: (note) {
+              if (active()) _openNote(note);
+            });
+          },
+        ),
+      ));
+    } finally {
+      _openingWebSearch = false;
+    }
+  }
 
   Future<void> _openGlobalSearch() async {
     if (_openingGlobalSearch) return;
@@ -649,22 +674,6 @@ class _HomeScreenState extends State<HomeScreen> {
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
               history: history,
-              onWebSearch: (query) {
-                if (!active()) return;
-                Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
-                  ValueListenableBuilder<bool>(valueListenable: service.active,
-                    builder: (context, isActive, _) {
-                      if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Web search')),
-                        body: const Center(child: Text('Account changed. Open search again.')));
-                      return WebSearchScreen(initialQuery: query,
-                        preference: '${_profile.university} ${_profile.branch} ${_profile.semester}',
-                        onOpenPdf: (note) {
-                        if (active()) _openNote(note);
-                      });
-                    },
-                  ),
-                ));
-              },
               search: search.search,
               watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,
@@ -807,6 +816,16 @@ class _HomeScreenState extends State<HomeScreen> {
         actionsPadding: const EdgeInsets.only(right: 8),
         title: const NotesNavBrand(),
         actions: [
+          TextButton.icon(
+            onPressed: _openWebSearch,
+            icon: const Icon(Icons.travel_explore, size: 20),
+            label: const Text('Web search'),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              foregroundColor: Theme.of(context).colorScheme.onSurface,
+              textStyle: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
           IconButton(
             onPressed: _openGlobalSearch,
             icon: const Icon(Icons.search),
