@@ -15,8 +15,9 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline});
+    required this.onOpenNote, required this.onToggleOffline, this.watchSearch});
   final Future<List<SearchPdfResult>> Function(String) search;
+  final Stream<List<SearchPdfResult>> Function(String, VoidCallback onMiss)? watchSearch;
   final Set<String> purchasedIds, offlineIds;
   final ValueChanged<PdfNote> onOpenNote, onToggleOffline;
   @override
@@ -25,6 +26,14 @@ class GlobalSearchScreen extends StatefulWidget {
 
 class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Timer? _debounce;
+  StreamSubscription<List<SearchPdfResult>>? _subscription;
+  bool _pending = false;
+
+  void _cancelSubscription() {
+    final previous = _subscription;
+    _subscription = null;
+    if (previous != null) unawaited(previous.cancel());
+  }
   int _epoch = 0;
   String _query = '', _selected = 'notes';
   bool _loading = false, _failed = false;
@@ -35,14 +44,16 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final query = GlobalPdfSearch.normalize(value);
     if (query == _query && _debounce?.isActive != true) return;
     _debounce?.cancel();
+    _cancelSubscription();
     final epoch = ++_epoch;
     setState(() {
       _query = query; _failed = false;
       if (query.isNotEmpty) _animateIntroduction = false;
       _notes = const []; _pyqs = const [];
-      _loading = RegExp(r'[a-z0-9]{2}').hasMatch(query);
+      _pending = RegExp(r'[a-z0-9]{2}').hasMatch(query);
+      _loading = false;
     });
-    if (_loading) _debounce = Timer(const Duration(milliseconds: 500), () => _fetch(query, epoch));
+    if (_pending) _debounce = Timer(const Duration(milliseconds: 500), () => _fetch(query, epoch));
   }
 
   void _submit(String value) {
@@ -53,29 +64,47 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (!_failed || _debounce?.isActive == true) return;
     _debounce?.cancel();
     final epoch = ++_epoch;
-    setState(() { _loading = true; _failed = false; });
+    setState(() { _pending = true; _loading = false; _failed = false; });
     unawaited(_fetch(_query, epoch));
   }
 
   Future<void> _fetch(String query, int epoch) async {
-    try {
-      final results = await widget.search(query);
+    if (!mounted || epoch != _epoch) return;
+    void onMiss() {
+      if (mounted && epoch == _epoch) setState(() => _loading = true);
+    }
+    void onError(Object error) {
+      if (mounted && epoch == _epoch) {
+        setState(() { _pending = false; _loading = false; _failed = true; });
+      }
+    }
+    void apply(List<SearchPdfResult> results) {
       if (!mounted || epoch != _epoch) return;
       final ordered = orderStudyPdfs(results, keyOf: (r) => PdfOrderKey(
         title: r.note.title, subjectName: r.subject.isEmpty ? r.note.subjectName : r.subject,
         subjectId: r.note.subjectId, semester: r.semester.isEmpty ? r.note.semesterName ?? r.note.semesterId : r.semester,
         university: r.university.isEmpty ? r.note.universityId : r.university, isPyq: r.note.isPyq,
       ));
+      final first = _pending;
       setState(() {
         _notes = ordered.where((r) => !r.note.isPyq).toList();
         _pyqs = ordered.where((r) => r.note.isPyq).toList();
-        if (_selected == 'notes' && _notes.isEmpty && _pyqs.isNotEmpty) _selected = 'pyq';
-        else if (_selected == 'pyq' && _pyqs.isEmpty && _notes.isNotEmpty) _selected = 'notes';
-        _loading = false; _failed = false;
+        if (first) {
+          if (_selected == 'notes' && _notes.isEmpty && _pyqs.isNotEmpty) _selected = 'pyq';
+          else if (_selected == 'pyq' && _pyqs.isEmpty && _notes.isNotEmpty) _selected = 'notes';
+        }
+        _pending = false; _loading = false; _failed = false;
       });
-    } catch (_) {
-      if (mounted && epoch == _epoch) setState(() { _loading = false; _failed = true; });
     }
+    final watch = widget.watchSearch;
+    if (watch != null) {
+      _subscription = watch(query, onMiss).listen(apply, onError: onError);
+      return;
+    }
+    onMiss();
+    try {
+      apply(await widget.search(query));
+    } catch (error) { onError(error); }
   }
 
   bool _unlocked(PdfNote note) => !note.isPremium || widget.purchasedIds.contains(note.id) ||
@@ -100,7 +129,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   @override
-  void dispose() { _debounce?.cancel(); super.dispose(); }
+  void dispose() { _debounce?.cancel(); _cancelSubscription(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +146,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           ))),
           Expanded(child: _loading
             ? const Padding(padding: UiSpacing.page, child: SingleChildScrollView(child: SkeletonSectionList()))
-            : _failed
+            : _pending
+              ? const SizedBox.shrink()
+              : _failed
               ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Text('Could not search notes.'),
                   TextButton(onPressed: () => _submit(_query), child: const Text('Retry')),
