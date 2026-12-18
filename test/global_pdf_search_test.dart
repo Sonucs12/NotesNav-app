@@ -99,6 +99,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('global search keeps title series together inside a subject', (tester) async {
+    SearchPdfResult result(String id, String title) => SearchPdfResult.fromJson({
+      'id': id, 'title': title, 'universityAcronym': 'BEU',
+      'subjectName': 'Artificial Intelligence', 'semesterName': '5th semester',
+    });
+    await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
+      search: (_) async => [
+        result('a2', 'AI Unit2'),
+        result('b2', 'Artificial Intelligence Unit2'),
+        result('a1', 'AI Unit1'),
+        result('b1', 'Artificial Intelligence Unit1'),
+      ], purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (_) {}, onToggleOffline: (_) {},
+    )));
+    await tester.enterText(find.byType(TextField), 'AI');
+    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pumpAndSettle();
+    expect(tester.widgetList<NoteTile>(find.byType(NoteTile)).map((tile) => tile.note.id),
+      ['a1','a2','b1','b2']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('global search debounces, shows shared tabs and routes locked PDF taps', (tester) async {
     var calls = 0;
     PdfNote? opened;
