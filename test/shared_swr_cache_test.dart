@@ -48,6 +48,37 @@ void main() {
     expect(calls, [['a'], ['b']]);
   });
 
+  test('subject SWR emits complete cached semester and refreshes only expired keys', () async {
+    var now = DateTime(2026, 1, 1);
+    final cache = SwrCache(now: () => now);
+    final calls = <List<String>>[];
+    final gate = Completer<void>();
+    var updated = false;
+    Future<Map<String, String>> load(List<String> keys) async {
+      calls.add(keys);
+      if (updated) await gate.future;
+      return {for (final key in keys) key: updated ? '$key-new' : key};
+    }
+    Stream<Map<String, String>> watch(List<String> keys) => cache.watchMany<String>(
+      keys: keys, ttl: const Duration(minutes: 30), maxStale: const Duration(days: 7),
+      fetcher: load, encode: (v) => v, decode: (v) => v as String);
+    expect(await watch(['a']).toList(), [{'a': 'a'}]);
+    now = now.add(const Duration(minutes: 20));
+    expect(await watch(['a','b']).toList(), [{'a':'a','b':'b'}]);
+    now = now.add(const Duration(minutes: 11));
+    updated = true;
+    final stream = StreamIterator(watch(['a','b']));
+    expect(await stream.moveNext(), isTrue);
+    expect(stream.current, {'a':'a','b':'b'});
+    final refresh = stream.moveNext();
+    gate.complete();
+    expect(await refresh, isTrue);
+    expect(stream.current, {'a':'a-new','b':'b'});
+    expect(await stream.moveNext(), isFalse);
+    expect(calls, [['a'], ['b'], ['a']]);
+    expect(await watch(['a']).toList(), [{'a':'a-new'}]);
+  });
+
   test('global search persists after process recreation and isolates accounts', () async {
     var now = DateTime(2026, 12, 18);
     var calls = 0;
@@ -63,7 +94,7 @@ void main() {
     final reopened = await search('a', offline: true).search('os');
     expect(calls, 1);
     expect(reopened.single.note.resolvedPdfUrl, isNull);
-    now = now.add(const Duration(minutes: 6));
+    now = now.add(const Duration(minutes: 31));
     expect((await search('a', offline: true).search('OS')).single.note.id, 'a');
     expect(calls, 2);
     await expectLater(search('b', offline: true).search('OS'), throwsStateError);
