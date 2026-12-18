@@ -22,6 +22,13 @@ object QuizVibration {
                     result.success(null)
                     return@setMethodCallHandler
                 }
+                // Web-format timings arrive from the shared Flutter helper.
+                // Keep the original defaults for callers without arguments.
+                val fallback = if (call.method == "correct") listOf(40L) else listOf(35L, 40L, 35L)
+                val supplied = (call.arguments as? List<*>)?.mapNotNull { (it as? Number)?.toLong() }
+                val pattern = supplied?.takeIf { it == fallback } ?: fallback
+                // Android waveforms start with an off interval; web patterns start on.
+                val waveform = longArrayOf(0L, *pattern.toLongArray())
                 val vibrator = if (Build.VERSION.SDK_INT >= 31) {
                     context.getSystemService(VibratorManager::class.java)?.defaultVibrator
                 } else {
@@ -30,15 +37,15 @@ object QuizVibration {
                 if (vibrator != null && vibrator.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= 26) {
                         val effect = if (call.method == "correct") {
-                            VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE)
+                            VibrationEffect.createOneShot(pattern[0], VibrationEffect.DEFAULT_AMPLITUDE)
                         } else {
-                            VibrationEffect.createWaveform(longArrayOf(0, 35, 40, 35), -1)
+                            VibrationEffect.createWaveform(waveform, -1)
                         }
                         vibrator.vibrate(effect)
                     } else if (call.method == "correct") {
-                        vibrator.vibrate(40L)
+                        vibrator.vibrate(pattern[0])
                     } else {
-                        vibrator.vibrate(longArrayOf(0, 35, 40, 35), -1)
+                        vibrator.vibrate(waveform, -1)
                     }
                 }
                 result.success(null)
