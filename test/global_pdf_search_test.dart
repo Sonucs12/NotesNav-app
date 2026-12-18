@@ -99,6 +99,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('first search introduction is static after animation and never returns after typing', (tester) async {
+    Widget screen(bool intro) => MaterialApp(home: GlobalSearchScreen(
+      key: ValueKey(intro), showIntroduction: intro,
+      search: (_) async => const [], purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (_) {}, onToggleOffline: (_) {},
+    ));
+    await tester.pumpWidget(screen(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Search beyond your semester'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isFalse);
+    await tester.enterText(find.byType(TextField), 'AI');
+    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pumpAndSettle();
+    expect(find.text('Search beyond your semester'), findsNothing);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('Search beyond your semester'), findsNothing);
+    await tester.pumpWidget(screen(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Search beyond your semester'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('global search keeps title series together inside a subject', (tester) async {
     SearchPdfResult result(String id, String title) => SearchPdfResult.fromJson({
       'id': id, 'title': title, 'universityAcronym': 'BEU',
@@ -148,6 +172,7 @@ void main() {
     final pager = find.byKey(const ValueKey('global-search-tab-pager'));
     expect(find.descendant(of: pager, matching: find.byType(Scrollbar)), findsNothing);
     expect(find.descendant(of: pager, matching: find.byType(RawScrollbar)), findsNothing);
+    expect(find.descendant(of: pager, matching: find.byType(Opacity)), findsNothing);
     String selected() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs)).selected;
     expect(selected(), 'notes');
     expect(tester.getRect(pager).left, 0);
