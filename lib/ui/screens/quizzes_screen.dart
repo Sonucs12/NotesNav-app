@@ -7,6 +7,7 @@ import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
+import '../widgets/app_swipe_tab_pager.dart';
 import '../widgets/education_select_sheet.dart';
 import '../widgets/course_selection_row.dart';
 import '../widgets/empty_state.dart';
@@ -201,17 +202,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     _filters.value = (query: value, semester: f.semester, branch: f.branch, difficulty: f.difficulty);
   }
 
-  void _selectTab(String value) {
-    final index = _tabs.indexOf(value);
-    if (index < 0 || !_pages.hasClients) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pages.jumpToPage(index);
-    } else {
-      _pages.animateToPage(index, duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic);
-    }
-  }
+  void _selectTab(String value) => animateAppTabPage(context, _pages, _tabs.indexOf(value));
 
   // Keep normal content margins inside each page, never outside PageView.
   Widget _inset(Widget child, {EdgeInsets padding = UiSpacing.page}) =>
@@ -256,31 +247,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       ),
       Expanded(child: PageStorage(
         bucket: _tabStorage,
-        child: PageView.builder(
-          key: const ValueKey('quiz-tab-pager'),
+        child: AppSwipeTabPager(
+          pageKey: const ValueKey('quiz-tab-pager'),
           controller: _pages,
           itemCount: _tabs.length,
-          onPageChanged: (index) {
-            _tab.value = _tabs[index];
-            FocusManager.instance.primaryFocus?.unfocus();
-          },
+          onPageChanged: (index) => _tab.value = _tabs[index],
           itemBuilder: (context, index) {
             final tab = _tabs[index];
-            final page = _scrollPage(tab, tab == 'history'
+            return _scrollPage(tab, tab == 'history'
                 ? _history(context) : _catalog(context, tab));
-            return AnimatedBuilder(
-              animation: _pages,
-              child: page,
-              builder: (context, child) {
-                final position = _pages.hasClients && _pages.position.hasContentDimensions
-                    ? _pages.page ?? _tabs.indexOf(_tab.value).toDouble()
-                    : _tabs.indexOf(_tab.value).toDouble();
-                final distance = (position - index).abs().clamp(0.0, 1.0);
-                final opacity = MediaQuery.disableAnimationsOf(context)
-                    ? 1.0 : 1.0 - .28 * distance;
-                return Opacity(opacity: opacity, child: child);
-              },
-            );
           },
         ),
       )),

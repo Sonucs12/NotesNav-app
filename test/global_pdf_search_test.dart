@@ -6,6 +6,7 @@ import 'package:notesnav_app/services/global_pdf_search.dart';
 import 'package:notesnav_app/ui/screens/global_search_screen.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
+import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
   test('PDF-only search shares ranking, deduplicates requests and removes premium URLs', () async {
@@ -64,9 +65,23 @@ void main() {
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     await tester.tap(find.text('OS Notes'));
     expect(opened?.id, 'n');
+    final pager = find.byKey(const ValueKey('global-search-tab-pager'));
+    String selected() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs)).selected;
+    expect(selected(), 'notes');
+    expect(tester.getRect(pager).left, 0);
+    expect(tester.getRect(pager).right, tester.view.physicalSize.width / tester.view.devicePixelRatio);
+    await tester.drag(pager, Offset(-tester.getSize(pager).width * .8, 0));
+    await tester.pumpAndSettle();
+    expect(selected(), 'pyq');
+    expect(find.text('OS PYQ').hitTestable(), findsOneWidget);
+    await tester.drag(pager, Offset(tester.getSize(pager).width * .8, 0));
+    await tester.pumpAndSettle();
+    expect(selected(), 'notes');
+    expect(find.text('OS Notes').hitTestable(), findsOneWidget);
     await tester.tap(find.text('PYQs'));
     await tester.pumpAndSettle();
-    expect(find.text('OS PYQ'), findsOneWidget);
+    expect(selected(), 'pyq');
+    expect(find.text('OS PYQ').hitTestable(), findsOneWidget);
     expect(calls, 1);
     await tester.tap(find.byTooltip('Clear'));
     await tester.pumpAndSettle();

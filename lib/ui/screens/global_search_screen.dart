@@ -4,6 +4,7 @@ import '../../models/note_models.dart';
 import '../../services/global_pdf_search.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_scrollbar.dart';
+import '../widgets/app_swipe_tab_pager.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
 import '../widgets/note_tile.dart';
@@ -23,7 +24,6 @@ class GlobalSearchScreen extends StatefulWidget {
 }
 
 class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
-  final _scroll = ScrollController();
   Timer? _debounce;
   int _epoch = 0;
   String _query = '', _selected = 'notes';
@@ -89,46 +89,114 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   @override
-  void dispose() { _debounce?.cancel(); _scroll.dispose(); super.dispose(); }
+  void dispose() { _debounce?.cancel(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
-    final list = _selected == 'pyq' ? _pyqs : _notes;
     final hasResults = _notes.isNotEmpty || _pyqs.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('Search notes')),
-      body: SafeArea(top: false, child: Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Padding(padding: UiSpacing.page, child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: UiSpacing.cardGap,
-          children: [
-            AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: true,
+      body: SafeArea(top: false, child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(padding: UiSpacing.page, child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: true,
               onChanged: _change, onSubmitted: _submit),
-            if (hasResults) NotesPyqTabs(selected: _selected,
-              notesCount: _notes.length, pyqsCount: _pyqs.length,
-              onChanged: (value) {
-                setState(() => _selected = value);
-                if (_scroll.hasClients) _scroll.jumpTo(0);
-              }),
-            Expanded(child: _loading
-              ? const SingleChildScrollView(child: SkeletonSectionList())
-              : _failed
-                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('Could not search notes.'),
-                    TextButton(onPressed: () => _submit(_query), child: const Text('Retry')),
-                  ]))
-                : _query.isEmpty
-                  ? const EmptyState(Icons.search, 'Search across all universities and branches.')
-                  : list.isEmpty
-                    ? EmptyState(Icons.search_off, hasResults ? 'No PDFs in this tab.' : 'No PDFs found.')
-                    : AppScrollbar(controller: _scroll, child: ListView.builder(
-                        controller: _scroll, keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: list.length, itemBuilder: (_, i) => _row(list[i]),
-                      ))),
-          ],
-        )),
-      ))),
+          ))),
+          Expanded(child: _loading
+            ? const Padding(padding: UiSpacing.page, child: SingleChildScrollView(child: SkeletonSectionList()))
+            : _failed
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Could not search notes.'),
+                  TextButton(onPressed: () => _submit(_query), child: const Text('Retry')),
+                ]))
+              : _query.isEmpty
+                ? const EmptyState(Icons.search, 'Search across all universities and branches.')
+                : !hasResults
+                  ? const EmptyState(Icons.search_off, 'No PDFs found.')
+                  : _SearchResultsTabs(
+                      key: ValueKey(_query),
+                      initialTab: _selected,
+                      notes: _notes, pyqs: _pyqs,
+                      onChanged: (value) => _selected = value,
+                      rowBuilder: _row,
+                    )),
+        ],
+      )),
     );
   }
+}
+
+/// A single result set owns two independently scrolling pages. Changing tabs
+/// neither re-runs the search nor changes the relevance order.
+class _SearchResultsTabs extends StatefulWidget {
+  const _SearchResultsTabs({super.key, required this.initialTab,
+    required this.notes, required this.pyqs, required this.onChanged, required this.rowBuilder});
+  final String initialTab;
+  final List<SearchPdfResult> notes, pyqs;
+  final ValueChanged<String> onChanged;
+  final Widget Function(SearchPdfResult) rowBuilder;
+
+  @override
+  State<_SearchResultsTabs> createState() => _SearchResultsTabsState();
+}
+
+class _SearchResultsTabsState extends State<_SearchResultsTabs> {
+  static const _tabs = ['notes', 'pyq'];
+  late String _selected = widget.initialTab;
+  late final _pages = PageController(initialPage: _tabs.indexOf(_selected));
+  final _scrolls = [ScrollController(), ScrollController()];
+  final _storage = PageStorageBucket();
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    for (final controller in _scrolls) { controller.dispose(); }
+    super.dispose();
+  }
+
+  Widget _list(int index) {
+    final list = index == 0 ? widget.notes : widget.pyqs;
+    if (list.isEmpty) return const EmptyState(Icons.search_off, 'No PDFs in this tab.');
+    final controller = _scrolls[index];
+    return AppScrollbar(controller: controller, child: ListView.builder(
+      key: PageStorageKey('global-search-${_tabs[index]}'),
+      controller: controller,
+      primary: false,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      itemCount: list.length,
+      itemBuilder: (_, i) => Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: widget.rowBuilder(list[i]),
+      )),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: UiSpacing.cardGap,
+    children: [
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: NotesPyqTabs(selected: _selected,
+            notesCount: widget.notes.length, pyqsCount: widget.pyqs.length,
+            onChanged: (value) => animateAppTabPage(context, _pages, _tabs.indexOf(value))),
+        ))),
+      Expanded(child: PageStorage(bucket: _storage, child: AppSwipeTabPager(
+        pageKey: const ValueKey('global-search-tab-pager'),
+        controller: _pages, itemCount: _tabs.length,
+        onPageChanged: (index) {
+          final next = _tabs[index];
+          if (_selected == next) return;
+          setState(() => _selected = next);
+          widget.onChanged(next);
+        },
+        itemBuilder: (_, index) => _list(index),
+      ))),
+    ],
+  );
 }
