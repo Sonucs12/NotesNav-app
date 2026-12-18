@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../../core/utils/pdf_order.dart';
 import '../../services/global_pdf_search.dart';
+import '../../services/global_search_history.dart';
+import '../widgets/note_type_icon.dart';
+import '../widgets/list_row_style.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import '../widgets/app_search_field.dart';
 import '../widgets/app_swipe_tab_pager.dart';
 import '../widgets/empty_state.dart';
@@ -15,7 +19,8 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline, this.watchSearch});
+    required this.onOpenNote, required this.onToggleOffline, this.watchSearch, this.history});
+  final GlobalSearchHistory? history;
   final Future<List<SearchPdfResult>> Function(String) search;
   final Stream<List<SearchPdfResult>> Function(String, VoidCallback onMiss)? watchSearch;
   final Set<String> purchasedIds, offlineIds;
@@ -28,6 +33,27 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Timer? _debounce;
   StreamSubscription<List<SearchPdfResult>>? _subscription;
   bool _pending = false;
+  final _fieldController = TextEditingController();
+  final _suggestionQuery = ValueNotifier<String?>('');
+  late final _field = AppSearchField(hintText: 'Search notes, PYQs, subjects…',
+    autofocus: false, controller: _fieldController,
+    onChanged: _change, onSubmitted: _submit);
+
+  @override
+  void initState() {
+    super.initState();
+    final history = widget.history;
+    if (history != null) unawaited(history.load());
+  }
+
+  void _selectSuggestion(SearchSuggestion suggestion, {bool fillOnly = false}) {
+    final history = widget.history;
+    if (!fillOnly && history != null) unawaited(history.remember(suggestion.title, suggestion.kind));
+    _fieldController.value = TextEditingValue(text: suggestion.title,
+      selection: TextSelection.collapsed(offset: suggestion.title.length));
+    if (!fillOnly) FocusManager.instance.primaryFocus?.unfocus();
+    _change(suggestion.title, immediate: !fillOnly);
+  }
 
   void _cancelSubscription() {
     final previous = _subscription;
@@ -40,20 +66,32 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   bool _animateIntroduction = true;
   List<SearchPdfResult> _notes = const [], _pyqs = const [];
 
-  void _change(String value) {
+  void _change(String value, {bool immediate = false}) {
     final query = GlobalPdfSearch.normalize(value);
-    if (query == _query && _debounce?.isActive != true) return;
+    _suggestionQuery.value = immediate ? null : query;
+    if (query == _query && _debounce?.isActive != true && !(immediate && _failed)) return;
     _debounce?.cancel();
     _cancelSubscription();
     final epoch = ++_epoch;
-    setState(() {
-      _query = query; _failed = false;
-      if (query.isNotEmpty) _animateIntroduction = false;
-      _notes = const []; _pyqs = const [];
-      _pending = RegExp(r'[a-z0-9]{2}').hasMatch(query);
-      _loading = false;
-    });
-    if (_pending) _debounce = Timer(const Duration(milliseconds: 500), () => _fetch(query, epoch));
+    final pending = RegExp(r'[a-z0-9]{2}').hasMatch(query);
+    final needsBuild = _query.isEmpty != query.isEmpty || _pending != pending ||
+        _loading || _failed || _notes.isNotEmpty || _pyqs.isNotEmpty;
+    _query = query;
+    _failed = false;
+    if (query.isNotEmpty) _animateIntroduction = false;
+    _notes = const []; _pyqs = const [];
+    _pending = pending;
+    _loading = false;
+    // Typing while the same empty/pending body is visible only updates
+    // local suggestions, not the whole search page.
+    if (needsBuild) setState(() {});
+    if (pending) {
+      if (immediate) {
+        unawaited(_fetch(query, epoch));
+      } else {
+        _debounce = Timer(const Duration(milliseconds: 500), () => _fetch(query, epoch));
+      }
+    }
   }
 
   void _submit(String value) {
@@ -80,6 +118,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     }
     void apply(List<SearchPdfResult> results) {
       if (!mounted || epoch != _epoch) return;
+      final history = widget.history;
+      if (history != null) unawaited(history.rememberExactMatch(query, results));
       final ordered = orderStudyPdfs(results, keyOf: (r) => PdfOrderKey(
         title: r.note.title, subjectName: r.subject.isEmpty ? r.note.subjectName : r.subject,
         subjectId: r.note.subjectId, semester: r.semester.isEmpty ? r.note.semesterName ?? r.note.semesterId : r.semester,
@@ -118,7 +158,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       subtitleWidget: result.subtitle.isEmpty && !result.hasStructuredMetadata ? null :
         _SearchResultMetadata(result: result),
       isUnlocked: unlocked, isSavedOffline: saved,
-      onTap: () { FocusManager.instance.primaryFocus?.unfocus(); widget.onOpenNote(note); },
+      onTap: () {
+        _suggestionQuery.value = null;
+        FocusManager.instance.primaryFocus?.unfocus();
+        widget.onOpenNote(note);
+      },
       onSaveOffline: () => widget.onToggleOffline(note),
       onLongPress: () {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -129,7 +173,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 
   @override
-  void dispose() { _debounce?.cancel(); _cancelSubscription(); super.dispose(); }
+  void dispose() {
+    _debounce?.cancel(); _cancelSubscription();
+    _fieldController.dispose(); _suggestionQuery.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,9 +189,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         children: [
           Padding(padding: UiSpacing.page, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: false,
-              onChanged: _change, onSubmitted: _submit),
+            child: _field,
           ))),
+          if (widget.history != null)
+            _SearchSuggestions(history: widget.history!, query: _suggestionQuery,
+              onSelect: _selectSuggestion),
           Expanded(child: _loading
             ? const Padding(padding: UiSpacing.page, child: SingleChildScrollView(child: SkeletonSectionList()))
             : _pending
@@ -170,6 +220,71 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   }
 }
 
+
+/// Only this small panel listens to local history changes.
+class _SearchSuggestions extends StatelessWidget {
+  const _SearchSuggestions({required this.history, required this.query, required this.onSelect});
+  final GlobalSearchHistory history;
+  final ValueListenable<String?> query;
+  final void Function(SearchSuggestion, {bool fillOnly}) onSelect;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+    valueListenable: query,
+    builder: (_, text, __) => text == null ? const SizedBox.shrink() :
+      ValueListenableBuilder<List<SearchSuggestion>>(
+        valueListenable: history.entries,
+        builder: (context, entries, _) {
+          final matches = entries.where((e) => text.isEmpty ||
+            (e.key != text && e.key.contains(text))).take(5).toList();
+          if (matches.isEmpty) return const SizedBox.shrink();
+          return RepaintBoundary(child: Center(child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(child: Text(text.isEmpty ? 'Recent searches' : 'Suggestions',
+                    style: Theme.of(context).textTheme.titleSmall)),
+                  if (text.isEmpty) TextButton(onPressed: () => unawaited(history.clear()),
+                    child: const Text('Clear all')),
+                ]),
+                ConstrainedBox(constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height < 600 ? 112 : 184),
+                  child: ListView.builder(
+                    shrinkWrap: true, primary: false, padding: EdgeInsets.zero,
+                    itemCount: matches.length,
+                    itemBuilder: (context, index) {
+                      final item = matches[index];
+                      return ListTile(
+                        key: ValueKey('search-suggestion-${item.key}'),
+                        dense: true, minTileHeight: 44, minVerticalPadding: 0,
+                        contentPadding: const EdgeInsets.only(left: 4),
+                        horizontalTitleGap: 10,
+                        leading: switch (item.kind) {
+                          SearchSuggestionKind.subject => const Icon(Icons.history, size: 22),
+                          SearchSuggestionKind.notes => const NoteTypeIcon.notes(size: 28),
+                          SearchSuggestionKind.pyq => const NoteTypeIcon.pyq(size: 28),
+                        },
+                        title: Text(item.title, style: materialListTitleStyle(context),
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onTap: () => onSelect(item),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(tooltip: 'Use search text', icon: const Icon(Icons.north_west, size: 18),
+                            onPressed: () => onSelect(item, fillOnly: true)),
+                          IconButton(tooltip: 'Remove suggestion', icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => unawaited(history.remove(item))),
+                        ]),
+                      );
+                    },
+                  ),
+                ),
+              ]),
+            ),
+          )));
+        },
+      ),
+  );
+}
 
 /// Animate once on each opening, after the route entrance has settled.
 class _GlobalSearchIntroduction extends StatefulWidget {

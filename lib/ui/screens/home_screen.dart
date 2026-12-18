@@ -38,6 +38,7 @@ import 'purchases_screen.dart';
 import 'quick_search_screen.dart';
 import 'global_search_screen.dart';
 import '../../services/global_pdf_search.dart';
+import '../../services/global_search_history.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -68,6 +69,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
   late GlobalPdfSearch _globalSearch;
+  late GlobalSearchHistory _searchHistory;
   final _searchAccessRevision = ValueNotifier<int>(0);
   late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
@@ -102,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _globalSearch = GlobalPdfSearch(userId: _user?.uid);
+    _searchHistory = GlobalSearchHistory(userId: _user?.uid);
     unawaited(_repo.clearLegacyPremiumMetadata().catchError((Object _) {}));
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
@@ -239,6 +242,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (changed) {
       unawaited(_globalSearch.clear().catchError((Object _) {}));
       _globalSearch = GlobalPdfSearch(userId: user?.uid);
+      unawaited(_searchHistory.retire());
+      _searchHistory = GlobalSearchHistory(userId: user?.uid);
       _recentFiles.value = const [];
       unawaited(_loadRecentFiles());
       unawaited(_loadOffline());
@@ -442,7 +447,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  void _openNote(PdfNote note) {
+  void _openNote(PdfNote note, {VoidCallback? onOpened}) {
     if (!_isUnlocked(note)) {
       showPremiumLockSheet(
         context: context,
@@ -459,6 +464,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => PdfReaderScreen(
           note: note,
           offlineService: service,
+          onOpened: onOpened,
           onOfflineChanged: _loadOffline,
           onSaved: (saved) => unawaited(_offlineSaved(service, saved)),
         ),
@@ -632,6 +638,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
     final service = _offline;
     final search = _globalSearch;
+    final history = _searchHistory;
     bool active() => mounted && identical(service, _offline) && service.active.value;
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       ValueListenableBuilder<bool>(valueListenable: service.active,
@@ -640,12 +647,15 @@ class _HomeScreenState extends State<HomeScreen> {
             body: const Center(child: Text('Account changed. Open search again.')));
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
+              history: history,
               search: search.search,
               watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {
-                if (active()) _openNote(note);
+                if (active()) _openNote(note, onOpened: () {
+                  if (active()) unawaited(history.rememberOpened(note));
+                });
               },
               onToggleOffline: (note) {
                 if (active()) unawaited(_toggleOffline(note));
