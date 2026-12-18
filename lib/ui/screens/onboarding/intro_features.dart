@@ -14,7 +14,7 @@ const _rose = Color(0xFFE37891);
 
 const List<IntroFeature> introFeatures = [
   (title: 'Welcome to', accent: 'NotesNav',
-    description: 'Your study space for notes, previous-year questions, quizzes and offline learning.',
+    description: 'Your study companion for Bihar Engineering University (BEU) and SBTE Bihar students. Access notes, PYQs, quizzes and more.',
     center: null, features: [
       TourFeature(Icons.menu_book_rounded, 'Notes', _blue),
       TourFeature(Icons.picture_as_pdf_rounded, 'PYQs', _rose),

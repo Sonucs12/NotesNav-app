@@ -34,9 +34,12 @@ void main() {
           onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++))));
       await tester.pumpAndSettle();
       expect(find.text('Hiii 😊'), findsOneWidget);
+      expect(find.text('Your study companion for BEU & SBTE Bihar students.'), findsOneWidget);
       expect(find.text('Sonu'), findsOneWidget);
       expect(find.text('Your Dashboard'), findsNothing);
+      await tester.ensureVisible(find.text('View your notes'));
       await tester.tap(find.text('View your notes'));
+      await tester.ensureVisible(find.text('Practice quizzes'));
       await tester.tap(find.text('Practice quizzes'));
       expect(notes, 1);
       expect(quizzes, 1);

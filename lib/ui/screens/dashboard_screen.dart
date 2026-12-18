@@ -61,6 +61,9 @@ class _WelcomeCard extends StatelessWidget {
             Text('Hiii 😊', style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant)),
             _WelcomeName(key: ValueKey(name), name: name),
+            Text('Your study companion for BEU & SBTE Bihar students.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant)),
             const OnboardingGraphics(features: _features, compact: true),
           ],
         ),
