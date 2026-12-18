@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -310,13 +311,70 @@ class _ResultMetric extends StatelessWidget {
   }
 }
 
-/// Reuse the score ring. The garland entrance only composites its own layer;
-/// review tabs never restart either animation.
-class _AchievementGraphic extends StatelessWidget {
+/// One bounded entrance timeline. Only the ring painter, changing integer
+/// counter and composited trophy/garland layers respond to animation ticks.
+class _AchievementGraphic extends StatefulWidget {
   const _AchievementGraphic({required this.percentage, required this.score,
     required this.totalMarks, required this.color});
   final int percentage, score, totalMarks;
   final Color color;
+
+  @override
+  State<_AchievementGraphic> createState() => _AchievementGraphicState();
+}
+
+class _AchievementGraphicState extends State<_AchievementGraphic>
+    with SingleTickerProviderStateMixin {
+  late final _timeline = AnimationController(vsync: this,
+    duration: const Duration(milliseconds: 1400))..addListener(_updateCounter);
+  late final _fill = _timeline.drive(CurveTween(
+    curve: const Interval(.12, .88, curve: Curves.easeOutCubic)));
+  late final _trophyScale = _timeline.drive(CurveTween(
+    curve: const Interval(0, .36, curve: Curves.easeOutBack)))
+      .drive(Tween<double>(begin: .65, end: 1));
+  late final _trophyOpacity = _timeline.drive(CurveTween(
+    curve: const Interval(0, .20, curve: Curves.easeOut)));
+  late final _garland = _timeline.drive(CurveTween(
+    curve: const Interval(.08, .52, curve: Curves.easeOutCubic)));
+  late final _garlandScale = _garland.drive(Tween<double>(begin: .90, end: 1));
+  final _counter = ValueNotifier<(int, int)>((0, 0));
+  bool _started = false;
+
+  void _updateCounter() {
+    final progress = _fill.value;
+    _counter.value = ((widget.percentage * progress).round(),
+      (widget.score * progress).round());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _started = true;
+      _timeline.stop();
+      _timeline.value = 1;
+      _updateCounter();
+    } else if (!_started) {
+      _started = true;
+      _timeline.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AchievementGraphic oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A normal parent or theme rebuild must not replay the entrance.
+    if (oldWidget.percentage != widget.percentage || oldWidget.score != widget.score) {
+      _updateCounter();
+    }
+  }
+
+  @override
+  void dispose() {
+    _timeline.dispose();
+    _counter.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -325,24 +383,63 @@ class _AchievementGraphic extends StatelessWidget {
       return SizedBox(width: width, height: 240, child: Stack(
         alignment: Alignment.center,
         children: [
-          Positioned.fill(child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero
-                : const Duration(milliseconds: 650),
-            curve: Curves.easeOutCubic,
-            builder: (_, opacity, child) => Opacity(opacity: opacity, child: child),
-            child: RepaintBoundary(child: CustomPaint(
-              key: const ValueKey('quiz-laurel-garland'),
-              painter: _LaurelPainter(color),
-            )),
+          Positioned.fill(child: FadeTransition(opacity: _garland,
+            child: ScaleTransition(scale: _garlandScale,
+              child: RepaintBoundary(child: CustomPaint(
+                key: const ValueKey('quiz-laurel-garland'),
+                painter: _LaurelPainter(widget.color),
+              )),
+            ),
           )),
-          Positioned(top: 12, child: Icon(Icons.emoji_events_outlined, color: color, size: 36)),
-          Positioned(top: 58, child: _ScoreRing(percentage: percentage,
-            score: score, totalMarks: totalMarks, color: color)),
+          Positioned(top: 12, child: FadeTransition(opacity: _trophyOpacity,
+            child: ScaleTransition(scale: _trophyScale,
+              child: Icon(Icons.emoji_events_outlined, color: widget.color, size: 36)))),
+          Positioned(top: 58, child: _ScoreRing(percentage: widget.percentage,
+            score: widget.score, totalMarks: widget.totalMarks, color: widget.color,
+            fill: _fill, counter: _counter)),
+          if (widget.percentage >= 75)
+            Positioned.fill(child: IgnorePointer(child: RepaintBoundary(
+              child: CustomPaint(painter: _VictorySparklePainter(_timeline, widget.color)),
+            ))),
         ],
       ));
     });
   }
+}
+
+/// Small, finite victory accents; no particle simulation or recurring timer.
+class _VictorySparklePainter extends CustomPainter {
+  _VictorySparklePainter(this.timeline, this.color) : super(repaint: timeline);
+  final Animation<double> timeline;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = ((timeline.value - .70) / .30).clamp(0.0, 1.0).toDouble();
+    if (t <= 0 || t >= 1) return;
+    final paint = Paint()..color = color.withValues(alpha: math.sin(t * math.pi) * .85);
+    final scale = math.min(size.width / 340, 1.0);
+    for (var i = 0; i < 8; i++) {
+      final angle = i * math.pi / 4 + math.pi / 8;
+      final radius = (88 + 28 * t) * scale;
+      final center = Offset(size.width / 2 + math.cos(angle) * radius,
+        124 + math.sin(angle) * radius);
+      final length = (3 + 3 * math.sin(t * math.pi)) * scale;
+      final star = Path()..moveTo(center.dx, center.dy - length)
+        ..lineTo(center.dx + length * .28, center.dy - length * .28)
+        ..lineTo(center.dx + length, center.dy)
+        ..lineTo(center.dx + length * .28, center.dy + length * .28)
+        ..lineTo(center.dx, center.dy + length)
+        ..lineTo(center.dx - length * .28, center.dy + length * .28)
+        ..lineTo(center.dx - length, center.dy)
+        ..lineTo(center.dx - length * .28, center.dy - length * .28)..close();
+      canvas.drawPath(star, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VictorySparklePainter oldDelegate) =>
+      oldDelegate.timeline != timeline || oldDelegate.color != color;
 }
 
 class _LaurelPainter extends CustomPainter {
@@ -399,104 +496,70 @@ class _LaurelPainter extends CustomPainter {
 }
 
 class _ScoreRing extends StatelessWidget {
-  const _ScoreRing({
-    required this.percentage,
-    required this.score,
-    required this.totalMarks,
-    required this.color,
-  });
-
-  final int percentage;
-  final int score;
-  final int totalMarks;
+  const _ScoreRing({required this.percentage, required this.score,
+    required this.totalMarks, required this.color, required this.fill,
+    required this.counter});
+  final int percentage, score, totalMarks;
   final Color color;
+  final Animation<double> fill;
+  final ValueNotifier<(int, int)> counter;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final pct = percentage.clamp(0, 100) / 100.0;
-    return SizedBox(
-      width: 152,
-      height: 152,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: pct),
-        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 800),
-        curve: Curves.easeOutCubic,
-        builder: (_, value, child) => CustomPaint(
-          painter: _RingPainter(
-            progress: value,
-            color: color,
-            trackColor: color.withValues(alpha: 0.16),
-          ),
-          child: child,
-        ),
-        child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$percentage%',
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: color,
-                  ),
-                ),
-                Text(
-                  '$score / $totalMarks Marks',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ),
-    );
+    return RepaintBoundary(child: SizedBox(width: 152, height: 152,
+      child: Stack(alignment: Alignment.center, children: [
+        Positioned.fill(child: RepaintBoundary(child: CustomPaint(
+          painter: _RingPainter(fill: fill, target: percentage.clamp(0, 100) / 100.0,
+            color: color, trackColor: color.withValues(alpha: .16)),
+        ))),
+        // Rebuild just two numbers, and only when their integer values change.
+        // Fixed ring dimensions keep the result layout stable.
+        Semantics(label: '$percentage percent, $score of $totalMarks marks',
+          excludeSemantics: true,
+          child: ValueListenableBuilder<(int, int)>(valueListenable: counter,
+            builder: (_, value, __) => Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('${value.$1}%', key: const ValueKey('quiz-animated-percentage'),
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  fontWeight: FontWeight.w900, color: color,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+              Text('${value.$2} / $totalMarks Marks', key: const ValueKey('quiz-animated-marks'),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+            ]),
+          )),
+      ]),
+    ));
   }
 }
 
 class _RingPainter extends CustomPainter {
-  const _RingPainter({
-    required this.progress,
-    required this.color,
-    required this.trackColor,
-  });
-
-  final double progress;
-  final Color color;
-  final Color trackColor;
+  _RingPainter({required this.fill, required this.target,
+    required this.color, required this.trackColor}) : super(repaint: fill);
+  final Animation<double> fill;
+  final double target;
+  final Color color, trackColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     const stroke = 11.0;
     final rect = Offset(stroke / 2, stroke / 2) &
         Size(size.width - stroke, size.height - stroke);
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke;
-    final arcPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawArc(rect, 0, math.pi * 2, false, trackPaint);
+    final track = Paint()..color = trackColor..style = PaintingStyle.stroke..strokeWidth = stroke;
+    final arc = Paint()..color = color..style = PaintingStyle.stroke
+      ..strokeWidth = stroke..strokeCap = StrokeCap.round;
+    final progress = target * fill.value;
+    canvas.drawArc(rect, 0, math.pi * 2, false, track);
     if (progress > 0) {
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        math.pi * 2 * progress,
-        false,
-        arcPaint,
-      );
+      canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, arc);
     }
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) =>
-      old.progress != progress || old.color != color;
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.fill != fill || oldDelegate.target != target ||
+      oldDelegate.color != color || oldDelegate.trackColor != trackColor;
 }
 
 class _ReviewItem {
