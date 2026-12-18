@@ -694,24 +694,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         titleSpacing: 16,
         actionsPadding: const EdgeInsets.only(right: 8),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            const NotesNavLogo(size: 32),
-            Flexible(
-              child: Text(
-                'NotesNav',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontSize: 20,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
+        title: const NotesNavBrand(),
         actions: [
           IconButton(
             onPressed: _openGlobalSearch,

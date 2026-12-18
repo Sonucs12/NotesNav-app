@@ -1,5 +1,31 @@
 import 'package:flutter/material.dart';
 
+/// Shared app-header wordmark. Keep the logo size and typography identical
+/// on the home and sign-in screens; colors follow the surrounding theme.
+class NotesNavBrand extends StatelessWidget {
+  const NotesNavBrand({super.key});
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      const NotesNavLogo(size: 32),
+      Flexible(
+        child: Text(
+          'NotesNav',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontSize: 20,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ],
+  );
+}
+
 /// Vector rendition of NotesNav's `public/logo.svg` (open book with gradient pages).
 class NotesNavLogo extends StatelessWidget {
   const NotesNavLogo({super.key, this.size = 26});

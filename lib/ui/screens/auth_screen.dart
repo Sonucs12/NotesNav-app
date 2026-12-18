@@ -76,8 +76,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     children: [
                       Row(spacing: 8, children: [
                         const BackButton(color: _white),
-                        const NotesNavLogo(size: 38),
-                        Text('NotesNav', style: theme.textTheme.titleLarge?.copyWith(color: _white)),
+                        const Flexible(child: NotesNavBrand()),
                       ]),
                       LayoutBuilder(builder: (context, constraints) {
                         final auth = _AuthPanel(onSignedIn: _signedIn,

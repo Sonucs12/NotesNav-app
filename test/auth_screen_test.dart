@@ -4,6 +4,7 @@ import 'package:notesnav_app/ui/screens/auth_screen.dart';
 import 'package:notesnav_app/ui/screens/onboarding/onboarding_graphics.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/google_logo.dart';
+import 'package:notesnav_app/ui/widgets/notesnav_logo.dart';
 
 void main() {
   testWidgets('mobile auth precedes original slogan; switching preserves artwork', (tester) async {
@@ -13,6 +14,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.light), home: const AuthScreen()));
     await tester.pumpAndSettle();
+    final brand = find.byType(NotesNavBrand);
+    expect(brand, findsOneWidget);
+    final brandLogo = find.descendant(of: brand, matching: find.byType(NotesNavLogo));
+    expect(tester.widget<NotesNavLogo>(brandLogo).size, 32);
+    final brandName = find.descendant(of: brand, matching: find.text('NotesNav'));
+    final name = tester.widget<Text>(brandName);
+    final brandTheme = Theme.of(tester.element(brandName));
+    expect(name.style, brandTheme.textTheme.titleLarge?.copyWith(
+      fontSize: 20, color: brandTheme.colorScheme.onSurface));
+    expect(name.maxLines, 1);
     final heading = find.byKey(const ValueKey('auth-heading'));
     final slogan = find.byKey(const ValueKey('auth-slogan'));
     final art = find.byType(OnboardingGraphics);
