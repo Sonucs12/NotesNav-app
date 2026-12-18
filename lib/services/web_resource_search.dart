@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:html/parser.dart' as html;
@@ -131,7 +132,9 @@ class WebResourceIndex {
   final _corrections = <String, String>{};
 
   String _correct(String term) {
-    if (_frequency.containsKey(term) || term.length < 5 || term.length > 32 ||
+    if (_frequency.containsKey(term) || _domains.contains(term) || _categories.contains(term) ||
+        _branches.contains(term) || term == 'official' || term == 'pdf' ||
+        term.length < 5 || term.length > 32 ||
         RegExp(r'\d').hasMatch(term)) return term;
     if (_corrections.length >= 256) _corrections.clear();
     return _corrections.putIfAbsent(term, () {
@@ -231,7 +234,16 @@ class WebResourceService {
   DateTime? _attempted;
   final _live = _LiveWebLookup();
 
-  Future<List<WebResource>> liveSearch(String query, WebFilter filter) => _live.search(query, filter);
+  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) =>
+      _live.searchBatches(query, filter);
+
+  Future<List<WebResource>> liveSearch(String query, WebFilter filter) async {
+    final found = <String, WebResource>{};
+    await for (final batch in liveSearchBatches(query, filter)) {
+      for (final row in batch) { found[row.url] = row; }
+    }
+    return found.values.toList();
+  }
 
   Future<WebResourceIndex> load() async {
     if (_memory != null) return _memory!;

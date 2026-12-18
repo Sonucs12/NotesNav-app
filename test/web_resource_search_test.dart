@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +17,7 @@ class _LocalService extends WebResourceService {
   @override
   Future<WebResourceIndex?> refresh() async { refreshes++; return null; }
   @override
-  Future<List<WebResource>> liveSearch(String query, WebFilter filter) async => const [];
+  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) async* {}
 }
 
 void main() {
@@ -95,7 +97,40 @@ void main() {
     expect(find.text('No local results yet.'), findsOneWidget);
     expect(service.loads, 1);
     expect(service.refreshes, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('live results update the list without recreating the search field', (tester) async {
+    final service = _StreamingService(index);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(service: service, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    final field = tester.widget<AppSearchField>(find.byType(AppSearchField));
+    await tester.enterText(find.byType(TextField), 'syllabus');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(service.calls, 1);
+    service.controller.add([const WebResource(title: 'New syllabus', url: 'https://example.edu/new.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'syllabus', format: 'pdf', tags: 'syllabus')]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    unawaited(service.controller.close());
+    await tester.pumpAndSettle();
+    expect(find.text('5 matching resources'), findsOneWidget);
+    expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+class _StreamingService extends _LocalService {
+  _StreamingService(super.index);
+  final controller = StreamController<List<WebResource>>();
+  int calls = 0;
+  @override
+  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) {
+    calls++;
+    return controller.stream;
+  }
 }
 
 // Fixed fixtures keep ranking tests independent of the daily index refresh.
