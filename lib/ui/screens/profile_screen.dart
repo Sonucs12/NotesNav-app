@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
+import '../../services/google_account_history.dart';
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
 import '../widgets/cached_profile_avatar.dart';
@@ -35,6 +36,7 @@ class ProfileScreen extends StatelessWidget {
     final auth = FirebaseAuth.instance;
     final google = auth.currentUser?.providerData.any((p) => p.providerId == 'google.com') ?? false;
     if (google) {
+      await GoogleAccountHistory.instance.rememberUser(auth.currentUser);
       try { await GoogleSignIn().signOut(); } catch (_) {
         // A provider logout failure must not block Firebase session cleanup.
       }
