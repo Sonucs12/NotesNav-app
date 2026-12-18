@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
@@ -103,7 +104,7 @@ class _EducationSelectBodyState extends State<_EducationSelectBody> {
               icon: _saving
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoadingIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check),
               label: Text(_saving ? 'Saving...' : 'Save Course'),
