@@ -377,6 +377,8 @@ def import_open_textbooks(existing, deadline):
             if not url or time.monotonic() >= deadline:
                 break
             try:
+                if not fetcher.permitted(url):
+                    break
                 body, _ = fetcher.request(url, 12 * 1024 * 1024)
                 data = json.loads(body)
                 for record in data.get("data", []):
@@ -401,12 +403,8 @@ def main():
     groups = collections.defaultdict(list)
     for source in json.loads(SOURCES.read_text(encoding="utf-8")):
         groups[u.urlsplit(source["url"]).hostname].append(source)
-    # Give the structured catalogue its own bounded budget, so it cannot
-    # starve BEU/PYQ and NotesNav crawls. No per-user API requests.
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as catalog_pool:
-        catalogue = catalog_pool.submit(import_open_textbooks, {}, time.monotonic() + 150)
-        catalog_rows = catalogue.result()
-    existing.update(catalog_rows)
+    # Separate bounded catalogue refresh. No per-user API requests.
+    import_open_textbooks(existing, time.monotonic() + 150)
     deadline = time.monotonic() + 420
 
     def crawl_host(sources):

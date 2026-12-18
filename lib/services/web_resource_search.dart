@@ -62,7 +62,13 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
 String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\bn\s*\.?\s*p\s*\.?\s*bali\b|\bnpbali\b'), 'npbali')
   .replaceAll(RegExp(r'\bmanish\s+goyal\b'), 'manishgoyal')
-  .replaceAll(RegExp(r'\br\s*\.?\s*s\s*\.?\s*khurmi\b'), 'rskhurmi')
+  .replaceAll(RegExp(r'\br\s*\.?\s*s\s*\.?\s*(?:khurmi|kurmi|krumi)\b'), 'rskhurmi')
+  .replaceAll(RegExp(r'\bb\s*\.?\s*s\s*\.?\s*grewal\b'), 'bsgrewal')
+  .replaceAll(RegExp(r'\bv\s*\.?\s*k\s*\.?\s*mehta\b'), 'vkmehta')
+  .replaceAll(RegExp(r'\bb\s*\.?\s*l\s*\.?\s*theraja\b'), 'bltheraja')
+  .replaceAll(RegExp(r'\br\s*\.?\s*k\s*\.?\s*bansal\b'), 'rkbansal')
+  .replaceAll(RegExp(r'\bj\s*\.?\s*k\s*\.?\s*gupta\b'), 'jkgupta')
+  .replaceAll(RegExp(r'\ba\s*\.?\s*k\s*\.?\s*theraja\b'), 'aktheraja')
   .replaceAll(RegExp(r'\bmath(?:s)?\b'), 'mathematics')
   .replaceAll(RegExp(r'\b(?:mech|me)\b'), 'mechanical')
   .replaceAll(RegExp(r'\bc\+\+|\bcplusplus\b'), 'cpp')
@@ -110,7 +116,7 @@ Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
 const _domains = {'gate','beu','sbte','aku'};
 const _categories = {'syllabus','pyq','notes','book','notification'};
 const _branches = {'cse','ece','eee','civil','mechanical','electrical'};
-const _bookAuthors = {'npbali','manishgoyal','rskhurmi'};
+const _bookAuthors = {'npbali','manishgoyal','rskhurmi','bsgrewal','vkmehta','bltheraja','rkbansal','jkgupta','aktheraja'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
 
@@ -156,7 +162,7 @@ class WebResourceIndex {
   final _corrections = <String, String>{};
 
   String _correct(String term) {
-    if (_frequency.containsKey(term) || _domains.contains(term) || _categories.contains(term) ||
+    if (_frequency.containsKey(term) || _bookAuthors.contains(term) || _domains.contains(term) || _categories.contains(term) ||
         _branches.contains(term) || term == 'official' || term == 'pdf' ||
         term.length < 5 || term.length > 32 ||
         RegExp(r'\d').hasMatch(term)) return term;

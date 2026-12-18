@@ -6133,7 +6133,7 @@
       "tags": "civil engineering drawing cad bim architecture book"
     },
     {
-      "title": "Basics of Fluid Mechanics — Genick Bar-Meir",
+      "title": "Civil Engineering — Open Textbook Library",
       "url": "https://open.umn.edu/opentextbooks/subjects/civil",
       "sourceUrl": "https://open.umn.edu/opentextbooks/subjects/civil",
       "publisher": "Open Textbook Library",
@@ -6251,6 +6251,116 @@
       "type": "syllabus",
       "format": "page",
       "tags": "beu btech ece"
+    },
+    {
+      "title": "Theory of Machines — R. S. Khurmi & J. K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/theory-machines/9788121925242/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/theory-machines/9788121925242/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rskhurmi jkgupta mechanical theory machines tom kinematics dynamics 9788121925242 book"
+    },
+    {
+      "title": "A Textbook of Machine Design — R. S. Khurmi & J. K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-machine-design/9789355010834/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-machine-design/9789355010834/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rskhurmi jkgupta mechanical machine design 9789355010834 book"
+    },
+    {
+      "title": "A Textbook of Engineering Mechanics — R. S. Khurmi & N. Khurmi",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-engineering-mechanics/9789352833962/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-engineering-mechanics/9789352833962/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rskhurmi mechanical civil engineering mechanics statics dynamics 9789352833962 book"
+    },
+    {
+      "title": "Mechanical Engineering: Conventional and Objective Type — R. S. Khurmi & J. K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/mechanical-engineering/9789355014450/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/mechanical-engineering/9789355014450/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rskhurmi jkgupta mechanical engineering 9789355014450 book"
+    },
+    {
+      "title": "Higher Engineering Mathematics — B. S. Grewal",
+      "url": "https://khannapublishers.in/index.php?path=60_70&product_id=243&route=product%2Fproduct",
+      "sourceUrl": "https://khannapublishers.in/index.php?path=60_70&product_id=243&route=product%2Fproduct",
+      "publisher": "Khanna Publishers",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "bsgrewal engineering mathematics calculus linear algebra differential equations fourier laplace book"
+    },
+    {
+      "title": "Principles of Electronics — V. K. Mehta & Rohit Mehta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electronicslpspe/9789352838363/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electronicslpspe/9789352838363/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "vkmehta ece eee electrical electronics edc transistors semiconductor 9789352838363 book"
+    },
+    {
+      "title": "Principles of Electrical Engineering and Electronics — V. K. Mehta & Rohit Mehta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electrical-engineering-electronics-lpspe/9789352837199/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electrical-engineering-electronics-lpspe/9789352837199/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "vkmehta eee ece electrical basic circuits 9789352837199 book"
+    },
+    {
+      "title": "A Textbook of Electrical Technology Volume I — B. L. Theraja & A. K. Theraja",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-i-basic-electrical-engineering/9789355018267/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-i-basic-electrical-engineering/9789355018267/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "bltheraja aktheraja eee electrical basic electrical engineering circuits 9789355018267 book"
+    },
+    {
+      "title": "A Textbook of Electrical Technology Volume II — B. L. Theraja & A. K. Theraja",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-ii-ac-dc-machines/9789355018250/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-ii-ac-dc-machines/9789355018250/",
+      "publisher": "S Chand Publishing",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "bltheraja aktheraja electrical eee electrical machines ac dc motors transformers 9789355018250 book"
+    },
+    {
+      "title": "A Textbook of Strength of Materials — R. K. Bansal",
+      "url": "https://books.google.com/books?id=2IHEqp8dNWwC",
+      "sourceUrl": "https://books.google.com/books?id=2IHEqp8dNWwC",
+      "publisher": "Laxmi Publications · Google Books",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rkbansal civil mechanical strength materials som stress strain book"
+    },
+    {
+      "title": "A Textbook of Fluid Mechanics — R. K. Bansal",
+      "url": "https://books.google.com/books/about/A_Textbook_of_Fluid_Mechanics.html?id=pP7UtAEACAAJ",
+      "sourceUrl": "https://books.google.com/books/about/A_Textbook_of_Fluid_Mechanics.html?id=pP7UtAEACAAJ",
+      "publisher": "Laxmi Publications · Google Books",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "rkbansal civil mechanical fluid mechanics hydraulics book"
     }
   ]
 }
