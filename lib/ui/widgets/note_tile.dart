@@ -19,6 +19,7 @@ class NoteTile extends StatelessWidget {
     required this.onTap,
     this.onSaveOffline,
     this.onLongPress,
+    this.subtitle,
   });
 
   final PdfNote note;
@@ -27,6 +28,7 @@ class NoteTile extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onSaveOffline;
   final VoidCallback? onLongPress;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +39,7 @@ class NoteTile extends StatelessWidget {
           ? const NoteTypeIcon.pyq()
           : const NoteTypeIcon.notes(),
       title: note.title,
+      subtitle: subtitle,
       trailing: locked
           ? Icon(Icons.lock_outline, color: Colors.amber.shade700,
               size: 22, semanticLabel: 'Locked note')

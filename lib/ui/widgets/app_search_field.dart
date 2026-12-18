@@ -12,6 +12,7 @@ class AppSearchField extends StatefulWidget {
     this.initialText = '',
     this.syncInitialText = false,
     this.autofocus = false,
+    this.onSubmitted,
   });
 
   final String hintText;
@@ -20,6 +21,7 @@ class AppSearchField extends StatefulWidget {
   final String initialText;
   final bool syncInitialText;
   final bool autofocus;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
@@ -79,6 +81,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
           textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,
           onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
           decoration: InputDecoration(
             isDense: true,

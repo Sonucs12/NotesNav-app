@@ -34,6 +34,8 @@ import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
 import 'purchases_screen.dart';
 import 'quick_search_screen.dart';
+import 'global_search_screen.dart';
+import '../../services/global_pdf_search.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -63,6 +65,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
+  final _globalSearch = GlobalPdfSearch();
+  final _searchAccessRevision = ValueNotifier<int>(0);
   late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
 
@@ -122,6 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _authSub?.cancel();
     _updates.dispose();
     _recentFiles.dispose();
+    _searchAccessRevision.dispose();
+    _globalSearch.clear();
     super.dispose();
   }
 
@@ -133,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _offlineItems = items;
       _offlineIds = items.map((e) => e.id).toSet();
     });
+    _searchAccessRevision.value++;
   }
 
   Future<void> _syncAccount(User? user) {
@@ -166,7 +173,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadingPurchases = false;
       _loadingPosts = false;
     });
+    _searchAccessRevision.value++;
     if (changed) {
+      _globalSearch.clear();
       _recentFiles.value = const [];
       unawaited(_loadRecentFiles());
       unawaited(_loadOffline());
@@ -244,6 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _purchasedNotes = notes;
           _purchasedIds = notes.map((n) => n.id).toSet();
         });
+        _searchAccessRevision.value++;
         await _loadOffline();
       }
     } catch (e) {
@@ -527,6 +537,44 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // The existing course-filter Quick Search tab remains unchanged.
+  void _openGlobalSearch() {
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    PdfNote accessibleNote(PdfNote result) {
+      // Search never contains premium file links. Use only the current
+      // account's already-authorized purchase metadata for those documents.
+      final purchased = _purchasedNotes.where((n) => n.id == result.id ||
+        (result.originalPdfId != null && n.id == result.originalPdfId)).firstOrNull;
+      if (purchased == null) return result;
+      return PdfNote.fromJson({...purchased.toJson(),
+        'subjectName': result.subjectName ?? purchased.subjectName,
+        'semesterName': result.semesterName ?? purchased.semesterName,
+        'branchName': result.branchName ?? purchased.branchName,
+      });
+    }
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+      ValueListenableBuilder<bool>(valueListenable: service.active,
+        builder: (context, isActive, _) {
+          if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Search notes')),
+            body: const Center(child: Text('Account changed. Open search again.')));
+          return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
+            builder: (context, _, child) => GlobalSearchScreen(
+              search: _globalSearch.search,
+              purchasedIds: _purchasedIds,
+              offlineIds: _offlineIds,
+              onOpenNote: (note) {
+                if (active()) _openNote(accessibleNote(note));
+              },
+              onToggleOffline: (note) {
+                if (active()) unawaited(_toggleOffline(accessibleNote(note)));
+              },
+            ),
+          );
+        },
+      )));
+  }
+
   void _openSearchTab() => _selectTab(1);
   void _openNotesTab() => _selectTab(2);
   void _openQuizTab() => _selectTab(3);
@@ -664,9 +712,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () => _selectTab(1),
+            onPressed: _openGlobalSearch,
             icon: const Icon(Icons.search),
-            tooltip: 'Quick Search',
+            tooltip: 'Search notes',
           ),
           IconButton(
             onPressed: _openOfflineLibrary,
