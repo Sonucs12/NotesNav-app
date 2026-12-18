@@ -34,16 +34,14 @@ Future<void> showQuizDetailSheet({
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 14,
               children: [
-                const SheetHeading(
-                  title: 'Quiz Overview',
+                SheetHeading(
+                  title: quiz.title,
                   icon: Icons.quiz_outlined,
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 6,
                   children: [
-                    Text(quiz.title, style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700)),
                     QuizTagsRow(subject: quiz.subject, semester: quiz.semester,
                       branch: quiz.branch),
                     Row(spacing: 6, children: [
@@ -91,10 +89,9 @@ Future<void> showQuizDetailSheet({
                         color: isDark ? const Color(0xFFFB7185) : const Color(0xFFBE123C))),
                       Expanded(child: _ScoreCell(value: '0', label: 'Skipped', color: colors.onSurface)),
                     ]),
-                    Divider(height: 1, color: colors.outlineVariant),
-                    Row(spacing: 6, children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.center, spacing: 6, children: [
                       Icon(Icons.timer_outlined, size: 15, color: colors.onSurfaceVariant),
-                      Expanded(child: Text('Auto-submits when time ends',
+                      Flexible(child: Text('Auto-submits when time ends', textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
                     ]),
                   ]),
@@ -277,10 +274,10 @@ class _ModeCard extends StatelessWidget {
             Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700)),
             Text(isFun ? 'Learn while playing' : 'Real exam experience',
-              textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+              textAlign: TextAlign.center, style: theme.textTheme.bodySmall?.copyWith(height: 1.15)),
             Text(isFun ? 'Instant answer feedback' : 'Results after submission',
               textAlign: TextAlign.center, style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant)),
+                color: colors.onSurfaceVariant, height: 1.15)),
           ]),
         ),
       ),
