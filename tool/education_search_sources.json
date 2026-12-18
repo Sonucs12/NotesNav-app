@@ -253,5 +253,376 @@
       "/study/bcece-le/btech"
     ],
     "study": true
+  },
+  {
+    "url": "https://goalkicker.com/CBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "c programming programming",
+    "paths": [
+      "/CBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/CPlusPlusBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "cpp cplusplus programming",
+    "paths": [
+      "/CPlusPlusBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/JavaBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "java object oriented oop programming",
+    "paths": [
+      "/JavaBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/PythonBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "python programming programming",
+    "paths": [
+      "/PythonBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/JavaScriptBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "javascript js programming",
+    "paths": [
+      "/JavaScriptBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/TypeScriptBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "typescript ts programming",
+    "paths": [
+      "/TypeScriptBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/ReactJSBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "react javascript frontend programming",
+    "paths": [
+      "/ReactJSBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/NodeJSBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "nodejs node js backend programming",
+    "paths": [
+      "/NodeJSBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/CSharpBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "csharp dotnet programming",
+    "paths": [
+      "/CSharpBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/KotlinBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "kotlin android programming",
+    "paths": [
+      "/KotlinBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/HTML5Book/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "html web programming",
+    "paths": [
+      "/HTML5Book/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/CSSBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "css web programming",
+    "paths": [
+      "/CSSBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/SQLBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "sql dbms database programming",
+    "paths": [
+      "/SQLBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/MySQLBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "mysql database programming",
+    "paths": [
+      "/MySQLBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/PostgreSQLBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "postgresql database programming",
+    "paths": [
+      "/PostgreSQLBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/GitBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "git version control programming",
+    "paths": [
+      "/GitBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/LinuxBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "linux operating systems programming",
+    "paths": [
+      "/LinuxBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/AndroidBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "android mobile programming",
+    "paths": [
+      "/AndroidBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/AlgorithmsBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "algorithms dsa data structures programming",
+    "paths": [
+      "/AlgorithmsBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/PHPBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "php web programming",
+    "paths": [
+      "/PHPBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/SwiftBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "swift ios programming",
+    "paths": [
+      "/SwiftBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/ReactNativeBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "react native mobile programming",
+    "paths": [
+      "/ReactNativeBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/MongoDBBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "mongodb nosql database programming",
+    "paths": [
+      "/MongoDBBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/BashBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "bash shell linux programming",
+    "paths": [
+      "/BashBook/"
+    ]
+  },
+  {
+    "url": "https://goalkicker.com/RBook/",
+    "publisher": "GoalKicker",
+    "official": false,
+    "type": "book",
+    "tags": "r statistics data science programming",
+    "paths": [
+      "/RBook/"
+    ]
+  },
+  {
+    "url": "https://dart.dev/docs",
+    "publisher": "Dart",
+    "official": false,
+    "type": "book",
+    "tags": "dart programming language flutter",
+    "paths": [
+      "/docs"
+    ]
+  },
+  {
+    "url": "https://nextjs.org/docs",
+    "publisher": "Vercel",
+    "official": false,
+    "type": "book",
+    "tags": "nextjs next js react web development",
+    "paths": [
+      "/docs"
+    ]
+  },
+  {
+    "url": "https://openstax.org/details/books/chemistry-2e",
+    "publisher": "OpenStax",
+    "official": false,
+    "type": "book",
+    "tags": "engineering chemistry",
+    "paths": [
+      "/details/books/chemistry-2e"
+    ]
+  },
+  {
+    "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+    "publisher": "University of Wisconsin–Madison",
+    "official": false,
+    "type": "book",
+    "tags": "operating systems os memory process scheduling",
+    "paths": [
+      "/~remzi/OSTEP/"
+    ]
+  },
+  {
+    "url": "https://opentextbc.ca/autocad3d/",
+    "publisher": "BCcampus",
+    "official": false,
+    "type": "book",
+    "tags": "engineering drawing engineering graphics cad",
+    "paths": [
+      "/autocad3d/"
+    ]
+  },
+  {
+    "url": "https://www.allaboutcircuits.com/textbook/digital/",
+    "publisher": "All About Circuits",
+    "official": false,
+    "type": "book",
+    "tags": "digital electronics digital logic",
+    "paths": [
+      "/textbook/digital/"
+    ]
+  },
+  {
+    "url": "https://greenteapress.com/wp/think-java-2e/",
+    "publisher": "Green Tea Press",
+    "official": false,
+    "type": "book",
+    "tags": "java programming oop",
+    "paths": [
+      "/wp/think-java-2e/"
+    ]
+  },
+  {
+    "url": "https://greenteapress.com/wp/think-python-2e/",
+    "publisher": "Green Tea Press",
+    "official": false,
+    "type": "book",
+    "tags": "python programming",
+    "paths": [
+      "/wp/think-python-2e/"
+    ]
+  },
+  {
+    "url": "https://greenteapress.com/wp/think-data-structures/",
+    "publisher": "Green Tea Press",
+    "official": false,
+    "type": "book",
+    "tags": "data structures algorithms dsa",
+    "paths": [
+      "/wp/think-data-structures/"
+    ]
+  },
+  {
+    "url": "https://open.umn.edu/opentextbooks",
+    "publisher": "Open Education Network",
+    "official": false,
+    "type": "book",
+    "tags": "open engineering mathematics physics chemistry mechanical civil electronics computer science books",
+    "paths": [
+      "/opentextbooks"
+    ]
+  },
+  {
+    "url": "https://oer.galileo.usg.edu/engineering-textbooks/",
+    "publisher": "University System of Georgia",
+    "official": false,
+    "type": "book",
+    "tags": "engineering drawing graphics mechanical civil",
+    "paths": [
+      "/engineering-textbooks/"
+    ]
+  },
+  {
+    "url": "https://openstax.org/student-hub",
+    "publisher": "OpenStax",
+    "official": false,
+    "type": "book",
+    "tags": "engineering mathematics physics chemistry calculus python data science",
+    "paths": [
+      "/student-hub",
+      "/details/books/"
+    ]
   }
 ]

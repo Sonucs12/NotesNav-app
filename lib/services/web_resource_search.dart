@@ -13,7 +13,7 @@ import '../models/note_models.dart';
 
 part 'web_resource_live.dart';
 
-enum WebFilter { all, pdf, pyq, syllabus, notes, official }
+enum WebFilter { all, pdf, pyq, syllabus, notes, book, official }
 
 class WebResource {
   const WebResource({required this.title, required this.url, required this.sourceUrl,
@@ -42,7 +42,7 @@ class WebResource {
     if (title.isEmpty || title.length > 400 || publisher.isEmpty ||
         !validUrl(url) || !validUrl(source) ||
         !['pdf', 'page'].contains(format) ||
-        !['syllabus', 'pyq', 'notes', 'notification', 'other'].contains(type)) return null;
+        !['syllabus', 'pyq', 'notes', 'book', 'notification', 'other'].contains(type)) return null;
     return WebResource(title: title, url: url, sourceUrl: source,
       publisher: publisher, official: raw['official'] == true, type: type,
       format: format, tags: field('tags'), checkedAt: field('checkedAt').isEmpty ? null : field('checkedAt'));
@@ -60,6 +60,14 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
   'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
 String normalizeWebQuery(String value) => value.toLowerCase()
+  .replaceAll(RegExp(r'\bc\+\+|\bcplusplus\b'), 'cpp')
+  .replaceAll(RegExp(r'\bc#'), 'csharp')
+  .replaceAll(RegExp(r'\bnext[. ]?js\b'), 'nextjs')
+  .replaceAll(RegExp(r'\bnode[. ]?js\b'), 'nodejs')
+  .replaceAll(RegExp(r'\btextbooks?\b|\bbooks\b'), 'book')
+  .replaceAll(RegExp(r'\boperating systems?\b'), 'os')
+  .replaceAll(RegExp(r'\binternet of things\b'), 'iot')
+  .replaceAll(RegExp(r'\bdatabase management systems?\b'), 'dbms')
   .replaceAll(RegExp(r'[_-]+'), ' ')
   .replaceAll(RegExp(r'\b(pd|pdfs)\b'), 'pdf')
   .replaceAll(RegExp(r'\b(appitude|aptitute|aptiude|aptitud|apptitude)\b'), 'aptitude')
@@ -93,7 +101,7 @@ Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
     .where((word) => word.isNotEmpty && !_stopWords.contains(word)).toSet();
 
 const _domains = {'gate','beu','sbte','aku'};
-const _categories = {'syllabus','pyq','notes','notification'};
+const _categories = {'syllabus','pyq','notes','book','notification'};
 const _branches = {'cse','ece','eee','civil','mechanical','electrical'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
@@ -232,7 +240,7 @@ class WebResourceIndex {
     for (final row in _index) {
       final resource = row.resource;
       if ((pdf && !resource.isPdf) || (official && !resource.official)) continue;
-      if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes].contains(filter) &&
+      if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
           resource.type != filter.name) continue;
       if (terms.any((term) => (_domains.contains(term) || _categories.contains(term) ||
           _year(term) || _semester(term)) && !row.words.contains(term))) continue;
@@ -243,6 +251,10 @@ class WebResourceIndex {
       if (!sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
+      final subjectTerms = terms.difference({..._categories, ..._domains, ..._branches})
+          .where((term) => !_year(term) && !_semester(term)).toList();
+      if (resource.type == 'book' && subjectTerms.isNotEmpty &&
+          !subjectTerms.any(row.words.contains)) continue;
       if (terms.isNotEmpty && (matched.isEmpty || matched.length * 2 < terms.length)) continue;
       var score = matched.fold<double>(0, (sum, term) => sum +
           _weight(term) * (row.title.contains(term) ? 3 : 1.5));

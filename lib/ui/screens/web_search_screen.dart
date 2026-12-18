@@ -49,6 +49,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     AppTabItem(value: WebFilter.pyq, label: 'PYQs'),
     AppTabItem(value: WebFilter.syllabus, label: 'Syllabus'),
     AppTabItem(value: WebFilter.notes, label: 'Notes'),
+    AppTabItem(value: WebFilter.book, label: 'Books'),
     AppTabItem(value: WebFilter.official, label: 'Official'),
   ];
 

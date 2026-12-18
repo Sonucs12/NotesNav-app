@@ -160,7 +160,7 @@ class _LiveWebLookup {
       if (terms.any((term) => _domains.contains(term) && !words.contains(term))) continue;
       if (terms.any((term) => _categories.contains(term) && term != source.type &&
           !(source.study && term == 'pyq'))) continue;
-      if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes].contains(filter) &&
+      if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
           source.type != filter.name && !(source.study && filter == WebFilter.pyq)) continue;
       if (source.study && terms.any((term) => _branches.contains(term) && !words.contains(term)) &&
           !(words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2')))) continue;
