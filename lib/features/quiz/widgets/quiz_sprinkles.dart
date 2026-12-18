@@ -174,38 +174,28 @@ class _QuizSprinklesOverlayState extends State<QuizSprinklesOverlay>
       builder: (_, constraints) {
         _lastSize = constraints.biggest;
         if (_particles.isEmpty) return const SizedBox.shrink();
-        return IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (_, __) => CustomPaint(
-              size: constraints.biggest,
-              painter: _SprinklesPainter(
-                particles: _particles,
-                elapsed: _lastElapsed,
-                opacity: (1.0 - (_controller.value - 0.65).clamp(0.0, 0.35) / 0.35)
-                    .clamp(0.0, 1.0),
-              ),
-            ),
-          ),
-        );
+        return IgnorePointer(child: RepaintBoundary(child: CustomPaint(
+          size: constraints.biggest,
+          painter: _SprinklesPainter(particles: _particles, animation: _controller,
+            duration: widget.duration),
+        )));
       },
     );
   }
 }
 
 class _SprinklesPainter extends CustomPainter {
-  const _SprinklesPainter({
-    required this.particles,
-    required this.opacity,
-    required this.elapsed,
-  });
+  _SprinklesPainter({required this.particles, required this.animation, required this.duration})
+      : super(repaint: animation);
 
   final List<_Particle> particles;
-  final double opacity;
-  final double elapsed;
+  final Animation<double> animation;
+  final Duration duration;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final elapsed = animation.value * duration.inMilliseconds;
+    final opacity = (1.0 - (animation.value - 0.65).clamp(0.0, 0.35) / 0.35).clamp(0.0, 1.0);
     final paint = Paint()..style = PaintingStyle.fill;
     for (final p in particles) {
       if (elapsed < p.delay || p.y > size.height + 80) continue;
@@ -227,5 +217,6 @@ class _SprinklesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SprinklesPainter old) => true;
+  bool shouldRepaint(_SprinklesPainter old) => !identical(old.particles, particles) ||
+      old.animation != animation || old.duration != duration;
 }
