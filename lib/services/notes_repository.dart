@@ -17,6 +17,8 @@ class NotesRepository {
 
   static const _hierarchyTtl = Duration(hours: 24);
   static const _listTtl = Duration(minutes: 5);
+  static const _subjectTtl = Duration(minutes: 30);
+  static const _subjectMaxStale = Duration(days: 7);
   static const _quizListTtl = Duration(minutes: 15);
   static const _profileTtl = Duration(days: 30);
 
@@ -141,50 +143,79 @@ class NotesRepository {
         .map((id) => '$prefix$id');
     final result = await _cache.fetchMany<List<PdfNote>>(
       keys: keys,
-      ttl: _listTtl,
+      ttl: _subjectTtl,
       forceRefresh: refresh,
       // Metadata can still be browsed offline. PDF access remains gated.
       staleIfError: const Duration(days: 7),
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
           .map(PdfNote.fromJson).toList(),
-      fetcher: (missing) async {
-        final ids = missing.map((key) => key.substring(prefix.length)).toList();
-        final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
-        for (var i = 0; i < ids.length; i += 10) {
-          final batch = ids.sublist(i, (i + 10).clamp(0, ids.length));
-          final results = batch.length == 1
-              ? [await _db.collection('pdfNotes').where(Filter.or(
-                  Filter('subjectId', isEqualTo: batch.single),
-                  Filter('subjectIds', arrayContains: batch.single),
-                )).get()]
-              : await Future.wait([
-                  _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
-                  _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
-                ]);
-          for (final snap in results) {
-            for (final doc in snap.docs) {
-              final data = doc.data();
-              final rawIds = data['subjectIds'];
-              final matches = <String>{
-                if (data['subjectId'] is String) data['subjectId'] as String,
-                if (rawIds is List) ...rawIds.whereType<String>(),
-              };
-              for (final id in batch.where(matches.contains)) {
-                bySubject[id]![doc.id] = PdfNote.fromMap(doc.id, {...data, 'subjectId': id});
-              }
-            }
-          }
-        }
-        return {
-          for (final entry in bySubject.entries)
-            '$prefix${entry.key}': entry.value.values.toList()
-              ..sort((a, b) => a.title.compareTo(b.title)),
-        };
-      },
+      fetcher: _fetchSubjectBatch,
     );
     return {for (final entry in result.entries)
       entry.key.substring(prefix.length): entry.value};
+  }
+
+  Future<Map<String, List<PdfNote>>> _fetchSubjectBatch(List<String> missing) async {
+    const prefix = 'notes:v2:';
+    final ids = missing.map((key) => key.substring(prefix.length)).toList();
+    final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
+    for (var i = 0; i < ids.length; i += 10) {
+      final batch = ids.sublist(i, (i + 10).clamp(0, ids.length));
+      final results = batch.length == 1
+          ? [await _db.collection('pdfNotes').where(Filter.or(
+              Filter('subjectId', isEqualTo: batch.single),
+              Filter('subjectIds', arrayContains: batch.single),
+            )).get()]
+          : await Future.wait([
+              _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
+              _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
+            ]);
+      for (final snap in results) {
+        for (final doc in snap.docs) {
+          final data = doc.data();
+          final rawIds = data['subjectIds'];
+          final matches = <String>{
+            if (data['subjectId'] is String) data['subjectId'] as String,
+            if (rawIds is List) ...rawIds.whereType<String>(),
+          };
+          for (final id in batch.where(matches.contains)) {
+            bySubject[id]![doc.id] = PdfNote.fromMap(doc.id, {...data, 'subjectId': id});
+          }
+        }
+      }
+    }
+    return {
+      for (final entry in bySubject.entries)
+        '$prefix${entry.key}': entry.value.values.toList()
+          ..sort((a, b) => a.title.compareTo(b.title)),
+    };
+  }
+
+  Stream<Map<String, List<PdfNote>>> _watchSubjectNotes(List<String> subjectIds,
+      {bool Function()? isActive}) {
+    const prefix = 'notes:v2:';
+    return _cache.watchMany<List<PdfNote>>(
+      keys: subjectIds.where((id) => id.isNotEmpty).map((id) => '$prefix$id'),
+      ttl: _subjectTtl, maxStale: _subjectMaxStale,
+      fetcher: _fetchSubjectBatch,
+      encode: (notes) => notes.map((n) => n.toJson()).toList(),
+      decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
+        .map(PdfNote.fromJson).toList(),
+      isActive: isActive,
+    ).map((result) => {for (final entry in result.entries)
+      entry.key.substring(prefix.length): entry.value});
+  }
+
+  Stream<List<PdfNote>> watchNotesBySubject(String subjectId, {bool Function()? isActive}) =>
+    _watchSubjectNotes([subjectId], isActive: isActive)
+      .map((lists) => lists[subjectId] ?? const <PdfNote>[]);
+
+  Stream<List<PdfNote>> watchCourseNotesAndPyqs(String semId, List<String> subjectIds,
+      {bool Function()? isActive}) {
+    final ids = subjectIds.toSet().toList()..sort();
+    return _watchSubjectNotes(ids, isActive: isActive)
+      .map((bySubject) => _combineSubjectNotes(ids, bySubject));
   }
 
   /// Reuse cached subjects and batch only missing/expired ones, at most ten
@@ -195,6 +226,10 @@ class NotesRepository {
   ) async {
     final ids = subjectIds.toSet().toList()..sort();
     final bySubject = await _subjectNotes(ids, refresh: refresh);
+    return _combineSubjectNotes(ids, bySubject);
+  }
+
+  List<PdfNote> _combineSubjectNotes(List<String> ids, Map<String, List<PdfNote>> bySubject) {
     final byId = <String, PdfNote>{};
     for (final id in ids) {
       for (final note in bySubject[id] ?? const <PdfNote>[]) {
@@ -376,19 +411,33 @@ class NotesRepository {
         key: 'user-posts:$userId',
         ttl: _listTtl,
         refresh: refresh,
-        fetcher: () async {
-          final snap = await _db
-              .collection('notes-post-summaries')
-              .where('userId', isEqualTo: userId)
-              .get();
-          return snap.docs
-              .map((d) => UserPostSummary.fromMap(d.id, d.data()))
-              .toList()
-            ..sort((a, b) => a.title.compareTo(b.title));
-        },
+        fetcher: () => _fetchUserPosts(userId),
         toJson: (p) => p.toJson(),
         fromJson: UserPostSummary.fromJson,
       );
+
+  Future<List<UserPostSummary>> _fetchUserPosts(String userId) async {
+    final snap = await _db
+        .collection('notes-post-summaries')
+        .where('userId', isEqualTo: userId)
+        .get();
+    return snap.docs
+        .map((d) => UserPostSummary.fromMap(d.id, d.data()))
+        .toList()
+      ..sort((a, b) => a.title.compareTo(b.title));
+  }
+
+  Stream<List<UserPostSummary>> watchUserPosts(String userId, {bool Function()? isActive}) =>
+    _cache.watch<List<UserPostSummary>>(
+      key: 'user-posts:$userId', ttl: _listTtl, maxStale: const Duration(days: 7),
+      fetcher: () => _fetchUserPosts(userId),
+      encode: (posts) => posts.map((p) => p.toJson()).toList(),
+      decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
+        .map(UserPostSummary.fromJson).toList(),
+      isActive: isActive,
+    );
+
+  Future<void> clearUserPosts(String userId) => _cache.invalidate('user-posts:$userId');
 
   Future<void> deleteUserPost(String userId, String postId) async {
     final batch = _db.batch();
@@ -396,7 +445,9 @@ class NotesRepository {
     batch.delete(_db.collection('notes-post').doc(postId));
     await batch.commit();
 
-    final current = await getUserPosts(userId);
+    // Discard any in-flight pre-delete refresh before obtaining the new list.
+    await clearUserPosts(userId);
+    final current = await getUserPosts(userId, refresh: true);
     final updated = current.where((p) => p.id != postId).toList();
     await _cache.mutate<List<UserPostSummary>>(
       key: 'user-posts:$userId',
