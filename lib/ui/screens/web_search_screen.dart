@@ -34,6 +34,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: true, failed: false));
   final _liveState = ValueNotifier<({bool busy, bool done})>((busy: false, done: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
+  final _showWebPages = ValueNotifier(false);
   WebResourceIndex? _index, _merged;
   WebFilter get _filter => _selectedFilter.value;
   Timer? _debounce, _liveDebounce, _mergeDebounce;
@@ -92,6 +93,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (subscription != null) unawaited(subscription.cancel());
     _liveRows.clear();
     _merged = null;
+    _showWebPages.value = false;
     _liveState.value = (busy: false, done: false);
   }
 
@@ -234,6 +236,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _loadState.dispose();
     _liveState.dispose();
     _selectedFilter.dispose();
+    _showWebPages.dispose();
     super.dispose();
   }
 
@@ -312,9 +315,16 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     valueListenable: _results,
     builder: (context, snapshot, _) {
       if (snapshot.query.isEmpty) return _intro();
-      final rows = snapshot.rows;
-      if (rows.isEmpty) return Center(child: Padding(padding: UiSpacing.page,
+      final allRows = snapshot.rows;
+      if (allRows.isEmpty) return Center(child: Padding(padding: UiSpacing.page,
         child: _status(empty: true)));
+      return ValueListenableBuilder<bool>(
+        valueListenable: _showWebPages,
+        builder: (context, expanded, _) {
+      final pdfs = allRows.where((row) => row.isPdf).toList();
+      final pages = allRows.length - pdfs.length;
+      final hasAlternatives = pdfs.isNotEmpty && pages > 0;
+      final rows = hasAlternatives && !expanded ? pdfs : allRows;
       final positions = <String, int>{for (var i = 0; i < rows.length; i++) rows[i].url: i+1};
       return Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: Card(
@@ -324,21 +334,30 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             key: const PageStorageKey('web-resource-results'),
             padding: const EdgeInsets.symmetric(vertical: 4),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            itemCount: rows.length + 2,
+            itemCount: rows.length + 2 + (hasAlternatives ? 1 : 0),
             findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
             itemBuilder: (context, i) {
               if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(rows.length.toString() + ' matching resources',
+                  Text(allRows.length.toString() + ' matching resources',
                     style: Theme.of(context).textTheme.bodySmall),
                   _status(empty: false),
                 ]));
-              if (i == rows.length + 1) return const Padding(padding: EdgeInsets.all(12),
+              if (hasAlternatives && i == rows.length + 1) return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: TextButton.icon(
+                  onPressed: () => _showWebPages.value = !expanded,
+                  icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                  label: Text(expanded ? 'Hide web pages' : 'Show $pages web pages'),
+                ));
+              if (i == rows.length + 1 + (hasAlternatives ? 1 : 0)) return const Padding(padding: EdgeInsets.all(12),
                 child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.'));
               return _row(rows[i-1]);
             },
           ),
         ),
+      );
+        },
       );
     });
 

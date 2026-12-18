@@ -44,7 +44,7 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
   final document = html.parse(input.body);
   final found = <String, WebResource>{};
   final pageTitle = document.querySelector('title')?.text.trim() ?? '';
-  for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data]').take(1500)) {
+  for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data]').take(6000)) {
     final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'];
     if (href == null) continue;
     final Uri uri;
@@ -61,8 +61,12 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     final title = (pdf && generic && input.hint.isNotEmpty
         ? input.hint : pdf && generic && pageTitle.isNotEmpty && input.page != source.uri
         ? '$pageTitle $filename' : '$label $filename').trim();
-    var tags = '${input.tags} ${source.tags}';
     final ownTerms = _tokens('$title ${uri.path}');
+    final inherited = _tokens('${input.hint} ${input.tags}');
+    // Inherit the semester of a subject listing, but never overwrite an explicit one.
+    final ownSemesters = ownTerms.where(_semester).toSet();
+    final semesters = ownSemesters.isNotEmpty ? ownSemesters : inherited.where(_semester).toSet();
+    var tags = [source.tags, ...semesters, ...ownTerms.where(_year)].join(' ');
     if (source.uri.host == 'www.akubihar.com' && (ownTerms.contains('cse') ||
         RegExp(r'\b(?:105|051)\d{3}\b').hasMatch(title))) {
       tags += ' cse';
@@ -73,7 +77,7 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
       url: url, sourceUrl: input.page.toString(), publisher: source.publisher,
       official: source.official, type: source.type, format: pdf ? 'pdf' : 'page',
       tags: tags);
-    if (found.length >= 300) break;
+    if (found.length >= 1500) break;
   }
   return found.values.toList();
 }
@@ -182,7 +186,7 @@ class _LiveWebLookup {
       _blockedUntil[uri.host] = DateTime.now().add(Duration(seconds: math.max(300, seconds)));
     }
     if (response.statusCode != 200) return (status: response.statusCode, text: '', type: '');
-    const cap = 512 * 1024;
+    const cap = 2 * 1024 * 1024;
     if ((response.contentLength ?? 0) > cap) throw const FormatException('Page too large');
     final bytes = <int>[];
     await for (final chunk in response.stream.timeout(const Duration(seconds: 4))) {
