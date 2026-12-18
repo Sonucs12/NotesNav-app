@@ -14,8 +14,6 @@ Future<void> showNoteOptionsSheet({
   required VoidCallback onOpen,
   required VoidCallback onToggleOffline,
   String removeLabel = 'Remove offline copy',
-  List<({String label, String value})> details = const [],
-  bool pairedActions = false,
 }) {
   return showAppBottomSheet<void>(
     context: context,
@@ -37,41 +35,6 @@ Future<void> showNoteOptionsSheet({
               maxLines: 2,
             ),
           ),
-          if (details.isNotEmpty) Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10,
-              children: [
-                for (final detail in details)
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2,
-                    children: [
-                      Text(detail.label, style: Theme.of(ctx).textTheme.bodySmall),
-                      Text(detail.value, style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(ctx).colorScheme.onSurface)),
-                    ]),
-              ]),
-          ),
-          if (pairedActions) ...[
-            if (!isUnlocked) Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('Premium PDF · ₹${note.price}', style: Theme.of(ctx).textTheme.bodySmall),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(spacing: 8, children: [
-                if (isUnlocked)
-                  Expanded(child: FilledButton(onPressed: () { Navigator.pop(ctx); onOpen(); }, child: const Text('Open PDF'))),
-                Expanded(child: isUnlocked
-                  ? OutlinedButton(
-                      onPressed: () { Navigator.pop(ctx); onToggleOffline(); },
-                      child: Text(isSavedOffline ? removeLabel : 'Save offline', textAlign: TextAlign.center),
-                    )
-                  : FilledButton(
-                      onPressed: () { Navigator.pop(ctx); onOpen(); },
-                      child: const Text('Unlock PDF'),
-                    )),
-              ]),
-            ),
-          ] else ...[
           ListTile(
             leading: Icon(isUnlocked ? Icons.picture_as_pdf_outlined : Icons.lock_outline,
                 color: isUnlocked ? null : Colors.amber.shade700),
@@ -96,7 +59,6 @@ Future<void> showNoteOptionsSheet({
                 onToggleOffline();
               },
             ),
-          ],
           ListTile(
             leading: const Icon(Icons.copy_outlined),
             title: const Text('Copy title'),
@@ -112,3 +74,45 @@ Future<void> showNoteOptionsSheet({
     ),
   );
 }
+
+/// Read-only course information. Opening and downloading remain on the list row.
+Future<void> showNoteDetailsSheet({
+  required BuildContext context,
+  required PdfNote note,
+  required bool isUnlocked,
+  required List<({String label, String value})> details,
+}) => showAppBottomSheet<void>(
+  context: context,
+  builder: (ctx) {
+    final theme = Theme.of(ctx);
+    final fields = [
+      ...details,
+      if (note.isPremium)
+        (label: 'Access', value: isUnlocked ? 'Premium PDF · Unlocked' : 'Premium PDF · ₹${note.price}'),
+    ];
+    return SingleChildScrollView(
+      primary: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 6, 28, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            SheetHeading(title: note.title, icon: Icons.description_outlined, compact: true),
+            for (final field in fields)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(field.label, style: theme.textTheme.bodySmall),
+                  Text(field.value, style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurface)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  },
+);

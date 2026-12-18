@@ -66,7 +66,7 @@ void main() {
     expect(all.compactMetadata, 'BEU · 1st Year · All branches');
   });
 
-  testWidgets('locked search options show full details and only unlock action', (tester) async {
+  testWidgets('locked search long press shows read-only details without actions', (tester) async {
     PdfNote? opened;
     await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
       search: (_) async => [SearchPdfResult.fromJson({
@@ -85,11 +85,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsOneWidget);
     expect(find.text('Open PDF'), findsNothing);
-    final unlock = find.widgetWithText(FilledButton, 'Unlock PDF');
-    expect(unlock, findsOneWidget);
+    expect(find.text('Unlock PDF'), findsNothing);
+    expect(find.text('Save offline'), findsNothing);
+    expect(find.text('Copy title'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(OutlinedButton), findsNothing);
     expect(find.byType(Divider), findsNothing);
-    await tester.tap(unlock);
+    expect(opened, isNull);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('AI Unit 5'));
     expect(opened?.id, 'n');
     await tester.pumpWidget(const SizedBox());
   });

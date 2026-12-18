@@ -87,12 +87,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       isUnlocked: unlocked, isSavedOffline: saved,
       onTap: () { FocusManager.instance.primaryFocus?.unfocus(); widget.onOpenNote(note); },
       onSaveOffline: () => widget.onToggleOffline(note),
-      onLongPress: () => showNoteOptionsSheet(context: context, note: note,
-        isUnlocked: unlocked, isSavedOffline: saved,
-        details: result.details,
-        pairedActions: true,
-        onOpen: () => widget.onOpenNote(note),
-        onToggleOffline: () => widget.onToggleOffline(note)),
+      onLongPress: () {
+        FocusManager.instance.primaryFocus?.unfocus();
+        showNoteDetailsSheet(context: context, note: note,
+          isUnlocked: unlocked, details: result.details);
+      },
     );
   }
 
