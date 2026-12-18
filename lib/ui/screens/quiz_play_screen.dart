@@ -41,7 +41,7 @@ class QuizPlayScreen extends StatefulWidget {
   State<QuizPlayScreen> createState() => _QuizPlayScreenState();
 }
 
-class _QuizPlayScreenState extends State<QuizPlayScreen> {
+class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObserver {
   List<QuizQuestionItem> _questions = const [];
   final _questionScroll = ItemScrollController();
   final _questionPositions = ItemPositionsListener.create();
@@ -56,6 +56,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   QuizAttemptRecord? _submittedAttempt;
   final _secondsLeft = ValueNotifier<int>(0);
   DateTime _startedAt = DateTime.now();
+  DateTime? _deadline;
   Timer? _timer;
 
   bool get _isFun => widget.mode == 'fun';
@@ -63,11 +64,13 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _secondsLeft.dispose();
     for (final t in _revealTimers) {
@@ -109,19 +112,31 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
       _revealed.clear();
       _submittedAttempt = null;
       _startedAt = DateTime.now();
+      _deadline = _startedAt.add(Duration(minutes: durationMins));
       _secondsLeft.value = durationMins * 60;
     });
 
     if (list.isNotEmpty) {
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted || _submittedAttempt != null) return;
-        if (_secondsLeft.value <= 1) {
-          _finishQuiz(isAutoSubmit: true);
-        } else {
-          _secondsLeft.value--;
-        }
-      });
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _syncCountdown());
     }
+  }
+
+  // Use the actual deadline, not the number of timer callbacks delivered.
+  // Delayed frames and time spent in the background must not extend a quiz.
+  void _syncCountdown() {
+    final deadline = _deadline;
+    if (!mounted || _submittedAttempt != null || _questions.isEmpty || deadline == null) return;
+    final remaining = quizRemainingSeconds(deadline, DateTime.now());
+    if (_secondsLeft.value != remaining) _secondsLeft.value = remaining;
+    if (remaining == 0) {
+      _timer?.cancel();
+      unawaited(_finishQuiz(isAutoSubmit: true));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncCountdown();
   }
 
   void _selectOption(int qIndex, int? optIndex) {
