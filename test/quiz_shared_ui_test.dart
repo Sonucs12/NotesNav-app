@@ -127,7 +127,8 @@ void main() {
     final before = tester.widget(graphic);
     expect(tester.getRect(pager).left, 0);
     expect(tester.getRect(pager).right, 360);
-    await tester.drag(pager, const Offset(-300, 0));
+    final top = tester.getTopLeft(pager);
+    await tester.dragFrom(top + const Offset(320, 24), const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(
       find.byType(AppSegmentedTabs<QuizFilterStatus>)).selected, QuizFilterStatus.correct);
