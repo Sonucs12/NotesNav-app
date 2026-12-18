@@ -1,0 +1,31 @@
+name: Refresh educational web index
+on:
+  schedule:
+    - cron: '30 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: educational-web-index
+  cancel-in-progress: false
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tool -p test_education_search.py
+      - run: python tool/crawl_education_search.py
+      - name: Publish updated resource index
+        run: |
+          git config user.name "notesnav-index[bot]"
+          git config user.email "notesnav-index[bot]@users.noreply.github.com"
+          git add assets/education_search/index.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh public educational resource index"
+          git push origin HEAD:main
