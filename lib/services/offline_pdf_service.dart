@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
@@ -22,12 +23,14 @@ import 'network_monitor.dart';
 class OfflinePdfService {
   OfflinePdfService({this.userId, Future<Directory> Function()? documents,
     Future<Directory> Function()? temporary, Future<void>? previousCleanup,
-    PremiumPdfCipher? cipher, Future<bool?> Function()? checkNetwork})
+    PremiumPdfCipher? cipher, Future<bool?> Function()? checkNetwork,
+    Future<String> Function(PdfNote)? authorizePremium})
       : _documents = documents ?? getApplicationDocumentsDirectory,
         _temporary = temporary ?? getTemporaryDirectory,
         _previousCleanup = previousCleanup ?? Future<void>.value(),
         _cipher = cipher ?? PremiumPdfCipher.instance,
-        _checkNetwork = checkNetwork ?? NetworkMonitor.instance.refresh;
+        _checkNetwork = checkNetwork ?? NetworkMonitor.instance.refresh,
+        _authorizePremium = authorizePremium;
 
   final String? userId;
   final Future<Directory> Function() _documents;
@@ -35,6 +38,56 @@ class OfflinePdfService {
   final Future<void> _previousCleanup;
   final PremiumPdfCipher _cipher;
   final Future<bool?> Function() _checkNetwork;
+  final Future<String> Function(PdfNote)? _authorizePremium;
+  final _accessInFlight = <String, Future<String>>{};
+
+  /// Resolve only when a real transfer is needed. Do not persist access URLs.
+  Future<String> resolveDownloadUrl(PdfNote note) async {
+    requireActive();
+    if (!note.isPremium) {
+      final url = note.resolvedPdfUrl;
+      if (url == null || url.isEmpty) throw const AppFailure('This note has no downloadable PDF.');
+      return url;
+    }
+    if (userId == null) throw const AppFailure('Sign in to open premium notes.');
+    final pending = _accessInFlight[note.id];
+    if (pending != null) return pending;
+    final request = (_authorizePremium ?? _requestPremiumAccess)(note);
+    _accessInFlight[note.id] = request;
+    try {
+      final url = await request;
+      requireActive();
+      return url;
+    } finally {
+      if (identical(_accessInFlight[note.id], request)) _accessInFlight.remove(note.id);
+    }
+  }
+
+  Future<String> _requestPremiumAccess(PdfNote note) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != userId) throw const AppFailure('Sign in with the purchasing account.');
+    final token = await user.getIdToken();
+    requireActive();
+    if (token == null || token.isEmpty) throw const AppFailure('Sign in again to verify PDF access.');
+    const base = String.fromEnvironment('NOTESNAV_WEB_URL', defaultValue: 'https://notesnav.vercel.app');
+    final uri = Uri.parse(base).resolve('/api/pdf/access').replace(queryParameters: {'pdfId': note.id});
+    if (uri.scheme != 'https') throw const AppFailure('Secure PDF access is unavailable.');
+    final client = openClient();
+    try {
+      final response = await client.get(uri, headers: {'Authorization': 'Bearer $token', 'Cache-Control': 'no-store'})
+          .timeout(const Duration(seconds: 15));
+      requireActive();
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        throw const AppFailure('Purchase or sign in again to access this PDF.');
+      }
+      if (response.statusCode != 200) throw const AppFailure('Could not verify PDF access. Try again.');
+      final raw = jsonDecode(response.body);
+      if (raw is! Map<String, dynamic>) throw const AppFailure('Invalid PDF access response.');
+      final url = PdfNote.fromJson({...raw, 'id': note.id, 'title': note.title}).resolvedPdfUrl;
+      if (url == null || Uri.tryParse(url)?.scheme != 'https') throw const AppFailure('Secure PDF link is unavailable.');
+      return url;
+    } finally { closeClient(client); }
+  }
 
   Future<void> requireDownloadNetwork() async {
     final online = await _checkNetwork();
@@ -301,11 +354,9 @@ class OfflinePdfService {
       if (active.value) _clearProgress(note.id);
       rethrow;
     }
-    final url = note.resolvedPdfUrl;
-    if (url == null || url.isEmpty) {
-      if (active.value) _clearProgress(note.id);
-      throw const AppFailure('This note has no downloadable PDF.');
-    }
+    late final String url;
+    try { url = await resolveDownloadUrl(note); }
+    catch (_) { if (active.value) _clearProgress(note.id); rethrow; }
 
     late final PdfTransfer transfer;
     transfer = PdfTransfer(
