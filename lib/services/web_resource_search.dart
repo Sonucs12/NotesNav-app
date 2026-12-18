@@ -146,11 +146,15 @@ class WebResourceService {
       final prefs = await SharedPreferences.getInstance();
       final cached = prefs.getString(_cacheKey);
       if (cached != null && cached.length <= _maxBytes) {
-        return _memory = await compute(decodeWebIndex, cached);
+        final index = await compute(decodeWebIndex, cached);
+        _memory = index;
+        return index;
       }
     } catch (_) {}
     final seed = await rootBundle.loadString(_asset);
-    return _memory = await compute(decodeWebIndex, seed);
+    final index = await compute(decodeWebIndex, seed);
+    _memory = index;
+    return index;
   }
 
   Future<WebResourceIndex?> refresh() =>
