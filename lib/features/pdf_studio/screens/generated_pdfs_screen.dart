@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../ui/widgets/confirm_dialog.dart';
 import '../../../models/note_models.dart';
 import '../../../services/offline_pdf_service.dart';
 import '../../../ui/screens/pdf_reader_screen.dart';
@@ -93,14 +94,10 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
   void _toggle(StudioPdf pdf) => setState(() { if (!_selected.add(pdf.id)) _selected.remove(pdf.id); });
 
   Future<void> _remove(List<StudioPdf> files) async {
-    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      title: const Text('Delete generated PDFs?'),
-      content: Text('Remove ${files.length} saved document(s) from this app?'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-      ],
-    ));
+    final confirmed = await showConfirmDialog(context: context,
+      title: 'Delete generated PDFs?',
+      message: 'Remove ${files.length} saved document(s) from this app?',
+      destructive: true);
     if (confirmed != true) return;
     try {
       for (final file in files) { await widget.storage.remove(file); }

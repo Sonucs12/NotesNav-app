@@ -47,7 +47,7 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
         context: context,
         title: 'Delete all offline PDFs?',
         message: 'All downloaded PDFs for this account will be removed from this device. Your purchases and other account data will not be deleted. You can download them again.',
-        confirmLabel: 'Delete all',
+        confirmLabel: 'Delete all', destructive: true,
       );
       if (!confirmed || !mounted || !identical(service, widget.service) || !service.active.value) return;
       await service.clearOfflineNotes();

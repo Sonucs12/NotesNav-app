@@ -388,7 +388,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         final service = _attemptService;
         final confirmed = await showConfirmDialog(
           context: context, title: 'Clear quiz history?',
-          message: 'All saved quiz attempts for this account will be removed.', confirmLabel: 'Clear',
+          message: 'All saved quiz attempts for this account will be removed.', confirmLabel: 'Clear', destructive: true,
         );
         if (!confirmed || !_current(service)) return;
         try {

@@ -224,12 +224,14 @@ class SheetHeading extends StatelessWidget {
     this.icon,
     this.compact = false,
     this.maxLines,
+    this.trailing,
   });
 
   final String title;
   final IconData? icon;
   final bool compact;
   final int? maxLines;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -251,6 +253,7 @@ class SheetHeading extends StatelessWidget {
             overflow: maxLines == null ? null : TextOverflow.ellipsis,
           ),
         ),
+        if (trailing != null) trailing!,
       ],
     );
   }

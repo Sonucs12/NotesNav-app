@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../ui/widgets/confirm_dialog.dart';
 import 'package:flutter/services.dart';
 import '../../core/utils/file_size.dart';
 import '../../models/note_models.dart';
@@ -353,11 +354,10 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     await _save([for(final item in _entries)item.id==e.id?e.copy(name:name):item]);
   });
   Future<void> _remove(List<LibraryEntry> entries)=>_run(()async{
-    final yes=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('Remove from Library?'),
-      content:const Text('Only folder and file references will be removed. Original device PDFs remain unchanged.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
-        FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Remove'))]));
+    final yes = await showConfirmDialog(context: context,
+      title: 'Remove from Library?',
+      message: 'Only folder and file references will be removed. Original device PDFs remain unchanged.',
+      confirmLabel: 'Remove', destructive: true);
     if(yes!=true||!_active)return;
     final ids=<String>{};
     for(final e in entries){ids.addAll(libraryDescendants(_entries,e.id));}
@@ -422,10 +422,10 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     } catch(_){
       if(_active){
         setState(()=>_busy=false);
-        final locate=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-          title:const Text('PDF unavailable'),content:const Text('The file may have moved, been removed, or lost access. Locate the original PDF again.'),
-          actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
-            FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Locate file'))]));
+        final locate = await showConfirmDialog(context: context,
+          title: 'PDF unavailable',
+          message: 'The file may have moved, been removed, or lost access. Locate the original PDF again.',
+          confirmLabel: 'Locate file');
         if(locate==true&&_active)await _relink(e);
       }
     }finally{

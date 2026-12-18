@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/list_row_style.dart';
+import '../../../ui/widgets/app_progress.dart';
+import '../../../ui/widgets/app_circle_action_button.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
 import '../screens/generated_pdfs_screen.dart';
@@ -75,44 +77,41 @@ class StudioGenerationCard extends StatelessWidget {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge)),
                   Text('${((value?.fraction ?? 0) * 100).round()}%', style: theme.textTheme.labelLarge),
                 ]),
-                LinearProgressIndicator(value: value?.fraction, borderRadius: BorderRadius.circular(6)),
+                AppLinearProgress(value: value?.fraction ?? 0),
               ]),
             )
-          else if (pdf != null && !stale) ...[
+          else if (pdf != null)
             Row(spacing: 10, children: [
-              const Icon(Icons.check_circle_outline, color: Color(0xFF10B981), size: 26),
+              Icon(Icons.check_circle_outline, color: stale ? colors.tertiary : const Color(0xFF10B981), size: 26),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 2, children: [
                 Text(pdf.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: materialListTitleStyle(context)),
-                Text('PDF ready · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+                Text(stale ? 'Content modified · Click Regenerate'
+                    : 'PDF ready · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
               ])),
-            ]),
-            Row(spacing: 6, children: [
-              Expanded(child: OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                onPressed: busy ? null : () { if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); } }, child: const Text('Preview'))),
-              Expanded(flex: 2, child: FilledButton(
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
-                onPressed: busy ? null : () => exportStudioPdf(context, pdf),
-                child: const FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, spacing: 4,
-                  children: [Icon(Icons.download_outlined, size: 18), Text('Download')])))),
-              IconButton.outlined(tooltip: 'Share', onPressed: busy ? null : () => shareStudioPdf(context, pdf),
-                icon: const Icon(Icons.share_outlined, size: 20), padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40)),
-              IconButton.outlined(tooltip: 'PDF information', onPressed: busy ? null : () => showStudioPdfInfo(context, pdf),
-                icon: const Icon(Icons.more_vert, size: 20), padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40)),
-            ]),
-          ] else
+            ])
+          else
             Text(!hasJson ? 'Paste your JSON to continue.' : invalid ? 'Fix the errors above, then generate.'
-              : stale ? 'Content changed. Regenerate your PDF.' : valid ? 'Everything looks good. Generate your PDF.'
-              : 'Validate your JSON before generating.',
+              : valid ? 'Everything looks good. Generate your PDF.' : 'Validate your JSON before generating.',
               style: theme.textTheme.bodyMedium),
-          FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
-              child: generating ? const Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-                SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                Text('Generating'),
-              ]) : Text(pdf == null ? 'Generate PDF' : 'Regenerate PDF')),
+          if (pdf == null)
+            FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
+              child: generating ? const Text('Generating') : const Text('Generate PDF'))
+          else
+            Row(spacing: 6, children: [
+              Expanded(child: stale || generating
+                ? FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
+                    child: Text(generating ? 'Regenerating' : 'Regenerate'))
+                : OutlinedButton(onPressed: busy ? null : () {
+                    if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); }
+                  }, child: const Text('Preview'))),
+              AppCircleActionButton(tooltip: 'Download', icon: Icons.download_outlined,
+                filled: !stale, onPressed: busy ? null : () => exportStudioPdf(context, pdf)),
+              AppCircleActionButton(tooltip: 'Share', icon: Icons.share_outlined,
+                onPressed: busy ? null : () => shareStudioPdf(context, pdf)),
+              AppCircleActionButton(tooltip: 'PDF information', icon: Icons.more_vert,
+                onPressed: busy ? null : () => showStudioPdfInfo(context, pdf)),
+            ]),
         ],
       )),
     );

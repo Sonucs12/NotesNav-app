@@ -6,6 +6,7 @@ import '../../../ui/widgets/app_scrollbar.dart';
 import 'package:flutter/foundation.dart' show compute, mapEquals;
 
 import '../../../ui/widgets/app_bottom_sheet.dart';
+import '../widgets/studio_prompt_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -129,6 +130,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
     if (_busy || _childOpen || !mounted) return;
     _validationTimer?.cancel();
+    if (generate) _engine.progress.value = (step: 'Preparing document...', fraction: 0);
     setState(() { _busy = true; _generating = generate; _error = null; });
     try {
       await _validationTask;
@@ -142,6 +144,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally {
       if (mounted) {
         setState(() { _busy = false; _generating = false; });
+        if (generate) _engine.progress.value = null;
         if (_error == null) _scheduleValidation();
       }
     }
@@ -258,16 +261,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (!mounted) return;
     if (show) {
       await showAppBottomSheet<void>(context: context,
-        builder: (ctx) => SafeArea(child: Padding(
-          padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SheetHeading(title: mcp ? 'NotesNav MCP prompt' : 'AI prompt'),
-            const SizedBox(height: 10),
-            Flexible(child: SingleChildScrollView(primary: true, child: SelectableText(text, style: const TextStyle(fontSize: 13)))),
-            FilledButton.icon(onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: text));
-              if (ctx.mounted) Navigator.pop(ctx);
-            }, icon: const Icon(Icons.copy), label: const Text('Copy prompt')),
-          ]))));
+        builder: (_) => StudioPromptSheet(
+          title: mcp ? 'NotesNav MCP prompt' : 'AI prompt', text: text));
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));
@@ -378,10 +373,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       }
       final header = await file.openRead(0, 4).first;
       if (String.fromCharCodes(header) != '%PDF') throw const FormatException('Invalid PDF output.');
+      _engine.progress.value = (step: 'Saving PDF...', fraction: .99);
       final pdf = await _storage.savePdf(source: file, mode: mode, draft: draft,
         fileName: data['fileName']?.toString() ?? 'NotesNav.pdf',
         pages: (data['pages'] as num?)?.toInt() ?? 0);
       if (!mounted) return;
+      _engine.progress.value = (step: 'PDF ready', fraction: 1);
       completed = pdf;
       setState(() { _output = pdf; _outputSnapshot = pdf.id;
         _modeOutputs[mode] = pdf; _currentOutputs.add(mode); });
@@ -528,8 +525,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
           output: output, stale: _stale, busy: _busy, generating: _generating,
           progress: _engine.progress,
-          hasJson: _draft.json.trim().isNotEmpty, valid: _validation?['ok'] == true,
-          invalid: _validation?['ok'] == false,
+          hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
+          invalid: _cachedValidation?['ok'] == false,
           onGenerate: _generate,
           onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
         )),

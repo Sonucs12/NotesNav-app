@@ -15,10 +15,11 @@ typedef EngineProgress = ({String step, double fraction});
 class PdfEngineBridge {
   PdfEngineBridge() {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'progress' && !_disposed) {
+      if (call.method == 'progress' && !_disposed && _generating) {
         final map = call.arguments as Map;
-        progress.value = (step: map['step'].toString(),
-          fraction: ((map['percent'] as num).toDouble() / 100).clamp(0.0, 1.0).toDouble());
+        final fraction = ((map['percent'] as num).toDouble() / 100).clamp(0.0, .98).toDouble();
+        final previous = progress.value?.fraction ?? 0.0;
+        progress.value = (step: map['step'].toString(), fraction: fraction < previous ? previous : fraction);
       }
     });
   }
@@ -27,6 +28,7 @@ class PdfEngineBridge {
   final progress = ValueNotifier<EngineProgress?>(null);
   bool _disposed = false;
   bool _running = false;
+  bool _generating = false;
   int _id = 0;
 
   Future<({Map<String, dynamic> data, Directory directory})> run(
@@ -35,6 +37,7 @@ class PdfEngineBridge {
     if (!Platform.isAndroid) throw StateError('Offline PDF Studio is available on Android.');
     if (draft.json.length > 1500000) throw const FormatException('JSON exceeds the 1.5 million character limit.');
     _running = true;
+    _generating = op == 'generate';
     Directory? dir;
     try {
       final temp = await getTemporaryDirectory();
@@ -75,7 +78,9 @@ class PdfEngineBridge {
       rethrow;
     } finally {
       _running = false;
-      if (!_disposed) progress.value = null;
+      _generating = false;
+      // The Studio owns completion: retain progress through saving and cleanup.
+      // Validation, prompt and sample operations never touch generation progress.
     }
   }
 
