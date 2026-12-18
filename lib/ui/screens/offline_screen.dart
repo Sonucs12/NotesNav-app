@@ -33,9 +33,11 @@ class OfflineScreen extends StatefulWidget {
     required this.onOpenOffline,
     required this.onRemoveOffline,
     required this.reload,
+    this.active,
   });
 
   final List<OfflineNoteMeta> items;
+  final ValueListenable<bool>? active;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onOpenOffline;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onRemoveOffline;
   final Future<List<OfflineNoteMeta>> Function() reload;
@@ -66,7 +68,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     _working = true;
     try {
       final items = await action();
-      if (mounted) setState(() => _items = items);
+      if (mounted && !identical(items, _items)) setState(() => _items = items);
     } catch (_) {
       // Keep the existing offline list if metadata recovery fails.
     } finally {
@@ -75,13 +77,14 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   Future<void> _confirmRemove(OfflineNoteMeta item, {ValueListenable<bool>? active}) async {
-    if (_working || active?.value == false) return;
+    final account = active ?? widget.active;
+    if (_working || account?.value == false) return;
     await _run(() async {
       final yes = await showConfirmDialog(context: context,
         title: 'Delete offline file?',
         message: 'Remove the downloaded copy of "${item.title}" from this device? You can download it again later.',
         confirmLabel: 'Delete', destructive: true);
-      if (!yes || !mounted || active?.value == false) return _items;
+      if (!yes || !mounted || account?.value == false) return _items;
       return widget.onRemoveOffline(item);
     });
   }
