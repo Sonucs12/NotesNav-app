@@ -8,12 +8,12 @@ import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
-  testWidgets('standalone download action uses the simple arrow outside PDF lists', (tester) async {
+  testWidgets('shared live download control uses the circular icon outside PDF lists too', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PdfDownloadIconButton(
       noteId: 'standalone', isSavedOffline: false, onPressed: () {},
     ))));
-    expect(find.byIcon(Icons.arrow_downward_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.download_for_offline_outlined), findsNothing);
+    expect(find.byIcon(Icons.download_for_offline_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_downward_rounded), findsNothing);
   });
 
   testWidgets('notes and PYQs have distinct icons without pricing labels', (tester) async {
@@ -52,7 +52,7 @@ void main() {
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w400);
     expect(tester.widget<Text>(find.text('Unit 1')).style?.height, listRowTitleHeight);
     expect(icons.last.labelColor, const Color(0xFFFFD54F));
-    expect(find.byIcon(AppIcons.pdfListDownload), findsOneWidget);
+    expect(find.byIcon(AppIcons.progressDownload), findsOneWidget);
     expect(find.byIcon(AppIcons.download), findsNothing);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     expect(tester.widget<Icon>(find.byIcon(Icons.lock_outline)).color, Colors.amber.shade700);

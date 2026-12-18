@@ -30,7 +30,7 @@ void main() {
     expect(find.byIcon(Icons.system_update_rounded), findsOneWidget);
     expect(find.text('Download update'), findsOneWidget);
     expect(find.byIcon(AppIcons.download), findsOneWidget);
-    expect(find.byIcon(AppIcons.pdfListDownload), findsNothing);
+    expect(find.byIcon(AppIcons.progressDownload), findsNothing);
     updates.status = UpdateStatus.downloading;
     updates.progress = .5;
     updates.downloadProgress = const DownloadProgress(receivedBytes: 2048, totalBytes: 4096, progress: .5);

@@ -38,7 +38,7 @@ void main() {
     expect(find.text('1/1'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
     expect(find.byIcon(AppIcons.download), findsOneWidget);
-    expect(find.byIcon(AppIcons.pdfListDownload), findsNothing);
+    expect(find.byIcon(AppIcons.progressDownload), findsNothing);
     await tester.tap(find.byTooltip('Cancel selection'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('File options'));
