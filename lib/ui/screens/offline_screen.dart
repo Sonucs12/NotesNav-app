@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import '../widgets/page_body.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/note_options_sheet.dart';
+import '../widgets/confirm_dialog.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
@@ -73,6 +74,18 @@ class OfflineScreenState extends State<OfflineScreen> {
     }
   }
 
+  Future<void> _confirmRemove(OfflineNoteMeta item, {ValueListenable<bool>? active}) async {
+    if (_working || active?.value == false) return;
+    await _run(() async {
+      final yes = await showConfirmDialog(context: context,
+        title: 'Delete offline file?',
+        message: 'Remove the downloaded copy of "${item.title}" from this device? You can download it again later.',
+        confirmLabel: 'Delete', destructive: true);
+      if (!yes || !mounted || active?.value == false) return _items;
+      return widget.onRemoveOffline(item);
+    });
+  }
+
   Future<void> openSearch({ValueListenable<bool>? active}) async {
     if (_working || active?.value == false) return;
     final result = await Navigator.of(context).push<({OfflineNoteMeta item, bool options})>(
@@ -88,7 +101,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     if (item == null) return;
     if (result.options) {
       _offlineOptions(context, item, () => _run(() => widget.onOpenOffline(item)),
-        () => _run(() => widget.onRemoveOffline(item)));
+        () => _confirmRemove(item, active: active));
     } else {
       await _run(() => widget.onOpenOffline(item));
     }
@@ -127,7 +140,7 @@ class OfflineScreenState extends State<OfflineScreen> {
             semester: shortSemester(group.value.first.semesterName),
             items: group.value,
             onOpen: (item) => _run(() => widget.onOpenOffline(item)),
-            onRemove: (item) => _run(() => widget.onRemoveOffline(item)),
+            onRemove: _confirmRemove,
           ),
       ],
     );
