@@ -63,6 +63,19 @@ if project_id and '/__/auth/links' not in text:
                     android:pathPrefix="/__/auth/links"/>
             </intent-filter>
         </activity>''', 1)
+if 'android.intent.action.SEND_MULTIPLE' not in text:
+    text = text.replace('</activity>', '''
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/pdf"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/pdf"/>
+            </intent-filter>
+        </activity>''', 1)
 manifest.write_text(text, encoding="utf-8")
 
 kotlin = pathlib.Path("android/app/src/main/kotlin/com/example/notesnav_app")
@@ -96,6 +109,7 @@ update_xml.mkdir(parents=True, exist_ok=True)
     '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'
     '    <cache-path name="shared_apks" path="share_apk/"/>\n'
     '    <cache-path name="studio_shared" path="studio_shared/"/>\n'
+    '    <files-path name="library_imports" path="library_imports/"/>\n'
     '</paths>\n',
     encoding="utf-8",
 )

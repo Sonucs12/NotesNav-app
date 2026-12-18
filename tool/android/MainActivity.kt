@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private var networkMonitor: NetworkMonitor? = null
     private var pdfEngine: PdfStudioEngine? = null
     private var studioFiles: StudioFiles? = null
+    private var libraryShare: LibraryShareImport? = null
     private var verificationChannel: MethodChannel? = null
     private val verificationLinks = ArrayDeque<String>()
 
@@ -40,6 +41,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureVerificationLink(intent)
+        libraryShare?.capture(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -73,6 +75,9 @@ class MainActivity : FlutterActivity() {
         studioFiles = StudioFiles(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        libraryShare?.dispose()
+        libraryShare = LibraryShareImport(this, flutterEngine.dartExecutor.binaryMessenger)
+        libraryShare?.capture(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
             .setMethodCallHandler { call, result ->
                 try {
@@ -106,6 +111,8 @@ class MainActivity : FlutterActivity() {
         pdfEngine = null
         studioFiles?.dispose()
         studioFiles = null
+        libraryShare?.dispose()
+        libraryShare = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
