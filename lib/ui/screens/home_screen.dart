@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
@@ -539,7 +540,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // The existing course-filter Quick Search tab remains unchanged.
-  void _openGlobalSearch() {
+  bool _openingGlobalSearch = false;
+  bool _globalSearchIntroSeen = false;
+
+  Future<void> _openGlobalSearch() async {
+    if (_openingGlobalSearch) return;
+    _openingGlobalSearch = true;
+    try {
     final service = _offline;
     final search = _globalSearch;
     bool active() => mounted && identical(service, _offline) && service.active.value;
@@ -555,13 +562,24 @@ class _HomeScreenState extends State<HomeScreen> {
         'branchName': result.branchName ?? purchased.branchName,
       });
     }
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+    const introKey = 'notesnav_global_search_intro_seen_v1';
+    SharedPreferences? prefs;
+    try { prefs = await SharedPreferences.getInstance(); } catch (_) {}
+    if (!mounted || !active()) return;
+    final showIntro = !_globalSearchIntroSeen && !(prefs?.getBool(introKey) ?? false);
+    _globalSearchIntroSeen = true;
+    if (showIntro && prefs != null) {
+      // Local UI preference only; no Firestore/API calls.
+      unawaited(prefs.setBool(introKey, true).then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+    }
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       ValueListenableBuilder<bool>(valueListenable: service.active,
         builder: (context, isActive, _) {
           if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Search notes')),
             body: const Center(child: Text('Account changed. Open search again.')));
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
+              showIntroduction: showIntro,
               search: search.search,
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
@@ -575,6 +593,9 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       )));
+    } finally {
+      _openingGlobalSearch = false;
+    }
   }
 
   void _openSearchTab() => _selectTab(1);
