@@ -141,6 +141,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     return NestedScrollView(
       headerSliverBuilder: (_, __) => [SliverToBoxAdapter(child: header)],
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SizedBox(key: ValueKey('quiz-review-top-gap'), height: UiSpacing.courseResultsGap),
         _inset(ValueListenableBuilder<QuizFilterStatus>(
           valueListenable: _filter,
           builder: (context, selected, _) => AppSegmentedTabs<QuizFilterStatus>(
@@ -245,7 +246,7 @@ class _ScorePresentation extends StatelessWidget {
         child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
             Text(att.quizTitle, textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              style: theme.textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w700)),
             if (metadata.isNotEmpty) Text(metadata, textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
           ]),
