@@ -42,6 +42,8 @@ jobs:
       - name: Test PDF engine bundling
         run: python3 tool/test_fetch_pdf_engine.py
       - name: Bundle offline PDF engine
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tool/fetch_pdf_engine.py
       - name: Resolve dependencies
         run: flutter pub get
@@ -69,6 +71,7 @@ jobs:
       - name: Build release APK
         env:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          UPDATE_REPO: ${{ vars.RELEASE_REPO || github.repository }}
         run: |
           set -o pipefail
           build_apk() {
@@ -78,7 +81,7 @@ jobs:
             --split-debug-info="$RUNNER_TEMP/notesnav-symbols/$variant" "$@" \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD=${{ github.run_number }} \
-            --dart-define=GITHUB_REPO=${{ github.repository }} \
+            --dart-define=GITHUB_REPO="$UPDATE_REPO" \
             --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID" \
             --dart-define=FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }} \
             --dart-define=FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }} \
@@ -181,6 +184,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: NotesNav-Android
@@ -190,10 +194,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Publish all variants together; clients download only one.
-          if ! gh release create "build-${{ github.run_number }}" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk \
+          if gh release view "build-${{ github.run_number }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Source release already exists; continuing to mirror."
+          elif ! gh release create "build-${{ github.run_number }}" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "NotesNav build ${{ github.run_number }}" \
             --notes "Automatic build ${{ github.run_number }}."; then
-            echo "::error::Release publishing failed. Check repository Actions write permissions or configure GH_RELEASE_TOKEN with Contents write access."
+            echo "::error::Release publishing failed. Check repository Actions write permissions."
             exit 1
           fi
+      - name: Mirror signed APKs to public release repository
+        if: vars.RELEASE_REPO != ''
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN }}
+          RELEASE_REPO: ${{ vars.RELEASE_REPO }}
+        run: |
+          python3 tool/publish_public_release.py "$RELEASE_REPO" "build-$GITHUB_RUN_NUMBER" "NotesNav build $GITHUB_RUN_NUMBER" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk
