@@ -144,7 +144,7 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
         _sprinkleBurst++;
       } else {
         final t = Timer(const Duration(seconds: 1), () {
-          if (mounted) setState(() => _revealed[qIndex] = true);
+          if (mounted && _submittedAttempt == null) setState(() => _revealed[qIndex] = true);
         });
         _revealTimers.add(t);
       }
@@ -170,6 +170,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
   Future<void> _finishQuiz({bool isAutoSubmit = false}) async {
     if (_submittedAttempt != null) return;
     _timer?.cancel();
+    for (final timer in _revealTimers) { timer.cancel(); }
+    _revealTimers.clear();
 
     final summary = summarizeQuizAnswers(_questions, _selected);
     final elapsed = DateTime.now().difference(_startedAt).inSeconds.clamp(1, 36000);
@@ -352,7 +354,8 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
                             Expanded(child: _buildPlayerBody(context)),
                           ],
                         ),
-          Positioned.fill(child: QuizSprinklesOverlay(burstKey: _sprinkleBurst)),
+          if (_isFun && _submittedAttempt == null)
+            Positioned.fill(child: QuizSprinklesOverlay(burstKey: _sprinkleBurst)),
         ],
       ),
     );
