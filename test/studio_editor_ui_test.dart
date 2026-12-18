@@ -55,6 +55,42 @@ void main() {
     expect(find.text('Generate PDF'), findsOneWidget);
   });
 
+  testWidgets('saved PDF footer switches between Preview and Regenerate, retaining icon download', (tester) async {
+    final progress = ValueNotifier<EngineProgress?>(null);
+    addTearDown(progress.dispose);
+    final pdf = StudioPdf(id: '1-1', mode: StudioMode.notes, fileName: 'Notes.pdf',
+      path: '/test/Notes.pdf', pages: 2, size: 100, json: '{}',
+      createdAt: 1, draft: StudioDraft());
+    var generates = 0;
+    Widget view({required bool stale, bool valid = true, bool generating = false}) =>
+      MaterialApp(home: Scaffold(body: StudioGenerationCard(
+        output: pdf, stale: stale, busy: generating, generating: generating,
+        progress: progress, hasJson: true, valid: valid, invalid: false,
+        onGenerate: () => generates++, onPreview: (_) {},
+      )));
+    await tester.pumpWidget(view(stale: false));
+    expect(find.text('Preview'), findsOneWidget);
+    expect(find.text('Regenerate'), findsNothing);
+    expect(find.text('Download'), findsNothing);
+    expect(find.byTooltip('Download'), findsOneWidget);
+    await tester.pumpWidget(view(stale: true, valid: false));
+    expect(find.text('Content modified · Click Regenerate'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Regenerate')).onPressed, isNull);
+    await tester.pumpWidget(view(stale: true));
+    await tester.tap(find.text('Regenerate'));
+    expect(generates, 1);
+    progress.value = (step: 'Saving PDF...', fraction: .99);
+    await tester.pumpWidget(view(stale: true, generating: true));
+    expect(find.text('Regenerating'), findsOneWidget);
+    expect(find.text('99%'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.pumpWidget(view(stale: false));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('clipboard accepts local image data and SVG, not remote links', () {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
     expect(decodeStudioClipboardText(svg)?.extension, '.svg');

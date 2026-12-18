@@ -24,3 +24,28 @@ class AppLinearProgress extends StatelessWidget {
       ));
   }
 }
+
+/// Same smooth determinate progress for circular download controls.
+class AppCircularProgress extends StatelessWidget {
+  const AppCircularProgress({super.key, required this.value,
+    this.strokeWidth = 2, this.backgroundColor});
+  final double? value;
+  final double strokeWidth;
+  final Color? backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value;
+    Widget ring(double? fraction) => CircularProgressIndicator(
+      value: fraction, strokeWidth: strokeWidth,
+      backgroundColor: backgroundColor, strokeCap: StrokeCap.round,
+    );
+    return RepaintBoundary(child: target == null ? ring(null) :
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        builder: (_, fraction, _) => ring(fraction),
+      ));
+  }
+}

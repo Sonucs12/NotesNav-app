@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
@@ -124,7 +125,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  CircularProgressIndicator(
+                  AppCircularProgress(
                     value: progress ?? (paused || waiting || retrying ? 0 : null),
                     strokeWidth: 2,
                     backgroundColor:

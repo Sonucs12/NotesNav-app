@@ -16,7 +16,7 @@ void main() {
         onPressed: () async {
           confirmed = await showConfirmDialog(
             context: context, title: 'Delete all offline PDFs?',
-            message: 'Remove local downloads?', confirmLabel: 'Delete all',
+            message: 'Remove local downloads?', confirmLabel: 'Delete all', destructive: true,
           );
         },
         child: const Text('Open'),
@@ -28,7 +28,9 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(Material).last).width, greaterThan(0));
-    expect(find.widgetWithText(FilledButton, 'Delete all'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete all'));
+    expect(button.style?.backgroundColor?.resolve({}), theme.colorScheme.error);
+    expect(button.style?.foregroundColor?.resolve({}), theme.colorScheme.onError);
     expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 
 import '../../core/utils/file_size.dart';
 
@@ -66,7 +67,7 @@ class UpdateCard extends StatelessWidget {
             Text(dp?.waitingForNetwork == true
                 ? 'Waiting for internet…'
                 : 'Downloading in background. You can leave this screen.'),
-            LinearProgressIndicator(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
+            AppLinearProgress(value: dp != null && dp.totalBytes > 0 ? updates.progress : null),
             if (dp != null)
               Text(
                 '${formatMegabytes(dp.receivedBytes)} MB'

@@ -392,6 +392,20 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     }
   }
 
+  Future<void> _openSettings() async {
+    if (_childOpen || _busy) return;
+    _validationTimer?.cancel();
+    _childOpen = true;
+    final before = Map<String, dynamic>.of(_draft.options);
+    try {
+      await showStudioSettings(context, _mode, _draft, () {});
+      if (mounted && !mapEquals(before, _draft.options)) _changed(validate: false);
+    } finally {
+      _childOpen = false;
+      if (mounted && _error == null) _scheduleValidation();
+    }
+  }
+
   Widget _field(String key, String label, {int lines = 1}) => AppFormField(
     key: ValueKey('${_mode.name}-$_formRevision-$key'),
     initialValue: _draft.form[key] ?? '',
@@ -452,7 +466,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
         IconButton(tooltip: 'Saved PDFs', onPressed: _busy || _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
         IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
-          () { if (!_childOpen) showStudioSettings(context, _mode, _draft, () => _changed(validate: false)); }, icon: const Icon(Icons.settings_outlined)),
+          _openSettings, icon: const Icon(Icons.settings_outlined)),
       ]),
       body: _loading ? const Center(child: CircularProgressIndicator()) : NotificationListener<ScrollNotification>(
         onNotification: _onScroll,

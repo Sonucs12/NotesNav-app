@@ -28,6 +28,13 @@ ThemeData appTheme(Brightness brightness) {
       bodyMedium: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
       bodySmall: text.bodySmall?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w400),
     ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      linearMinHeight: 6,
+      borderRadius: BorderRadius.circular(3),
+      trackGap: 0,
+      stopIndicatorRadius: 0,
+      strokeCap: StrokeCap.round,
+    ),
     scrollbarTheme: ScrollbarThemeData(
       thickness: const WidgetStatePropertyAll(3.0),
       radius: const Radius.circular(3),

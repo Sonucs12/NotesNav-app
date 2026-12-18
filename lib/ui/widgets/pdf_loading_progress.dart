@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 
 import '../../core/utils/file_size.dart';
 import '../../services/pdf_transfer.dart';
@@ -32,12 +33,8 @@ class PdfLoadingProgress extends StatelessWidget {
             spacing: 12,
             children: [
               if (fraction != null || received > 0)
-                SizedBox(width: 240, child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
-                    value: fraction ?? (waiting || retrying ? 0.0 : null),
-                    minHeight: 6,
-                  ),
+                SizedBox(width: 240, child: AppLinearProgress(
+                  value: fraction ?? (waiting || retrying ? 0.0 : null),
                 ))
               else if (waiting)
                 Icon(Icons.wifi_off_outlined, size: 32, color: colors.primary)
