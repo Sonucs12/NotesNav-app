@@ -80,7 +80,8 @@ class UpdateCard extends StatelessWidget {
                   spacing: 3,
                   children: [
                     Text(status, style: settingsDetailTitleStyle(context)),
-                    Text(next != null ? 'Build ${next.build}'
+                    Text(next != null
+                      ? 'Build ${next.build} available · ${appBuild > 0 ? "Build $appBuild installed" : "Local build"}'
                       : appBuild > 0 ? 'Build $appBuild' : 'Local build',
                       style: theme.textTheme.bodySmall),
                   ],

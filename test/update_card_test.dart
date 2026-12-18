@@ -26,7 +26,7 @@ void main() {
     updates.status = UpdateStatus.available;
     await show();
     expect(find.text('App update available'), findsOneWidget);
-    expect(find.text('Build 170'), findsOneWidget);
+    expect(find.text('Build 170 available · ${appBuild > 0 ? "Build $appBuild installed" : "Local build"}'), findsOneWidget);
     expect(find.byIcon(Icons.system_update_rounded), findsOneWidget);
     expect(find.text('Download update'), findsOneWidget);
     expect(find.byIcon(AppIcons.download), findsOneWidget);
