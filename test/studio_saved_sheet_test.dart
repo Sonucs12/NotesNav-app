@@ -37,13 +37,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1/1'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
-    expect(find.byIcon(AppIcons.selectionDownload), findsOneWidget);
-    expect(find.byIcon(AppIcons.download), findsNothing);
+    expect(find.byIcon(AppIcons.download), findsOneWidget);
+    expect(find.byIcon(AppIcons.pdfListDownload), findsNothing);
     await tester.tap(find.byTooltip('Cancel selection'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('File options'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(AppIcons.selectionDownload), findsOneWidget);
+    expect(find.byIcon(AppIcons.download), findsOneWidget);
     await tester.tap(find.text('Insert JSON into editor'));
     await tester.pumpAndSettle();
     expect(result, same(pdf));

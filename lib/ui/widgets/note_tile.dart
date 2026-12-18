@@ -45,6 +45,7 @@ class NoteTile extends StatelessWidget {
               size: 22, semanticLabel: 'Locked note')
           : PdfDownloadIconButton(
               noteId: note.id,
+              downloadIcon: AppIcons.pdfListDownload,
               isSavedOffline: isSavedOffline,
               onPressed: onSaveOffline,
             ),
@@ -62,6 +63,7 @@ class PdfDownloadIconButton extends StatefulWidget {
     required this.noteId,
     required this.isSavedOffline,
     required this.onPressed,
+    this.downloadIcon = AppIcons.download,
     this.savedIcon = Icons.offline_pin,
     this.savedTooltip = 'Saved in app',
   });
@@ -69,6 +71,7 @@ class PdfDownloadIconButton extends StatefulWidget {
   final String noteId;
   final bool isSavedOffline;
   final VoidCallback? onPressed;
+  final IconData downloadIcon;
   final IconData savedIcon;
   final String savedTooltip;
 
@@ -152,7 +155,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
           iconSize: 22,
           padding: EdgeInsets.zero,
           icon: Icon(
-            widget.isSavedOffline ? widget.savedIcon : AppIcons.download,
+            widget.isSavedOffline ? widget.savedIcon : widget.downloadIcon,
             color: widget.isSavedOffline ? colors.primary : null,
           ),
           tooltip: widget.isSavedOffline ? widget.savedTooltip : 'Save offline in app',
