@@ -99,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _globalSearch = GlobalPdfSearch(userId: _user?.uid);
+    unawaited(_repo.clearLegacyPremiumMetadata().catchError((Object _) {}));
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
@@ -578,18 +579,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final service = _offline;
     final search = _globalSearch;
     bool active() => mounted && identical(service, _offline) && service.active.value;
-    PdfNote accessibleNote(PdfNote result) {
-      // Search never contains premium file links. Use only the current
-      // account's already-authorized purchase metadata for those documents.
-      final purchased = _purchasedNotes.where((n) => n.id == result.id ||
-        (result.originalPdfId != null && n.id == result.originalPdfId)).firstOrNull;
-      if (purchased == null) return result;
-      return PdfNote.fromJson({...purchased.toJson(),
-        'subjectName': result.subjectName ?? purchased.subjectName,
-        'semesterName': result.semesterName ?? purchased.semesterName,
-        'branchName': result.branchName ?? purchased.branchName,
-      });
-    }
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       ValueListenableBuilder<bool>(valueListenable: service.active,
         builder: (context, isActive, _) {
@@ -602,10 +591,10 @@ class _HomeScreenState extends State<HomeScreen> {
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {
-                if (active()) _openNote(accessibleNote(note));
+                if (active()) _openNote(note);
               },
               onToggleOffline: (note) {
-                if (active()) unawaited(_toggleOffline(accessibleNote(note)));
+                if (active()) unawaited(_toggleOffline(note));
               },
             ),
           );
