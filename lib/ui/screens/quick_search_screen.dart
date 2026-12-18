@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
@@ -23,9 +24,11 @@ class QuickSearchScreen extends StatefulWidget {
     required this.offlineIds,
     required this.onOpenNote,
     required this.onToggleOffline,
+    this.active = true,
   });
 
   final NotesRepository repo;
+  final bool active;
   final Set<String> purchasedIds;
   final Set<String> offlineIds;
   final void Function(PdfNote note) onOpenNote;
@@ -66,6 +69,15 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     _loadUniversities();
   }
 
+  @override
+  void didUpdateWidget(covariant QuickSearchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final subjectId = _subjectId;
+    if (widget.active && !oldWidget.active && subjectId != null) {
+      _selectSubject(subjectId, revalidate: true);
+    }
+  }
+
   Future<void> _loadUniversities() async {
     setState(() => _loadingHierarchy = true);
     try {
@@ -88,6 +100,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesters = const [];
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _branchId = null;
       _semesterId = null;
       _subjectId = null;
@@ -109,6 +122,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesters = const [];
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _semesterId = null;
       _subjectId = null;
     });
@@ -128,6 +142,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesterId = id;
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _subjectId = null;
     });
     try {
@@ -139,29 +154,35 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     }
   }
 
-  Future<void> _selectSubject(String id) async {
-    if (_subjectId == id) return;
+  Future<void> _selectSubject(String id, {bool revalidate = false}) async {
+    if (_subjectId == id && !revalidate) return;
     final generation = ++_generation;
-    setState(() {
-      _subjectId = id;
-      _notes = const [];
-      _loadingNotes = true;
-    });
+    if (!revalidate) {
+      setState(() {
+        _subjectId = id;
+        _notes = const [];
+        _loadingNotes = true;
+      });
+    }
     try {
-      final list = await widget.repo.getNotesBySubject(id);
-      if (mounted && generation == _generation && _subjectId == id) {
-        setState(() => _notes = list.map((note) => PdfNote.fromJson({
+      bool current() => mounted && generation == _generation && _subjectId == id;
+      await for (final list in widget.repo.watchNotesBySubject(id, isActive: current)) {
+        if (!current()) return;
+        final next = list.map((note) => PdfNote.fromJson({
           ...note.toJson(),
           'subjectId': id,
           'subjectName': _subjects.where((s) => s.id == id).firstOrNull?.name ?? note.subjectName,
           'semesterId': _semesterId,
           'semesterName': _semesters.where((s) => s.id == _semesterId).firstOrNull?.name ?? note.semesterName,
-        })).toList());
+        })).toList();
+        if (!_loadingNotes && jsonEncode(_notes.map((n) => n.toJson()).toList()) ==
+            jsonEncode(next.map((n) => n.toJson()).toList())) continue;
+        setState(() { _notes = next; _loadingNotes = false; });
       }
     } catch (e) {
       if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load notes. Try again.');
     } finally {
-      if (mounted && generation == _generation) setState(() => _loadingNotes = false);
+      if (mounted && generation == _generation && _loadingNotes) setState(() => _loadingNotes = false);
     }
   }
 

@@ -89,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<UserPostSummary> _myPosts = const [];
   bool _loadingPosts = false;
+  int _postsGeneration = 0;
+  final _postsRevision = ValueNotifier<int>(0);
 
   List<OfflineNoteMeta> _offlineItems = const [];
   Set<String> _offlineIds = const {};
@@ -128,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _updates.dispose();
     _recentFiles.dispose();
     _searchAccessRevision.dispose();
+    _postsRevision.dispose();
     super.dispose();
   }
 
@@ -148,6 +151,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_accountLoad != null && _user?.uid == user?.uid) return _accountLoad!;
     final changed = _user?.uid != user?.uid;
     if (changed) {
+      _postsGeneration++;
+      final oldUid = _user?.uid;
+      if (oldUid != null) unawaited(_repo.clearUserPosts(oldUid).catchError((Object _) {}));
       _accountGeneration++;
       _newTourUid = null;
       _completedTourUid = null;
@@ -174,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadingPosts = false;
     });
     _searchAccessRevision.value++;
+    _postsRevision.value++;
     if (changed) {
       unawaited(_globalSearch.clear().catchError((Object _) {}));
       _globalSearch = GlobalPdfSearch(userId: user?.uid);
@@ -266,18 +273,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _loadPosts() async {
     final uid = _user?.uid;
+    final generation = ++_postsGeneration;
+    bool current() => mounted && _user?.uid == uid && generation == _postsGeneration;
     if (uid == null) {
-      setState(() => _myPosts = const []);
+      _myPosts = const [];
+      _loadingPosts = false;
+      _postsRevision.value++;
       return;
     }
-    setState(() => _loadingPosts = true);
+    _loadingPosts = _myPosts.isEmpty;
+    _postsRevision.value++;
     try {
-      final posts = await _repo.getUserPosts(uid);
-      if (mounted && _user?.uid == uid) setState(() => _myPosts = posts);
+      await for (final posts in _repo.watchUserPosts(uid, isActive: current)) {
+        if (!current()) return;
+        _myPosts = posts;
+        _loadingPosts = false;
+        _postsRevision.value++;
+      }
     } catch (e) {
-      if (mounted && _user?.uid == uid) showError(context, e, fallback: 'Could not load your notes. Try again.');
+      if (current()) showError(context, e, fallback: 'Could not load your notes. Try again.');
     } finally {
-      if (mounted && _user?.uid == uid) setState(() => _loadingPosts = false);
+      if (current() && _loadingPosts) {
+        _loadingPosts = false;
+        _postsRevision.value++;
+      }
     }
   }
 
@@ -512,34 +531,50 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openMyNotes() {
+    final account = _user?.uid;
+    final generation = _accountGeneration;
+    bool current() => mounted && _user?.uid == account && generation == _accountGeneration;
+    unawaited(_loadPosts());
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => MyNotesScreen(
+        builder: (_) => ValueListenableBuilder<int>(valueListenable: _postsRevision,
+          builder: (context, _, child) => !current()
+            ? Scaffold(appBar: AppBar(title: const Text('My Notes')), body: const Center(child: Text('Account changed.')))
+            : MyNotesScreen(
           userEmail: _user?.email,
           posts: _myPosts,
           loading: _loadingPosts,
           onDeletePost: (post) async {
             final uid = _user?.uid;
-            if (uid == null) return;
+            if (uid == null || !current()) return;
+            _postsGeneration++;
             try {
               await _repo.deleteUserPost(uid, post.id);
+              if (!current()) return;
+              _myPosts = _myPosts.where((p) => p.id != post.id).toList();
+              _postsRevision.value++;
               await _loadPosts();
               if (mounted) showMessage(context, 'Deleted "${post.title}".');
             } catch (e) {
-              if (mounted) showError(context, e, fallback: 'Could not delete the note. Try again.');
+              if (current()) showError(context, e, fallback: 'Could not delete the note. Try again.');
             }
           },
           onOpenLogin: () {
             Navigator.pop(context);
             _openAuth();
           },
-        ),
+        )),
       ),
     );
   }
 
   // The existing course-filter Quick Search tab remains unchanged.
-  void _openGlobalSearch() {
+  bool _openingGlobalSearch = false;
+
+  Future<void> _openGlobalSearch() async {
+    if (_openingGlobalSearch) return;
+    _openingGlobalSearch = true;
+    try {
     final service = _offline;
     final search = _globalSearch;
     bool active() => mounted && identical(service, _offline) && service.active.value;
@@ -555,7 +590,7 @@ class _HomeScreenState extends State<HomeScreen> {
         'branchName': result.branchName ?? purchased.branchName,
       });
     }
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       ValueListenableBuilder<bool>(valueListenable: service.active,
         builder: (context, isActive, _) {
           if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Search notes')),
@@ -563,6 +598,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
               search: search.search,
+              watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {
@@ -575,6 +611,9 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       )));
+    } finally {
+      _openingGlobalSearch = false;
+    }
   }
 
   void _openSearchTab() => _selectTab(1);
@@ -624,6 +663,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [
       _dashboardFor(name),
       QuickSearchScreen(
+        active: _index == 1,
         repo: _repo,
         purchasedIds: _purchasedIds,
         offlineIds: _offlineIds,
@@ -631,6 +671,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onToggleOffline: _toggleOffline,
       ),
       CourseNotesScreen(
+        active: _index == 2,
         userEmail: _user?.email,
         profile: _profile,
         repo: _repo,

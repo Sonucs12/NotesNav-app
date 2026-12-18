@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
@@ -28,11 +29,13 @@ class CourseNotesScreen extends StatefulWidget {
     required this.onOpenLogin,
     required this.onOpenNote,
     required this.onToggleOffline,
+    this.active = true,
   });
 
   final String? userEmail;
   final UserProfileData profile;
   final NotesRepository repo;
+  final bool active;
   final Set<String> purchasedIds;
   final Set<String> offlineIds;
   final Future<void> Function(UserProfileData updated) onSaveProfile;
@@ -67,6 +70,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     final newKey = _courseKey(widget.userEmail, widget.profile);
     if (newKey != _lastCourseKey) {
       _resolveAndLoad();
+    } else if (widget.active && !oldWidget.active) {
+      _resolveAndLoad(keepVisible: true);
     }
   }
 
@@ -83,7 +88,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       widget.profile.branch.trim().isNotEmpty &&
       widget.profile.semester.trim().isNotEmpty;
 
-  Future<void> _resolveAndLoad() async {
+  Future<void> _resolveAndLoad({bool keepVisible = false}) async {
     final generation = ++_loadGeneration;
     final profile = widget.profile;
     _lastCourseKey = _courseKey(widget.userEmail, profile);
@@ -97,13 +102,15 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       return;
     }
 
-    setState(() {
-      _loading = true;
-      _courseNotFound = false;
-      _subjects = const [];
-      _items = const [];
-      _search = '';
-    });
+    if (!keepVisible) {
+      setState(() {
+        _loading = true;
+        _courseNotFound = false;
+        _subjects = const [];
+        _items = const [];
+        _search = '';
+      });
+    }
 
     try {
       final unis = await widget.repo.getUniversities();
@@ -112,7 +119,9 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
           .where((u) => _sameName(u.name, profile.university))
           .firstOrNull;
       if (uni == null) {
-        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() {
+          _courseNotFound = true; _subjects = const []; _items = const [];
+        });
         return;
       }
 
@@ -122,7 +131,9 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
           .where((b) => _sameName(b.name, profile.branch))
           .firstOrNull;
       if (branch == null) {
-        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() {
+          _courseNotFound = true; _subjects = const []; _items = const [];
+        });
         return;
       }
 
@@ -132,32 +143,34 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
           .where((s) => _sameName(s.name, profile.semester))
           .firstOrNull;
       if (sem == null) {
-        if (_isCurrent(generation)) setState(() => _courseNotFound = true);
+        if (_isCurrent(generation)) setState(() {
+          _courseNotFound = true; _subjects = const []; _items = const [];
+        });
         return;
       }
 
       final subjects = await widget.repo.getSubjects(sem.id);
       if (!_isCurrent(generation)) return;
-      final notes = await widget.repo.getCourseNotesAndPyqs(
-        sem.id,
-        subjects.map((s) => s.id).toList(),
-      );
-
-      if (_isCurrent(generation)) {
-        setState(() {
-          _subjects = subjects;
-          _items = notes.map((note) => PdfNote.fromJson({
+      await for (final notes in widget.repo.watchCourseNotesAndPyqs(
+        sem.id, subjects.map((s) => s.id).toList(),
+        isActive: () => _isCurrent(generation),
+      )) {
+        if (!_isCurrent(generation)) return;
+        final next = notes.map((note) => PdfNote.fromJson({
             ...note.toJson(),
             'subjectName': subjects.where((s) => s.id == note.subjectId).firstOrNull?.name ?? note.subjectName,
             'semesterId': sem.id,
             'semesterName': sem.name,
-          })).toList();
-        });
+        })).toList();
+        if (!_loading && !_courseNotFound &&
+            jsonEncode(_subjects.map((s) => s.toJson()).toList()) == jsonEncode(subjects.map((s) => s.toJson()).toList()) &&
+            jsonEncode(_items.map((n) => n.toJson()).toList()) == jsonEncode(next.map((n) => n.toJson()).toList())) continue;
+        setState(() { _subjects = subjects; _items = next; _loading = false; _courseNotFound = false; });
       }
     } catch (e) {
       if (_isCurrent(generation)) showError(context, e, fallback: 'Could not load course notes. Try again.');
     } finally {
-      if (_isCurrent(generation)) setState(() => _loading = false);
+      if (_isCurrent(generation) && _loading) setState(() => _loading = false);
     }
   }
 
