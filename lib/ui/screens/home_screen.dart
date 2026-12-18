@@ -153,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (!active()) continue;
           final result = await store.importShared(destination: selection.destination,
             newFolders: selection.newFolders, files: prepared.files, active: active);
-          saved = result.added > 0;
+          saved = true;
           if (active()) {
             _updateRecentFiles(result.entries);
             final failed = prepared.skipped;
