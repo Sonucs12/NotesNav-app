@@ -5891,6 +5891,366 @@
       "type": "book",
       "format": "pdf",
       "tags": "postgresql database dbms sql book"
+    },
+    {
+      "title": "A Textbook of Engineering Mathematics — N. P. Bali & Manish Goyal (RGPV Semester III)",
+      "url": "https://books.google.co.in/books?id=x2CJSQAACAAJ",
+      "sourceUrl": "https://books.google.co.in/books?id=x2CJSQAACAAJ",
+      "publisher": "Laxmi Publications · Google Books",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "np bali npbali manish goyal mathematics math3 semester3 rgpv 9788131800652 book"
+    },
+    {
+      "title": "A Textbook of Engineering Mathematics — N. P. Bali & Manish Goyal (PTU Semester III/IV)",
+      "url": "https://books.google.com/books/about/A_Textbook_of_Engineering_Mathematics_PT.html?id=hOKzQl6xIbsC",
+      "sourceUrl": "https://books.google.com/books/about/A_Textbook_of_Engineering_Mathematics_PT.html?id=hOKzQl6xIbsC",
+      "publisher": "Laxmi Publications · Google Books",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "np bali npbali manish goyal mathematics math3 semester3 semester4 ptu book"
+    },
+    {
+      "title": "Advanced Engineering Mathematics — N. P. Bali, Manish Goyal, Christopher Watkins",
+      "url": "https://books.google.co.in/books?id=G8sqAAAACAAJ&num=20",
+      "sourceUrl": "https://books.google.co.in/books?id=G8sqAAAACAAJ&num=20",
+      "publisher": "Jones & Bartlett Learning · Google Books",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "np bali npbali manish goyal engineering mathematics book"
+    },
+    {
+      "title": "Textbook of Engineering Mathematics — N. P. Bali and Manish Goyal",
+      "url": "https://find.uoc.ac.in/Record/58869/Details",
+      "sourceUrl": "https://find.uoc.ac.in/Record/58869/Details",
+      "publisher": "University of Calicut Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "np bali npbali manish goyal engineering mathematics book"
+    },
+    {
+      "title": "Engineering Statics: Open and Interactive — Baker & Haynes",
+      "url": "https://engineeringstatics.org/pdf/statics.pdf",
+      "sourceUrl": "https://engineeringstatics.org/preface.html",
+      "publisher": "Engineering Statics",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "mechanical civil engineering mechanics statics strength materials book"
+    },
+    {
+      "title": "Algorithms — Jeff Erickson",
+      "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/book/Algorithms-JeffE.pdf",
+      "sourceUrl": "https://jeffe.cs.illinois.edu/teaching/algorithms/",
+      "publisher": "University of Illinois",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "cse algorithm design analysis daa dsa graph algorithms book"
+    },
+    {
+      "title": "A Heat Transfer Textbook — Lienhard (5th edition)",
+      "url": "https://bpb-us-e1.wpmucdn.com/sites.mit.edu/dist/6/1810/files/2019/08/AHTTv500.pdf",
+      "sourceUrl": "https://ahtt.mit.edu/",
+      "publisher": "MIT · Lienhard",
+      "official": false,
+      "type": "book",
+      "format": "pdf",
+      "tags": "mechanical chemical heat mass transfer thermal engineering book"
+    },
+    {
+      "title": "Open Data Structures — Pat Morin",
+      "url": "https://www.aupress.ca/books/120226-open-data-structures/",
+      "sourceUrl": "https://www.aupress.ca/books/120226-open-data-structures/",
+      "publisher": "Athabasca University Press",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "cse data structures algorithms dsa java book"
+    },
+    {
+      "title": "Discrete Mathematics: An Open Introduction — Oscar Levin",
+      "url": "https://discrete.openmathbooks.org/dmoi4.html",
+      "sourceUrl": "https://discrete.openmathbooks.org/dmoi4.html",
+      "publisher": "Oscar Levin",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "cse discrete mathematics graph theory logic combinatorics book"
+    },
+    {
+      "title": "Linear Algebra — Jim Hefferon",
+      "url": "https://hefferon.net/linearalgebra/",
+      "sourceUrl": "https://hefferon.net/linearalgebra/",
+      "publisher": "Jim Hefferon",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "cse aiml engineering mathematics linear algebra matrices vectors book"
+    },
+    {
+      "title": "Signals and Systems — Michael Adams",
+      "url": "https://ece.uvic.ca/~frodo/sigsysbook/",
+      "sourceUrl": "https://ece.uvic.ca/~frodo/sigsysbook/",
+      "publisher": "University of Victoria",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "ece eee electrical signals systems dsp fourier laplace z transform book"
+    },
+    {
+      "title": "Introduction to Engineering Thermodynamics — Claire Yu Yan",
+      "url": "https://pressbooks.bccampus.ca/thermo1/",
+      "sourceUrl": "https://pressbooks.bccampus.ca/thermo1/",
+      "publisher": "BCcampus",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical chemical thermodynamics heat engines refrigeration book"
+    },
+    {
+      "title": "Engineering Thermodynamics: A Graphical Approach — Israel Urieli",
+      "url": "https://ohioopen.library.ohio.edu/opentextbooks/8/",
+      "sourceUrl": "https://ohioopen.library.ohio.edu/opentextbooks/8/",
+      "publisher": "Ohio University",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical thermal thermodynamics power plants refrigeration book"
+    },
+    {
+      "title": "Computational Fluid Dynamics: An Open-Source Approach",
+      "url": "https://spectrum.library.concordia.ca/id/eprint/997607/",
+      "sourceUrl": "https://spectrum.library.concordia.ca/id/eprint/997607/",
+      "publisher": "Concordia University",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical civil chemical fluid mechanics cfd book"
+    },
+    {
+      "title": "Free Electrical Engineering Textbooks — Ulaby, Yagle, Furse & Chan",
+      "url": "https://ulabyweb.eecs.umich.edu/fet.not/",
+      "sourceUrl": "https://ulabyweb.eecs.umich.edu/fet.not/",
+      "publisher": "University of Michigan",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "ece eee electrical circuit analysis signals systems image processing probability data science book"
+    },
+    {
+      "title": "Signals, Systems, and Inference",
+      "url": "https://ocw.mit.edu/courses/6-011-introduction-to-communication-control-and-signal-processing-spring-2010/resources/mit6_011s10_notes/",
+      "sourceUrl": "https://ocw.mit.edu/courses/6-011-introduction-to-communication-control-and-signal-processing-spring-2010/resources/mit6_011s10_notes/",
+      "publisher": "MIT OpenCourseWare",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "ece eee electrical communication control signal processing book"
+    },
+    {
+      "title": "A Heat Transfer Textbook — Lienhard",
+      "url": "https://ahtt.mit.edu/",
+      "sourceUrl": "https://ahtt.mit.edu/",
+      "publisher": "MIT · Lienhard",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical chemical heat mass transfer book"
+    },
+    {
+      "title": "Structural Dynamics",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/structural-dynamics",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/structural-dynamics",
+      "publisher": "Open Textbook Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil structural analysis dynamics earthquake engineering book"
+    },
+    {
+      "title": "Fundamentals of Infrastructure Management",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/fundamentals-of-infrastructure-management",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/fundamentals-of-infrastructure-management",
+      "publisher": "Open Textbook Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil construction infrastructure management book"
+    },
+    {
+      "title": "Traffic Flow Theory: An Introduction with Exercises",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/traffic-flow-theory-an-introduction-with-exercises",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/traffic-flow-theory-an-introduction-with-exercises",
+      "publisher": "TU Delft Open",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil transportation traffic highway engineering book"
+    },
+    {
+      "title": "Ports and Waterways",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/ports-and-waterways-navigating-the-changing-world",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/ports-and-waterways-navigating-the-changing-world",
+      "publisher": "TU Delft Open",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil hydraulic water resources engineering book"
+    },
+    {
+      "title": "Basic Concepts of Structural Design",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/basic-concepts-of-structural-design-for-architecture-students",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/basic-concepts-of-structural-design-for-architecture-students",
+      "publisher": "Open Textbook Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil architecture structures structural design strength materials book"
+    },
+    {
+      "title": "Fracture Mechanics: An Engineering Primer",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/fracture-mechanics-an-engineering-primer",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/fracture-mechanics-an-engineering-primer",
+      "publisher": "TU Delft Open",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical civil material science strength materials fracture fatigue book"
+    },
+    {
+      "title": "Building Information Modeling using Revit",
+      "url": "https://open.umn.edu/opentextbooks/textbooks/building-information-modeling-using-revit-for-architects-and-engineers",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/textbooks/building-information-modeling-using-revit-for-architects-and-engineers",
+      "publisher": "Mavs Open Press",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil engineering drawing cad bim architecture book"
+    },
+    {
+      "title": "Basics of Fluid Mechanics — Genick Bar-Meir",
+      "url": "https://open.umn.edu/opentextbooks/subjects/civil",
+      "sourceUrl": "https://open.umn.edu/opentextbooks/subjects/civil",
+      "publisher": "Open Textbook Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil mechanical chemical fluid mechanics hydraulic book"
+    },
+    {
+      "title": "Open Textbooks for Civil Engineering",
+      "url": "https://guides.library.ttu.edu/oaengineering/ce",
+      "sourceUrl": "https://guides.library.ttu.edu/oaengineering/ce",
+      "publisher": "Texas Tech University Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "civil structural analysis surveying transportation environmental engineering construction book"
+    },
+    {
+      "title": "Open Textbooks for Mechanical Engineering",
+      "url": "https://guides.library.ttu.edu/oaengineering/mechanical",
+      "sourceUrl": "https://guides.library.ttu.edu/oaengineering/mechanical",
+      "publisher": "Texas Tech University Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanical manufacturing thermodynamics fluid mechanics heat transfer machine design book"
+    },
+    {
+      "title": "Open Textbooks for Electrical and Computer Engineering",
+      "url": "https://guides.library.ttu.edu/oaengineering/ece",
+      "sourceUrl": "https://guides.library.ttu.edu/oaengineering/ece",
+      "publisher": "Texas Tech University Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "ece eee electrical electronics circuits electromagnetic microwave communication control power book"
+    },
+    {
+      "title": "Recommended Computer Science Books — IISc",
+      "url": "https://www.csa.iisc.ac.in/academics-all/courses/books-for-basic-subjects/",
+      "sourceUrl": "https://www.csa.iisc.ac.in/academics-all/courses/books-for-basic-subjects/",
+      "publisher": "IISc Bangalore",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "cse dbms operating systems discrete mathematics algorithms automata theory computer organization korth silberschatz ramakrishnan stallings cormen hopcroft book"
+    },
+    {
+      "title": "BEU Computer Science and Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/cse",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/cse",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech cse"
+    },
+    {
+      "title": "BEU Information Technology syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/it",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/it",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech it"
+    },
+    {
+      "title": "BEU Civil Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/ce",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/ce",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech civil"
+    },
+    {
+      "title": "BEU Mechanical Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/me",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/me",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech mechanical"
+    },
+    {
+      "title": "BEU Electrical Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/ee",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/ee",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech electrical"
+    },
+    {
+      "title": "BEU Electrical and Electronics Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/eee",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/eee",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech eee"
+    },
+    {
+      "title": "BEU Electronics and Communication Engineering syllabus — all semesters",
+      "url": "https://www.beubihar.com/syllabus/btech/ece",
+      "sourceUrl": "https://www.beubihar.com/syllabus/btech/ece",
+      "publisher": "BEU Bihar (independent)",
+      "official": false,
+      "type": "syllabus",
+      "format": "page",
+      "tags": "beu btech ece"
     }
   ]
 }

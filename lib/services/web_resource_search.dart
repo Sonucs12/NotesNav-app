@@ -60,6 +60,11 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
   'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
 String normalizeWebQuery(String value) => value.toLowerCase()
+  .replaceAll(RegExp(r'\bn\s*\.?\s*p\s*\.?\s*bali\b|\bnpbali\b'), 'npbali')
+  .replaceAll(RegExp(r'\bmanish\s+goyal\b'), 'manishgoyal')
+  .replaceAll(RegExp(r'\br\s*\.?\s*s\s*\.?\s*khurmi\b'), 'rskhurmi')
+  .replaceAll(RegExp(r'\bmath(?:s)?\b'), 'mathematics')
+  .replaceAll(RegExp(r'\b(?:mech|me)\b'), 'mechanical')
   .replaceAll(RegExp(r'\bc\+\+|\bcplusplus\b'), 'cpp')
   .replaceAll(RegExp(r'\bc#'), 'csharp')
   .replaceAll(RegExp(r'\bnext[. ]?js\b'), 'nextjs')
@@ -105,6 +110,7 @@ Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
 const _domains = {'gate','beu','sbte','aku'};
 const _categories = {'syllabus','pyq','notes','book','notification'};
 const _branches = {'cse','ece','eee','civil','mechanical','electrical'};
+const _bookAuthors = {'npbali','manishgoyal','rskhurmi'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
 
@@ -183,6 +189,7 @@ class WebResourceIndex {
     String preference = '', required List<WebResource> matches,
   }) {
     final terms = _queryTerms(query);
+    if (terms.any(_bookAuthors.contains)) return const [];
     final seen = matches.map((row) => row.url).toSet();
     final candidates = <WebResource>[];
     void add(List<WebResource> rows) {
@@ -243,28 +250,38 @@ class WebResourceIndex {
     final terms = _queryTerms(query);
     if (terms.isEmpty) return const [];
     final pdf = terms.remove('pdf') || filter == WebFilter.pdf;
+    final authors = terms.intersection(_bookAuthors);
+    final bookIntent = authors.isNotEmpty || terms.contains('book') || filter == WebFilter.book;
+    if (authors.isNotEmpty) terms.add('book');
     final official = terms.remove('official') || filter == WebFilter.official;
     final preferred = _tokens(preference);
     final results = <({WebResource resource, double score})>[];
     for (final row in _index) {
       final resource = row.resource;
-      if ((pdf && !resource.isPdf) || (official && !resource.official)) continue;
+      final authorMatch = authors.isNotEmpty && authors.every(row.words.contains);
+      // On All/Books an exact author catalogue is useful even if no free PDF exists.
+      if ((pdf && !resource.isPdf && !(authorMatch && filter != WebFilter.pdf && resource.type == 'book')) ||
+          (official && !resource.official)) continue;
+      if (authors.isNotEmpty && !authorMatch) continue;
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
           resource.type != filter.name) continue;
+      final referenceBook = bookIntent && resource.type == 'book';
       if (terms.any((term) => (_domains.contains(term) || _categories.contains(term) ||
-          _year(term) || _semester(term)) && !row.words.contains(term))) continue;
+          _year(term) || _semester(term)) && !row.words.contains(term) &&
+          !(referenceBook && (_domains.contains(term) || _semester(term))))) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
       final commonFirstYear = resource.publisher == 'NotesNav' &&
           row.words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2'));
-      if (!sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
+      if (!referenceBook && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
-      final subjectTerms = terms.difference({..._categories, ..._domains, ..._branches})
+      final subjectTerms = terms.difference({..._categories, ..._domains, ..._branches, 'btech', 'engineering'})
           .where((term) => !_year(term) && !_semester(term)).toList();
       if (resource.type == 'book' && subjectTerms.isNotEmpty &&
           !subjectTerms.any(row.words.contains)) continue;
-      if (terms.isNotEmpty && (matched.isEmpty || matched.length * 2 < terms.length)) continue;
+      final requiredTerms = referenceBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
+      if (requiredTerms.isNotEmpty && (matched.isEmpty || matched.where(requiredTerms.contains).length * 2 < requiredTerms.length)) continue;
       var score = matched.fold<double>(0, (sum, term) => sum +
           _weight(term) * (row.title.contains(term) ? 3 : 1.5));
       score += terms.isEmpty ? 0.0 : 6 * matched.length / terms.length;
@@ -277,6 +294,10 @@ class WebResourceIndex {
       results.add((resource: resource, score: score));
     }
     results.sort((a,b) {
+      if (authors.isNotEmpty) {
+        final score = b.score.compareTo(a.score);
+        if (score != 0) return score;
+      }
       if (a.resource.isPdf != b.resource.isPdf) return a.resource.isPdf ? -1 : 1;
       final score = b.score.compareTo(a.score);
       return score != 0 ? score : a.resource.title.compareTo(b.resource.title);

@@ -625,5 +625,138 @@
       "/student-hub",
       "/details/books/"
     ]
+  },
+  {
+    "url": "https://engineeringstatics.org/preface.html",
+    "publisher": "Engineering Statics",
+    "official": false,
+    "type": "book",
+    "tags": "civil mechanical engineering mechanics statics",
+    "paths": [
+      "/preface.html",
+      "/pdf/"
+    ]
+  },
+  {
+    "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/",
+    "publisher": "University of Illinois",
+    "official": false,
+    "type": "book",
+    "tags": "cse algorithms daa dsa automata theory",
+    "paths": [
+      "/teaching/algorithms/"
+    ]
+  },
+  {
+    "url": "https://discrete.openmathbooks.org/dmoi4.html",
+    "publisher": "Oscar Levin",
+    "official": false,
+    "type": "book",
+    "tags": "cse discrete mathematics",
+    "paths": [
+      "/dmoi4.html",
+      "/pdf/"
+    ]
+  },
+  {
+    "url": "https://ece.uvic.ca/~frodo/sigsysbook/",
+    "publisher": "University of Victoria",
+    "official": false,
+    "type": "book",
+    "tags": "ece eee electrical signals systems",
+    "paths": [
+      "/~frodo/sigsysbook/"
+    ]
+  },
+  {
+    "url": "https://www.aupress.ca/books/120226-open-data-structures/",
+    "publisher": "Athabasca University Press",
+    "official": false,
+    "type": "book",
+    "tags": "cse data structures algorithms",
+    "paths": [
+      "/books/120226-open-data-structures/",
+      "/app/uploads/"
+    ]
+  },
+  {
+    "url": "https://pressbooks.bccampus.ca/thermo1/",
+    "publisher": "BCcampus",
+    "official": false,
+    "type": "book",
+    "tags": "mechanical thermodynamics",
+    "paths": [
+      "/thermo1/"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/cse",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech cse",
+    "paths": [
+      "/syllabus/btech/cse"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/it",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech it",
+    "paths": [
+      "/syllabus/btech/it"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/ce",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech civil",
+    "paths": [
+      "/syllabus/btech/ce"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/me",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech mechanical",
+    "paths": [
+      "/syllabus/btech/me"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/ee",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech electrical",
+    "paths": [
+      "/syllabus/btech/ee"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/eee",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech eee",
+    "paths": [
+      "/syllabus/btech/eee"
+    ]
+  },
+  {
+    "url": "https://www.beubihar.com/syllabus/btech/ece",
+    "publisher": "BEU Bihar (independent)",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech ece",
+    "paths": [
+      "/syllabus/btech/ece"
+    ]
   }
 ]

@@ -304,12 +304,109 @@ def crawl(source, fetcher, existing):
     return found
 
 
+
+OTL_BASE = "https://open.umn.edu/opentextbooks"
+OTL_SUBJECTS = (
+    "engineering", "civil", "mechanical", "electrical",
+    "computer-science-information-systems", "databases", "programming-languages",
+    "mathematics", "algebra", "calculus", "statistics", "physics", "chemistry",
+)
+OTL_LICENSES = {"Attribution", "Attribution-ShareAlike", "Attribution-NoDerivs",
+    "Attribution-NonCommercial", "Attribution-NonCommercial-ShareAlike",
+    "Attribution-NonCommercial-NoDerivs", "No Rights Reserved",
+    "Free Documentation License (GNU)"}
+
+
+def public_book_url(value):
+    if not isinstance(value, str) or len(value) > 1500:
+        return None
+    link = canonical(OTL_BASE, value)
+    if not link:
+        return None
+    host = u.urlsplit(link).hostname or ""
+    if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", host) or not re.search(r"[a-z]", host.split(".")[-1]):
+        return None
+    if host.endswith((".local", ".internal", ".localhost", ".test")):
+        return None
+    return link
+
+
+def catalog_book_rows(record):
+    if not isinstance(record, dict) or record.get("language") != "eng" or record.get("license") not in OTL_LICENSES:
+        return []
+    title = clean(str(record.get("title") or ""))
+    page = public_book_url(record.get("url"))
+    if not title or not page or not page.startswith(OTL_BASE + "/textbooks/"):
+        return []
+    authors = [clean(" ".join(str(c.get(k) or "") for k in ("first_name", "middle_name", "last_name")))
+        for c in record.get("contributors", []) if isinstance(c, dict)]
+    subjects = [clean(str(c.get("name") or "")) for c in record.get("subjects", []) if isinstance(c, dict)]
+    publishers = [clean(str(c.get("name") or "")) for c in record.get("publishers", []) if isinstance(c, dict)]
+    # Use real metadata only; no guessed university semester or affiliation.
+    display = clean(title + (" — " + ", ".join(a for a in authors[:3] if a) if any(authors) else ""))
+    tags = clean(" ".join([title, *authors, *subjects, str(record.get("isbn13") or ""), str(record.get("isbn10") or "")]))
+    row = dict(title=display, sourceUrl=page, publisher=(publishers[0] if publishers and publishers[0] else "Open Textbook Library"),
+        official=False, type="book", tags=tags)
+    rows = [dict(row, url=page, format="page")]
+    for fmt in record.get("formats", []):
+        if not isinstance(fmt, dict) or fmt.get("type") != "PDF":
+            continue
+        price = fmt.get("price")
+        if isinstance(price, dict) and price.get("cents", 0) != 0:
+            continue
+        url = public_book_url(fmt.get("url"))
+        if not url:
+            continue
+        parsed = u.urlsplit(url)
+        direct = parsed.path.lower().endswith(".pdf") or (
+            parsed.path.endswith("/open/download") and
+            u.parse_qs(parsed.query).get("type", [""])[0] in ("pdf", "print_pdf", "digital_pdf"))
+        if direct:
+            rows.append(dict(row, url=url, format="pdf"))
+            break
+    return rows
+
+
+def import_open_textbooks(existing, deadline):
+    fetcher = Fetcher(deadline)
+    found = {}
+    for subject in OTL_SUBJECTS:
+        base = OTL_BASE + "/subjects/" + subject + ".json"
+        url = base
+        for _ in range(35):
+            if not url or time.monotonic() >= deadline:
+                break
+            try:
+                body, _ = fetcher.request(url, 12 * 1024 * 1024)
+                data = json.loads(body)
+                for record in data.get("data", []):
+                    for row in catalog_book_rows(record):
+                        found[row["url"]] = row
+                # Follow only the documented next page of this same public feed.
+                next_url = data.get("links", {}).get("next")
+                parsed = u.urlsplit(next_url or "")
+                url = next_url if (parsed.scheme == "https" and parsed.netloc == "open.umn.edu"
+                    and parsed.path == u.urlsplit(base).path and
+                    re.fullmatch(r"page=\d+", parsed.query)) else None
+            except (OSError, ValueError, TypeError, AttributeError):
+                break
+    existing.update(found)
+    print("Open Textbook Library:", len(found), "catalogue and direct PDF entries", flush=True)
+    return found
+
+
 def main():
     data = json.loads(INDEX.read_text(encoding="utf-8"))
     existing = {item["url"]: item for item in data["resources"]}
     groups = collections.defaultdict(list)
     for source in json.loads(SOURCES.read_text(encoding="utf-8")):
         groups[u.urlsplit(source["url"]).hostname].append(source)
+    # Give the structured catalogue its own bounded budget, so it cannot
+    # starve BEU/PYQ and NotesNav crawls. No per-user API requests.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as catalog_pool:
+        catalogue = catalog_pool.submit(import_open_textbooks, {}, time.monotonic() + 150)
+        catalog_rows = catalogue.result()
+    existing.update(catalog_rows)
     deadline = time.monotonic() + 420
 
     def crawl_host(sources):

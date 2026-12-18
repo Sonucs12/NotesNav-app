@@ -147,6 +147,21 @@ void main() {
     expect(matches.where((r) => !r.isPdf), isNotEmpty);
   });
 
+  test('author-specific textbook queries do not return unrelated PDFs', () {
+    const bali = WebResource(title: 'Engineering Mathematics — N. P. Bali',
+      url: 'https://example.edu/bali', sourceUrl: 'https://example.edu/bali',
+      publisher: 'Publisher catalogue', official: false, type: 'book', format: 'page',
+      tags: 'npbali mathematics semester3');
+    const calculus = WebResource(title: 'Calculus',
+      url: 'https://example.edu/calculus.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'book', format: 'pdf',
+      tags: 'engineering mathematics');
+    final books = WebResourceIndex([bali, calculus]);
+    expect(books.search('np bali math 3rd sem pdf', WebFilter.all), [bali]);
+    expect(books.search('N.P. Bali book', WebFilter.pdf), isEmpty);
+    expect(books.search('BEU CSE 3rd sem mathematics book', WebFilter.book), contains(calculus));
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {

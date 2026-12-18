@@ -70,6 +70,21 @@ class CrawlerTest(unittest.TestCase):
         row = resource(source, url, source["url"], "Civil PYQs", "page")
         self.assertIn("civil semester1", row["tags"])
 
+    def test_open_catalog_classifies_only_real_pdf_links(self):
+        from crawl_education_search import catalog_book_rows
+        record = {"title": "Engineering Statics", "language": "eng",
+                  "license": "Attribution", "url": "https://open.umn.edu/opentextbooks/textbooks/statics",
+                  "contributors": [{"first_name": "Jane", "last_name": "Author"}],
+                  "subjects": [{"name": "Civil Engineering"}],
+                  "formats": [{"type": "PDF", "url": "https://example.edu/landing"},
+                              {"type": "PDF", "url": "https://example.edu/book.pdf"}]}
+        rows = catalog_book_rows(record)
+        self.assertEqual([r["format"] for r in rows], ["page", "pdf"])
+        self.assertIn("Jane Author", rows[1]["title"])
+        self.assertIn("Civil Engineering", rows[1]["tags"])
+        record["license"] = "All rights reserved"
+        self.assertEqual(catalog_book_rows(record), [])
+
     def test_links(self):
         parser = Links()
         parser.feed('<a href="/pdf/CS.pdf"><b>Computer Science</b></a><iframe src="/pdf/b.pdf"></iframe>')
