@@ -58,6 +58,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   String _query = '';
   int _generation = 0, _rankRevision = 0, _mergeRevision = 0;
   final _liveRows = <String, WebResource>{};
+  final _tabCache = <WebFilter, _CachedWebTab>{};
 
   static const _tabs = [
     AppTabItem(value: WebFilter.all, label: 'All'),
@@ -96,6 +97,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final updated = await _service.refresh();
       if (!mounted || updated == null) return;
       _index = updated;
+      _tabCache.clear();
       _rebuildMerged();
     } catch (_) {
       // Keep cached results if refreshing fails.
@@ -122,7 +124,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _suggestionQuery.value = GlobalPdfSearch.normalize(value);
     _debounce?.cancel();
     _invalidateLive();
+    _tabCache.clear();
     _query = value.trim();
+    _publish(const []);
     if (_query.isEmpty) {
       _publish(const []);
       return;
@@ -146,7 +150,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final query = value.trim();
     if (query != _query) {
       _invalidateLive();
+      _tabCache.clear();
       _query = query;
+      _publish(const []);
     }
     _apply();
     _findLive(force: true);
@@ -154,9 +160,31 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   void _changeFilter(WebFilter filter) {
     if (_filter == filter) return;
+    _debounce?.cancel();
+    final snapshot = _results.value;
+    if (_query.isNotEmpty && snapshot.query == _query) {
+      _tabCache[_filter] = _CachedWebTab(
+        rows: snapshot.rows, related: snapshot.related,
+        liveRows: Map.of(_liveRows), merged: _merged,
+        done: _liveState.value.done && _mergeDebounce == null,
+        at: DateTime.now());
+    }
     _invalidateLive();
     _selectedFilter.value = filter;
-    _apply();
+    if (_query.isEmpty) return;
+    final cached = _tabCache[filter];
+    if (cached != null && DateTime.now().difference(cached.at) < const Duration(minutes: 5)) {
+      _liveRows.addAll(cached.liveRows);
+      _merged = cached.merged;
+      _publish(cached.rows, related: cached.related);
+      _liveState.value = (busy: false, done: cached.done);
+      if (cached.done) return;
+      _rebuildMerged();
+    } else {
+      _tabCache.remove(filter);
+      _publish(const []);
+      _apply();
+    }
     _scheduleLive();
   }
 
@@ -170,7 +198,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _liveSubscription = null;
       _liveState.value = (busy: false, done: true);
     }
-    _liveSubscription = _service.liveSearchBatches(_query, _filter).listen((batch) {
+    final effective = WebSearchQuery.parse(_query).queryFor(_filter);
+    _liveSubscription = _service.liveSearchBatches(effective, _filter).listen((batch) {
       if (!mounted || generation != _generation) return;
       var changed = false;
       for (final row in batch) {
@@ -544,4 +573,14 @@ WebResourceIndex _makeIndex(List<WebResource> rows) => WebResourceIndex(rows);
   final related = request.index.relatedPdfs(request.query, request.filter,
     preference: request.preference, matches: matches);
   return (matches: matches, related: related);
+}
+
+class _CachedWebTab {
+  const _CachedWebTab({required this.rows, required this.related, required this.liveRows,
+    required this.merged, required this.done, required this.at});
+  final List<WebResource> rows, related;
+  final Map<String, WebResource> liveRows;
+  final WebResourceIndex? merged;
+  final bool done;
+  final DateTime at;
 }

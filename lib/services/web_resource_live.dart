@@ -151,13 +151,19 @@ class _LiveWebLookup {
   }
 
   Stream<List<WebResource>> searchBatches(String query, WebFilter filter) async* {
-    final terms = _tokens(query);
+    final terms = WebSearchQuery.parse(query).termsFor(filter);
+    if (terms.isEmpty) return;
     final sources = await (_sources ??= _loadSources());
     final ranked = <({_LiveSource source, int score})>[];
     for (final source in sources) {
       final words = _tokens([source.tags, source.publisher, source.type].join(' '));
       if ((filter == WebFilter.official || terms.contains('official')) && !source.official) continue;
-      if (terms.any((term) => _domains.contains(term) && !words.contains(term))) continue;
+      final topics = WebSearchQuery.topicsOf(terms);
+      final reference = source.type == 'book' &&
+          (terms.contains('book') || filter == WebFilter.book);
+      if (terms.any((term) => _domains.contains(term) && !words.contains(term)) &&
+          !(reference && (topics.isNotEmpty ||
+            (terms.contains('gate') && !terms.any(_semester))))) continue;
       if (terms.any((term) => _categories.contains(term) && term != source.type &&
           !(source.study && term == 'pyq'))) continue;
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
@@ -165,9 +171,10 @@ class _LiveWebLookup {
       if (source.study && terms.any((term) => _branches.contains(term) && !words.contains(term)) &&
           !(words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2')))) continue;
       if (source.type == 'book') {
-        final topical = terms.difference({..._categories, ..._domains, ..._branches, 'pdf','official','engineering','btech'})
-            .where((t) => !_semester(t) && !_year(t)).toList();
+        final topical = topics;
         if (topical.isNotEmpty && !topical.any(words.contains)) continue;
+        if (topical.isEmpty && terms.any(_semester) && !terms.where(_semester).every(words.contains)) continue;
+        if (topical.isEmpty && terms.any(_branches.contains) && !terms.where(_branches.contains).every(words.contains)) continue;
         if (!terms.contains('book') && filter != WebFilter.book && topical.isEmpty) continue;
       }
       ranked.add((source: source, score: terms.where(words.contains).length * 3 + (source.official ? 1 : 0)));

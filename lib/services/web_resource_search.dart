@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/note_models.dart';
 
 part 'web_resource_live.dart';
+part 'web_search_query.dart';
 
 enum WebFilter { all, pdf, pyq, syllabus, notes, book, official }
 
@@ -70,7 +71,7 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\bj\s*\.?\s*k\s*\.?\s*gupta\b'), 'jkgupta')
   .replaceAll(RegExp(r'\ba\s*\.?\s*k\s*\.?\s*theraja\b'), 'aktheraja')
   .replaceAll(RegExp(r'\bmath(?:s)?\b'), 'mathematics')
-  .replaceAll(RegExp(r'\b(?:mech|me)\b'), 'mechanical')
+  .replaceAll(RegExp(r'\bmech\b'), 'mechanical')
   .replaceAll(RegExp(r'\bc\+\+|\bcplusplus\b'), 'cpp')
   .replaceAll(RegExp(r'\bc#'), 'csharp')
   .replaceAll(RegExp(r'\bnext[. ]?js\b'), 'nextjs')
@@ -91,23 +92,32 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\b(general aptitude|ga)\b'), 'aptitude')
   .replaceAll(RegExp(r'\bartificial neural networks?\b'), 'ann')
   .replaceAllMapped(RegExp(r'\bgate(\d{4})\b'), (m) => 'gate ' + m[1]!)
-  .replaceAll(RegExp(r'bihar engineering university'), 'beu')
-  .replaceAll(RegExp(r'state board of technical education(?: bihar)?'), 'sbte')
+  .replaceAll(RegExp(r'\bbihar\s+engineering\s+university\b'), 'beu')
+  .replaceAll(RegExp(r'\bstate\s+board\s+of\s+technical\s+education(?:\s*,?\s+bihar)?\b'), 'sbte')
+  .replaceAll(RegExp(r'\baryabhatta?\s+knowledge\s+university\b'), 'aku')
+  .replaceAll(RegExp(r'\bgraduate\s+aptitude\s+test\s+in\s+engineering\b'), 'gate')
+  .replaceAllMapped(RegExp(r'\b(beu|aku|sbte)\s+bihar\b'), (m) => m[1]!)
   .replaceAll(RegExp(r'computer science(?:\s*(?:and|&)\s*(?:engineering|information technology))?'), 'cse')
   .replaceAll(RegExp(r'\bcs\b'), 'cse')
   .replaceAll(RegExp(r'\belectrical and electronics engineering\b'), 'eee')
   .replaceAll(RegExp(r'\belectronics and communication engineering\b'), 'ece')
   .replaceAll(RegExp(r'\bce\b'), 'civil')
   .replaceAll(RegExp(r'\bee\b'), 'electrical')
-  .replaceAll(RegExp(r'\bfirst semester\b'), 'semester1')
-  .replaceAll(RegExp(r'\bsecond semester\b'), 'semester2')
+  .replaceAllMapped(RegExp(r'\b(first|second|third|fourth|fifth|sixth|seventh|eighth)\s+sem(?:ester)?\b'), (m) =>
+    'semester' + (const ['first','second','third','fourth','fifth','sixth','seventh','eighth'].indexOf(m[1]!) + 1).toString())
+  .replaceAllMapped(RegExp(r'\bsem(?:ester)?\s+(viii|vii|vi|iv|iii|ii|v|i)\b'), (m) =>
+    'semester' + (const ['i','ii','iii','iv','v','vi','vii','viii'].indexOf(m[1]!) + 1).toString())
   .replaceAll(RegExp(r'\b1st and 2nd semester\b'), 'semester1 semester2')
-  .replaceAll(RegExp(r'artificial intelligence'), 'ai')
+  .replaceAll(RegExp(r'\bartificial intelligence and machine learning\b'), 'aiml')
+  .replaceAll(RegExp(r'\bartificial intelligence\b'), 'ai')
   .replaceAll(RegExp(r'previous year(?:s)?(?: question)?(?: papers?)?|question papers?|pyqs?'), 'pyq')
-  .replaceAll(RegExp(r'curriculum|syllabi'), 'syllabus')
+  .replaceAll(RegExp(r'\b(?:curriculum|syllabi|syllabuses)\b'), 'syllabus')
+  .replaceAll(RegExp(r'\b(?:study\s+materials?|lecture\s+notes?|notes?)\b'), 'notes')
+  .replaceAll(RegExp(r'\b(?:artificial intelligence and machine learning|ai\s*[/&]\s*ml|ai\s+ml)\b'), 'aiml')
+  .replaceAll(RegExp(r'\binformation technology\b'), 'it')
   .replaceAll(RegExp(r'\bb[. ]?tech\b'), 'btech')
   .replaceAllMapped(RegExp(r'\b([1-8])(?:st|nd|rd|th)?\s*sem(?:ester)?\b'), (m) => 'semester' + m[1]!)
-  .replaceAllMapped(RegExp(r'\bsem(?:ester)?\s*([1-8])\b'), (m) => 'semester' + m[1]!)
+  .replaceAllMapped(RegExp(r'\bsem(?:ester)?\s*([1-8])(?:st|nd|rd|th)?\b'), (m) => 'semester' + m[1]!)
   .replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 
 Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
@@ -115,7 +125,7 @@ Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
 
 const _domains = {'gate','beu','sbte','aku'};
 const _categories = {'syllabus','pyq','notes','book','notification'};
-const _branches = {'cse','ece','eee','civil','mechanical','electrical'};
+const _branches = {'cse','ece','eee','civil','mechanical','electrical','aiml'};
 const _bookAuthors = {'npbali','manishgoyal','rskhurmi','bsgrewal','vkmehta','bltheraja','rkbansal','jkgupta','aktheraja'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
@@ -180,8 +190,8 @@ class WebResourceIndex {
     });
   }
 
-  Set<String> _queryTerms(String query) => _tokens(query.length > 200 ? query.substring(0, 200) : query)
-    .map(_correct).toSet();
+  Set<String> _queryTerms(String query, WebFilter filter) =>
+    WebSearchQuery.parse(query).termsFor(filter, correct: _correct);
 
   double _weight(String term) {
     final idf = math.log(1 + (_index.length - (_frequency[term] ?? 0) + .5) /
@@ -194,7 +204,7 @@ class WebResourceIndex {
   List<WebResource> relatedPdfs(String query, WebFilter filter, {
     String preference = '', required List<WebResource> matches,
   }) {
-    final terms = _queryTerms(query);
+    final terms = _queryTerms(query, filter);
     if (terms.any(_bookAuthors.contains)) return const [];
     final seen = matches.map((row) => row.url).toSet();
     final candidates = <WebResource>[];
@@ -247,18 +257,18 @@ class WebResourceIndex {
   bool needsLive(String query, WebFilter filter, {String preference = ''}) {
     final matches = search(query, filter, preference: preference);
     if (matches.length < 3) return true;
-    final terms = _queryTerms(query)..removeAll({'pdf','official'});
+    final terms = _queryTerms(query, filter)..removeAll({'pdf','official'});
     final first = _IndexedResource(matches.first);
     return terms.any((term) => !first.words.contains(term));
   }
 
   List<WebResource> search(String query, WebFilter filter, {String preference = ''}) {
-    final terms = _queryTerms(query);
+    final terms = _queryTerms(query, filter);
     if (terms.isEmpty) return const [];
     final pdf = terms.remove('pdf') || filter == WebFilter.pdf;
     final authors = terms.intersection(_bookAuthors);
     final bookIntent = authors.isNotEmpty || terms.contains('book') || filter == WebFilter.book;
-    if (authors.isNotEmpty) terms.add('book');
+    if (authors.isNotEmpty && !WebSearchQuery.isCategory(filter) && !terms.any(_categories.contains)) terms.add('book');
     final official = terms.remove('official') || filter == WebFilter.official;
     final preferred = _tokens(preference);
     final results = <({WebResource resource, double score})>[];
@@ -272,21 +282,27 @@ class WebResourceIndex {
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
           resource.type != filter.name) continue;
       final referenceBook = bookIntent && resource.type == 'book';
-      if (terms.any((term) => (_domains.contains(term) || _categories.contains(term) ||
-          _year(term) || _semester(term)) && !row.words.contains(term) &&
-          !(referenceBook && (_domains.contains(term) || _semester(term))))) continue;
+      final subjectTerms = WebSearchQuery.topicsOf(terms);
+      final topicalBook = referenceBook && subjectTerms.isNotEmpty;
+      // With only a semester, do not claim unrelated textbooks match it.
+      // General subject references can ignore institution/semester, but still
+      // need a real topical or author match.
+      if (terms.any((term) => (_domains.contains(term) || _year(term) || _semester(term)) &&
+          !row.words.contains(term) &&
+          !(topicalBook && (_domains.contains(term) || _semester(term))) &&
+          !(referenceBook && term == 'gate' && !terms.any(_semester)))) continue;
+      if (terms.any(_categories.contains) && !terms.where(_categories.contains).contains(resource.type)) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
       final commonFirstYear = resource.publisher == 'NotesNav' &&
           row.words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2'));
-      if (!referenceBook && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
+      if (!topicalBook && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
-      final subjectTerms = terms.difference({..._categories, ..._domains, ..._branches, 'btech', 'engineering'})
-          .where((term) => !_year(term) && !_semester(term)).toList();
-      if (resource.type == 'book' && subjectTerms.isNotEmpty &&
-          !subjectTerms.any(row.words.contains)) continue;
-      final requiredTerms = referenceBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
+      if (subjectTerms.isNotEmpty && !subjectTerms.any(row.words.contains)) continue;
+      if (referenceBook && subjectTerms.isEmpty && terms.any(_semester) &&
+          !terms.where(_semester).every(row.words.contains)) continue;
+      final requiredTerms = topicalBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
       if (requiredTerms.isNotEmpty && (matched.isEmpty || matched.where(requiredTerms.contains).length * 2 < requiredTerms.length)) continue;
       var score = matched.fold<double>(0, (sum, term) => sum +
           _weight(term) * (row.title.contains(term) ? 3 : 1.5));

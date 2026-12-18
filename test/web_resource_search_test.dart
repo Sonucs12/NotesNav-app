@@ -162,6 +162,49 @@ void main() {
     expect(books.search('BEU CSE 3rd sem mathematics book', WebFilter.book), contains(calculus));
   });
 
+  test('query parser understands aliases, optional fields and different word order', () {
+    for (final query in ['Bihar Engineering University CSE 3rd sem PYQ',
+      'pyq semester 3 CSE BEU', 'CSE third semester question papers BEU']) {
+      final parsed = WebSearchQuery.parse(query);
+      expect(parsed.universities, {'beu'});
+      expect(parsed.branches, {'cse'});
+      expect(parsed.semesters, {3});
+      expect(parsed.categories, {'pyq'});
+      expect(parsed.termsFor(WebFilter.syllabus), {'beu','cse','semester3','syllabus'});
+    }
+    expect(WebSearchQuery.parse('Aryabhatta Knowledge University semester III').universities, {'aku'});
+    expect(WebSearchQuery.parse('State Board of Technical Education Bihar').universities, {'sbte'});
+    expect(WebSearchQuery.parse('pyq 3rd sem').universities, isEmpty);
+    expect(WebSearchQuery.parse('pyq 3rd sem').branches, isEmpty);
+    expect(WebSearchQuery.parse('Mathematics III unit 3 2025').semesters, isEmpty);
+    expect(WebSearchQuery.parse('NP Bali maths 3rd sem PDF').authors, {'npbali'});
+    expect(WebSearchQuery.parse('give me python book').topics, {'python'});
+  });
+
+  test('category tabs replace category terms, keep other constraints and avoid unrelated books', () {
+    const paper = WebResource(title: 'BEU CSE 5th semester question paper',
+      url: 'https://example.edu/5.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'pyq', format: 'pdf',
+      tags: 'beu cse semester5');
+    const notes = WebResource(title: 'BEU CSE 5th semester notes',
+      url: 'https://example.edu/notes.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'notes', format: 'pdf',
+      tags: 'beu cse semester5');
+    const book = WebResource(title: 'Python textbook',
+      url: 'https://example.edu/python.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'book', format: 'pdf', tags: 'python cse');
+    final all = WebResourceIndex([...index.resources, paper, notes, book]);
+    const query = 'BEU CSE 5th sem syllabus';
+    expect(all.search(query, WebFilter.pyq), contains(paper));
+    expect(all.search(query, WebFilter.notes), [notes]);
+    expect(all.search(query, WebFilter.book), isEmpty);
+    expect(all.search(query, WebFilter.all).every((r) => r.type == 'syllabus'), isTrue);
+    expect(all.search('5th sem pyq', WebFilter.all), contains(paper));
+    expect(all.search('BEU Python notes', WebFilter.book), [book]);
+    expect(all.search('unknown subject notes', WebFilter.book), isEmpty);
+    expect(all.search('GATE 2027 CSE syllabus', WebFilter.pdf).every((r) => r.type == 'syllabus' && r.isPdf), isTrue);
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {
