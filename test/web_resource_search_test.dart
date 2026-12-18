@@ -14,6 +14,8 @@ class _LocalService extends WebResourceService {
   Future<WebResourceIndex> load() async { loads++; return index; }
   @override
   Future<WebResourceIndex?> refresh() async { refreshes++; return null; }
+  @override
+  Future<List<WebResource>> liveSearch(String query, WebFilter filter) async => const [];
 }
 
 void main() {
@@ -41,6 +43,15 @@ void main() {
     expect(note.isPremium, isFalse);
     expect(note.subjectName, 'Web resources');
     expect(note.semesterName, 'External');
+  });
+
+  test('misspelled aptitude search ranks general aptitude first', () {
+    final matches = index.search('gate cse appitude sllabus', WebFilter.all);
+    expect(matches.first.url, endsWith('GA_GATE2027_Syllabus.pdf'));
+    expect(matches.any((r) => r.url.endsWith('CS_GATE2027_Syllabus.pdf')), isTrue);
+    expect(index.search('syllabus', WebFilter.all), hasLength(4));
+    expect(index.search('syllabus', WebFilter.all, preference: 'BEU CSE semester2').first.publisher,
+      'Bihar Engineering University');
   });
 
   test('semester and source filters do not mislabel archive pages', () {
@@ -81,7 +92,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'no such resource 2099');
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
-    expect(find.text('No matching resource in our index. Try fewer keywords.'), findsOneWidget);
+    expect(find.text('No local results yet.'), findsOneWidget);
     expect(service.loads, 1);
     expect(service.refreshes, 1);
   });

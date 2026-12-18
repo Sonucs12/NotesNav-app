@@ -656,7 +656,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     builder: (context, isActive, _) {
                       if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Web search')),
                         body: const Center(child: Text('Account changed. Open search again.')));
-                      return WebSearchScreen(initialQuery: query, onOpenPdf: (note) {
+                      return WebSearchScreen(initialQuery: query,
+                        preference: '${_profile.university} ${_profile.branch} ${_profile.semester}',
+                        onOpenPdf: (note) {
                         if (active()) _openNote(note);
                       });
                     },

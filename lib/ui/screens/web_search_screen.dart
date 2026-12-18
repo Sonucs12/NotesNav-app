@@ -12,8 +12,9 @@ import '../widgets/ui_spacing.dart';
 
 class WebSearchScreen extends StatefulWidget {
   const WebSearchScreen({super.key, this.initialQuery = '', required this.onOpenPdf,
-    this.service});
+    this.service, this.preference = ''});
   final String initialQuery;
+  final String preference;
   final ValueChanged<PdfNote> onOpenPdf;
   final WebResourceService? service;
 
@@ -32,6 +33,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   Timer? _debounce;
   String _query = '';
   bool _loading = true, _failed = false;
+  bool _searchingLive = false, _liveDone = false;
+  int _generation = 0;
+  List<WebResource> _liveRows = const [];
 
   static const _tabs = [
     AppTabItem(value: WebFilter.all, label: 'All'),
@@ -55,6 +59,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (!mounted) return;
       setState(() { _index = index; _loading = false; _failed = false; });
       _apply();
+      if (_query.isNotEmpty) unawaited(_findLive());
       final updated = await _service.refresh();
       if (!mounted || updated == null) return;
       _index = updated;
@@ -66,20 +71,60 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   void _change(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 220), () => _submit(value));
+    _generation++;
+    _searchingLive = false;
+    _liveDone = false;
+    _liveRows = const [];
+    _debounce = Timer(const Duration(milliseconds: 220), () {
+      if (!mounted) return;
+      _query = value.trim();
+      _apply();
+    });
   }
 
   void _submit(String value) {
     _debounce?.cancel();
     final query = value.trim();
-    if (query == _query) return;
-    _query = query;
+    if (query != _query) {
+      _generation++;
+      _liveRows = const [];
+      _searchingLive = false;
+      _liveDone = false;
+      _query = query;
+    }
     _apply();
+    unawaited(_findLive());
+  }
+
+  Future<void> _findLive({bool force = false}) async {
+    final index = _index;
+    if (index == null || _query.isEmpty || _searchingLive || (_liveDone && !force)) return;
+    if (!force && !index.needsLive(_query, _filter, preference: widget.preference)) return;
+    final generation = ++_generation;
+    final query = _query;
+    final filter = _filter;
+    setState(() => _searchingLive = true);
+    try {
+      final rows = await _service.liveSearch(query, filter);
+      if (!mounted || generation != _generation) return;
+      _liveRows = rows;
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() { _searchingLive = false; _liveDone = true; });
+        _apply();
+      }
+    }
   }
 
   void _apply() {
     if (!mounted) return;
-    _results.value = _query.isEmpty ? <WebResource>[] : _index?.search(_query, _filter) ?? <WebResource>[];
+    final base = _index;
+    final merged = _liveRows.isEmpty || base == null ? base : WebResourceIndex(
+      {for (final row in [..._liveRows, ...base.resources]) row.url: row}.values.toList());
+    _results.value = _query.isEmpty ? <WebResource>[] :
+      merged?.search(_query, _filter, preference: widget.preference) ?? <WebResource>[];
   }
 
   void _example(String query) {
@@ -109,6 +154,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _generation++;
     _controller.dispose();
     _results.dispose();
     super.dispose();
@@ -152,7 +198,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     Text('Find resources from other websites', textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.titleLarge),
     const SizedBox(height: 8),
-    const Text('Search indexed educational websites. Open available PDFs directly, or visit the original resource page.', textAlign: TextAlign.center),
+    const Text('Search educational resources. Submit a query to look for more results from supported websites.', textAlign: TextAlign.center),
     const SizedBox(height: 20),
     for (final query in ['GATE 2027 CSE syllabus PDF', 'BEU CSE 5th sem PYQ', 'SBTE CSE 5th sem syllabus'])
       ListTile(leading: const Icon(Icons.search), title: Text(query), onTap: () => _example(query)),
@@ -168,7 +214,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       Padding(padding: UiSpacing.page, child: _field),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: AppSegmentedTabs<WebFilter>(
         items: _tabs, selected: _filter, onChanged: (filter) {
-          setState(() => _filter = filter); _apply();
+          setState(() { _filter = filter; _generation++; _searchingLive = false; _liveDone = false; });
+          _apply();
         })),
       const SizedBox(height: UiSpacing.courseResultsGap),
       Expanded(child: _loading ? const Center(child: CircularProgressIndicator())
@@ -178,13 +225,24 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         : ValueListenableBuilder<List<WebResource>>(valueListenable: _results,
           builder: (context, results, _) {
             if (_query.isEmpty) return _intro();
-            if (results.isEmpty) return const Center(child: Padding(
-              padding: UiSpacing.page, child: Text('No matching resource in our index. Try fewer keywords.', textAlign: TextAlign.center)));
+            if (results.isEmpty) return Center(child: Padding(padding: UiSpacing.page,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (_searchingLive) const CircularProgressIndicator()
+                else ...[
+                  Text(_liveDone ? 'No matching resources found on supported sites.' : 'No local results yet.', textAlign: TextAlign.center),
+                  TextButton.icon(onPressed: () => _findLive(force: true), icon: const Icon(Icons.travel_explore), label: const Text('Search websites')),
+                ],
+              ])));
             return ListView.builder(padding: UiSpacing.page,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               itemCount: results.length + 2, itemBuilder: (context, i) {
                 if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(results.length.toString() + ' matching resources', style: Theme.of(context).textTheme.bodySmall));
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(results.length.toString() + ' matching resources', style: Theme.of(context).textTheme.bodySmall),
+                    if (_searchingLive) const LinearProgressIndicator()
+                    else if (!_liveDone) TextButton.icon(onPressed: () => _findLive(force: true),
+                      icon: const Icon(Icons.travel_explore), label: const Text('Search websites for more')),
+                  ]));
                 if (i == results.length + 1) return const Padding(padding: EdgeInsets.all(12),
                   child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.'));
                 return _row(results[i-1]);

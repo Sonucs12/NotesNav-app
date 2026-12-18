@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:html/parser.dart' as html;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -7,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note_models.dart';
+
+part 'web_resource_live.dart';
 
 enum WebFilter { all, pdf, pyq, syllabus, notes, official }
 
@@ -52,10 +56,17 @@ class WebResource {
 }
 
 final _stopWords = {'a','an','the','for','of','in','on','from','and','please','find','get','give','me',
-  'download','view','show','latest','free','original','actual','paper','papers'};
+  'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
 String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'[_-]+'), ' ')
+  .replaceAll(RegExp(r'\b(appitude|aptitute|aptiude|aptitud|apptitude)\b'), 'aptitude')
+  .replaceAll(RegExp(r'\b(sllabus|syllbus|syllbas|sylabus|syllubus|syllabuss)\b'), 'syllabus')
+  .replaceAll(RegExp(r'\b(artifical|artficial)\b'), 'artificial')
+  .replaceAll(RegExp(r'\b(inteligence|intelligance)\b'), 'intelligence')
+  .replaceAll(RegExp(r'\b(previous paper|old question papers?)\b'), 'pyq')
+  .replaceAll(RegExp(r'\b(general aptitude|ga)\b'), 'aptitude')
+  .replaceAll(RegExp(r'\bartificial neural networks?\b'), 'ann')
   .replaceAllMapped(RegExp(r'\bgate(\d{4})\b'), (m) => 'gate ' + m[1]!)
   .replaceAll(RegExp(r'bihar engineering university'), 'beu')
   .replaceAll(RegExp(r'state board of technical education(?: bihar)?'), 'sbte')
@@ -72,6 +83,31 @@ String normalizeWebQuery(String value) => value.toLowerCase()
 Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
     .where((word) => word.isNotEmpty && !_stopWords.contains(word)).toSet();
 
+const _domains = {'gate','beu','sbte','aku'};
+const _categories = {'syllabus','pyq','notes','notification'};
+const _branches = {'cse','ece','eee','civil','mechanical','electrical'};
+bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
+bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
+
+int _distance(String a, String b) {
+  var previous = List<int>.generate(b.length + 1, (i) => i);
+  List<int>? before;
+  for (var i = 1; i <= a.length; i++) {
+    final current = <int>[i];
+    for (var j = 1; j <= b.length; j++) {
+      var cost = math.min(math.min(current[j-1]+1, previous[j]+1),
+        previous[j-1] + (a[i-1] == b[j-1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1]) {
+        cost = math.min(cost, before![j-2]+1);
+      }
+      current.add(cost);
+    }
+    before = previous;
+    previous = current;
+  }
+  return previous.last;
+}
+
 class _IndexedResource {
   _IndexedResource(this.resource) : title = _tokens(resource.title),
     words = _tokens([resource.title, resource.publisher, resource.tags, resource.type, resource.format].join(' '));
@@ -81,29 +117,87 @@ class _IndexedResource {
 
 class WebResourceIndex {
   WebResourceIndex(List<WebResource> resources)
-    : resources = List.unmodifiable(resources), _index = resources.map(_IndexedResource.new).toList();
+    : resources = List.unmodifiable(resources), _index = resources.map(_IndexedResource.new).toList() {
+    for (final row in _index) {
+      for (final word in row.words) {
+        _frequency.update(word, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+  }
+
   final List<WebResource> resources;
   final List<_IndexedResource> _index;
+  final _frequency = <String, int>{};
+  final _corrections = <String, String>{};
 
-  List<WebResource> search(String query, WebFilter filter) {
-    final terms = _tokens(query.length > 200 ? query.substring(0, 200) : query);
+  String _correct(String term) {
+    if (_frequency.containsKey(term) || term.length < 5 || term.length > 32 ||
+        RegExp(r'\d').hasMatch(term)) return term;
+    if (_corrections.length >= 256) _corrections.clear();
+    return _corrections.putIfAbsent(term, () {
+      var best = term, distance = term.length >= 8 ? 3 : 2, tied = false;
+      for (final word in _frequency.keys) {
+        if (word.length < 5 || (word.length-term.length).abs() > distance ||
+            RegExp(r'\d').hasMatch(word)) continue;
+        final next = _distance(term, word);
+        if (next < distance) { best = word; distance = next; tied = false; }
+        else if (next == distance && best != term && word != best) { tied = true; }
+      }
+      return tied ? term : best;
+    });
+  }
+
+  Set<String> _queryTerms(String query) => _tokens(query.length > 200 ? query.substring(0, 200) : query)
+    .map(_correct).toSet();
+
+  double _weight(String term) {
+    final idf = math.log(1 + (_index.length - (_frequency[term] ?? 0) + .5) /
+        ((_frequency[term] ?? 0) + .5));
+    return ((1 + idf.clamp(0, 3)) * (term == 'aptitude' ? 2.8 : 1)).toDouble();
+  }
+
+  bool needsLive(String query, WebFilter filter, {String preference = ''}) {
+    final matches = search(query, filter, preference: preference);
+    if (matches.length < 3) return true;
+    final terms = _queryTerms(query)..removeAll({'pdf','official'});
+    final first = _IndexedResource(matches.first);
+    return terms.any((term) => !first.words.contains(term));
+  }
+
+  List<WebResource> search(String query, WebFilter filter, {String preference = ''}) {
+    final terms = _queryTerms(query);
     if (terms.isEmpty) return const [];
     final pdf = terms.remove('pdf') || filter == WebFilter.pdf;
     final official = terms.remove('official') || filter == WebFilter.official;
-    final results = <({WebResource resource, int score})>[];
+    final preferred = _tokens(preference);
+    final results = <({WebResource resource, double score})>[];
     for (final row in _index) {
       final resource = row.resource;
       if ((pdf && !resource.isPdf) || (official && !resource.official)) continue;
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes].contains(filter) &&
           resource.type != filter.name) continue;
-      if (!terms.every(row.words.contains)) continue;
-      final score = terms.fold<int>(0, (sum, word) => sum + (row.title.contains(word) ? 5 : 2))
-        + (resource.isPdf ? 4 : 0) + (resource.official ? 2 : 0);
+      if (terms.any((term) => (_domains.contains(term) || _categories.contains(term) ||
+          _year(term) || _semester(term)) && !row.words.contains(term))) continue;
+      final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
+          row.words.contains('gate') && row.words.contains('aptitude');
+      if (!sharedAptitude && terms.any((term) => _branches.contains(term) &&
+          !row.words.contains(term))) continue;
+      final matched = terms.where(row.words.contains).toList();
+      if (terms.isNotEmpty && (matched.isEmpty || matched.length * 2 < terms.length)) continue;
+      var score = matched.fold<double>(0, (sum, term) => sum +
+          _weight(term) * (row.title.contains(term) ? 3 : 1.5));
+      score += terms.isEmpty ? 0.0 : 6 * matched.length / terms.length;
+      if (resource.isPdf) score += 1.2;
+      if (resource.official) score += 1;
+      for (final term in preferred) {
+        if ((_domains.contains(term) || _branches.contains(term) || _semester(term)) &&
+            row.words.contains(term)) score += 0.6;
+      }
       results.add((resource: resource, score: score));
     }
     results.sort((a,b) {
       final score = b.score.compareTo(a.score);
-      return score != 0 ? score : b.resource.title.compareTo(a.resource.title);
+      return score != 0 ? score : a.resource.title.compareTo(b.resource.title);
     });
     return results.map((row) => row.resource).toList(growable: false);
   }
@@ -135,6 +229,9 @@ class WebResourceService {
   Future<WebResourceIndex>? _loading;
   Future<WebResourceIndex?>? _refreshing;
   DateTime? _attempted;
+  final _live = _LiveWebLookup();
+
+  Future<List<WebResource>> liveSearch(String query, WebFilter filter) => _live.search(query, filter);
 
   Future<WebResourceIndex> load() async {
     if (_memory != null) return _memory!;
