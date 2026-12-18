@@ -19,8 +19,13 @@ class _LocalService extends WebResourceService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late WebResourceIndex index;
-  setUp(() async {
-    index = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
+  setUp(() {
+    index = decodeWebIndex(_fixture);
+  });
+
+  test('bundled index can be decoded', () async {
+    final bundled = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
+    expect(bundled.resources, isNotEmpty);
   });
 
   test('official GATE syllabus query returns the direct PDF', () {
@@ -81,3 +86,6 @@ void main() {
     expect(service.refreshes, 1);
   });
 }
+
+// Fixed fixtures keep ranking tests independent of the daily index refresh.
+const _fixture = r'''{"version":1,"resources":[{"title":"GATE 2027 Computer Science and Information Technology syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 cse"},{"title":"GATE 2027 General Aptitude syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 ga"},{"title":"BEU B.Tech Computer Science and Engineering syllabus (1st and 2nd semesters, 2024 onwards)","url":"https://beu-bih.ac.in/assets/static/doc/syllabus/BTech/Group%20B/Computer%20Science%20%26%20Engineering.pdf","sourceUrl":"https://beu-bih.ac.in/academics/Syllabus/B.Tech","publisher":"Bihar Engineering University","official":true,"type":"syllabus","format":"pdf","tags":"beu btech cse semester1 semester2 2024"},{"title":"SBTE Bihar Diploma CSE 5th semester syllabus (2024–25)","url":"https://sbte.bihar.gov.in/uploads/Syllabus/2024-25/S05/18.%20Computer%20Science%20and%20Engineering.pdf","sourceUrl":"https://sbte.bihar.gov.in/curriculum","publisher":"SBTE Bihar","official":true,"type":"syllabus","format":"pdf","tags":"sbte bihar diploma polytechnic cse semester5 2024 2025"},{"title":"BEU CSE 5th semester question paper collection","url":"https://www.beuconnect.in/pyq/cse/5th-sem","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse semester5"},{"title":"BEU CSE 5th semester Artificial Intelligence question paper transcripts","url":"https://www.beuconnect.in/pyq/cse/5th-sem/artificial-intelligence","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse ai semester5"},{"title":"BEU and AKU B.Tech CSE question paper archive","url":"https://www.akubihar.com/btech-cs-question-papers.html","sourceUrl":"https://www.akubihar.com/btech-cs-question-papers.html","publisher":"AKU Bihar (independent)","official":false,"type":"pyq","format":"page","tags":"beu aku btech cse semester3 semester4 semester5 semester6 semester7 semester8"}]}''';
