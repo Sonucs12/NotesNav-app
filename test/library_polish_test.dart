@@ -69,7 +69,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('recent card toggles only from its arrow and never enables selection', (tester) async {
+  testWidgets('recent card toggles from the full header or arrow and never enables selection', (tester) async {
     const entries = [LibraryEntry(id: 'p', parent: '', name: 'Recent.pdf',
       uri: 'content://test/pdf', size: 2048, opened: 1)];
     Widget view(bool expanded) => MaterialApp(home: Scaffold(body: SingleChildScrollView(
@@ -79,6 +79,16 @@ void main() {
     await tester.pumpWidget(view(false));
     expect(find.text('Recent.pdf'), findsNothing);
     await tester.tap(find.text('Recent files'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent.pdf'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.history));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent.pdf'), findsNothing);
+    final headerTitle = tester.getRect(find.text('Recent files'));
+    await tester.tapAt(Offset(headerTitle.right - 4, headerTitle.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent.pdf'), findsOneWidget);
+    await tester.tap(find.byTooltip('Collapse recent files'));
     await tester.pumpAndSettle();
     expect(find.text('Recent.pdf'), findsNothing);
     await tester.tap(find.byTooltip('Expand recent files'));

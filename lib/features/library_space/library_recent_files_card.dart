@@ -31,14 +31,16 @@ class LibraryRecentFilesCard extends StatefulWidget {
 }
 class _LibraryRecentFilesCardState extends State<LibraryRecentFilesCard> with AutomaticKeepAliveClientMixin {
   late bool _expanded = widget.initiallyExpanded;
+  void _toggle() => setState(() => _expanded = !_expanded);
   @override bool get wantKeepAlive => true;
   @override
   Widget build(BuildContext context) {
     super.build(context);
     return SectionCard(icon: Icons.history, title: 'Recent files',
+      onHeaderTap: _toggle,
       trailing: IconButton(tooltip: _expanded ? 'Collapse recent files' : 'Expand recent files',
         icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-        onPressed: () => setState(() => _expanded = !_expanded)),
+        onPressed: _toggle),
       children: [
         if (_expanded) SectionCardRows(children: [
           for (final entry in widget.entries) CompactNoteRow(

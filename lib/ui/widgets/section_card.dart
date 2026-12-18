@@ -9,18 +9,37 @@ class SectionCard extends StatelessWidget {
     required this.title,
     required this.children,
     this.trailing,
+    this.onHeaderTap,
     this.fullWidthRows = false,
   });
 
   final IconData icon;
   final String title;
   final Widget? trailing;
+  /// Optional full-header tap target without a row-wide hover or ripple.
+  final VoidCallback? onHeaderTap;
   final bool fullWidthRows;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final header = Padding(
+      padding: EdgeInsets.symmetric(horizontal: fullWidthRows ? UiSpacing.rowOuter + UiSpacing.rowInner : UiSpacing.rowOuter),
+      child: Row(
+        spacing: 8,
+        children: [
+          Icon(icon, color: theme.colorScheme.primary),
+          Expanded(child: Text(title,
+            maxLines: trailing == null ? null : 1,
+            overflow: trailing == null ? null : TextOverflow.ellipsis,
+            textAlign: TextAlign.start,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
+          )),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -30,27 +49,11 @@ class SectionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: fullWidthRows ? UiSpacing.rowOuter + UiSpacing.rowInner : UiSpacing.rowOuter),
-              child: Row(
-              spacing: 8,
-              children: [
-                Icon(icon, color: theme.colorScheme.primary),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: trailing == null ? null : 1,
-                    overflow: trailing == null ? null : TextOverflow.ellipsis,
-                    textAlign: TextAlign.start,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-                if (trailing != null) trailing!,
-              ],
-            ),
+            if (onHeaderTap == null) header
+            else GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onHeaderTap,
+              child: header,
             ),
             for (final child in children)
               if (child is SectionCardRows)
