@@ -15,10 +15,12 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline});
+    required this.onOpenNote, required this.onToggleOffline,
+    this.showIntroduction = false});
   final Future<List<SearchPdfResult>> Function(String) search;
   final Set<String> purchasedIds, offlineIds;
   final ValueChanged<PdfNote> onOpenNote, onToggleOffline;
+  final bool showIntroduction;
   @override
   State<GlobalSearchScreen> createState() => _GlobalSearchScreenState();
 }
@@ -28,6 +30,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   int _epoch = 0;
   String _query = '', _selected = 'notes';
   bool _loading = false, _failed = false;
+  late bool _showIntroduction = widget.showIntroduction;
   List<SearchPdfResult> _notes = const [], _pyqs = const [];
 
   void _change(String value) {
@@ -37,6 +40,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final epoch = ++_epoch;
     setState(() {
       _query = query; _failed = false;
+      if (query.isNotEmpty) _showIntroduction = false;
       _notes = const []; _pyqs = const [];
       _loading = RegExp(r'[a-z0-9]{2}').hasMatch(query);
     });
@@ -108,7 +112,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         children: [
           Padding(padding: UiSpacing.page, child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: true,
+            child: AppSearchField(hintText: 'Search notes, PYQs, subjects…', autofocus: !_showIntroduction,
               onChanged: _change, onSubmitted: _submit),
           ))),
           Expanded(child: _loading
@@ -119,7 +123,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   TextButton(onPressed: () => _submit(_query), child: const Text('Retry')),
                 ]))
               : _query.isEmpty
-                ? const EmptyState(Icons.search, 'Search across all universities and branches.')
+                ? (_showIntroduction ? const _GlobalSearchIntroduction()
+                  : const EmptyState(Icons.search, 'Search across all universities and branches.'))
                 : !hasResults
                   ? const EmptyState(Icons.search_off, 'No PDFs found.')
                   : _SearchResultsTabs(
@@ -131,6 +136,99 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     )),
         ],
       )),
+    );
+  }
+}
+
+
+/// Lightweight, one-time feature introduction. Only the illustration/card
+/// animates; the result list and search field are never part of its animation.
+class _GlobalSearchIntroduction extends StatelessWidget {
+  const _GlobalSearchIntroduction();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final content = Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(width: 208, height: 146, child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(width: 140, height: 140, decoration: BoxDecoration(
+                shape: BoxShape.circle, color: colors.primaryContainer.withValues(alpha: .48),
+              )),
+              Positioned(left: 18, top: 24, child: Transform.rotate(
+                angle: -.13,
+                child: _document(colors, 'Notes', Icons.description_outlined, colors.error),
+              )),
+              Positioned(right: 18, top: 12, child: Transform.rotate(
+                angle: .13,
+                child: _document(colors, 'PYQs', Icons.quiz_outlined, colors.tertiary),
+              )),
+              Positioned(bottom: 5, child: Container(
+                width: 68, height: 68,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer, shape: BoxShape.circle,
+                  border: Border.all(color: colors.surface, width: 3),
+                  boxShadow: [BoxShadow(color: colors.shadow.withValues(alpha: .18),
+                    blurRadius: 12, offset: const Offset(0, 5))],
+                ),
+                child: Icon(Icons.search_rounded, size: 35, color: colors.onPrimaryContainer),
+              )),
+            ],
+          )),
+          const SizedBox(height: 20),
+          Text('Search beyond your semester', textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Text('Find available PDF notes and previous-year questions across all semesters and branches, including CSE and AI/ML.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          Text('Try a subject or PDF title in the search bar above.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.primary)),
+        ]),
+      ),
+    ));
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      child: RepaintBoundary(child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 420),
+        curve: Curves.easeOutCubic,
+        child: content,
+        builder: (_, value, child) => Opacity(opacity: value,
+          child: Transform.translate(offset: Offset(0, 14 * (1 - value)), child: child)),
+      )),
+    );
+  }
+
+  Widget _document(ColorScheme colors, String title, IconData icon, Color accent) {
+    return Container(
+      width: 82, height: 108,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant),
+        boxShadow: [BoxShadow(color: colors.shadow.withValues(alpha: .15),
+          blurRadius: 12, offset: const Offset(0, 5))],
+      ),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(icon, color: accent, size: 28),
+        const SizedBox(height: 6),
+        Text(title, style: TextStyle(color: colors.onSurface, fontWeight: FontWeight.w600, fontSize: 12)),
+        const SizedBox(height: 8),
+        Container(width: 42, height: 3, decoration: BoxDecoration(
+          color: colors.outlineVariant, borderRadius: BorderRadius.circular(4))),
+        const SizedBox(height: 4),
+        Container(width: 28, height: 3, decoration: BoxDecoration(
+          color: colors.outlineVariant, borderRadius: BorderRadius.circular(4))),
+      ]),
     );
   }
 }
@@ -220,7 +318,7 @@ class _SearchResultsTabsState extends State<_SearchResultsTabs> {
         ))),
       Expanded(child: PageStorage(bucket: _storage, child: AppSwipeTabPager(
         pageKey: const ValueKey('global-search-tab-pager'),
-        controller: _pages, itemCount: _tabs.length,
+        controller: _pages, itemCount: _tabs.length, fadePages: false,
         onPageChanged: (index) {
           final next = _tabs[index];
           if (_selected == next) return;
