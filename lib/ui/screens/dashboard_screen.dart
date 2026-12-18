@@ -58,7 +58,7 @@ class _WelcomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
-            Text('Welcome,', style: theme.textTheme.titleMedium?.copyWith(
+            Text('Hiii 😊', style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant)),
             _WelcomeName(key: ValueKey(name), name: name),
             const OnboardingGraphics(features: _features, compact: true),
