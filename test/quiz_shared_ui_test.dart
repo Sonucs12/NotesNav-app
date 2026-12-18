@@ -129,10 +129,23 @@ void main() {
     expect(find.byKey(const ValueKey('quiz-laurel-garland')), findsOneWidget);
     expect(find.text('Score Summary'), findsOneWidget);
     final tabs = find.byType(AppSegmentedTabs<QuizFilterStatus>);
+    final tabWidget = tester.widget<AppSegmentedTabs<QuizFilterStatus>>(tabs);
+    expect(tabWidget.fitWidth, isFalse);
     for (final label in ['All', 'Correct', 'Incorrect', 'Skipped']) {
-      expect(find.descendant(of: tabs, matching: find.text(label)).hitTestable(),
-        findsOneWidget, reason: '$label review tab must be visible');
+      expect(find.descendant(of: tabs, matching: find.text(label)), findsOneWidget);
     }
+    final allLabel = find.descendant(of: tabs, matching: find.text('All'));
+    final allCount = find.descendant(of: tabs, matching: find.text('2'));
+    expect(tester.getCenter(allLabel).dy, closeTo(tester.getCenter(allCount).dy, 1));
+    expect(tester.getRect(pager).top - tester.getRect(tabs).bottom, closeTo(6, .1));
+    final horizontalTabs = find.descendant(of: tabs, matching: find.byWidgetPredicate(
+      (widget) => widget is SingleChildScrollView && widget.scrollDirection == Axis.horizontal));
+    expect(horizontalTabs, findsOneWidget);
+    await tester.drag(horizontalTabs, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: tabs, matching: find.text('Skipped')).hitTestable(), findsOneWidget);
+    await tester.drag(horizontalTabs, const Offset(300, 0));
+    await tester.pumpAndSettle();
     // Keep the score mounted and use the visible portion of the review pager.
     final before = tester.widget(graphic);
     final visible = tester.getRect(pager).intersect(const Rect.fromLTWH(0, 0, 360, 1200));
