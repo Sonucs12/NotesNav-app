@@ -10,6 +10,7 @@ import 'package:notesnav_app/services/global_search_history.dart';
 import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
 import 'package:notesnav_app/ui/screens/web_search_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
+import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 
 class _LocalService extends WebResourceService {
   _LocalService(this.index);
@@ -205,6 +206,34 @@ void main() {
     expect(all.search('GATE 2027 CSE syllabus', WebFilter.pdf).every((r) => r.type == 'syllabus' && r.isPdf), isTrue);
   });
 
+  testWidgets('switching tabs keeps typed query and reuses completed live results', (tester) async {
+    final service = _CountingTabService(index);
+    const query = 'BEU CSE 5th sem syllabus';
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(initialQuery: query,
+      service: service, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(service.calls[WebFilter.all], 1);
+    final field = tester.widget<AppSearchField>(find.byType(AppSearchField));
+    final tabs = find.byType(AppSegmentedTabs<WebFilter>);
+    tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.pyq);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(service.queries[WebFilter.pyq], contains('pyq'));
+    expect(service.queries[WebFilter.pyq], isNot(contains('syllabus')));
+    expect(find.text('BEU CSE 5th semester question paper collection'), findsOneWidget);
+    tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.all);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(service.calls[WebFilter.all], 1);
+    expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, query);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {
@@ -277,3 +306,14 @@ class _StreamingService extends _LocalService {
 
 // Fixed fixtures keep ranking tests independent of the daily index refresh.
 const _fixture = r'''{"version":1,"resources":[{"title":"GATE 2027 Computer Science and Information Technology syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 cse"},{"title":"GATE 2027 General Aptitude syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 ga"},{"title":"BEU B.Tech Computer Science and Engineering syllabus (1st and 2nd semesters, 2024 onwards)","url":"https://beu-bih.ac.in/assets/static/doc/syllabus/BTech/Group%20B/Computer%20Science%20%26%20Engineering.pdf","sourceUrl":"https://beu-bih.ac.in/academics/Syllabus/B.Tech","publisher":"Bihar Engineering University","official":true,"type":"syllabus","format":"pdf","tags":"beu btech cse semester1 semester2 2024"},{"title":"SBTE Bihar Diploma CSE 5th semester syllabus (2024–25)","url":"https://sbte.bihar.gov.in/uploads/Syllabus/2024-25/S05/18.%20Computer%20Science%20and%20Engineering.pdf","sourceUrl":"https://sbte.bihar.gov.in/curriculum","publisher":"SBTE Bihar","official":true,"type":"syllabus","format":"pdf","tags":"sbte bihar diploma polytechnic cse semester5 2024 2025"},{"title":"BEU CSE 5th semester question paper collection","url":"https://www.beuconnect.in/pyq/cse/5th-sem","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse semester5"},{"title":"BEU CSE 5th semester Artificial Intelligence question paper transcripts","url":"https://www.beuconnect.in/pyq/cse/5th-sem/artificial-intelligence","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse ai semester5"},{"title":"BEU and AKU B.Tech CSE question paper archive","url":"https://www.akubihar.com/btech-cs-question-papers.html","sourceUrl":"https://www.akubihar.com/btech-cs-question-papers.html","publisher":"AKU Bihar (independent)","official":false,"type":"pyq","format":"page","tags":"beu aku btech cse semester3 semester4 semester5 semester6 semester7 semester8"}]}''';
+
+class _CountingTabService extends _LocalService {
+  _CountingTabService(super.index);
+  final calls = <WebFilter, int>{};
+  final queries = <WebFilter, String>{};
+  @override
+  Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) async* {
+    calls.update(filter, (n) => n + 1, ifAbsent: () => 1);
+    queries[filter] = query;
+  }
+}

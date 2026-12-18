@@ -94,7 +94,7 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAllMapped(RegExp(r'\bgate(\d{4})\b'), (m) => 'gate ' + m[1]!)
   .replaceAll(RegExp(r'\bbihar\s+engineering\s+university\b'), 'beu')
   .replaceAll(RegExp(r'\bstate\s+board\s+of\s+technical\s+education(?:\s*,?\s+bihar)?\b'), 'sbte')
-  .replaceAll(RegExp(r'\baryabhatta?\s+knowledge\s+university\b'), 'aku')
+  .replaceAll(RegExp(r'\baryabhat{1,2}a\s+knowledge\s+university\b'), 'aku')
   .replaceAll(RegExp(r'\bgraduate\s+aptitude\s+test\s+in\s+engineering\b'), 'gate')
   .replaceAllMapped(RegExp(r'\b(beu|aku|sbte)\s+bihar\b'), (m) => m[1]!)
   .replaceAll(RegExp(r'computer science(?:\s*(?:and|&)\s*(?:engineering|information technology))?'), 'cse')
@@ -125,7 +125,7 @@ Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
 
 const _domains = {'gate','beu','sbte','aku'};
 const _categories = {'syllabus','pyq','notes','book','notification'};
-const _branches = {'cse','ece','eee','civil','mechanical','electrical','aiml'};
+const _branches = {'cse','ece','eee','civil','mechanical','electrical','aiml','it'};
 const _bookAuthors = {'npbali','manishgoyal','rskhurmi','bsgrewal','vkmehta','bltheraja','rkbansal','jkgupta','aktheraja'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
@@ -290,7 +290,7 @@ class WebResourceIndex {
       if (terms.any((term) => (_domains.contains(term) || _year(term) || _semester(term)) &&
           !row.words.contains(term) &&
           !(topicalBook && (_domains.contains(term) || _semester(term))) &&
-          !(referenceBook && term == 'gate' && !terms.any(_semester)))) continue;
+          !(referenceBook && term == 'gate' && terms.any(_branches.contains) && !terms.any(_semester)))) continue;
       if (terms.any(_categories.contains) && !terms.where(_categories.contains).contains(resource.type)) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
@@ -299,7 +299,10 @@ class WebResourceIndex {
       if (!topicalBook && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
-      if (subjectTerms.isNotEmpty && !subjectTerms.any(row.words.contains)) continue;
+      final sameGateBranchSyllabus = terms.contains('gate') && terms.contains('aptitude') &&
+          resource.type == 'syllabus' && terms.any(_branches.contains) &&
+          terms.where(_branches.contains).every(row.words.contains);
+      if (subjectTerms.isNotEmpty && !subjectTerms.any(row.words.contains) && !sameGateBranchSyllabus) continue;
       if (referenceBook && subjectTerms.isEmpty && terms.any(_semester) &&
           !terms.where(_semester).every(row.words.contains)) continue;
       final requiredTerms = topicalBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;

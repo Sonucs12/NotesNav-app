@@ -163,7 +163,7 @@ class _LiveWebLookup {
           (terms.contains('book') || filter == WebFilter.book);
       if (terms.any((term) => _domains.contains(term) && !words.contains(term)) &&
           !(reference && (topics.isNotEmpty ||
-            (terms.contains('gate') && !terms.any(_semester))))) continue;
+            (terms.contains('gate') && terms.any(_branches.contains) && !terms.any(_semester))))) continue;
       if (terms.any((term) => _categories.contains(term) && term != source.type &&
           !(source.study && term == 'pyq'))) continue;
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&

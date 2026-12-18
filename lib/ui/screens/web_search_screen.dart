@@ -57,6 +57,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   StreamSubscription<List<WebResource>>? _liveSubscription;
   String _query = '';
   int _generation = 0, _rankRevision = 0, _mergeRevision = 0;
+  bool _rankPending = false, _mergePending = false;
   final _liveRows = <String, WebResource>{};
   final _tabCache = <WebFilter, _CachedWebTab>{};
 
@@ -108,6 +109,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _generation++;
     _rankRevision++;
     _mergeRevision++;
+    _rankPending = false;
+    _mergePending = false;
     _liveDebounce?.cancel();
     _mergeDebounce?.cancel();
     _mergeDebounce = null;
@@ -166,7 +169,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _tabCache[_filter] = _CachedWebTab(
         rows: snapshot.rows, related: snapshot.related,
         liveRows: Map.of(_liveRows), merged: _merged,
-        done: _liveState.value.done && _mergeDebounce == null,
+        done: _liveState.value.done && _mergeDebounce == null && !_rankPending && !_mergePending,
         at: DateTime.now());
     }
     _invalidateLive();
@@ -220,8 +223,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final base = _index;
     if (base == null) return;
     final revision = ++_mergeRevision;
+    _mergePending = true;
     if (_liveRows.isEmpty) {
       _merged = null;
+      _mergePending = false;
       _apply();
       return;
     }
@@ -230,6 +235,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final next = rows.length > 250 ? await compute(_makeIndex, rows) : _makeIndex(rows);
     if (!mounted || revision != _mergeRevision) return;
     _merged = next;
+    _mergePending = false;
     _apply();
   }
 
@@ -238,10 +244,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final revision = ++_rankRevision;
     final index = _merged ?? _index;
     final query = _query;
-    if (index == null || query.isEmpty) { _publish(const []); return; }
+    if (index == null || query.isEmpty) { _rankPending = false; _publish(const []); return; }
+    _rankPending = true;
     final request = (index: index, query: query, filter: _filter, preference: widget.preference);
     final rows = index.resources.length > 250 ? await compute(_rank, request) : _rank(request);
     if (!mounted || revision != _rankRevision) return;
+    _rankPending = false;
     final history = widget.searchHistory;
     if (_active && history != null) {
       final key = GlobalPdfSearch.normalize(query);
