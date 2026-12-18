@@ -250,7 +250,7 @@ class _ScorePresentation extends StatelessWidget {
           child: Column(spacing: 12, children: [
             if (total > 0)
               ClipRRect(borderRadius: BorderRadius.circular(8), child: SizedBox(height: 7,
-                child: Row(children: [
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (correct > 0) Expanded(flex: correct, child: const ColoredBox(color: green)),
                   if (wrong > 0) Expanded(flex: wrong, child: const ColoredBox(color: red)),
                   if (skipped > 0) Expanded(flex: skipped, child: ColoredBox(color: colors.outlineVariant)),
