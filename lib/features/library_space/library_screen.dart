@@ -143,13 +143,29 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   String _filter = 'All files';
   bool _loading = true, _busy = false, _failed = false;
   bool _initialHandled = false;
+  bool _externalChange = false;
   int _seq=0;
   bool get _active => mounted && widget.service.active.value;
   String _id()=>'${DateTime.now().microsecondsSinceEpoch}-${_seq++}';
   @override
-  void initState(){super.initState();_load();}
+  void initState(){
+    super.initState();
+    _store.revision.addListener(_onExternalChange);
+    _load();
+  }
+  void _onExternalChange() {
+    if (!_active) return;
+    if (_busy || _loading) { _externalChange = true; return; }
+    unawaited(_load());
+  }
+  void _reloadExternal() {
+    if (_externalChange && _active && !_busy && !_loading) {
+      _externalChange = false;
+      unawaited(_load());
+    }
+  }
   @override
-  void dispose(){_scroll.dispose();super.dispose();}
+  void dispose(){_store.revision.removeListener(_onExternalChange);_scroll.dispose();super.dispose();}
   void _index(){
     _byId = {for(final e in _entries)e.id:e};
     _children = {};
@@ -159,7 +175,11 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     try {
       final entries = await _store.load();
       if(_active) {
-        setState((){_entries=entries;_index();_loading=false;_failed=false;});
+        setState((){_entries=entries;_index();_loading=false;_failed=false;
+          if (_parent.isNotEmpty && !_byId.containsKey(_parent)) _parent='';
+          _selected.removeWhere((id) => !_byId.containsKey(id));});
+        _notifyBack();
+        _reloadExternal();
         if (!_initialHandled && widget.initialEntry != null) {
           _initialHandled = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -178,15 +198,15 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     setState(()=>_busy=true);
     try {await action();}
     catch(e){if(_active)showError(context,e,fallback:'Could not complete the library action.');}
-    finally{if(_active)setState(()=>_busy=false);}
+    finally{if(_active){setState(()=>_busy=false);_reloadExternal();}}
   }
   Future<void> _save(List<LibraryEntry> next, {bool clearSelection = true}) async {
     if(!_active)return;
-    await _store.save(next);
+    final saved = await _store.save(next, previous: _entries);
     if(_active){
-      setState((){_entries=next;_index();if (clearSelection) _selected.clear();});
+      setState((){_entries=saved;_index();if (clearSelection) _selected.clear();});
       _notifyBack();
-      widget.onEntriesChanged?.call(List.unmodifiable(next));
+      widget.onEntriesChanged?.call(List.unmodifiable(saved));
     }
   }
   String _path(String id){
@@ -355,7 +375,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> _remove(List<LibraryEntry> entries)=>_run(()async{
     final yes = await showConfirmDialog(context: context,
       title: 'Remove from Library?',
-      message: 'Only folder and file references will be removed. Original device PDFs remain unchanged.',
+      message: 'Original device PDFs remain unchanged. Imported local copies are deleted when their last Space reference is removed.',
       confirmLabel: 'Remove', destructive: true);
     if(yes!=true||!_active)return;
     final ids=<String>{};
@@ -419,6 +439,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       if (_active) showError(context, error, fallback: 'Could not open the PDF.');
     } finally {
       if (_active && _busy) setState(() => _busy = false);
+      _reloadExternal();
     }
   }
   Future<void> _options(LibraryEntry e, {bool recent = false}) async {

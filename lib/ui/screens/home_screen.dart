@@ -29,6 +29,7 @@ import 'my_notes_screen.dart';
 import 'offline_screen.dart';
 import '../../features/library_space/library_screen.dart';
 import '../../features/library_space/library_store.dart';
+import '../../features/library_space/library_share_sheet.dart';
 import '../../features/library_space/library_pdf_open.dart';
 import '../../features/pdf_studio/services/studio_files.dart';
 import '../../features/library_space/library_recent_files_card.dart';
@@ -78,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   bool _openingRecentPdf = false;
+  bool _receivingShare = false;
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
@@ -111,10 +113,65 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
     _loadOffline();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      LibraryShareReceiver.channel.setMethodCallHandler((call) async {
+        if (call.method == 'available') unawaited(_receiveSharedPdfs());
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_receiveSharedPdfs());
+      });
+    }
     // Firebase sends the initial session and later sign-in/sign-out changes.
     _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
       unawaited(_syncAccount(user));
     });
+  }
+
+  Future<void> _receiveSharedPdfs() async {
+    if (!mounted || _receivingShare) return;
+    _receivingShare = true;
+    try {
+      while (mounted) {
+        final batch = await LibraryShareReceiver.take();
+        if (batch == null) break;
+        var saved = false;
+        final service = _offline;
+        bool active() => mounted && identical(service, _offline) && service.active.value;
+        final store = LibraryStore(service.userId);
+        try {
+          if (!active()) continue;
+          if (batch.files.isEmpty) {
+            showMessage(context, 'No readable PDFs were shared.', error: true);
+            continue;
+          }
+          final entries = await store.load();
+          if (!active()) continue;
+          final selection = await showLibraryShareSheet(context, batch: batch, entries: entries);
+          if (selection == null || !active()) continue;
+          showMessage(context, 'Adding PDFs to Space…');
+          final prepared = await LibraryShareReceiver.prepare(batch.id, store.scope);
+          if (!active()) continue;
+          final result = await store.importShared(destination: selection.destination,
+            newFolders: selection.newFolders, files: prepared.files, active: active);
+          saved = result.added > 0;
+          if (active()) {
+            _updateRecentFiles(result.entries);
+            final failed = prepared.skipped;
+            final message = result.added == 0 ? 'These PDFs are already in this folder.'
+                : 'Added ${result.added} ${result.added == 1 ? 'PDF' : 'PDFs'} to Space.';
+            showMessage(context, failed > 0 ? '$message $failed unavailable.' : message);
+          }
+        } catch (e) {
+          if (active()) showError(context, e, fallback: 'Could not add the shared PDFs. Try again.');
+        } finally {
+          await LibraryShareReceiver.finish(batch.id, saved: saved);
+        }
+      }
+    } catch (_) {
+      // A missing native channel must not affect normal app startup.
+    } finally {
+      _receivingShare = false;
+    }
   }
 
   Future<void> _loadRecentFiles() async {
@@ -159,8 +216,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final latest = await store.load();
         if (!active()) return;
         final next = [for (final e in latest) e.id == current.id ? change(e) : e];
-        await store.save(next);
-        if (active()) _updateRecentFiles(next);
+        final saved = await store.save(next, previous: latest);
+        if (active()) _updateRecentFiles(saved);
       }
       await openLibraryPdf(context: context, service: service, entry: current,
         isActive: active,
@@ -186,6 +243,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _authSub?.cancel();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      LibraryShareReceiver.channel.setMethodCallHandler(null);
+    }
     _updates.dispose();
     _recentFiles.dispose();
     _searchAccessRevision.dispose();
