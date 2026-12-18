@@ -16,7 +16,6 @@ class NotesRepository {
   final SwrCache _cache;
 
   static const _hierarchyTtl = Duration(hours: 24);
-  static const _coursePyqsTtl = Duration(hours: 6);
   static const _listTtl = Duration(minutes: 5);
   static const _quizListTtl = Duration(minutes: 15);
   static const _profileTtl = Duration(days: 30);
@@ -28,11 +27,13 @@ class NotesRepository {
     required Map<String, dynamic> Function(T item) toJson,
     required T Function(Map<String, dynamic> json) fromJson,
     bool refresh = false,
+    Duration? staleIfError,
   }) {
     return _cache.fetch<List<T>>(
       key: key,
       ttl: ttl,
       forceRefresh: refresh,
+      staleIfError: staleIfError,
       fetcher: fetcher,
       encode: (items) => items.map(toJson).toList(),
       decode: (raw) => (raw as List<dynamic>? ?? const [])
@@ -62,6 +63,7 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'universities',
         ttl: _hierarchyTtl,
+        staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy('universities'),
         toJson: (i) => i.toJson(),
@@ -75,6 +77,7 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'branches:$universityId',
         ttl: _hierarchyTtl,
+        staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
           'branches',
@@ -92,6 +95,7 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'semesters:$branchId',
         ttl: _hierarchyTtl,
+        staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
           'semesters',
@@ -109,6 +113,7 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'subjects:$semesterId',
         ttl: _hierarchyTtl,
+        staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
           'subjects',
@@ -120,83 +125,78 @@ class NotesRepository {
       );
 
   Future<List<PdfNote>> getNotesBySubject(
-    String subjectId, {
-    bool refresh = false,
-  }) =>
-      _swrList<PdfNote>(
-        key: 'notes:v2:$subjectId',
-        ttl: _listTtl,
-        refresh: refresh,
-        fetcher: () async {
-          final snap = await _db
-              .collection('pdfNotes')
-              .where(
-                Filter.or(
-                  Filter('subjectId', isEqualTo: subjectId),
-                  Filter('subjectIds', arrayContains: subjectId),
-                ),
-              )
-              .get();
-          return snap.docs
-              .map((d) => PdfNote.fromMap(d.id, d.data()))
-              .toList()
-            ..sort((a, b) => a.title.compareTo(b.title));
-        },
-        toJson: (n) => n.toJson(),
-        fromJson: PdfNote.fromJson,
-      );
+    String subjectId, {bool refresh = false}
+  ) async {
+    final lists = await _subjectNotes([subjectId], refresh: refresh);
+    return lists[subjectId] ?? const [];
+  }
 
-  /// Mirrors `fetchPyqs` (`notes-pyqs:v1:<semId>`) with 6-hour SWR TTL and
-  /// batched `in` / `array-contains-any` queries (max 10 subjectIds per batch).
-  Future<List<PdfNote>> getCourseNotesAndPyqs(
-    String semId,
-    List<String> subjectIds, {
+  /// The complete subject list is the canonical cache entry, regardless of
+  /// whether it was requested from Quick Search or a semester-wide page.
+  Future<Map<String, List<PdfNote>>> _subjectNotes(List<String> subjectIds, {
     bool refresh = false,
-  }) {
-    final sortedIds = [...subjectIds]..sort();
-    if (sortedIds.isEmpty) return Future.value(const []);
-    return _swrList<PdfNote>(
-      key: 'notes-pyqs:v1:$semId:${sortedIds.join(',')}',
-      ttl: _coursePyqsTtl,
-      refresh: refresh,
-      fetcher: () async {
-        final byId = <String, PdfNote>{};
-        for (var i = 0; i < sortedIds.length; i += 10) {
-          final batch = sortedIds.sublist(i, (i + 10).clamp(0, sortedIds.length));
+  }) async {
+    const prefix = 'notes:v2:';
+    final keys = subjectIds.where((id) => id.isNotEmpty).toSet()
+        .map((id) => '$prefix$id');
+    final result = await _cache.fetchMany<List<PdfNote>>(
+      keys: keys,
+      ttl: _listTtl,
+      forceRefresh: refresh,
+      // Metadata can still be browsed offline. PDF access remains gated.
+      staleIfError: const Duration(days: 7),
+      encode: (notes) => notes.map((n) => n.toJson()).toList(),
+      decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
+          .map(PdfNote.fromJson).toList(),
+      fetcher: (missing) async {
+        final ids = missing.map((key) => key.substring(prefix.length)).toList();
+        final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
+        for (var i = 0; i < ids.length; i += 10) {
+          final batch = ids.sublist(i, (i + 10).clamp(0, ids.length));
           final results = await Future.wait([
             _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
-            _db
-                .collection('pdfNotes')
-                .where('subjectIds', arrayContainsAny: batch)
-                .get(),
+            _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
           ]);
           for (final snap in results) {
             for (final doc in snap.docs) {
-              if (byId.containsKey(doc.id)) continue;
               final data = doc.data();
               final rawIds = data['subjectIds'];
-              String? matchedSubjectId;
-              if (rawIds is List) {
-                for (final item in rawIds) {
-                  if (item is String && batch.contains(item)) {
-                    matchedSubjectId = item;
-                    break;
-                  }
-                }
+              final matches = <String>{
+                if (data['subjectId'] is String) data['subjectId'] as String,
+                if (rawIds is List) ...rawIds.whereType<String>(),
+              };
+              for (final id in batch.where(matches.contains)) {
+                bySubject[id]![doc.id] = PdfNote.fromMap(doc.id, {...data, 'subjectId': id});
               }
-              matchedSubjectId ??= (data['subjectId'] as String?)?.trim();
-              final merged = Map<String, dynamic>.from(data)
-                ..['subjectId'] = matchedSubjectId;
-              byId[doc.id] = PdfNote.fromMap(doc.id, merged);
             }
           }
         }
-        return byId.values.toList()
-          ..sort((a, b) => a.title.compareTo(b.title));
+        return {
+          for (final entry in bySubject.entries)
+            '$prefix${entry.key}': entry.value.values.toList()
+              ..sort((a, b) => a.title.compareTo(b.title)),
+        };
       },
-      toJson: (n) => n.toJson(),
-      fromJson: PdfNote.fromJson,
     );
+    return {for (final entry in result.entries)
+      entry.key.substring(prefix.length): entry.value};
+  }
+
+  /// Reuse cached subjects and batch only missing/expired ones, at most ten
+  /// subject IDs per Firestore query. Do not maintain a second semester cache.
+  Future<List<PdfNote>> getCourseNotesAndPyqs(
+    String semId,
+    List<String> subjectIds, {bool refresh = false}
+  ) async {
+    final ids = subjectIds.toSet().toList()..sort();
+    final bySubject = await _subjectNotes(ids, refresh: refresh);
+    final byId = <String, PdfNote>{};
+    for (final id in ids) {
+      for (final note in bySubject[id] ?? const <PdfNote>[]) {
+        byId.putIfAbsent(note.id, () => PdfNote.fromJson({...note.toJson(), 'subjectId': id}));
+      }
+    }
+    return byId.values.toList()..sort((a, b) => a.title.compareTo(b.title));
   }
 
   /// Recover metadata for a previously saved PDF without downloading its bytes.

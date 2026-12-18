@@ -65,7 +65,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
-  final _globalSearch = GlobalPdfSearch();
+  late GlobalPdfSearch _globalSearch = GlobalPdfSearch(userId: _user?.uid);
   final _searchAccessRevision = ValueNotifier<int>(0);
   late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
@@ -127,7 +127,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _updates.dispose();
     _recentFiles.dispose();
     _searchAccessRevision.dispose();
-    _globalSearch.clear();
     super.dispose();
   }
 
@@ -175,7 +174,8 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _searchAccessRevision.value++;
     if (changed) {
-      _globalSearch.clear();
+      unawaited(_globalSearch.clear().catchError((Object _) {}));
+      _globalSearch = GlobalPdfSearch(userId: user?.uid);
       _recentFiles.value = const [];
       unawaited(_loadRecentFiles());
       unawaited(_loadOffline());
@@ -540,6 +540,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // The existing course-filter Quick Search tab remains unchanged.
   void _openGlobalSearch() {
     final service = _offline;
+    final search = _globalSearch;
     bool active() => mounted && identical(service, _offline) && service.active.value;
     PdfNote accessibleNote(PdfNote result) {
       // Search never contains premium file links. Use only the current
@@ -560,7 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
             body: const Center(child: Text('Account changed. Open search again.')));
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
-              search: _globalSearch.search,
+              search: search.search,
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {

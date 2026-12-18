@@ -3,16 +3,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:notesnav_app/services/global_pdf_search.dart';
+import 'package:notesnav_app/services/swr_cache.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/ui/screens/global_search_screen.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('PDF-only search shares ranking, deduplicates requests and removes premium URLs', () async {
     int calls = 0;
     var now = DateTime(2026, 1, 1);
-    final search = GlobalPdfSearch(now: () => now, get: (uri) async {
+    final search = GlobalPdfSearch(cache: SwrCache(now: () => now), get: (uri) async {
       calls++;
       expect(uri.path, '/api/search');
       expect(uri.queryParameters, {'q': 'data mining', 'scope': 'pdfs'});
@@ -36,7 +40,7 @@ void main() {
     now = now.add(const Duration(minutes: 6));
     await search.search('data mining');
     expect(calls, 2);
-    search.clear();
+    await search.clear();
     await search.search('data mining');
     expect(calls, 3);
   });

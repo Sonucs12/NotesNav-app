@@ -1,12 +1,22 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/note_models.dart';
+import '../core/utils/account_scope.dart';
+import 'swr_cache.dart';
 
 /// Public search metadata only. Never cache purchase entitlements or premium URLs.
 class SearchPdfResult {
   const SearchPdfResult(this.note, this.subtitle);
   final PdfNote note;
   final String subtitle;
+
+  Map<String, dynamic> toCacheJson() => {'note': note.toJson(), 'subtitle': subtitle};
+
+  factory SearchPdfResult.fromCacheJson(Map<String, dynamic> data) {
+    final raw = Map<String, dynamic>.from(data['note'] as Map);
+    final safe = SearchPdfResult.fromJson(raw);
+    return SearchPdfResult(safe.note, data['subtitle'] as String? ?? '');
+  }
 
   factory SearchPdfResult.fromJson(Map<String, dynamic> data) {
     final safe = Map<String, dynamic>.of(data);
@@ -35,45 +45,36 @@ class SearchPdfResult {
 /// or KV credentials in the app. A bounded, five-minute query cache mirrors
 /// the website's dedupe window; concurrent identical requests share a future.
 class GlobalPdfSearch {
-  GlobalPdfSearch({Future<http.Response> Function(Uri)? get, DateTime Function()? now,
+  GlobalPdfSearch({Future<http.Response> Function(Uri)? get, SwrCache? cache,
+    String? userId,
     String baseUrl = const String.fromEnvironment('NOTESNAV_WEB_URL', defaultValue: 'https://notesnav.vercel.app')})
     : _get = get ?? ((uri) => http.get(uri)),
-      _now = now ?? DateTime.now,
+      _cache = cache ?? SwrCache.instance,
+      _prefix = 'global-pdf-search:v1:${accountStorageScope(userId)}:',
       _baseUrl = baseUrl;
 
   final Future<http.Response> Function(Uri) _get;
-  final DateTime Function() _now;
-  final String _baseUrl;
-  final _cache = <String, ({DateTime time, List<SearchPdfResult> results})>{};
-  final _inflight = <String, Future<List<SearchPdfResult>>>{};
-  int _generation = 0;
+  final SwrCache _cache;
+  final String _prefix, _baseUrl;
   static const ttl = Duration(minutes: 5);
   static const cacheLimit = 80;
   static String normalize(String text) => text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
-  Future<List<SearchPdfResult>> search(String raw) {
+  Future<List<SearchPdfResult>> search(String raw) async {
     final query = normalize(raw);
-    if (!RegExp(r'[a-z0-9]{2}', caseSensitive: false).hasMatch(query)) return Future.value(const []);
+    if (!RegExp(r'[a-z0-9]{2}', caseSensitive: false).hasMatch(query)) return const [];
     final key = query.length > 256 ? query.substring(0, 256) : query;
-    final cached = _cache.remove(key);
-    if (cached != null && _now().difference(cached.time) < ttl) {
-      _cache[key] = cached;
-      return Future.value(cached.results);
-    }
-    final running = _inflight[key];
-    if (running != null) return running;
-    final generation = _generation;
-    final task = _fetch(key).then((results) {
-      if (generation == _generation) {
-        _cache[key] = (time: _now(), results: results);
-        while (_cache.length > cacheLimit) { _cache.remove(_cache.keys.first); }
-      }
-      return results;
-    }).whenComplete(() {
-      if (generation == _generation) _inflight.remove(key);
-    });
-    _inflight[key] = task;
-    return task;
+    final results = await _cache.fetch<List<SearchPdfResult>>(
+      key: '$_prefix$key',
+      ttl: ttl,
+      staleIfError: const Duration(days: 7),
+      fetcher: () => _fetch(key),
+      encode: (items) => items.map((r) => r.toCacheJson()).toList(),
+      decode: (raw) => List.unmodifiable((raw as List).map((e) =>
+        SearchPdfResult.fromCacheJson(Map<String, dynamic>.from(e as Map)))),
+    );
+    try { await _cache.trimPrefix(_prefix, cacheLimit); } catch (_) {}
+    return results;
   }
 
   Future<List<SearchPdfResult>> _fetch(String query) async {
@@ -95,9 +96,5 @@ class GlobalPdfSearch {
     return List.unmodifiable(results);
   }
 
-  void clear() {
-    _generation++;
-    _cache.clear();
-    _inflight.clear();
-  }
+  Future<void> clear() => _cache.invalidatePrefix(_prefix);
 }

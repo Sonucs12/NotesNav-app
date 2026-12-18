@@ -1,0 +1,72 @@
+import 'dart:async';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:notesnav_app/services/swr_cache.dart';
+import 'package:notesnav_app/services/global_pdf_search.dart';
+import 'package:http/http.dart' as http;
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('semester batch reuses subject entries and persists across cache instances', () async {
+    final first = SwrCache();
+    final calls = <List<String>>[];
+    Future<Map<String, List<String>>> load(List<String> keys) async {
+      calls.add(keys);
+      return {for (final key in keys) key: [key]};
+    }
+    Future<Map<String, List<String>>> fetch(SwrCache cache, List<String> keys) =>
+      cache.fetchMany<List<String>>(keys: keys, ttl: const Duration(minutes: 5),
+        fetcher: load, encode: (v) => v, decode: (raw) => List<String>.from(raw as List));
+    await fetch(first, ['subject-a']);
+    final semester = await fetch(first, ['subject-a', 'subject-b']);
+    expect(semester.keys.toSet(), {'subject-a', 'subject-b'});
+    expect(calls, [['subject-a'], ['subject-b']]);
+    expect(await fetch(SwrCache(), ['subject-b']), {'subject-b': ['subject-b']});
+    expect(calls.length, 2);
+  });
+
+  test('overlapping batches share in-flight subject requests', () async {
+    final cache = SwrCache();
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final calls = <List<String>>[];
+    Future<Map<String, String>> fetch(List<String> keys) => cache.fetchMany<String>(
+      keys: keys, ttl: const Duration(minutes: 5), encode: (v) => v, decode: (v) => v as String,
+      fetcher: (missing) async {
+        calls.add(missing);
+        if (missing.contains('a')) { started.complete(); await gate.future; }
+        return {for (final key in missing) key: key};
+      });
+    final single = fetch(['a']);
+    await started.future;
+    final batch = fetch(['a', 'b']);
+    gate.complete();
+    expect(await single, {'a':'a'});
+    expect(await batch, {'a':'a','b':'b'});
+    expect(calls, [['a'], ['b']]);
+  });
+
+  test('global search persists after process recreation and isolates accounts', () async {
+    var now = DateTime(2026, 12, 18);
+    var calls = 0;
+    GlobalPdfSearch search(String uid, {bool offline = false}) => GlobalPdfSearch(
+      userId: uid, cache: SwrCache(now: () => now),
+      get: (_) async {
+        calls++;
+        if (offline) throw StateError('offline');
+        return http.Response('{"pdfs":[{"id":"a","title":"OS Notes","isPremium":true,"driveUrl":"secret"}]}', 200);
+      },
+    );
+    await search('a').search('OS');
+    final reopened = await search('a', offline: true).search('os');
+    expect(calls, 1);
+    expect(reopened.single.note.resolvedPdfUrl, isNull);
+    now = now.add(const Duration(minutes: 6));
+    expect((await search('a', offline: true).search('OS')).single.note.id, 'a');
+    expect(calls, 2);
+    await expectLater(search('b', offline: true).search('OS'), throwsStateError);
+    expect(calls, 3);
+  });
+}

@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Lightweight SWR (Stale-While-Revalidate) cache for NotesNav mobile: 1.
+/// One cache for metadata across screens, with RAM and persistent disk tiers.
+/// Fresh values avoid network requests. Optional stale-on-error is for public
+/// catalog data only; never enable it for authorization or purchase state.
 class SwrCache {
-  SwrCache._();
-  static final SwrCache instance = SwrCache._();
+  SwrCache({DateTime Function()? now}) : _now = now ?? DateTime.now;
+  static final SwrCache instance = SwrCache();
 
   static const _prefix = 'notesnav_swr_v1:';
-
+  final DateTime Function() _now;
   final Map<String, _MemoryEntry<dynamic>> _memory = {};
   final Map<String, Future<dynamic>> _inflight = {};
   SharedPreferences? _prefs;
@@ -16,8 +19,31 @@ class SwrCache {
   Future<SharedPreferences> _getPrefs() async =>
       _prefs ??= await SharedPreferences.getInstance();
 
-  /// Fetches [key] from memory or disk if fresh within [ttl], otherwise runs
-  /// [fetcher] (deduplicating concurrent calls) and caches the result.
+  Future<_MemoryEntry<T>?> _read<T>(String key, T Function(Object?) decode) async {
+    final mem = _memory[key];
+    if (mem != null) return _MemoryEntry<T>(mem.value as T, mem.cachedAtMs);
+    try {
+      final raw = (await _getPrefs()).getString('$_prefix$key');
+      if (raw == null) return null;
+      final envelope = jsonDecode(raw) as Map<String, dynamic>;
+      final stamp = (envelope['t'] as num?)?.toInt() ?? 0;
+      final entry = _MemoryEntry<T>(decode(envelope['v']), stamp);
+      // A network result might have landed during the disk read.
+      final latest = _memory[key];
+      if (latest != null) return _MemoryEntry<T>(latest.value as T, latest.cachedAtMs);
+      _memory[key] = entry;
+      return entry;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool _within<T>(_MemoryEntry<T>? entry, Duration duration) {
+    if (entry == null) return false;
+    final age = _now().millisecondsSinceEpoch - entry.cachedAtMs;
+    return age >= 0 && age < duration.inMilliseconds;
+  }
+
   Future<T> fetch<T>({
     required String key,
     required Duration ttl,
@@ -25,65 +51,97 @@ class SwrCache {
     required Object? Function(T value) encode,
     required T Function(Object? raw) decode,
     bool forceRefresh = false,
+    Duration? staleIfError,
   }) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-
-    if (!forceRefresh) {
-      final mem = _memory[key];
-      if (mem != null && (now - mem.cachedAtMs) < ttl.inMilliseconds) {
-        return mem.value as T;
-      }
-
-      final prefs = await _getPrefs();
-      final rawStr = prefs.getString('$_prefix$key');
-      if (rawStr != null && rawStr.isNotEmpty) {
-        try {
-          final envelope = jsonDecode(rawStr) as Map<String, dynamic>;
-          final cachedAtMs = (envelope['t'] as num?)?.toInt() ?? 0;
-          if ((now - cachedAtMs) < ttl.inMilliseconds) {
-            final value = decode(envelope['v']);
-            _memory[key] = _MemoryEntry<T>(value, cachedAtMs);
-            return value;
-          }
-        } catch (_) {
-          // Ignore corrupt disk entry and re-fetch.
-        }
-      }
-    }
-
-    final existing = _inflight[key];
-    if (existing != null) {
-      return await existing as T;
-    }
-
-    final future = () async {
-      final value = await fetcher();
-      await mutate<T>(key: key, value: value, encode: encode);
-      return value;
-    }();
-
-    _inflight[key] = future;
-    try {
-      return await future;
-    } finally {
-      _inflight.remove(key);
-    }
+    final values = await fetchMany<T>(
+      keys: [key], ttl: ttl, encode: encode, decode: decode,
+      forceRefresh: forceRefresh, staleIfError: staleIfError,
+      fetcher: (_) async => {key: await fetcher()},
+    );
+    return values[key] as T;
   }
 
-  /// Optimistically updates both memory and disk cache (like SWR `mutate(data, false)`).
+  /// Claims each missing key before starting the network batch. A subject
+  /// request and a semester request can therefore share the same pending result.
+  Future<Map<String, T>> fetchMany<T>({
+    required Iterable<String> keys,
+    required Duration ttl,
+    required Future<Map<String, T>> Function(List<String> missing) fetcher,
+    required Object? Function(T value) encode,
+    required T Function(Object? raw) decode,
+    bool forceRefresh = false,
+    Duration? staleIfError,
+  }) async {
+    final unique = keys.toSet().toList();
+    final entries = await Future.wait(unique.map((key) => _read<T>(key, decode)));
+    final pending = <String, Future<T>>{};
+    final claims = <String, Completer<T>>{};
+    for (var i = 0; i < unique.length; i++) {
+      final key = unique[i];
+      final latest = _memory[key];
+      final cached = latest == null ? entries[i] : _MemoryEntry<T>(latest.value as T, latest.cachedAtMs);
+      if (!forceRefresh && _within(cached, ttl)) {
+        pending[key] = Future.value(cached!.value);
+        continue;
+      }
+      final running = _inflight[key];
+      if (running != null) {
+        pending[key] = running.then((value) => value as T);
+      } else {
+        final claim = Completer<T>();
+        claims[key] = claim;
+        _inflight[key] = claim.future;
+        pending[key] = claim.future;
+      }
+      if (staleIfError != null && _within(cached, staleIfError)) {
+        pending[key] = pending[key]!.then<T>((value) => value,
+          onError: (Object _, StackTrace __) => cached!.value);
+      }
+    }
+    // Attach error handlers before any asynchronous fetch can complete.
+    final result = Future.wait(pending.entries.map((e) async => MapEntry(e.key, await e.value)));
+    if (claims.isNotEmpty) {
+      unawaited(() async {
+        try {
+          final fetched = await fetcher(claims.keys.toList());
+          for (final e in claims.entries) {
+            final key = e.key;
+            if (!fetched.containsKey(key)) {
+              e.value.completeError(StateError('Missing cache result for $key'));
+              continue;
+            }
+            final value = fetched[key] as T;
+            if (identical(_inflight[key], e.value.future)) {
+              await mutate<T>(key: key, value: value, encode: encode);
+            }
+            e.value.complete(value);
+          }
+        } catch (error, stack) {
+          for (final claim in claims.values) {
+            if (!claim.isCompleted) claim.completeError(error, stack);
+          }
+        } finally {
+          for (final e in claims.entries) {
+            if (identical(_inflight[e.key], e.value.future)) _inflight.remove(e.key);
+          }
+        }
+      }());
+    }
+    return Map.fromEntries(await result);
+  }
+
   Future<void> mutate<T>({
     required String key,
     required T value,
     required Object? Function(T value) encode,
   }) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _now().millisecondsSinceEpoch;
     _memory[key] = _MemoryEntry<T>(value, now);
     try {
       final prefs = await _getPrefs();
-      await prefs.setString(
-        '$_prefix$key',
-        jsonEncode({'t': now, 'v': encode(value)}),
-      );
+      // Do not overwrite a more recent mutation or invalidation.
+      if (_memory[key]?.cachedAtMs != now || !identical(_memory[key]?.value, value)) return;
+      await prefs.setString('$_prefix$key', jsonEncode({'t': now, 'v': encode(value)}));
     } catch (_) {
       // Non-fatal if disk write fails.
     }
@@ -91,14 +149,48 @@ class SwrCache {
 
   Future<void> invalidate(String key) async {
     _memory.remove(key);
+    _inflight.remove(key);
     final prefs = await _getPrefs();
     await prefs.remove('$_prefix$key');
+  }
+
+  Future<void> invalidatePrefix(String prefix) async {
+    final prefs = await _getPrefs();
+    final keys = <String>{
+      ..._memory.keys.where((key) => key.startsWith(prefix)),
+      ..._inflight.keys.where((key) => key.startsWith(prefix)),
+      ...prefs.getKeys().where((key) => key.startsWith('$_prefix$prefix'))
+        .map((key) => key.substring(_prefix.length)),
+    };
+    await Future.wait(keys.map(invalidate));
+  }
+
+  /// Bound search-query metadata without evicting course or purchase entries.
+  Future<void> trimPrefix(String prefix, int limit) async {
+    final prefs = await _getPrefs();
+    final keys = <String>{
+      ..._memory.keys.where((key) => key.startsWith(prefix)),
+      ...prefs.getKeys().where((key) => key.startsWith('$_prefix$prefix'))
+        .map((key) => key.substring(_prefix.length)),
+    };
+    if (keys.length <= limit) return;
+    int stamp(String key) {
+      final mem = _memory[key];
+      if (mem != null) return mem.cachedAtMs;
+      try {
+        final data = jsonDecode(prefs.getString('$_prefix$key') ?? '{}') as Map;
+        return (data['t'] as num?)?.toInt() ?? 0;
+      } catch (_) { return 0; }
+    }
+    final sorted = keys.toList()..sort((a, b) => stamp(b).compareTo(stamp(a)));
+    for (final key in sorted.skip(limit)) {
+      if (!_inflight.containsKey(key)) await invalidate(key);
+    }
   }
 }
 
 class _MemoryEntry<T> {
   const _MemoryEntry(this.value, this.cachedAtMs);
-
   final T value;
   final int cachedAtMs;
 }
