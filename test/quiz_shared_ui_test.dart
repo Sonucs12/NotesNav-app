@@ -9,6 +9,7 @@ import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/app_badge.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
+import 'package:notesnav_app/features/quiz/quiz_utils.dart';
 
 const quiz = QuizMetadata(id: 'q', title: 'Math practice', subject: 'Math', totalQuestions: 1);
 const question = QuizQuestionItem(question: '2+2?', optionA: '3', optionB: '4',
@@ -25,6 +26,9 @@ void main() {
     await tester.tap(find.text('Open overview'));
     await tester.pumpAndSettle();
     expect(find.byType(QuizModeGraphic), findsNWidgets(2));
+    expect(find.text('Quiz Overview'), findsNothing);
+    expect(find.text(quiz.title), findsOneWidget);
+    expect(find.byType(Divider), findsNothing);
     expect(find.text('Marking scheme'), findsOneWidget);
     await tester.ensureVisible(find.text('Fun Mode'));
     await tester.tap(find.text('Fun Mode'));
@@ -105,6 +109,33 @@ void main() {
     }
   });
 
+  testWidgets('question review swipes without rebuilding score or adding a divider', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(
+      body: QuizResultScreen(attempt: const QuizAttemptRecord(
+        quizId: 'q', quizTitle: 'Math practice', subject: 'Math', mode: 'test',
+        score: 2, total: 2, correctCount: 1, wrongCount: 1,
+        completedAtIso: '', answers: {'0': 1, '1': 0}),
+        questions: const [question, question], onRetake: () {}),
+    )));
+    await tester.pumpAndSettle();
+    final pager = find.byKey(const ValueKey('quiz-review-pager'));
+    final graphic = find.byKey(const ValueKey('quiz-score-graphic'));
+    final before = tester.widget(graphic);
+    expect(tester.getRect(pager).left, 0);
+    expect(tester.getRect(pager).right, 360);
+    await tester.drag(pager, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(
+      find.byType(AppSegmentedTabs<QuizFilterStatus>)).selected, QuizFilterStatus.correct);
+    expect(identical(tester.widget(graphic), before), isTrue);
+    expect(find.byType(Divider), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('result heading and text-only retake action share a row', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.dark), home: Scaffold(
       body: QuizResultScreen(
@@ -117,6 +148,10 @@ void main() {
     expect(tester.getCenter(find.text('Quiz Results')).dy,
       closeTo(tester.getCenter(find.text('Retake Quiz')).dy, 1));
     expect(find.byIcon(Icons.refresh), findsNothing);
+    expect(tester.getCenter(find.byTooltip('Share Score Card')).dy,
+      closeTo(tester.getCenter(find.text('Retake Quiz')).dy, 1));
+    expect(tester.getRect(find.byKey(const ValueKey('quiz-score-graphic'))).left, 0);
+    expect(tester.getRect(find.byKey(const ValueKey('quiz-score-graphic'))).right, 800);
     expect(tester.takeException(), isNull);
   });
 }
