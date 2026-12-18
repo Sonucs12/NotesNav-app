@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse as u
 import urllib.request as req
 import urllib.robotparser as robots
+import alpha_result_adapter
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
@@ -411,7 +412,18 @@ def main():
         local = dict(existing)
         fetcher = Fetcher(deadline)
         for source in sources:
-            found = crawl(source, fetcher, local)
+            if source["publisher"] == "Alpha Result":
+                pages, papers = alpha_result_adapter.refresh(source, fetcher, Links, MAX_PAGE)
+                found = pages
+                # Only a successful complete publisher feed replaces prior
+                # direct rows; a temporary failure leaves the index intact.
+                if papers is not None:
+                    for url, row in list(local.items()):
+                        if row["publisher"] == "Alpha Result" and row["format"] == "pdf":
+                            local.pop(url)
+                    found.update(papers)
+            else:
+                found = crawl(source, fetcher, local)
             local.update(found)
             print(source["publisher"], len(found), "new or refreshed links", flush=True)
         return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local)

@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'tool/crawl_education_search.py'
+      - 'tool/alpha_result_adapter.py'
       - 'tool/test_education_search.py'
       - 'tool/education_search_sources.json'
       - '.github/workflows/education-search.yml'
@@ -28,6 +29,9 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tool -p test_education_search.py
       - run: python tool/crawl_education_search.py
+        env:
+          ALPHA_RESULT_PUBLIC_FEED: ${{ vars.ALPHA_RESULT_PUBLIC_FEED }}
+          ALPHA_RESULT_PDF_HOSTS: ${{ vars.ALPHA_RESULT_PDF_HOSTS }}
       - name: Publish updated resource index
         run: |
           git config user.name "notesnav-index[bot]"
