@@ -445,15 +445,9 @@ class NotesRepository {
     batch.delete(_db.collection('notes-post').doc(postId));
     await batch.commit();
 
-    // Discard any in-flight pre-delete refresh before obtaining the new list.
+    // Discard any in-flight pre-delete refresh. The active screen reloads
+    // once; do not issue a redundant read or report a successful delete as failed.
     await clearUserPosts(userId);
-    final current = await getUserPosts(userId, refresh: true);
-    final updated = current.where((p) => p.id != postId).toList();
-    await _cache.mutate<List<UserPostSummary>>(
-      key: 'user-posts:$userId',
-      value: updated,
-      encode: (items) => items.map((p) => p.toJson()).toList(),
-    );
   }
 
   /// Mirrors `useUserProfile` (`["user-profile", userId]`, 30-day TTL).
