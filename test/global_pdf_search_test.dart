@@ -99,15 +99,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('first search introduction is static after animation and never returns after typing', (tester) async {
-    Widget screen(bool intro) => MaterialApp(home: GlobalSearchScreen(
-      key: ValueKey(intro), showIntroduction: intro,
+  testWidgets('search introduction returns on clear and on every new opening', (tester) async {
+    Widget screen(int opening) => MaterialApp(home: GlobalSearchScreen(
+      key: ValueKey(opening),
       search: (_) async => const [], purchasedIds: const {}, offlineIds: const {},
       onOpenNote: (_) {}, onToggleOffline: (_) {},
     ));
-    await tester.pumpWidget(screen(true));
+    await tester.pumpWidget(screen(1));
     await tester.pumpAndSettle();
     expect(find.text('Search beyond your semester'), findsOneWidget);
+    expect(find.text('Type a subject name or PDF title.'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isFalse);
     await tester.enterText(find.byType(TextField), 'AI');
     await tester.pump(const Duration(milliseconds: 501));
@@ -115,11 +116,39 @@ void main() {
     expect(find.text('Search beyond your semester'), findsNothing);
     await tester.tap(find.byTooltip('Clear'));
     await tester.pumpAndSettle();
-    expect(find.text('Search beyond your semester'), findsNothing);
-    await tester.pumpWidget(screen(false));
+    expect(find.text('Search beyond your semester'), findsOneWidget);
+    await tester.pumpWidget(screen(2));
     await tester.pumpAndSettle();
-    expect(find.text('Search beyond your semester'), findsNothing);
-    expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isTrue);
+    expect(find.text('Search beyond your semester'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('search only fetches after typing stops, including on submit', (tester) async {
+    final queries = <String>[];
+    await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
+      search: (query) async { queries.add(query); return const []; },
+      purchasedIds: const {}, offlineIds: const {},
+      onOpenNote: (_) {}, onToggleOffline: (_) {},
+    )));
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'Da');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(field, 'Data');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(field, 'Data Mining');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 499));
+    expect(queries, isEmpty);
+    await tester.pump(const Duration(milliseconds: 2));
+    await tester.pumpAndSettle();
+    expect(queries, ['data mining']);
+    await tester.enterText(field, 'OS');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(queries, ['data mining']);
     await tester.pumpWidget(const SizedBox());
   });
 
