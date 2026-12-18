@@ -45,6 +45,22 @@ void main() {
     expect(removed, isFalse);
     await tester.tap(find.text('Delete offline file'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Delete offline file?'), findsOneWidget);
+    expect(removed, isFalse);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(removed, isFalse);
+    expect(find.byType(CompactNoteRow), findsOneWidget);
+
+    await tester.tap(find.byTooltip('File options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete offline file'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(removed, isFalse);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
     expect(removed, isTrue);
     expect(find.byType(CompactNoteRow), findsNothing);
     expect(tester.takeException(), isNull);
