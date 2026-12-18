@@ -73,3 +73,4 @@ class _GoogleAccountSheetState extends State<_GoogleAccountSheet> {
           onTap: () => Navigator.pop(context, const GoogleAccountChoice())),
       ]),
   );
+}
