@@ -138,11 +138,11 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> {
     if (_isFun) {
       if (_selected.containsKey(qIndex)) return;
       final isCorrect = optIndex == _questions[qIndex].correctIndex;
+      // Feedback runs immediately, independently of the answer UI update.
+      unawaited(QuizVibration.answer(isCorrect: isCorrect));
       if (isCorrect) {
-        unawaited(QuizVibration.correct());
         _sprinkleBurst++;
       } else {
-        unawaited(QuizVibration.wrong());
         final t = Timer(const Duration(seconds: 1), () {
           if (mounted) setState(() => _revealed[qIndex] = true);
         });
