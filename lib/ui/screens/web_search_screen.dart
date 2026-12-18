@@ -7,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/note_models.dart';
 import '../../services/web_resource_search.dart';
 import '../../services/web_pdf_recents.dart';
+import '../../services/global_search_history.dart';
+import '../../services/global_pdf_search.dart';
+import '../widgets/search_suggestions.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../features/library_space/library_recent_files_card.dart';
 import '../../features/library_space/library_store.dart';
@@ -20,12 +23,13 @@ import '../widgets/ui_spacing.dart';
 
 class WebSearchScreen extends StatefulWidget {
   const WebSearchScreen({super.key, this.initialQuery = '', required this.onOpenPdf,
-    this.service, this.preference = '', this.offlineService, this.onOpenTrackedPdf});
+    this.service, this.preference = '', this.offlineService, this.onOpenTrackedPdf, this.searchHistory});
   final String initialQuery;
   final String preference;
   final ValueChanged<PdfNote> onOpenPdf;
   final void Function(PdfNote note, VoidCallback onOpened)? onOpenTrackedPdf;
   final OfflinePdfService? offlineService;
+  final GlobalSearchHistory? searchHistory;
   final WebResourceService? service;
 
   @override
@@ -43,6 +47,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _liveState = ValueNotifier<({bool busy, bool done})>((busy: false, done: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
   final _showWebPages = ValueNotifier(false);
+  final _suggestionQuery = ValueNotifier<String?>('');
   late final _history = WebPdfRecents(widget.offlineService?.userId);
   final _recents = ValueNotifier<List<LibraryEntry>>(const []);
   bool get _active => mounted && (widget.offlineService?.active.value ?? true);
@@ -68,6 +73,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void initState() {
     super.initState();
     _query = widget.initialQuery.trim();
+    _suggestionQuery.value = _query.isEmpty ? '' : null;
+    final history = widget.searchHistory;
+    if (history != null) unawaited(history.load());
     unawaited(_load());
     if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
   }
@@ -111,6 +119,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _change(String value) {
+    _suggestionQuery.value = GlobalPdfSearch.normalize(value);
     _debounce?.cancel();
     _invalidateLive();
     _query = value.trim();
@@ -129,6 +138,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _submit(String value) {
+    _suggestionQuery.value = value.trim().isEmpty ? '' : null;
+    final history = widget.searchHistory;
+    if (_active && history != null) unawaited(history.remember(value, SearchSuggestionKind.subject));
     _debounce?.cancel();
     _liveDebounce?.cancel();
     final query = value.trim();
@@ -201,6 +213,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final request = (index: index, query: query, filter: _filter, preference: widget.preference);
     final rows = index.resources.length > 250 ? await compute(_rank, request) : _rank(request);
     if (!mounted || revision != _rankRevision) return;
+    final history = widget.searchHistory;
+    if (_active && history != null) {
+      final key = GlobalPdfSearch.normalize(query);
+      for (final row in rows.matches) {
+        if (GlobalPdfSearch.normalize(row.title) != key) continue;
+        unawaited(history.remember(row.title, _suggestionKind(row)));
+        break;
+      }
+    }
     _publish(rows.matches, related: rows.related);
   }
 
@@ -209,6 +230,23 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (previous.query == _query && listEquals(previous.rows, rows) &&
         listEquals(previous.related, related)) return;
     _results.value = (query: _query, rows: rows, related: related);
+  }
+
+  SearchSuggestionKind _suggestionKind(WebResource row) => row.type == 'pyq'
+    ? SearchSuggestionKind.pyq : row.type == 'notes' ? SearchSuggestionKind.notes : SearchSuggestionKind.subject;
+
+  void _selectSuggestion(SearchSuggestion item, {bool fillOnly = false}) {
+    if (!_active) return;
+    _controller.value = TextEditingValue(text: item.title,
+      selection: TextSelection.collapsed(offset: item.title.length));
+    if (fillOnly) {
+      _change(item.title);
+    } else {
+      final history = widget.searchHistory;
+      if (history != null) unawaited(history.remember(item.title, item.kind));
+      FocusManager.instance.primaryFocus?.unfocus();
+      _submit(item.title);
+    }
   }
 
   void _example(String query) {
@@ -241,6 +279,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _openPdf(PdfNote note) {
+    _suggestionQuery.value = null;
     final tracked = widget.onOpenTrackedPdf;
     if (tracked == null) { widget.onOpenPdf(note); return; }
     tracked(note, () => unawaited(_rememberOpened(note)));
@@ -248,6 +287,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   Future<void> _rememberOpened(PdfNote note) async {
     if (!_active) return;
+    final searchHistory = widget.searchHistory;
+    if (searchHistory != null) unawaited(searchHistory.rememberOpened(note));
     try {
       final size = await widget.offlineService?.cachedPdfSize(note) ?? 0;
       if (!_active) return;
@@ -301,6 +342,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _open(WebResource resource) {
+    _suggestionQuery.value = null;
     FocusManager.instance.primaryFocus?.unfocus();
     if (resource.isPdf) {
       _openPdf(resource.asNote());
@@ -326,6 +368,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _selectedFilter.dispose();
     _showWebPages.dispose();
     _recents.dispose();
+    _suggestionQuery.dispose();
     super.dispose();
   }
 
@@ -474,6 +517,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     appBar: AppBar(title: const Text('Web search')),
     body: SafeArea(top: false, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: UiSpacing.page, child: _field),
+      if (widget.searchHistory != null) SearchSuggestions(history: widget.searchHistory!,
+        query: _suggestionQuery, onSelect: _selectSuggestion),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: ValueListenableBuilder(
         valueListenable: _selectedFilter,
         builder: (context, filter, _) => AppSegmentedTabs<WebFilter>(

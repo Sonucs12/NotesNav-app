@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/web_resource_search.dart';
+import 'package:notesnav_app/services/global_search_history.dart';
+import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
 import 'package:notesnav_app/ui/screens/web_search_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 
@@ -35,6 +37,47 @@ void main() {
     final loaded = await WebResourceService().load();
     expect(loaded.resources.any((r) => r.url == 'https://example.edu/saved-paper.pdf'), isTrue);
     expect(loaded.resources.any((r) => r.url.contains('CS_GATE2027_Syllabus.pdf')), isTrue);
+  });
+
+  test('web query history is separate, deduplicated and cleared on account change', () async {
+    SharedPreferences.setMockInitialValues({});
+    final web = GlobalSearchHistory(userId: 'alice', web: true);
+    await web.remember('Python book', SearchSuggestionKind.subject);
+    await web.remember('python  book', SearchSuggestionKind.subject);
+    await web.remember('C++', SearchSuggestionKind.subject);
+    expect(web.entries.value.length, 2);
+    final reopened = GlobalSearchHistory(userId: 'alice', web: true);
+    await reopened.load();
+    expect(reopened.entries.value.first.title, 'C++');
+    final global = GlobalSearchHistory(userId: 'alice');
+    await global.load();
+    expect(global.entries.value, isEmpty);
+    await web.retire();
+    await web.remember('ignored', SearchSuggestionKind.subject);
+    final after = GlobalSearchHistory(userId: 'alice', web: true);
+    await after.load();
+    expect(after.entries.value, isEmpty);
+  });
+
+  testWidgets('web search reuses history panel and fills or runs saved searches', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final history = GlobalSearchHistory(userId: 'alice', web: true);
+    await history.remember('GATE 2027 CSE syllabus PDF', SearchSuggestionKind.subject);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      service: _LocalService(index), searchHistory: history, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    expect(find.byType(SearchSuggestions), findsOneWidget);
+    expect(find.text('Recent searches'), findsOneWidget);
+    await tester.tap(find.byTooltip('Use search text'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'GATE 2027 CSE syllabus PDF');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(history.entries.value, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('bundled index can be decoded', () async {

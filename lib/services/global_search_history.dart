@@ -24,8 +24,10 @@ class SearchSuggestion {
 /// Local-only, account-scoped search intentions. Never stores a PDF URL,
 /// entitlement, document ID or result list. Writes are serialized by account.
 class GlobalSearchHistory {
-  GlobalSearchHistory({String? userId})
-      : _key = 'global-search-history:v1:${accountStorageScope(userId)}';
+  GlobalSearchHistory({String? userId, this.web = false})
+      : _key = '${web ? 'web' : 'global'}-search-history:v1:${accountStorageScope(userId)}';
+
+  final bool web;
 
   static const limit = 30;
   static final _tails = <String, Future<void>>{};
@@ -89,7 +91,7 @@ class GlobalSearchHistory {
   Future<void> remember(String title, SearchSuggestionKind kind) {
     title = title.trim();
     final key = GlobalPdfSearch.normalize(title);
-    if (_retired || title.length > 256 || !RegExp(r'[a-z0-9]{2}').hasMatch(key)) {
+    if (_retired || title.length > 256 || !(RegExp(r'[a-z0-9]{2}').hasMatch(key) || (web && const {'c', 'c++', 'c#', 'r'}.contains(key)))) {
       return Future<void>.value();
     }
     return _enqueue(() async {

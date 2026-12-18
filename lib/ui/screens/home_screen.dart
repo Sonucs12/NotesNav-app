@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _repo = NotesRepository();
   late GlobalPdfSearch _globalSearch;
   late GlobalSearchHistory _searchHistory;
+  late GlobalSearchHistory _webSearchHistory;
   final _searchAccessRevision = ValueNotifier<int>(0);
   late OfflinePdfService _offline = OfflinePdfService(userId: _user?.uid);
   late final _updates = UpdateController(widget.settings);
@@ -108,6 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _globalSearch = GlobalPdfSearch(userId: _user?.uid);
     _searchHistory = GlobalSearchHistory(userId: _user?.uid);
+    _webSearchHistory = GlobalSearchHistory(userId: _user?.uid, web: true);
     unawaited(_repo.clearLegacyPremiumMetadata().catchError((Object _) {}));
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
@@ -305,6 +307,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _globalSearch = GlobalPdfSearch(userId: user?.uid);
       unawaited(_searchHistory.retire());
       _searchHistory = GlobalSearchHistory(userId: user?.uid);
+      unawaited(_webSearchHistory.retire());
+      _webSearchHistory = GlobalSearchHistory(userId: user?.uid, web: true);
       _recentFiles.value = const [];
       unawaited(_loadRecentFiles());
       unawaited(_loadOffline());
@@ -698,6 +702,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_openingWebSearch) return;
     _openingWebSearch = true;
     final service = _offline;
+    final history = _webSearchHistory;
     final preference = '${_profile.university} ${_profile.branch} ${_profile.semester}';
     bool active() => mounted && identical(service, _offline) && service.active.value;
     try {
@@ -708,7 +713,7 @@ class _HomeScreenState extends State<HomeScreen> {
               appBar: AppBar(title: const Text('Web search')),
               body: const Center(child: Text('Account changed. Open search again.')));
             return WebSearchScreen(initialQuery: query, preference: preference,
-              offlineService: service,
+              offlineService: service, searchHistory: history,
               onOpenPdf: (note) { if (active()) _openNote(note); },
               onOpenTrackedPdf: (note, onOpened) {
                 if (active()) _openNote(note, onOpened: onOpened);
