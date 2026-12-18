@@ -131,6 +131,9 @@ void main() {
     final tabs = find.byType(AppSegmentedTabs<QuizFilterStatus>);
     final tabWidget = tester.widget<AppSegmentedTabs<QuizFilterStatus>>(tabs);
     expect(tabWidget.fitWidth, isFalse);
+    final topGap = find.byKey(const ValueKey('quiz-review-top-gap'));
+    expect(tester.getSize(topGap).height, 6);
+    expect(tester.getRect(tabs).top, closeTo(tester.getRect(topGap).bottom, .1));
     for (final label in ['All', 'Correct', 'Incorrect', 'Skipped']) {
       expect(find.descendant(of: tabs, matching: find.text(label)), findsOneWidget);
     }
@@ -171,6 +174,7 @@ void main() {
     final counter = find.byKey(const ValueKey('quiz-animated-percentage'));
     final marks = find.byKey(const ValueKey('quiz-animated-marks'));
     final summary = find.text('Score Summary');
+    expect(tester.widget<Text>(find.text('Math practice')).style?.fontSize, 20);
     final before = tester.widget(summary);
     expect(tester.widget<Text>(counter).data, '0%');
     // Establish the ticker's initial frame before advancing elapsed time.
