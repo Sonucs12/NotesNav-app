@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -107,6 +108,13 @@ class OfflinePdfService {
   final savedIds = ValueNotifier<Set<String>>(const {});
   final savedRevision = ValueNotifier<int>(0);
   final _cancelledDownloads = <String>{};
+  static const _foreground = MethodChannel('notesnav/pdf_downloads');
+
+  void _updateForeground() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    unawaited(_foreground.invokeMethod<void>('setActive', _ownedTransfers.length)
+      .catchError((Object _) {}));
+  }
   static final _transfers = <String, PdfTransfer>{};
   Set<String>? _entitled;
   static const _folderName = 'offline_notes';
@@ -151,6 +159,7 @@ class OfflinePdfService {
       }
     }
     _ownedTransfers.clear();
+    _updateForeground();
     activeDownloads.value = const [];
     savedIds.value = const {};
     for (final client in _clients.toList()) {
@@ -383,8 +392,8 @@ class OfflinePdfService {
     }
     if (isDownloading(note.id)) throw const AppFailure('This PDF is already downloading.');
     _cancelledDownloads.remove(note.id);
-    activeDownloads.value = List.unmodifiable([...activeDownloads.value, note]);
     _setProgress(note.id, null);
+    activeDownloads.value = List.unmodifiable([...activeDownloads.value, note]);
     try {
       return await _saveNoteOffline(note, premiumBytes: premiumBytes);
     } finally {
@@ -399,22 +408,19 @@ class OfflinePdfService {
     try {
       final existing = await getOfflineNote(note.id);
       if (existing != null) {
-        if (active.value) _clearProgress(note.id);
         return existing;
       }
       final cached = await _saveCachedCopy(note, premiumBytes);
       if (cached != null) {
-        if (active.value) _clearProgress(note.id);
         return cached;
       }
       await requireDownloadNetwork();
     } catch (_) {
-      if (active.value) _clearProgress(note.id);
       rethrow;
     }
     late final String url;
     try { url = await resolveDownloadUrl(note); }
-    catch (_) { if (active.value) _clearProgress(note.id); rethrow; }
+    catch (_) { rethrow; }
 
     late final PdfTransfer transfer;
     transfer = PdfTransfer(
@@ -429,6 +435,7 @@ class OfflinePdfService {
     );
     _ownedTransfers[note.id] = transfer;
     _transfers[note.id] = transfer;
+    _updateForeground();
     _setProgress(note.id, null);
     File? partial;
     try {
@@ -449,9 +456,9 @@ class OfflinePdfService {
     } finally {
       try { if (partial != null && await partial.exists()) await partial.delete(); } catch (_) {}
       _ownedTransfers.remove(note.id);
+      if (active.value) _updateForeground();
       if (identical(_transfers[note.id], transfer)) {
         _transfers.remove(note.id);
-        if (active.value) _clearProgress(note.id);
       }
     }
   }

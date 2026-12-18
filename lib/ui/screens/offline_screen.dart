@@ -59,7 +59,7 @@ class OfflineScreenState extends State<OfflineScreen> {
   void initState() {
     super.initState();
     widget.service?.savedRevision.addListener(_savedChanged);
-    _refresh();
+    _refresh(recoverMetadata: true);
   }
 
   @override
@@ -73,9 +73,9 @@ class OfflineScreenState extends State<OfflineScreen> {
     _refresh();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool recoverMetadata = false}) async {
     try {
-      final items = await (widget.service?.listOfflineNotes() ?? widget.reload());
+      final items = await (recoverMetadata ? widget.reload() : widget.service?.listOfflineNotes() ?? widget.reload());
       if (mounted && !_working) setState(() => _items = items);
     } catch (_) {}
   }

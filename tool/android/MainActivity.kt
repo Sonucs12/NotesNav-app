@@ -75,6 +75,18 @@ class MainActivity : FlutterActivity() {
         studioFiles = StudioFiles(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "setActive") { result.notImplemented(); return@setMethodCallHandler }
+                try {
+                    val count = (call.arguments as? Number)?.toInt() ?: 0
+                    val intent = Intent(this, PdfDownloadService::class.java).putExtra("count", count)
+                    if (count <= 0) stopService(intent)
+                    else if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent)
+                    else startService(intent)
+                    result.success(null)
+                } catch (e: Exception) { result.error("pdf_downloads", "Foreground download unavailable", null) }
+            }
         libraryShare?.dispose()
         libraryShare = LibraryShareImport(this, flutterEngine.dartExecutor.binaryMessenger)
         libraryShare?.capture(intent)
@@ -102,6 +114,8 @@ class MainActivity : FlutterActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads").setMethodCallHandler(null)
+        stopService(Intent(this, PdfDownloadService::class.java))
         verificationChannel?.setMethodCallHandler(null)
         verificationChannel = null
         verificationLinks.clear()
