@@ -29,6 +29,8 @@ import 'my_notes_screen.dart';
 import 'offline_screen.dart';
 import '../../features/library_space/library_screen.dart';
 import '../../features/library_space/library_store.dart';
+import '../../features/library_space/library_pdf_open.dart';
+import '../../features/pdf_studio/services/studio_files.dart';
 import '../../features/library_space/library_recent_files_card.dart';
 import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
@@ -72,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int _index = 0;
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
+  bool _openingRecentPdf = false;
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
@@ -115,9 +118,60 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final entries = await LibraryStore(service.userId).load();
       if (mounted && identical(service, _offline) && service.active.value) {
-        _recentFiles.value = libraryRecentFiles(entries);
+        _updateRecentFiles(entries);
       }
     } catch (_) { /* local library remains accessible for retry */ }
+  }
+
+  void _updateRecentFiles(List<LibraryEntry> entries) {
+    final next = libraryRecentFiles(entries);
+    final old = _recentFiles.value;
+    // Timestamp-only changes do not change the card if the displayed order
+    // and metadata stay the same.
+    if (old.length == next.length && List.generate(next.length, (i) => i).every((i) {
+      final a = old[i], b = next[i];
+      return a.id == b.id && a.name == b.name && a.size == b.size &&
+        a.uri == b.uri && a.recentPinnedAt == b.recentPinnedAt;
+    })) return;
+    _recentFiles.value = next;
+  }
+
+  Future<void> _openRecentPdf(LibraryEntry entry) async {
+    if (_openingRecentPdf || entry.folder) return;
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    final store = LibraryStore(service.userId);
+    _openingRecentPdf = true;
+    try {
+      final entries = await store.load();
+      if (!active()) return;
+      final current = entries.where((e) => e.id == entry.id && !e.folder).firstOrNull;
+      if (current == null) {
+        _updateRecentFiles(entries);
+        showMessage(context, 'This file is no longer in your library.');
+        return;
+      }
+      Future<void> update(LibraryEntry Function(LibraryEntry) change) async {
+        final latest = await store.load();
+        if (!active()) return;
+        final next = [for (final e in latest) e.id == current.id ? change(e) : e];
+        await store.save(next);
+        if (active()) _updateRecentFiles(next);
+      }
+      await openLibraryPdf(context: context, service: service, entry: current,
+        isActive: active,
+        onOpened: (time) => update((e) => e.copy(opened: time)),
+        onLocate: () async {
+          final rows = await StudioFiles.channel.invokeListMethod<dynamic>('linkPdfs', {'multiple': false});
+          if (!active() || rows == null || rows.isEmpty) return;
+          final row = rows.first as Map;
+          await update((e) => e.copy(uri: row['uri'] as String, size: (row['size'] as num?)?.toInt() ?? 0));
+        });
+    } catch (e) {
+      if (active()) showError(context, e, fallback: 'Could not open the PDF. Try again.');
+    } finally {
+      _openingRecentPdf = false;
+    }
   }
 
   Future<void> _checkStartupUpdate() async {
@@ -471,7 +525,7 @@ class _HomeScreenState extends State<HomeScreen> {
             initialEntry: recentId, initialOptions: recentOptions,
             onEntriesChanged: (entries) {
               if (mounted && identical(service, _offline) && service.active.value) {
-                _recentFiles.value = libraryRecentFiles(entries);
+                _updateRecentFiles(entries);
               }
             },
             offline: OfflineScreen(
@@ -638,7 +692,7 @@ class _HomeScreenState extends State<HomeScreen> {
           valueListenable: _recentFiles,
           builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() : LibraryRecentFilesCard(
             entries: entries, initiallyExpanded: true,
-            onOpen: (entry) => _openOfflineLibrary(recentId: entry.id),
+            onOpen: _openRecentPdf,
             onOptions: (entry) => _openOfflineLibrary(recentId: entry.id, recentOptions: true)),
         ));
     }

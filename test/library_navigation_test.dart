@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:notesnav_app/features/library_space/library_pdf_open.dart';
+import 'package:notesnav_app/ui/screens/pdf_reader_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/library_space/library_screen.dart';
 import 'package:notesnav_app/features/library_space/library_store.dart';
@@ -11,6 +14,37 @@ import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('recent linked PDF opens directly and releases preview after pop', (tester) async {
+    final calls = <String>[];
+    const channel = MethodChannel('notesnav/studio_files');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'openLinkedPdf') return '/missing-test-preview.pdf';
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final service = OfflinePdfService();
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => openLibraryPdf(
+        context: context, service: service,
+        entry: const LibraryEntry(id: 'recent', parent: '', name: 'Recent.pdf', uri: 'content://example/pdf'),
+        isActive: () => true, onOpened: (_) async { opened++; }, onLocate: () async {},
+      ), child: const Text('Dashboard recent')),
+    ))));
+    await tester.tap(find.text('Dashboard recent'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfReaderScreen), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsNothing);
+    expect(opened, 1);
+    expect(calls, ['openLinkedPdf']);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard recent'), findsOneWidget);
+    expect(calls, ['openLinkedPdf', 'releaseLinkedPdf']);
+  });
+
   testWidgets('library header, nested breadcrumbs, Android back and search',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

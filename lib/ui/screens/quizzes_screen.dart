@@ -48,7 +48,9 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   late QuizAttemptService _attemptService = QuizAttemptService(userId: widget.userId);
 
   List<QuizMetadata> _quizzes = const [];
-  List<QuizAttemptRecord> _attempts = const [];
+  final _attempts = ValueNotifier<List<QuizAttemptRecord>>(const []);
+  Map<String, QuizAttemptRecord> _bestById = {};
+  int _attemptLoadGeneration = 0;
   bool _loading = true;
 
   static const _tabs = ['for_you', 'all', 'history'];
@@ -62,6 +64,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     _pages.dispose();
     _tab.dispose();
     _filters.dispose();
+    _attempts.dispose();
     super.dispose();
   }
 
@@ -78,8 +81,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     if (oldWidget.userId != widget.userId) {
       _attemptService = QuizAttemptService(userId: widget.userId);
       // Do not retain the old account's history or best-attempt index.
-      _attempts = const [];
-      _indexedAttempts = null;
+      _attempts.value = const [];
       _bestById = {};
       _reloadAttempts(_attemptService);
     }
@@ -92,24 +94,24 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     setState(() => _loading = true);
     try {
       final list = await widget.repo.getQuizzes();
-      if (mounted) {
-        setState(() {
-          _quizzes = list;
-        });
-      }
+      if (mounted) setState(() { _quizzes = list; _loading = false; });
     } catch (e) {
       if (mounted) showError(context, e, fallback: 'Could not load quizzes. Try again.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
   Future<void> _reloadAttempts(QuizAttemptService service) async {
+    final generation = ++_attemptLoadGeneration;
+    bool current() => _current(service) && generation == _attemptLoadGeneration;
     try {
       final attempts = await service.getAttempts();
-      if (_current(service)) setState(() => _attempts = attempts);
+      if (!current()) return;
+      _bestById = bestAttemptByQuizId(attempts);
+      _attempts.value = attempts;
     } catch (e) {
-      if (_current(service)) showError(context, e, fallback: 'Could not load quiz history.');
+      if (current()) showError(context, e, fallback: 'Could not load quiz history.');
     }
   }
 
@@ -158,10 +160,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   }
 
   List<QuizMetadata>? _indexedQuizzes;
-  List<QuizAttemptRecord>? _indexedAttempts;
   late List<String> _semesters;
   late List<String> _branches;
-  late Map<String, QuizAttemptRecord> _bestById;
   (String, String, String)? _profileKey;
   ({String query, String semester, String branch, String difficulty})? _indexedFilters;
   List<QuizMetadata> _all = const [];
@@ -175,10 +175,6 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       _indexedQuizzes = _quizzes;
       _semesters = _quizzes.map((q) => q.semester).where((s) => s.isNotEmpty).toSet().toList()..sort();
       _branches = _quizzes.map((q) => q.branch).where((s) => s.isNotEmpty).toSet().toList()..sort();
-    }
-    if (!identical(_indexedAttempts, _attempts)) {
-      _indexedAttempts = _attempts;
-      _bestById = bestAttemptByQuizId(_attempts);
     }
     if (changed || filters != _indexedFilters) {
       _indexedFilters = filters;
@@ -353,11 +349,13 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       ),
     ]);
 
-  Widget _history(BuildContext context) => SectionCard(
+  Widget _history(BuildContext context) => ValueListenableBuilder<List<QuizAttemptRecord>>(
+    valueListenable: _attempts,
+    builder: (context, attempts, _) => SectionCard(
     icon: Icons.history,
-    title: 'Recent Attempts (${_attempts.length})',
-    fullWidthRows: _attempts.isNotEmpty,
-    trailing: _attempts.isEmpty ? null : IconButton(
+    title: 'Recent Attempts (${attempts.length})',
+    fullWidthRows: attempts.isNotEmpty,
+    trailing: attempts.isEmpty ? null : IconButton(
       tooltip: 'Clear history',
       onPressed: () async {
         final service = _attemptService;
@@ -376,13 +374,13 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       icon: const Icon(Icons.delete_outline, size: 22), padding: EdgeInsets.zero,
     ),
     children: [
-      if (_attempts.isEmpty)
+      if (attempts.isEmpty)
         const EmptyState(Icons.history, 'No quiz attempts recorded yet.')
       else
         SectionCardRows(children: [
-          for (final attempt in _attempts)
+          for (final attempt in attempts)
             QuizAttemptRow(attempt: attempt, onTap: () => _openAttemptReview(attempt)),
         ]),
     ],
-  );
+  ));
 }
