@@ -103,6 +103,10 @@ class OfflinePdfService {
   final active = ValueNotifier<bool>(true);
   final _clients = <http.Client>{};
   final _ownedTransfers = <String, PdfTransfer>{};
+  final activeDownloads = ValueNotifier<List<PdfNote>>(const []);
+  final savedIds = ValueNotifier<Set<String>>(const {});
+  final savedRevision = ValueNotifier<int>(0);
+  final _cancelledDownloads = <String>{};
   static final _transfers = <String, PdfTransfer>{};
   Set<String>? _entitled;
   static const _folderName = 'offline_notes';
@@ -147,6 +151,8 @@ class OfflinePdfService {
       }
     }
     _ownedTransfers.clear();
+    activeDownloads.value = const [];
+    savedIds.value = const {};
     for (final client in _clients.toList()) {
       closeClient(client);
     }
@@ -229,6 +235,19 @@ class OfflinePdfService {
       ValueNotifier<Map<String, double?>>(const {});
 
   static PdfTransferPhase? downloadPhase(String noteId) => _transfers[noteId]?.phase;
+  static ({int received, int? total}) downloadBytes(String noteId) {
+    final transfer = _transfers[noteId];
+    return (received: transfer?.received ?? 0, total: transfer?.total);
+  }
+
+  void cancelDownload(String noteId) {
+    final transfer = _ownedTransfers[noteId];
+    if (transfer == null || transfer.phase == PdfTransferPhase.finishing) return;
+    _cancelledDownloads.add(noteId);
+    transfer.cancel();
+  }
+
+  bool wasDownloadCancelled(String noteId) => _cancelledDownloads.contains(noteId);
 
   static void toggleDownloadPause(String noteId) => _transfers[noteId]?.togglePause();
 
@@ -285,7 +304,9 @@ class OfflinePdfService {
     if (!active.value) return [];
     final file = await _indexFile();
     if (!active.value) return [];
-    return _readIndex(file).where(_allowed).toList();
+    final items = _readIndex(file).where(_allowed).toList();
+    _publishSavedIds(items);
+    return items;
   }
 
   Future<OfflineNoteMeta?> getOfflineNote(String noteId) async {
@@ -349,6 +370,11 @@ class OfflinePdfService {
     return plain;
   }
 
+  void _publishSavedIds(List<OfflineNoteMeta> items) {
+    final next = items.map((e) => e.id).toSet();
+    if (!setEquals(savedIds.value, next)) savedIds.value = Set.unmodifiable(next);
+  }
+
   Future<OfflineNoteMeta> saveNoteOffline(PdfNote note, {Uint8List? premiumBytes}) async {
     requireActive();
     if (note.isPremium && (userId == null || _entitled == null ||
@@ -356,7 +382,20 @@ class OfflinePdfService {
       throw const AppFailure('Sign in with the account that purchased this PDF.');
     }
     if (isDownloading(note.id)) throw const AppFailure('This PDF is already downloading.');
+    _cancelledDownloads.remove(note.id);
+    activeDownloads.value = List.unmodifiable([...activeDownloads.value, note]);
     _setProgress(note.id, null);
+    try {
+      return await _saveNoteOffline(note, premiumBytes: premiumBytes);
+    } finally {
+      if (active.value) {
+        _clearProgress(note.id);
+        activeDownloads.value = List.unmodifiable(activeDownloads.value.where((n) => n.id != note.id));
+      }
+    }
+  }
+
+  Future<OfflineNoteMeta> _saveNoteOffline(PdfNote note, {Uint8List? premiumBytes}) async {
     try {
       final existing = await getOfflineNote(note.id);
       if (existing != null) {
@@ -467,7 +506,10 @@ class OfflinePdfService {
       filePath: outFile.path, sizeBytes: size,
       savedAtIso: DateTime.now().toIso8601String(),
     ).withNote(note);
-    _writeIndex(idx, [meta, ...previous.where((item) => item.id != note.id)]);
+    final updated = [meta, ...previous.where((item) => item.id != note.id)];
+    _writeIndex(idx, updated);
+    _publishSavedIds(updated.where(_allowed).toList());
+    savedRevision.value++;
     for (final item in previous.where((item) => item.id == note.id && item.filePath != outFile.path)) {
       try { File(item.filePath).deleteSync(); } catch (_) {}
     }
@@ -512,6 +554,8 @@ class OfflinePdfService {
       throw const AppFailure('Finish active downloads before clearing storage.');
     }
     folder.deleteSync(recursive: true);
+    savedIds.value = const {};
+    savedRevision.value++;
   }
 
   Future<void> removeOfflineNote(String noteId) async {
@@ -524,6 +568,9 @@ class OfflinePdfService {
         if (file.existsSync()) file.deleteSync();
       }
     }
-    _writeIndex(idx, existing.where((item) => item.id != noteId || !_allowed(item)).toList());
+    final remaining = existing.where((item) => item.id != noteId || !_allowed(item)).toList();
+    _writeIndex(idx, remaining);
+    _publishSavedIds(remaining.where(_allowed).toList());
+    savedRevision.value++;
   }
 }

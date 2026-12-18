@@ -20,11 +20,19 @@ void main() {
     final file = File(p.join(cache.path, '$safeId.pdf'));
     final bytes = '%PDF-1.7\nCache copy'.codeUnits;
     await file.writeAsBytes(bytes);
-    final saved = await service.saveNoteOffline(note);
+    final pending = service.saveNoteOffline(note);
+    expect(service.activeDownloads.value.single.id, note.id);
+    final saved = await pending;
+    expect(service.activeDownloads.value, isEmpty);
+    expect(service.savedIds.value, contains(note.id));
+    expect(service.savedRevision.value, 1);
     expect(await File(saved.filePath).readAsBytes(), bytes);
     expect(await file.exists(), isTrue);
     expect((await service.listOfflineNotes()).single.id, note.id);
     expect(OfflinePdfService.isDownloading(note.id), isFalse);
+    await service.removeOfflineNote(note.id);
+    expect(service.savedIds.value, isEmpty);
+    expect(service.savedRevision.value, 2);
   });
   test('uncached offline save returns a network notice without an active download', () async {
     final root = await Directory.systemTemp.createTemp('pdf-offline-preflight-');
@@ -34,6 +42,7 @@ void main() {
     const note = PdfNote(id: 'offline', title: 'Offline');
     await expectLater(service.saveNoteOffline(note),
         throwsA(predicate((Object e) => e is AppFailure && e.message == 'No internet connection.')));
+    expect(service.activeDownloads.value, isEmpty);
     expect(OfflinePdfService.isDownloading(note.id), isFalse);
   });
 }

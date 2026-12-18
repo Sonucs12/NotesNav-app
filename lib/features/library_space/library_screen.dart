@@ -91,7 +91,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           children:[
             _KeepPage(child: OfflineScreen(key: _offlineKey, items: widget.offline.items,
               onOpenOffline: widget.offline.onOpenOffline, onRemoveOffline: widget.offline.onRemoveOffline,
-              reload: widget.offline.reload, active: widget.service.active)),
+              reload: widget.offline.reload, active: widget.service.active, service: widget.service)),
             _KeepPage(child: LibrarySpace(key: _spaceKey, service:widget.service,
               initialEntry: widget.initialEntry, initialOptions: widget.initialOptions,
               onEntriesChanged: widget.onEntriesChanged,

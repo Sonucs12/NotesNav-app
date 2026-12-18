@@ -15,6 +15,9 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
+import '../widgets/active_pdf_downloads.dart';
+import '../widgets/web_pdf_options_sheet.dart';
+import '../../services/offline_pdf_service.dart';
 
 String shortSemester(String? value) {
   final text = value?.trim() ?? '';
@@ -33,11 +36,12 @@ class OfflineScreen extends StatefulWidget {
     required this.onOpenOffline,
     required this.onRemoveOffline,
     required this.reload,
-    this.active,
+    this.active, this.service,
   });
 
   final List<OfflineNoteMeta> items;
   final ValueListenable<bool>? active;
+  final OfflinePdfService? service;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onOpenOffline;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onRemoveOffline;
   final Future<List<OfflineNoteMeta>> Function() reload;
@@ -49,16 +53,29 @@ class OfflineScreen extends StatefulWidget {
 class OfflineScreenState extends State<OfflineScreen> {
   late List<OfflineNoteMeta> _items = widget.items;
   bool _working = false;
+  bool _refreshPending = false;
 
   @override
   void initState() {
     super.initState();
+    widget.service?.savedRevision.addListener(_savedChanged);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    widget.service?.savedRevision.removeListener(_savedChanged);
+    super.dispose();
+  }
+
+  void _savedChanged() {
+    if (_working) { _refreshPending = true; return; }
     _refresh();
   }
 
   Future<void> _refresh() async {
     try {
-      final items = await widget.reload();
+      final items = await (widget.service?.listOfflineNotes() ?? widget.reload());
       if (mounted && !_working) setState(() => _items = items);
     } catch (_) {}
   }
@@ -73,6 +90,7 @@ class OfflineScreenState extends State<OfflineScreen> {
       // Keep the existing offline list if metadata recovery fails.
     } finally {
       _working = false;
+      if (_refreshPending && mounted) { _refreshPending = false; _refresh(); }
     }
   }
 
@@ -104,7 +122,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     if (item == null) return;
     if (result.options) {
       _offlineOptions(context, item, () => _run(() => widget.onOpenOffline(item)),
-        () => _confirmRemove(item, active: active));
+        () => _confirmRemove(item, active: active), service: widget.service);
     } else {
       await _run(() => widget.onOpenOffline(item));
     }
@@ -114,6 +132,7 @@ class OfflineScreenState extends State<OfflineScreen> {
   Widget build(BuildContext context) {
     final groups = <(String, String), List<OfflineNoteMeta>>{};
     for (final item in _items) {
+      if (item.id.startsWith('web-')) continue;
       final name = item.subjectName?.trim() ?? '';
       final semester = shortSemester(item.semesterName);
       // Different course branches can have separate IDs for the same subject.
@@ -143,8 +162,14 @@ class OfflineScreenState extends State<OfflineScreen> {
             semester: shortSemester(group.value.first.semesterName),
             items: group.value,
             onOpen: (item) => _run(() => widget.onOpenOffline(item)),
-            onRemove: _confirmRemove,
+            onRemove: _confirmRemove, service: widget.service,
           ),
+        if (_items.any((item) => item.id.startsWith('web-')))
+          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resources', semester: '',
+            items: _items.where((item) => item.id.startsWith('web-')).toList(),
+            onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
+            service: widget.service),
+        if (widget.service != null) ActivePdfDownloads(service: widget.service!),
       ],
     );
   }
@@ -153,10 +178,11 @@ class OfflineScreenState extends State<OfflineScreen> {
 class _OfflineSubjectCard extends StatefulWidget {
   const _OfflineSubjectCard({
     super.key, required this.subject, required this.semester,
-    required this.items, required this.onOpen, required this.onRemove,
+    required this.items, required this.onOpen, required this.onRemove, this.service,
   });
   final String subject;
   final String semester;
+  final OfflinePdfService? service;
   final List<OfflineNoteMeta> items;
   final ValueChanged<OfflineNoteMeta> onOpen;
   final ValueChanged<OfflineNoteMeta> onRemove;
@@ -193,7 +219,7 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
             _offlineRow(context, item,
               onOpen: () => widget.onOpen(item),
               onOptions: () => _offlineOptions(context, item,
-                () => widget.onOpen(item), () => widget.onRemove(item))),
+                () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service)),
         ]),
       ],
     );
@@ -212,7 +238,12 @@ Widget _offlineRow(BuildContext context, OfflineNoteMeta item, {
   onTap: onOpen,
 );
 
-void _offlineOptions(BuildContext context, OfflineNoteMeta item, VoidCallback open, VoidCallback remove) {
+void _offlineOptions(BuildContext context, OfflineNoteMeta item, VoidCallback open, VoidCallback remove,
+    {OfflinePdfService? service}) {
+  if (item.id.startsWith('web-') && service != null && !item.isPremium) {
+    showSavedWebPdfOptions(context: context, item: item, service: service, onOpen: open, onDelete: remove);
+    return;
+  }
   showNoteOptionsSheet(context: context,
     note: PdfNote(id: item.id, title: item.title, isPremium: item.isPremium, isPyq: item.isPyq ?? false),
     isUnlocked: true, isSavedOffline: true, removeLabel: 'Delete offline file',

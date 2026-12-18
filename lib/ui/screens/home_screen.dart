@@ -555,6 +555,23 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _downloadWebPdf(OfflinePdfService service, PdfNote note) async {
+    if (!mounted || !identical(service, _offline) || !service.active.value ||
+        OfflinePdfService.isDownloading(note.id)) return;
+    if (service.savedIds.value.contains(note.id)) {
+      showMessage(context, 'Already saved in Offline Library.');
+      return;
+    }
+    try {
+      final saved = await service.saveNoteOffline(note);
+      await _offlineSaved(service, saved);
+    } catch (e) {
+      if (mounted && identical(service, _offline) && service.active.value && !service.wasDownloadCancelled(note.id)) {
+        showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
+      }
+    }
+  }
+
   Future<void> _toggleOffline(PdfNote note) async {
     final service = _offline;
     if (OfflinePdfService.isDownloading(note.id)) return;
@@ -577,7 +594,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final saved = await service.saveNoteOffline(note);
       await _offlineSaved(service, saved);
     } catch (e) {
-      if (mounted && identical(service, _offline)) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
+      if (mounted && identical(service, _offline) && !service.wasDownloadCancelled(note.id)) showError(context, e, fallback: 'Could not save the PDF offline. Try again.');
     }
   }
 
@@ -714,6 +731,7 @@ class _HomeScreenState extends State<HomeScreen> {
               body: const Center(child: Text('Account changed. Open search again.')));
             return WebSearchScreen(initialQuery: query, preference: preference,
               offlineService: service, searchHistory: history,
+              onDownload: (note) { if (active()) unawaited(_downloadWebPdf(service, note)); },
               onOpenPdf: (note) { if (active()) _openNote(note); },
               onOpenTrackedPdf: (note, onOpened) {
                 if (active()) _openNote(note, onOpened: onOpened);

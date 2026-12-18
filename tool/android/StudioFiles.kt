@@ -121,6 +121,32 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                         }
                         launch(Request(EXPORT, result, pdf = file), intent)
                     }
+                    "sharePublicPdfLink" -> {
+                        val url = Uri.parse(call.argument<String>("url") ?: error("Missing URL"))
+                        require(url.scheme == "https" && !url.host.isNullOrBlank() && url.userInfo == null)
+                        val title = call.argument<String>("title").orEmpty().take(300)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, title + "\n" + url.toString())
+                        }
+                        activity.startActivity(Intent.createChooser(intent, "Share PDF link"))
+                        result.success(null)
+                    }
+                    "shareOfflineWebPdf" -> {
+                        val scope = call.argument<String>("scope") ?: error("Missing account")
+                        require(Regex("guest|uid-[a-f0-9]{64}").matches(scope))
+                        val root = File(activity.getDir("flutter", Context.MODE_PRIVATE), "offline_notes/$scope").canonicalFile
+                        val file = File(call.argument<String>("path") ?: error("Missing PDF")).canonicalFile
+                        require(file.parentFile == root && Regex("[a-f0-9]{64}\\.pdf").matches(file.name) &&
+                            file.isFile && file.length() > 5) { "Not a saved public PDF." }
+                        val index = org.json.JSONArray(File(root, "index.json").readText())
+                        val entry = (0 until index.length()).map { index.getJSONObject(it) }.firstOrNull {
+                            it.optString("id").startsWith("web-") && !it.optBoolean("isPremium", true) &&
+                                File(it.optString("filePath")).canonicalFile == file
+                        } ?: error("Public PDF not found in this account.")
+                        val name = entry.optString("title", "PDF").replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(100).trim().ifBlank { "PDF" }
+                        share(listOf(file), result, if (name.endsWith(".pdf", true)) name else "$name.pdf")
+                    }
                     "sharePdf" -> share(listOf(generatedPdf(call.argument<String>("path"))), result)
                     "sharePdfs" -> {
                         val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -293,7 +319,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
         return raw.substringAfterLast('/').substringAfterLast('\\').take(240)
     }
 
-    private fun share(pdfs: List<File>, result: MethodChannel.Result) {
+    private fun share(pdfs: List<File>, result: MethodChannel.Result, nameOverride: String? = null) {
         Thread {
             try {
                 require(pdfs.sumOf { it.length() } <= 512L * MB) { "Selected PDFs exceed 512 MB." }
@@ -303,7 +329,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                     val uris = ArrayList<Uri>()
                     val names = mutableSetOf<String>()
                     for (pdf in pdfs) {
-                        var name = pdf.name
+                        var name = nameOverride ?: pdf.name
                         var index = 2
                         while (!names.add(name)) { name = "${pdf.nameWithoutExtension} (${index++}).pdf" }
                         val copy = File(dir, name)

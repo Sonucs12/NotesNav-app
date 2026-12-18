@@ -15,6 +15,8 @@ import '../../features/library_space/library_recent_files_card.dart';
 import '../../features/library_space/library_store.dart';
 import '../../core/utils/file_size.dart';
 import '../widgets/app_bottom_sheet.dart';
+import '../widgets/note_tile.dart';
+import '../widgets/web_pdf_options_sheet.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/messages.dart';
@@ -23,10 +25,11 @@ import '../widgets/ui_spacing.dart';
 
 class WebSearchScreen extends StatefulWidget {
   const WebSearchScreen({super.key, this.initialQuery = '', required this.onOpenPdf,
-    this.service, this.preference = '', this.offlineService, this.onOpenTrackedPdf, this.searchHistory});
+    this.service, this.preference = '', this.offlineService, this.onOpenTrackedPdf, this.searchHistory, this.onDownload});
   final String initialQuery;
   final String preference;
   final ValueChanged<PdfNote> onOpenPdf;
+  final ValueChanged<PdfNote>? onDownload;
   final void Function(PdfNote note, VoidCallback onOpened)? onOpenTrackedPdf;
   final OfflinePdfService? offlineService;
   final GlobalSearchHistory? searchHistory;
@@ -80,6 +83,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (history != null) unawaited(history.load());
     unawaited(_load());
     if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
+    final offline = widget.offlineService;
+    if (offline != null) unawaited(offline.listOfflineNotes().then<void>((_) {}).catchError((Object _) {}));
   }
 
   Future<void> _load() async {
@@ -409,6 +414,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     super.dispose();
   }
 
+  Future<void> _pdfDetails(WebResource resource) async {
+    final offline = widget.offlineService;
+    final note = resource.asNote();
+    await showWebPdfDetails(context: context, resource: resource, service: offline,
+      onOpenSource: () => unawaited(_openLink(resource.sourceUrl)),
+      onDownload: widget.onDownload == null ? null : () => widget.onDownload!(note));
+  }
+
   Widget _row(WebResource resource) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -416,8 +429,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       key: ValueKey(resource.url),
       borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
       onTap: () => _open(resource),
-      onLongPress: resource.sourceUrl != resource.url
-          ? () => unawaited(_openLink(resource.sourceUrl)) : null,
+      onLongPress: resource.isPdf ? () => unawaited(_pdfDetails(resource)) :
+        resource.sourceUrl != resource.url ? () => unawaited(_openLink(resource.sourceUrl)) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
@@ -432,7 +445,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: resource.official ? colors.primary : null)),
             ]),
+            if (resource.isPdf) PdfDownloadStatus(noteId: resource.asNote().id),
           ])),
+          if (resource.isPdf && widget.offlineService != null)
+            ValueListenableBuilder<Set<String>>(valueListenable: widget.offlineService!.savedIds,
+              builder: (_, ids, __) => PdfDownloadIconButton(noteId: resource.asNote().id,
+                isSavedOffline: ids.contains(resource.asNote().id), hideWhenIdle: true,
+                onPressed: () => unawaited(_pdfDetails(resource)))),
         ]),
       ),
     );

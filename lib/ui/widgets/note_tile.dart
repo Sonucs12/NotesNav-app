@@ -1,6 +1,7 @@
 import 'app_icons.dart';
 import 'package:flutter/material.dart';
 import 'app_progress.dart';
+import '../../core/utils/file_size.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
@@ -67,6 +68,7 @@ class PdfDownloadIconButton extends StatefulWidget {
     required this.onPressed,
     this.savedIcon = Icons.offline_pin,
     this.savedTooltip = 'Saved in app',
+    this.hideWhenIdle = false,
   });
 
   final String noteId;
@@ -74,6 +76,7 @@ class PdfDownloadIconButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final IconData savedIcon;
   final String savedTooltip;
+  final bool hideWhenIdle;
 
   @override
   State<PdfDownloadIconButton> createState() => _PdfDownloadIconButtonState();
@@ -150,6 +153,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
             ),
           );
         }
+        if (widget.hideWhenIdle && !widget.isSavedOffline) return const SizedBox.shrink();
         return IconButton(
           onPressed: widget.onPressed,
           iconSize: 22,
@@ -213,5 +217,69 @@ class CompactNoteRow extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
     );
+  }
+}
+
+class PdfDownloadStatus extends StatefulWidget {
+  const PdfDownloadStatus({super.key, required this.noteId});
+  final String noteId;
+  @override
+  State<PdfDownloadStatus> createState() => _PdfDownloadStatusState();
+}
+
+class _PdfDownloadStatusState extends State<PdfDownloadStatus> {
+  ({bool active, double? progress, int received, int? total, PdfTransferPhase? phase}) _read() {
+    final bytes = OfflinePdfService.downloadBytes(widget.noteId);
+    return (active: OfflinePdfService.isDownloading(widget.noteId),
+      progress: OfflinePdfService.downloadProgress.value[widget.noteId],
+      received: bytes.received, total: bytes.total,
+      phase: OfflinePdfService.downloadPhase(widget.noteId));
+  }
+  late var _status = _read();
+  @override
+  void initState() {
+    super.initState();
+    OfflinePdfService.downloadProgress.addListener(_changed);
+  }
+  void _changed() {
+    final next = _read();
+    if (mounted && next != _status) setState(() => _status = next);
+  }
+  @override
+  void didUpdateWidget(covariant PdfDownloadStatus oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.noteId != widget.noteId) _status = _read();
+  }
+  @override
+  void dispose() {
+    OfflinePdfService.downloadProgress.removeListener(_changed);
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context) {
+    final state = _status;
+    if (!state.active) return const SizedBox.shrink();
+    final label = switch (state.phase) {
+      PdfTransferPhase.paused => 'Paused',
+      PdfTransferPhase.waiting => 'Waiting for internet',
+      PdfTransferPhase.retrying => 'Retrying',
+      PdfTransferPhase.finishing => 'Saving PDF',
+      _ => 'Downloading',
+    };
+    final total = state.total;
+    final bytes = state.received > 0 || (total != null && total > 0)
+      ? '${formatFileSize(state.received)}${total == null ? "" : " / ${formatFileSize(total)}"}'
+      : '';
+    final percent = state.progress == null ? '' : '${(state.progress! * 100).round()}%';
+    return Padding(padding: const EdgeInsets.only(top: 5), child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start, spacing: 3, children: [
+        AppLinearProgress(value: state.progress ??
+          (state.phase == PdfTransferPhase.paused || state.phase == PdfTransferPhase.waiting ? 0.0 : null)),
+        Row(children: [
+          Expanded(child: Text(bytes.isEmpty ? label : '$label · $bytes',
+            style: Theme.of(context).textTheme.labelSmall)),
+          if (percent.isNotEmpty) Text(percent, style: Theme.of(context).textTheme.labelSmall),
+        ]),
+      ]));
   }
 }
