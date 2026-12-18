@@ -42,10 +42,12 @@ void main() {
     expect(find.byType(LibraryScreen), findsNothing);
     expect(opened, 1);
     expect(calls, ['openLinkedPdf']);
-    await tester.binding.handlePopRoute();
+    // Pop the actual viewer route, then advance until its overlay is disposed.
+    Navigator.of(tester.element(find.byType(PdfReaderScreen))).pop();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     await tester.pump();
+    expect(find.byType(PdfReaderScreen), findsNothing);
     expect(find.text('Dashboard recent'), findsOneWidget);
     expect(calls, ['openLinkedPdf', 'releaseLinkedPdf']);
   });
