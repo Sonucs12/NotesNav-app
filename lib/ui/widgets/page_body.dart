@@ -20,7 +20,6 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     // Fill the available viewport even when the page has only a few rows.
     // Otherwise a short SingleChildScrollView clips its contents mid-screen
     // when bouncing beyond its natural content height.
@@ -36,18 +35,7 @@ class PageBody extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: UiSpacing.pageGap,
                 children: [
-                  if (showTitle)
-                    if (titleTrailing == null)
-                      Text(title, style: text.headlineMedium, textAlign: TextAlign.start)
-                    else
-                      Row(
-                        spacing: 8,
-                        children: [
-                          Expanded(child: Text(title, style: text.headlineMedium,
-                            textAlign: TextAlign.start)),
-                          titleTrailing!,
-                        ],
-                      ),
+                  if (showTitle) PageBodyHeading(title: title, trailing: titleTrailing),
                   ...children,
                 ],
               ),
@@ -56,5 +44,20 @@ class PageBody extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Shared page title and optional inline actions.
+class PageBodyHeading extends StatelessWidget {
+  const PageBodyHeading({super.key, required this.title, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Text(title, style: Theme.of(context).textTheme.headlineMedium,
+      textAlign: TextAlign.start);
+    if (trailing == null) return heading;
+    return Row(spacing: 8, children: [Expanded(child: heading), trailing!]);
   }
 }
