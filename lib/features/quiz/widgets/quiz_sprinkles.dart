@@ -195,7 +195,7 @@ class _SprinklesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final elapsed = animation.value * duration.inMilliseconds;
-    final opacity = (1.0 - (animation.value - 0.65).clamp(0.0, 0.35) / 0.35).clamp(0.0, 1.0);
+    final opacity = (1.0 - (animation.value - 0.65).clamp(0.0, 0.35) / 0.35).clamp(0.0, 1.0).toDouble();
     final paint = Paint()..style = PaintingStyle.fill;
     for (final p in particles) {
       if (elapsed < p.delay || p.y > size.height + 80) continue;
