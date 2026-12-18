@@ -94,10 +94,6 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textStyle = theme.textTheme.labelLarge;
-    final widths = [
-      for (final item in items) _segmentWidth(context, item, textStyle),
-    ];
-    final widest = widths.reduce((a, b) => a > b ? a : b);
     Color? activeColor;
     for (final item in items) {
       if (item.value == selected) activeColor = item.activeColor;
@@ -108,6 +104,10 @@ class AppSegmentedTabs<T> extends StatelessWidget {
         if (fitWidth && constraints.hasBoundedWidth) {
           return _fitSegments(context);
         }
+        final widths = [
+          for (final item in items) _segmentWidth(context, item, textStyle),
+        ];
+        final widest = widths.reduce((a, b) => a > b ? a : b);
         // Use the actual native widget whenever it fits, rather than
         // approximating the appearance of the Settings theme selector.
         if (!constraints.hasBoundedWidth ||
