@@ -13,6 +13,7 @@ class AppSearchField extends StatefulWidget {
     this.syncInitialText = false,
     this.autofocus = false,
     this.onSubmitted,
+    this.controller,
   });
 
   final String hintText;
@@ -22,13 +23,14 @@ class AppSearchField extends StatefulWidget {
   final bool syncInitialText;
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
+  final TextEditingController? controller;
 
   @override
   State<AppSearchField> createState() => _AppSearchFieldState();
 }
 
 class _AppSearchFieldState extends State<AppSearchField> {
-  late final _controller = TextEditingController(text: widget.initialText);
+  late TextEditingController _controller = widget.controller ?? TextEditingController(text: widget.initialText);
   final _focused = ValueNotifier(false);
   late final _hasText = ValueNotifier(_controller.text.isNotEmpty);
 
@@ -44,7 +46,14 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   void didUpdateWidget(covariant AppSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.syncInitialText && widget.initialText != oldWidget.initialText &&
+    if (oldWidget.controller != widget.controller) {
+      _controller.removeListener(_textChanged);
+      if (oldWidget.controller == null) _controller.dispose();
+      _controller = widget.controller ?? TextEditingController(text: widget.initialText);
+      _controller.addListener(_textChanged);
+      _textChanged();
+    }
+    if (widget.controller == null && widget.syncInitialText && widget.initialText != oldWidget.initialText &&
         _controller.text != widget.initialText) {
       _controller.value = TextEditingValue(text: widget.initialText,
         selection: TextSelection.collapsed(offset: widget.initialText.length));
@@ -54,7 +63,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   void dispose() {
     _controller.removeListener(_textChanged);
-    _controller.dispose();
+    if (widget.controller == null) _controller.dispose();
     _focused.dispose();
     _hasText.dispose();
     super.dispose();
