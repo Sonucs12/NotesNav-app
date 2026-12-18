@@ -19,8 +19,9 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline, this.watchSearch, this.history});
+    required this.onOpenNote, required this.onToggleOffline, this.watchSearch, this.history, this.onWebSearch});
   final GlobalSearchHistory? history;
+  final ValueChanged<String>? onWebSearch;
   final Future<List<SearchPdfResult>> Function(String) search;
   final Stream<List<SearchPdfResult>> Function(String, VoidCallback onMiss)? watchSearch;
   final Set<String> purchasedIds, offlineIds;
@@ -183,7 +184,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   Widget build(BuildContext context) {
     final hasResults = _notes.isNotEmpty || _pyqs.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('Search notes')),
+      appBar: AppBar(title: const Text('Search notes'), actions: [
+        if (widget.onWebSearch != null) TextButton.icon(
+          onPressed: () => widget.onWebSearch!(_fieldController.text),
+          icon: const Icon(Icons.travel_explore, size: 20), label: const Text('Web search')),
+      ]),
       body: SafeArea(top: false, child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -37,6 +37,7 @@ import 'profile_screen.dart';
 import 'purchases_screen.dart';
 import 'quick_search_screen.dart';
 import 'global_search_screen.dart';
+import 'web_search_screen.dart';
 import '../../services/global_pdf_search.dart';
 import '../../services/global_search_history.dart';
 import 'quizzes_screen.dart';
@@ -648,6 +649,20 @@ class _HomeScreenState extends State<HomeScreen> {
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
               history: history,
+              onWebSearch: (query) {
+                if (!active()) return;
+                Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+                  ValueListenableBuilder<bool>(valueListenable: service.active,
+                    builder: (context, isActive, _) {
+                      if (!isActive) return Scaffold(appBar: AppBar(title: const Text('Web search')),
+                        body: const Center(child: Text('Account changed. Open search again.')));
+                      return WebSearchScreen(initialQuery: query, onOpenPdf: (note) {
+                        if (active()) _openNote(note);
+                      });
+                    },
+                  ),
+                ));
+              },
               search: search.search,
               watchSearch: (query, onMiss) => search.watch(query, onMiss: onMiss),
               purchasedIds: _purchasedIds,

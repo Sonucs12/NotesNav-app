@@ -37,3 +37,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/pdf_engine/
+    - assets/education_search/index.json
