@@ -75,7 +75,15 @@
     "tags": "beu btech alpha result alpharesult",
     "paths": [
       "/pyq/download"
-    ]
+    ],
+    "branches": {
+      "101": "civil",
+      "102": "mechanical",
+      "103": "electrical",
+      "104": "ece",
+      "105": "cse",
+      "110": "eee"
+    }
   },
   {
     "url": "https://gate2026.iitg.ac.in/exam-papers-and-syllabus.html",
@@ -146,5 +154,104 @@
       "/syllabus/",
       "/wp-content/uploads/"
     ]
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/sbte-bihar/cse",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "sbte bihar diploma cse",
+    "paths": [
+      "/study/sbte-bihar/cse"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/1st-year-all-branch",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech firstyear",
+    "paths": [
+      "/study/bihar-engineering-university/1st-year-all-branch"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse-cyber-security",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse cyber security",
+    "paths": [
+      "/study/bihar-engineering-university/cse-cyber-security"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse-aiml",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse aiml ai ml",
+    "paths": [
+      "/study/bihar-engineering-university/cse-aiml"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse",
+    "paths": [
+      "/study/bihar-engineering-university/cse"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse-iot",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse iot",
+    "paths": [
+      "/study/bihar-engineering-university/cse-iot"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse-ai",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse ai",
+    "paths": [
+      "/study/bihar-engineering-university/cse-ai"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bihar-engineering-university/cse-data-science",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "beu btech cse data science",
+    "paths": [
+      "/study/bihar-engineering-university/cse-data-science"
+    ],
+    "study": true
+  },
+  {
+    "url": "https://notesnav.vercel.app/study/bcece-le/btech",
+    "publisher": "NotesNav",
+    "official": false,
+    "type": "notes",
+    "tags": "bcece le btech",
+    "paths": [
+      "/study/bcece-le/btech"
+    ],
+    "study": true
   }
 ]

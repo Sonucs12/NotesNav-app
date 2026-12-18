@@ -74,6 +74,13 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'state board of technical education(?: bihar)?'), 'sbte')
   .replaceAll(RegExp(r'computer science(?:\s*(?:and|&)\s*(?:engineering|information technology))?'), 'cse')
   .replaceAll(RegExp(r'\bcs\b'), 'cse')
+  .replaceAll(RegExp(r'\belectrical and electronics engineering\b'), 'eee')
+  .replaceAll(RegExp(r'\belectronics and communication engineering\b'), 'ece')
+  .replaceAll(RegExp(r'\bce\b'), 'civil')
+  .replaceAll(RegExp(r'\bee\b'), 'electrical')
+  .replaceAll(RegExp(r'\bfirst semester\b'), 'semester1')
+  .replaceAll(RegExp(r'\bsecond semester\b'), 'semester2')
+  .replaceAll(RegExp(r'\b1st and 2nd semester\b'), 'semester1 semester2')
   .replaceAll(RegExp(r'artificial intelligence'), 'ai')
   .replaceAll(RegExp(r'previous year(?:s)?(?: question)?(?: papers?)?|question papers?|pyqs?'), 'pyq')
   .replaceAll(RegExp(r'curriculum|syllabi'), 'syllabus')
@@ -231,7 +238,9 @@ class WebResourceIndex {
           _year(term) || _semester(term)) && !row.words.contains(term))) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
-      if (!sharedAptitude && terms.any((term) => _branches.contains(term) &&
+      final commonFirstYear = resource.publisher == 'NotesNav' &&
+          row.words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2'));
+      if (!sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
       if (terms.isNotEmpty && (matched.isEmpty || matched.length * 2 < terms.length)) continue;
