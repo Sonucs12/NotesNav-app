@@ -138,14 +138,14 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
 
       final subjects = await widget.repo.getSubjects(sem.id);
       if (!_isCurrent(generation)) return;
-      final notes = await widget.repo.getCourseNotesAndPyqs(
-        sem.id,
-        subjects.map((s) => s.id).toList(),
-      );
-
-      if (_isCurrent(generation)) {
+      await for (final notes in widget.repo.watchCourseNotesAndPyqs(
+        sem.id, subjects.map((s) => s.id).toList(),
+        isActive: () => _isCurrent(generation),
+      )) {
+        if (!_isCurrent(generation)) return;
         setState(() {
           _subjects = subjects;
+          _loading = false;
           _items = notes.map((note) => PdfNote.fromJson({
             ...note.toJson(),
             'subjectName': subjects.where((s) => s.id == note.subjectId).firstOrNull?.name ?? note.subjectName,
@@ -157,7 +157,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     } catch (e) {
       if (_isCurrent(generation)) showError(context, e, fallback: 'Could not load course notes. Try again.');
     } finally {
-      if (_isCurrent(generation)) setState(() => _loading = false);
+      if (_isCurrent(generation) && _loading) setState(() => _loading = false);
     }
   }
 
