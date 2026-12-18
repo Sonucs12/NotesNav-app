@@ -57,16 +57,18 @@ void main() {
   });
 
   testWidgets('Android quiz feedback calls the native patterns', (tester) async {
-    final calls = <String>[];
+    final calls = <MethodCall>[];
     const channel = MethodChannel('notesnav/quiz_vibration');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method);
+      calls.add(call);
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await QuizVibration.correct();
     await QuizVibration.wrong();
-    expect(calls, ['correct', 'wrong']);
+    expect(calls.map((call) => call.method), ['correct', 'wrong']);
+    expect(calls[0].arguments, [40]);
+    expect(calls[1].arguments, [35, 40, 35]);
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
 }
