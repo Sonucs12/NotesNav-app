@@ -88,6 +88,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesters = const [];
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _branchId = null;
       _semesterId = null;
       _subjectId = null;
@@ -109,6 +110,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesters = const [];
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _semesterId = null;
       _subjectId = null;
     });
@@ -128,6 +130,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _semesterId = id;
       _subjects = const [];
       _notes = const [];
+      _loadingNotes = false;
       _subjectId = null;
     });
     try {
@@ -148,20 +151,24 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       _loadingNotes = true;
     });
     try {
-      final list = await widget.repo.getNotesBySubject(id);
-      if (mounted && generation == _generation && _subjectId == id) {
-        setState(() => _notes = list.map((note) => PdfNote.fromJson({
+      bool current() => mounted && generation == _generation && _subjectId == id;
+      await for (final list in widget.repo.watchNotesBySubject(id, isActive: current)) {
+        if (!current()) return;
+        setState(() {
+          _loadingNotes = false;
+          _notes = list.map((note) => PdfNote.fromJson({
           ...note.toJson(),
           'subjectId': id,
           'subjectName': _subjects.where((s) => s.id == id).firstOrNull?.name ?? note.subjectName,
           'semesterId': _semesterId,
           'semesterName': _semesters.where((s) => s.id == _semesterId).firstOrNull?.name ?? note.semesterName,
-        })).toList());
+          })).toList();
+        });
       }
     } catch (e) {
       if (mounted && generation == _generation) showError(context, e, fallback: 'Could not load notes. Try again.');
     } finally {
-      if (mounted && generation == _generation) setState(() => _loadingNotes = false);
+      if (mounted && generation == _generation && _loadingNotes) setState(() => _loadingNotes = false);
     }
   }
 
