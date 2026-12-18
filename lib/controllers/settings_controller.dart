@@ -14,7 +14,29 @@ class AppSettings {
 }
 
 class SettingsController extends ValueNotifier<AppSettings> {
-  SettingsController() : super(const AppSettings());
+  SettingsController() : super(const AppSettings()) {
+    addListener(_syncFields);
+  }
+
+  final _theme = ValueNotifier<String>('system');
+  final _autoDownload = ValueNotifier<bool>(false);
+
+  /// Narrow subscriptions: a download preference must not rebuild MaterialApp.
+  ValueListenable<String> get theme => _theme;
+  ValueListenable<bool> get autoDownloadUpdates => _autoDownload;
+
+  void _syncFields() {
+    _theme.value = value.theme;
+    _autoDownload.value = value.autoDownloadUpdates;
+  }
+
+  @override
+  void dispose() {
+    removeListener(_syncFields);
+    _theme.dispose();
+    _autoDownload.dispose();
+    super.dispose();
+  }
 
   static const _themeKey = 'notesnav_theme';
   static const _autoDownloadKey = 'notesnav_auto_download_updates';

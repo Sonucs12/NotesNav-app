@@ -4,6 +4,8 @@ import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/widgets/studio_settings.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
+import 'package:notesnav_app/controllers/settings_controller.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('PDF settings reuse the shared title-only switch row', (tester) async {
@@ -26,11 +28,58 @@ void main() {
     await tester.ensureVisible(title);
     await tester.pumpAndSettle();
     expect(tester.getCenter(title).dy, closeTo(tester.getCenter(toggle).dy, .1));
+    final otherTitle = find.text('Example box');
+    final otherRow = find.ancestor(of: otherTitle, matching: find.byType(SettingsDetailRow));
+    final untouched = tester.widget<SettingsDetailRow>(otherRow);
+    final heading = tester.widget<Text>(find.text('PDF Settings'));
     await tester.tap(title);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.widget<SettingsDetailRow>(otherRow), same(untouched));
+    expect(tester.widget<Text>(find.text('PDF Settings')), same(heading));
     await tester.pumpAndSettle();
     expect(draft.options['boxDefinition'], !initial);
     expect(updates, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('auto download changes only its subscribed switch, not the theme', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsController();
+    addTearDown(settings.dispose);
+    await settings.load();
+    var themeBuilds = 0;
+    var themeNotifications = 0;
+    settings.theme.addListener(() => themeNotifications++);
+    await tester.pumpWidget(ValueListenableBuilder<String>(
+      valueListenable: settings.theme,
+      builder: (context, theme, _) {
+        themeBuilds++;
+        return MaterialApp(home: Scaffold(body: SettingsDetailRow(
+          title: 'Auto download updates', subtitle: 'Download on launch',
+          trailing: SettingsSwitch(valueListenable: settings.autoDownloadUpdates,
+            onChanged: settings.setAutoDownloadUpdates),
+        )));
+      },
+    ));
+    final original = tester.widget<SettingsDetailRow>(find.byType(SettingsDetailRow));
+    final before = themeBuilds;
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(settings.value.autoDownloadUpdates, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(themeBuilds, before);
+    expect(themeNotifications, 0);
+    expect(tester.widget<SettingsDetailRow>(find.byType(SettingsDetailRow)), same(original));
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(settings.value.autoDownloadUpdates, isFalse);
+    expect(themeBuilds, before);
+    await settings.setTheme('dark');
+    await tester.pumpAndSettle();
+    expect(themeNotifications, 1);
+    expect(themeBuilds, before + 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('shared switch stays at the title when description wraps', (tester) async {

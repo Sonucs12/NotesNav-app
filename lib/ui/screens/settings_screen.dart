@@ -45,9 +45,9 @@ class SettingsScreen extends StatelessWidget {
       title: 'Settings',
       children: [
         ListenableBuilder(
-          listenable: settings,
+          listenable: settings.theme,
           builder: (context, _) {
-            final current = settings.value.theme;
+            final current = settings.theme.value;
             return SectionCard(
               icon: Icons.palette_outlined,
               title: 'Theme',
@@ -114,18 +114,15 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
-        ListenableBuilder(
-          listenable: settings,
-          builder: (context, _) => Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: SettingsDetailRow(
-                title: 'Auto download updates',
-                subtitle: 'Download on launch using Wi-Fi or mobile data.',
-                trailing: Switch(
-                  value: settings.value.autoDownloadUpdates,
-                  onChanged: settings.setAutoDownloadUpdates,
-                ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: SettingsDetailRow(
+              title: 'Auto download updates',
+              subtitle: 'Download on launch using Wi-Fi or mobile data.',
+              trailing: SettingsSwitch(
+                valueListenable: settings.autoDownloadUpdates,
+                onChanged: settings.setAutoDownloadUpdates,
               ),
             ),
           ),

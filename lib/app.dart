@@ -54,7 +54,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _settings,
+      listenable: _settings.theme,
       child: widget.firebaseReady
           ? PendingVerificationGate(child: OnboardingGate(child: HomeScreen(settings: _settings)))
           : _SetupRequiredScreen(),
@@ -65,7 +65,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
         scrollBehavior: const AppScrollBehavior(),
         theme: appTheme(Brightness.light),
         darkTheme: appTheme(Brightness.dark),
-        themeMode: switch (_settings.value.theme) {
+        themeMode: switch (_settings.theme.value) {
           'light' => ThemeMode.light,
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,

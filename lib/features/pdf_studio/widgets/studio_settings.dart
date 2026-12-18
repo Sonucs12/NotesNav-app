@@ -10,19 +10,50 @@ import '../models/studio_models.dart';
 Future<void> showStudioSettings(BuildContext context, StudioMode mode,
     StudioDraft draft, VoidCallback changed) => showAppBottomSheet<void>(
   context: context,
-  builder: (context) => StatefulBuilder(builder: (context, setSheetState) {
+  builder: (_) => _StudioSettingsSheet(mode: mode, draft: draft, changed: changed),
+);
+
+class _StudioSettingsSheet extends StatefulWidget {
+  const _StudioSettingsSheet({required this.mode, required this.draft, required this.changed});
+  final StudioMode mode;
+  final StudioDraft draft;
+  final VoidCallback changed;
+  @override
+  State<_StudioSettingsSheet> createState() => _StudioSettingsSheetState();
+}
+
+class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
+  final _toggles = <String, ValueNotifier<bool>>{};
+  StudioDraft get draft => widget.draft;
+  StudioMode get mode => widget.mode;
+
+  @override
+  void dispose() {
+    for (final notifier in _toggles.values) { notifier.dispose(); }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     void update(String key, dynamic value) {
-      setSheetState(() => draft.options[key] = value);
-      changed();
+      if (draft.options[key] == value) return;
+      final notifier = _toggles[key];
+      if (notifier != null && value is bool) {
+        draft.options[key] = value;
+        notifier.value = value;
+      } else {
+        setState(() => draft.options[key] = value);
+      }
+      widget.changed();
     }
     Widget toggle(String key, String title) {
-      final value = draft.options[key] == true;
+      final value = _toggles.putIfAbsent(key, () => ValueNotifier(draft.options[key] == true));
       return MergeSemantics(child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => update(key, !value),
+        onTap: () => update(key, !value.value),
         child: SettingsDetailRow(
           title: title,
-          trailing: Switch(value: value, onChanged: (next) => update(key, next)),
+          trailing: SettingsSwitch(valueListenable: value, onChanged: (next) => update(key, next)),
         ),
       ));
     }
@@ -55,9 +86,12 @@ Future<void> showStudioSettings(BuildContext context, StudioMode mode,
         toggle('showPromoPage', 'Include NotesNav promotional page'),
         ]),
         TextButton(onPressed: () {
-          setSheetState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
-          changed();
+          setState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
+          for (final entry in _toggles.entries) {
+            entry.value.value = draft.options[entry.key] == true;
+          }
+          widget.changed();
         }, child: const Text('Restore defaults')),
       ])));
-  }),
-);
+  }
+}

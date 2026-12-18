@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
 TextStyle? settingsDetailTitleStyle(BuildContext context) {
   final theme = Theme.of(context);
@@ -28,7 +29,8 @@ class SettingsDetailRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final titleStyle = settingsDetailTitleStyle(context);
-    final describedSwitch = trailing is Switch && subtitle.isNotEmpty;
+    final isSwitch = trailing is Switch || trailing is SettingsSwitch;
+    final describedSwitch = isSwitch && subtitle.isNotEmpty;
 
     return Row(
       crossAxisAlignment: describedSwitch ? CrossAxisAlignment.start : CrossAxisAlignment.center,
@@ -52,13 +54,13 @@ class SettingsDetailRow extends StatelessWidget {
           ),
         ),
         // Match Device Stream's compact switch without changing its hit area.
-        if (trailing is Switch)
+        if (isSwitch)
           SizedBox(
             height: describedSwitch ? kMinInteractiveDimension : null,
             child: Transform.scale(
               scaleY: 0.92,
               transformHitTests: false,
-              child: trailing,
+              child: RepaintBoundary(child: trailing),
             ),
           )
         else
@@ -66,4 +68,18 @@ class SettingsDetailRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Listens only to its own boolean; keeps the surrounding row and card stable.
+/// Native Switch owns the animation, hit target, keyboard and accessibility.
+class SettingsSwitch extends StatelessWidget {
+  const SettingsSwitch({super.key, required this.valueListenable, required this.onChanged});
+  final ValueListenable<bool> valueListenable;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: valueListenable,
+    builder: (context, value, _) => Switch(value: value, onChanged: onChanged),
+  );
 }
