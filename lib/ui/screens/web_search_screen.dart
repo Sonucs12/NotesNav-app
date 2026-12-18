@@ -6,6 +6,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../services/web_resource_search.dart';
+import '../../services/web_pdf_recents.dart';
+import '../../services/offline_pdf_service.dart';
+import '../../features/library_space/library_recent_files_card.dart';
+import '../../features/library_space/library_store.dart';
+import '../../core/utils/file_size.dart';
+import '../widgets/app_bottom_sheet.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/messages.dart';
@@ -14,10 +20,12 @@ import '../widgets/ui_spacing.dart';
 
 class WebSearchScreen extends StatefulWidget {
   const WebSearchScreen({super.key, this.initialQuery = '', required this.onOpenPdf,
-    this.service, this.preference = ''});
+    this.service, this.preference = '', this.offlineService, this.onOpenTrackedPdf});
   final String initialQuery;
   final String preference;
   final ValueChanged<PdfNote> onOpenPdf;
+  final void Function(PdfNote note, VoidCallback onOpened)? onOpenTrackedPdf;
+  final OfflinePdfService? offlineService;
   final WebResourceService? service;
 
   @override
@@ -35,6 +43,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _liveState = ValueNotifier<({bool busy, bool done})>((busy: false, done: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
   final _showWebPages = ValueNotifier(false);
+  late final _history = WebPdfRecents(widget.offlineService?.userId);
+  final _recents = ValueNotifier<List<LibraryEntry>>(const []);
+  bool get _active => mounted && (widget.offlineService?.active.value ?? true);
   WebResourceIndex? _index, _merged;
   WebFilter get _filter => _selectedFilter.value;
   Timer? _debounce, _liveDebounce, _mergeDebounce;
@@ -58,6 +69,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     super.initState();
     _query = widget.initialQuery.trim();
     unawaited(_load());
+    if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
   }
 
   Future<void> _load() async {
@@ -214,10 +226,84 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
+  Future<void> _loadRecents() async {
+    final rows = await _history.load();
+    if (_active) _publishRecents(rows);
+  }
+
+  void _publishRecents(List<LibraryEntry> rows) {
+    final next = libraryRecentFiles(rows);
+    final old = _recents.value;
+    if (next.length == old.length && List.generate(next.length, (i) => i).every((i) =>
+      next[i].id == old[i].id && next[i].name == old[i].name &&
+      next[i].size == old[i].size && next[i].recentPinnedAt == old[i].recentPinnedAt)) return;
+    _recents.value = next;
+  }
+
+  void _openPdf(PdfNote note) {
+    final tracked = widget.onOpenTrackedPdf;
+    if (tracked == null) { widget.onOpenPdf(note); return; }
+    tracked(note, () => unawaited(_rememberOpened(note)));
+  }
+
+  Future<void> _rememberOpened(PdfNote note) async {
+    if (!_active) return;
+    try {
+      final size = await widget.offlineService?.cachedPdfSize(note) ?? 0;
+      if (!_active) return;
+      final rows = await _history.remember(note, size, () => _active);
+      if (_active) _publishRecents(rows);
+    } catch (_) { /* History must never interrupt reading. */ }
+  }
+
+  Future<void> _recentOptions(LibraryEntry entry) async {
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16),
+        children: [
+          Padding(padding: const EdgeInsets.fromLTRB(8,0,8,10),
+            child: SheetHeading(title: entry.name, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
+          for (final (key, label, icon) in [
+            ('open', 'Open PDF', Icons.open_in_new),
+            ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
+            ('source', 'Open original PDF link', Icons.link),
+            ('info', 'File information', Icons.info_outline),
+            ('remove', 'Remove from recent files', Icons.delete_outline),
+          ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
+            onTap: () => Navigator.pop(ctx, key)),
+        ]));
+    if (!_active) return;
+    switch (action) {
+      case 'open': _openPdf(WebPdfRecents.noteFor(entry)); break;
+      case 'pin':
+        final rows = await _history.togglePin(entry.id, () => _active);
+        if (_active) _publishRecents(rows);
+        break;
+      case 'source': await _openLink(entry.uri!); break;
+      case 'remove':
+        final rows = await _history.remove(entry.id, () => _active);
+        if (_active) _publishRecents(rows);
+        break;
+      case 'info':
+        final size = await widget.offlineService?.cachedPdfSize(WebPdfRecents.noteFor(entry)) ?? 0;
+        if (!_active) return;
+        if (!context.mounted) return;
+        await showAppBottomSheet<void>(context: context, builder: (ctx) => Padding(
+          padding: const EdgeInsets.fromLTRB(16,0,16,20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8, children: [
+              const SheetHeading(title: 'File information', icon: Icons.info_outline),
+              Text(entry.name, style: materialListTitleStyle(ctx)),
+              Text(size > 0 ? 'Cached on device · ${formatFileSize(size)}' : 'Cache unavailable; opens from source when online.'),
+              const Text('Save in Offline Library to keep a permanent copy.'),
+            ])));
+        break;
+    }
+  }
+
   void _open(WebResource resource) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (resource.isPdf) {
-      widget.onOpenPdf(resource.asNote());
+      _openPdf(resource.asNote());
     } else {
       unawaited(_openLink(resource.url));
     }
@@ -239,6 +325,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _liveState.dispose();
     _selectedFilter.dispose();
     _showWebPages.dispose();
+    _recents.dispose();
     super.dispose();
   }
 
@@ -272,6 +359,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   Widget _intro() => ListView(padding: UiSpacing.page, children: [
+    ValueListenableBuilder<List<LibraryEntry>>(valueListenable: _recents,
+      builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() :
+        LibraryRecentFilesCard(entries: entries, initiallyExpanded: true, title: 'Recent PDFs',
+          onOpen: (entry) => _openPdf(WebPdfRecents.noteFor(entry)),
+          onOptions: (entry) => unawaited(_recentOptions(entry)))),
     const SizedBox(height: 20),
     Icon(Icons.travel_explore, size: 76, color: Theme.of(context).colorScheme.primary),
     const SizedBox(height: 12),

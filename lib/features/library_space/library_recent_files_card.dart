@@ -22,8 +22,9 @@ List<LibraryEntry> libraryRecentFiles(List<LibraryEntry> entries) {
 /// The recent list never enters the file manager's selection mode.
 class LibraryRecentFilesCard extends StatefulWidget {
   const LibraryRecentFilesCard({super.key, required this.entries, required this.initiallyExpanded,
-    required this.onOpen, required this.onOptions});
+    required this.onOpen, required this.onOptions, this.title = 'Recent files'});
   final List<LibraryEntry> entries;
+  final String title;
   final bool initiallyExpanded;
   final ValueChanged<LibraryEntry> onOpen, onOptions;
   @override
@@ -36,7 +37,7 @@ class _LibraryRecentFilesCardState extends State<LibraryRecentFilesCard> with Au
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return SectionCard(icon: Icons.history, title: 'Recent files',
+    return SectionCard(icon: Icons.history, title: widget.title,
       onHeaderTap: _toggle,
       trailing: IconButton(tooltip: _expanded ? 'Collapse recent files' : 'Expand recent files',
         icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),

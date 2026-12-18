@@ -242,7 +242,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       if (!premium && await cacheFile.exists() && await cacheFile.length() > 4) {
         final head = await cacheFile.openRead(0, 4).first;
         if (String.fromCharCodes(head) == '%PDF') {
-          if (mounted) {
+          // Recently opened documents remain fresh under the existing cache policy.
+          try { await cacheFile.setLastModified(DateTime.now()); } catch (_) {}
+          if (mounted && widget.offlineService.active.value) {
             setState(() {
               _tempPath = cacheFile.path;
               _loadingPdf = false;

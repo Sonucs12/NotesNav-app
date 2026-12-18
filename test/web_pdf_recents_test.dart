@@ -1,0 +1,42 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:notesnav_app/services/web_pdf_recents.dart';
+import 'package:notesnav_app/services/web_resource_search.dart';
+import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('successful PDF history is account-scoped and retains pins without duplicates', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = WebPdfRecents('student');
+    const resource = WebResource(title: 'Open textbook', url: 'https://example.edu/book.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: false,
+      type: 'book', format: 'pdf', tags: 'python');
+    final note = resource.asNote();
+    await store.remember(note, 2048, () => true);
+    await store.togglePin(note.id, () => true);
+    await store.remember(note, 4096, () => true);
+    final entries = await store.load();
+    expect(entries.length, 1);
+    expect(entries.single.size, 4096);
+    expect(libraryRecentFiles(entries).single.recentPinnedAt, greaterThan(0));
+    expect(WebPdfRecents.noteFor(entries.single).resolvedPdfUrl, resource.url);
+    expect(await WebPdfRecents('other').load(), isEmpty);
+    await store.remove(note.id, () => false);
+    expect(await store.load(), hasLength(1));
+    await store.remove(note.id, () => true);
+    expect(await store.load(), isEmpty);
+  });
+
+  test('book aliases keep C++ distinct and recognize Next.js', () {
+    expect(normalizeWebQuery('C++ textbooks PDF'), 'cpp book pdf');
+    expect(normalizeWebQuery('Next.js books'), 'nextjs book');
+    const cpp = WebResource(title: 'C++ textbook', url: 'https://example.edu/cpp.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: false,
+      type: 'book', format: 'pdf', tags: 'cpp programming');
+    const java = WebResource(title: 'Java textbook', url: 'https://example.edu/java.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: false,
+      type: 'book', format: 'pdf', tags: 'java programming');
+    expect(WebResourceIndex([cpp, java]).search('C++ book PDF', WebFilter.book), [cpp]);
+  });
+}

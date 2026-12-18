@@ -707,9 +707,12 @@ class _HomeScreenState extends State<HomeScreen> {
             if (!isActive || !active()) return Scaffold(
               appBar: AppBar(title: const Text('Web search')),
               body: const Center(child: Text('Account changed. Open search again.')));
-            return WebSearchScreen(initialQuery: query, preference: preference, onOpenPdf: (note) {
-              if (active()) _openNote(note);
-            });
+            return WebSearchScreen(initialQuery: query, preference: preference,
+              offlineService: service,
+              onOpenPdf: (note) { if (active()) _openNote(note); },
+              onOpenTrackedPdf: (note, onOpened) {
+                if (active()) _openNote(note, onOpened: onOpened);
+              });
           },
         ),
       ));

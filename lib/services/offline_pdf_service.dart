@@ -159,6 +159,21 @@ class OfflinePdfService {
     } catch (_) {}
   }
 
+  /// Read the existing viewer cache without a network request or new copy.
+  Future<int> cachedPdfSize(PdfNote note) async {
+    if (!active.value || note.isPremium) return 0;
+    try {
+      final saved = await getOfflineNote(note.id);
+      if (!active.value) return 0;
+      if (saved != null) return await File(saved.filePath).length();
+      final root = await _temporary();
+      if (!active.value) return 0;
+      final id = sha256.convert(utf8.encode(note.id)).toString();
+      final file = File(p.join(root.path, 'pdf_cache_v3', scope, '$id.pdf'));
+      return await file.exists() ? await file.length() : 0;
+    } catch (_) { return 0; }
+  }
+
   Future<Directory> temporaryDirectory() async {
     requireActive();
     await _previousCleanup;
