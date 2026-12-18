@@ -51,7 +51,11 @@ class OfflinePdfService {
     }
     if (userId == null) throw const AppFailure('Sign in to open premium notes.');
     final pending = _accessInFlight[note.id];
-    if (pending != null) return pending;
+    if (pending != null) {
+      final url = await pending;
+      requireActive();
+      return url;
+    }
     final request = (_authorizePremium ?? _requestPremiumAccess)(note);
     _accessInFlight[note.id] = request;
     try {
