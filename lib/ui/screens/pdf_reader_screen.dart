@@ -31,6 +31,7 @@ class PdfReaderScreen extends StatefulWidget {
     this.localActions = const [],
     this.onOfflineChanged,
     this.onSaved,
+    this.onOpened,
   });
 
   final PdfNote note;
@@ -40,6 +41,7 @@ class PdfReaderScreen extends StatefulWidget {
   final List<Widget Function(BuildContext)> localActions;
   final VoidCallback? onOfflineChanged;
   final ValueChanged<OfflineNoteMeta>? onSaved;
+  final VoidCallback? onOpened;
 
   @override
   State<PdfReaderScreen> createState() => _PdfReaderScreenState();
@@ -62,6 +64,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   Timer? _hideControls;
   final _fullscreen = ValueNotifier(false);
   bool _activityScheduled = false;
+  bool _reportedOpened = false;
 
   void _showControls() {
     if (!mounted || _fullscreen.value) return;
@@ -370,6 +373,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           onViewerReady: (document, controller) {
                             _doubleTapZoom.reset();
                             onReady(document, controller);
+                            if (!_reportedOpened && mounted && widget.offlineService.active.value) {
+                              _reportedOpened = true;
+                              widget.onOpened?.call();
+                            }
                             _viewerMoved();
                           },
                           onPageChanged: onPageChanged,
