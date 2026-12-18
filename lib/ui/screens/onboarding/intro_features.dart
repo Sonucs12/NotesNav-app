@@ -1,3 +1,4 @@
+import '../../widgets/app_icons.dart';
 import 'package:flutter/material.dart';
 
 import 'onboarding_graphics.dart';
@@ -18,7 +19,7 @@ const List<IntroFeature> introFeatures = [
       TourFeature(Icons.menu_book_rounded, 'Notes', _blue),
       TourFeature(Icons.picture_as_pdf_rounded, 'PYQs', _rose),
       TourFeature(Icons.quiz_rounded, 'Quizzes', _purple),
-      TourFeature(Icons.download_rounded, 'Offline', _teal),
+      TourFeature(AppIcons.download, 'Offline', _teal),
       TourFeature(Icons.school_rounded, 'Study', _gold),
     ]),
   (title: 'Find the right', accent: 'Study material',
@@ -42,7 +43,7 @@ const List<IntroFeature> introFeatures = [
   (title: 'Keep studying', accent: 'Even offline',
     description: 'Read downloaded notes offline. Organize your device PDFs into folders in Library Space without storing duplicate files. Sign in to access purchased notes.',
     center: Icons.folder_rounded, features: [
-      TourFeature(Icons.download_rounded, 'Save PDF', _teal),
+      TourFeature(AppIcons.download, 'Save PDF', _teal),
       TourFeature(Icons.wifi_off_rounded, 'Offline', _blue),
       TourFeature(Icons.library_books_rounded, 'Library', _purple),
       TourFeature(Icons.folder_copy_rounded, 'Library Space', _gold),

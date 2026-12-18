@@ -1,3 +1,4 @@
+import '../../../ui/widgets/app_icons.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../../core/utils/file_size.dart';
@@ -105,7 +106,7 @@ class StudioGenerationCard extends StatelessWidget {
                 : OutlinedButton(onPressed: busy ? null : () {
                     if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); }
                   }, child: const Text('Preview'))),
-              AppCircleActionButton(tooltip: 'Download', icon: Icons.download_outlined,
+              AppCircleActionButton(tooltip: 'Download', icon: AppIcons.download,
                 filled: !stale, onPressed: busy ? null : () => exportStudioPdf(context, pdf)),
               AppCircleActionButton(tooltip: 'Share', icon: Icons.share_outlined,
                 onPressed: busy ? null : () => shareStudioPdf(context, pdf)),

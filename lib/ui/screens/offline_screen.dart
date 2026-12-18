@@ -1,3 +1,4 @@
+import '../widgets/app_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/utils/file_size.dart';
@@ -113,7 +114,7 @@ class OfflineScreenState extends State<OfflineScreen> {
             icon: Icons.offline_pin_outlined,
             title: 'Saved in App',
             children: [
-              EmptyState(Icons.download_for_offline_outlined,
+              EmptyState(AppIcons.download,
                 'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
             ],
           ),

@@ -1,3 +1,4 @@
+import 'app_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/utils/file_size.dart';
@@ -101,7 +102,7 @@ class UpdateCard extends StatelessWidget {
                   onPressed: updates.busy ? null : () => _run(context, () => updates.install(
                     downloadOnly: !downloaded,
                   )),
-                  icon: Icon(downloaded ? Icons.system_update_outlined : Icons.download_outlined),
+                  icon: Icon(downloaded ? Icons.system_update_outlined : AppIcons.download),
                   label: Text(label),
                 )
               else

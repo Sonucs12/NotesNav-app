@@ -1,3 +1,4 @@
+import 'app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,7 +49,7 @@ Future<void> showNoteOptionsSheet({
               leading: Icon(
                 isSavedOffline
                     ? Icons.delete_outline
-                    : Icons.download_for_offline_outlined,
+                    : AppIcons.download,
               ),
               title: Text(
                 isSavedOffline ? removeLabel : 'Save offline',

@@ -98,6 +98,7 @@ void main() {
       final title = text('Offline Library').style;
       expect(title?.fontWeight, FontWeight.w500);
       expect(title?.letterSpacing, 0);
+      expect(title?.height, 1.1);
       expect(title?.color, Color.lerp(theme.colorScheme.onSurface,
         theme.colorScheme.onSurfaceVariant, .65));
       expect(text('Mobile data for updates').style, title);

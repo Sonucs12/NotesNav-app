@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/ui/widgets/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/json_editor_screen.dart';
@@ -73,6 +74,7 @@ void main() {
     expect(find.text('Regenerate'), findsNothing);
     expect(find.text('Download'), findsNothing);
     expect(find.byTooltip('Download'), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('Download'), matching: find.byIcon(AppIcons.download)), findsOneWidget);
     await tester.pumpWidget(view(stale: true, valid: false));
     expect(find.text('Content modified · Click Regenerate'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);

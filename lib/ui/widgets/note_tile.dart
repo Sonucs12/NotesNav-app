@@ -1,3 +1,4 @@
+import 'app_icons.dart';
 import 'package:flutter/material.dart';
 import 'app_progress.dart';
 
@@ -148,7 +149,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
           iconSize: 22,
           padding: EdgeInsets.zero,
           icon: Icon(
-            widget.isSavedOffline ? widget.savedIcon : Icons.download_for_offline_outlined,
+            widget.isSavedOffline ? widget.savedIcon : AppIcons.download,
             color: widget.isSavedOffline ? colors.primary : null,
           ),
           tooltip: widget.isSavedOffline ? widget.savedTooltip : 'Save offline in app',

@@ -7,6 +7,7 @@ TextStyle? settingsDetailTitleStyle(BuildContext context) {
       theme.colorScheme.onSurfaceVariant, .65),
     fontWeight: FontWeight.w500,
     letterSpacing: 0,
+    height: 1.1,
   );
 }
 
