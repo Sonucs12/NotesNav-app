@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../widgets/app_progress.dart';
 
 import '../../services/email_auth_service.dart';
 import '../../services/verification_links.dart';
@@ -46,7 +47,7 @@ class _PendingVerificationGateState extends State<PendingVerificationGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (!_ready) return const Scaffold(body: Center(child: AppLoadingIndicator()));
     final pending = _pending;
     if (pending == null) return widget.child;
     return EmailVerificationScreen(session: pending, service: _service,
@@ -250,7 +251,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen>
                   onPressed: _busy || _finished ? null : () => _run(() => _checkEmail(manual: true)),
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 50)),
                   child: _busy ? const SizedBox.square(dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: AppLoadingIndicator(strokeWidth: 2))
                     : const Text("I've verified my email"),
                 ),
                 ValueListenableBuilder<int>(valueListenable: _seconds,
