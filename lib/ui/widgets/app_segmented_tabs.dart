@@ -24,12 +24,15 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     this.compact = false,
+    this.fitWidth = false,
   });
 
   final List<AppTabItem<T>> items;
   final T selected;
   final ValueChanged<T> onChanged;
   final bool compact;
+  /// Keep every segment visible; used for result filters with counts.
+  final bool fitWidth;
 
   double _segmentWidth(BuildContext context, AppTabItem<T> item, TextStyle? style) {
     final painter = TextPainter(
@@ -91,10 +94,6 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textStyle = theme.textTheme.labelLarge;
-    final widths = [
-      for (final item in items) _segmentWidth(context, item, textStyle),
-    ];
-    final widest = widths.reduce((a, b) => a > b ? a : b);
     Color? activeColor;
     for (final item in items) {
       if (item.value == selected) activeColor = item.activeColor;
@@ -102,6 +101,13 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final selectedColor = activeColor;
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (fitWidth && constraints.hasBoundedWidth) {
+          return _fitSegments(context);
+        }
+        final widths = [
+          for (final item in items) _segmentWidth(context, item, textStyle),
+        ];
+        final widest = widths.reduce((a, b) => a > b ? a : b);
         // Use the actual native widget whenever it fits, rather than
         // approximating the appearance of the Settings theme selector.
         if (!constraints.hasBoundedWidth ||
@@ -204,4 +210,51 @@ class AppSegmentedTabs<T> extends StatelessWidget {
       },
     );
   }
+  Widget _fitSegments(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: colors.outline))),
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+        child: Material(type: MaterialType.transparency,
+          child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) SizedBox(width: 1, child: ColoredBox(color: colors.outline)),
+                Expanded(child: Semantics(button: true, selected: items[i].value == selected,
+                  child: Ink(color: items[i].value == selected
+                    ? items[i].activeColor ?? colors.secondaryContainer : Colors.transparent,
+                    child: InkWell(
+                      onTap: () { if (items[i].value != selected) onChanged(items[i].value); },
+                      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 2,
+                            children: [
+                              Text(items[i].label, textAlign: TextAlign.center,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: items[i].value == selected
+                                    ? items[i].activeColor != null ? Colors.white : colors.onSecondaryContainer
+                                    : colors.onSurface)),
+                              if (items[i].count != null)
+                                Text('${items[i].count}', textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: items[i].value == selected
+                                      ? items[i].activeColor != null ? Colors.white : colors.onSecondaryContainer
+                                      : colors.onSurfaceVariant)),
+                            ]),
+                        ),
+                      ),
+                    ),
+                  ),
+                )),
+              ],
+            ],
+          )),
+        ),
+      ),
+    );
+  }
+
 }

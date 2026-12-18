@@ -126,6 +126,10 @@ void main() {
     final graphic = find.byKey(const ValueKey('quiz-score-graphic'));
     expect(tester.getRect(pager).left, 0);
     expect(tester.getRect(pager).right, 360);
+    expect(find.byKey(const ValueKey('quiz-laurel-garland')), findsOneWidget);
+    expect(find.text('Score Summary'), findsOneWidget);
+    expect(find.text('All').hitTestable(), findsOneWidget);
+    expect(find.text('Skipped').hitTestable(), findsOneWidget);
     // Keep the score mounted and use the visible portion of the review pager.
     final before = tester.widget(graphic);
     final visible = tester.getRect(pager).intersect(const Rect.fromLTWH(0, 0, 360, 1200));

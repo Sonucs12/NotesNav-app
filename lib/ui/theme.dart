@@ -18,7 +18,7 @@ ThemeData appTheme(Brightness brightness) {
     textTheme: text.copyWith(
       headlineLarge: text.headlineLarge?.copyWith(fontWeight: FontWeight.w700),
       headlineMedium: text.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w700, height: 1.2,
+        fontSize: 26, fontWeight: FontWeight.w700, height: 1.2,
       ),
       headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
       titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.3),
@@ -50,7 +50,7 @@ ThemeData appTheme(Brightness brightness) {
     appBarTheme: AppBarTheme(
       centerTitle: false,
       titleTextStyle: text.titleLarge?.copyWith(
-        fontSize: 20, fontWeight: FontWeight.w700, height: 1.3, color: colors.onSurface,
+        fontSize: 19, fontWeight: FontWeight.w700, height: 1.3, color: colors.onSurface,
       ),
     ),
     dialogTheme: DialogThemeData(
