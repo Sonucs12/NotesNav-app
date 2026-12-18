@@ -70,6 +70,8 @@ void main() {
     await tester.tap(find.text('OS Notes'));
     expect(opened?.id, 'n');
     final pager = find.byKey(const ValueKey('global-search-tab-pager'));
+    expect(find.descendant(of: pager, matching: find.byType(Scrollbar)), findsNothing);
+    expect(find.descendant(of: pager, matching: find.byType(RawScrollbar)), findsNothing);
     String selected() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs)).selected;
     expect(selected(), 'notes');
     expect(tester.getRect(pager).left, 0);

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../../services/global_pdf_search.dart';
 import '../widgets/app_search_field.dart';
-import '../widgets/app_scrollbar.dart';
 import '../widgets/app_swipe_tab_pager.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
@@ -160,7 +159,9 @@ class _SearchResultsTabsState extends State<_SearchResultsTabs> {
     final list = index == 0 ? widget.notes : widget.pyqs;
     if (list.isEmpty) return const EmptyState(Icons.search_off, 'No PDFs in this tab.');
     final controller = _scrolls[index];
-    return AppScrollbar(controller: controller, child: ListView.builder(
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: ListView.builder(
       key: PageStorageKey('global-search-${_tabs[index]}'),
       controller: controller,
       primary: false,
