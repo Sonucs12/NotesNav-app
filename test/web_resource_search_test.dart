@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/web_resource_search.dart';
 import 'package:notesnav_app/ui/screens/web_search_screen.dart';
@@ -25,6 +26,15 @@ void main() {
   late WebResourceIndex index;
   setUp(() {
     index = decodeWebIndex(_fixture);
+  });
+
+  test('saved public PDFs are reused when the app reloads the index', () async {
+    SharedPreferences.setMockInitialValues({
+      'public_education_discovered_v1': '[{"title":"Saved CSE paper","url":"https://example.edu/saved-paper.pdf","sourceUrl":"https://example.edu/","publisher":"Example","official":false,"type":"pyq","format":"pdf","tags":"cse"}]',
+    });
+    final loaded = await WebResourceService().load();
+    expect(loaded.resources.any((r) => r.url == 'https://example.edu/saved-paper.pdf'), isTrue);
+    expect(loaded.resources.any((r) => r.url.contains('CS_GATE2027_Syllabus.pdf')), isTrue);
   });
 
   test('bundled index can be decoded', () async {

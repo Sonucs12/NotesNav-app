@@ -3,6 +3,13 @@ on:
   schedule:
     - cron: '30 1 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tool/crawl_education_search.py'
+      - 'tool/test_education_search.py'
+      - 'tool/education_search_sources.json'
+      - '.github/workflows/education-search.yml'
 permissions:
   contents: write
 concurrency:
@@ -28,4 +35,5 @@ jobs:
           git add assets/education_search/index.json
           git diff --cached --quiet && exit 0
           git commit -m "Refresh public educational resource index"
+          git pull --rebase origin main
           git push origin HEAD:main

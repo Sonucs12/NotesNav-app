@@ -171,7 +171,7 @@ def crawl(source, fetcher, existing):
     queue = collections.deque([(root, root, "")])
     old_pages = [item for item in existing.values()
                  if item["format"] == "page" and item["url"] != root
-                 and allowed(source, item["url"])]
+                 and item["type"] == source["type"] and allowed(source, item["url"])]
     old_pages.sort(key=lambda item: (item.get("checkedAt", ""), item["url"]))
     queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
     queued = {row[0] for row in queue}

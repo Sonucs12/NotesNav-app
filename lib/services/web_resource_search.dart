@@ -383,19 +383,26 @@ class WebResourceService {
   }
 
   Future<WebResourceIndex> _read() async {
+    final seed = await rootBundle.loadString(_asset);
+    final bundled = await compute(decodeWebIndex, seed);
     try {
       final prefs = await SharedPreferences.getInstance();
       final cached = prefs.getString(_cacheKey);
       if (cached != null && cached.length <= _maxBytes) {
         final index = await compute(decodeWebIndex, cached);
-        _memory = index;
-        return index;
+        final combined = <String, WebResource>{
+          for (final row in bundled.resources) row.url: row,
+          for (final row in index.resources) row.url: row,
+        };
+        final merged = await compute(_mergePublicResources, combined.values.toList());
+        _memory = merged;
+        return merged;
       }
-    } catch (_) {}
-    final seed = await rootBundle.loadString(_asset);
-    final index = await compute(decodeWebIndex, seed);
-    _memory = index;
-    return index;
+    } catch (_) {
+      // Use the bundled index when the downloaded copy is unavailable.
+    }
+    _memory = bundled;
+    return bundled;
   }
 
   Future<WebResourceIndex?> refresh() =>
