@@ -124,7 +124,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
         for (final (key, label, icon) in [
           ('info', 'PDF information', Icons.info_outline),
           ('edit', 'Insert JSON into editor', Icons.edit_outlined),
-          ('download', 'Download', AppIcons.download),
+          ('download', 'Download', AppIcons.selectionDownload),
           ('share', 'Share', Icons.share_outlined),
           ('delete', 'Delete', Icons.delete_outline),
         ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'delete',
@@ -202,7 +202,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
               Material(
                 color: Theme.of(context).colorScheme.surfaceContainer,
                 child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                  _SavedAction(icon: AppIcons.download, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
+                  _SavedAction(icon: AppIcons.selectionDownload, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
                   _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.isEmpty ? null : () => _shareSelected(selected)),
                   _SavedAction(icon: Icons.delete_outline, title: 'Delete', onTap: selected.isEmpty ? null : () => _remove(selected)),
                   _SavedAction(icon: Icons.more_vert, title: 'More', onTap: selected.length == 1 ? () => _options(selected.single) : null),

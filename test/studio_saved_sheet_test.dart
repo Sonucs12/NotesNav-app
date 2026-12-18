@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/ui/widgets/app_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/generated_pdfs_screen.dart';
@@ -36,10 +37,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1/1'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
+    expect(find.byIcon(AppIcons.selectionDownload), findsOneWidget);
+    expect(find.byIcon(AppIcons.download), findsNothing);
     await tester.tap(find.byTooltip('Cancel selection'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('File options'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(AppIcons.selectionDownload), findsOneWidget);
     await tester.tap(find.text('Insert JSON into editor'));
     await tester.pumpAndSettle();
     expect(result, same(pdf));
