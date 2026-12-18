@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 
 import '../../models/profile_draft.dart';
 
@@ -243,7 +244,7 @@ class _ProfileEditSheetBodyState extends State<_ProfileEditSheetBody> {
                         onPressed: _saving || uploading ? null : _save,
                         icon: _saving
                             ? const SizedBox.square(dimension: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2))
+                                child: AppLoadingIndicator(strokeWidth: 2))
                             : const Icon(Icons.save_outlined),
                         label: Text(_saving ? 'Saving…' : 'Save profile'),
                       ),
