@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../controllers/settings_controller.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
@@ -541,7 +540,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // The existing course-filter Quick Search tab remains unchanged.
   bool _openingGlobalSearch = false;
-  bool _globalSearchIntroSeen = false;
 
   Future<void> _openGlobalSearch() async {
     if (_openingGlobalSearch) return;
@@ -562,16 +560,6 @@ class _HomeScreenState extends State<HomeScreen> {
         'branchName': result.branchName ?? purchased.branchName,
       });
     }
-    const introKey = 'notesnav_global_search_intro_seen_v1';
-    SharedPreferences? prefs;
-    try { prefs = await SharedPreferences.getInstance(); } catch (_) {}
-    if (!mounted || !active()) return;
-    final showIntro = !_globalSearchIntroSeen && !(prefs?.getBool(introKey) ?? false);
-    _globalSearchIntroSeen = true;
-    if (showIntro && prefs != null) {
-      // Local UI preference only; no Firestore/API calls.
-      unawaited(prefs.setBool(introKey, true).then<void>((_) {}, onError: (Object _, StackTrace __) {}));
-    }
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
       ValueListenableBuilder<bool>(valueListenable: service.active,
         builder: (context, isActive, _) {
@@ -579,7 +567,6 @@ class _HomeScreenState extends State<HomeScreen> {
             body: const Center(child: Text('Account changed. Open search again.')));
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
-              showIntroduction: showIntro,
               search: search.search,
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
