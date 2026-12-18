@@ -76,6 +76,7 @@ class StudioPreviewScreen extends StatelessWidget {
   );
 }
 
+/// Content-sized saved PDF browser hosted in the shared modal sheet.
 class GeneratedPdfsScreen extends StatefulWidget {
   const GeneratedPdfsScreen({super.key, required this.storage, this.offlineService});
   final StudioStorage storage;
@@ -149,45 +150,66 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selecting) setState(_selected.clear);
       },
-      child: Scaffold(
-        appBar: AppBar(
-          leading: BackButton(onPressed: () {
-            if (_selecting) { setState(_selected.clear); } else { Navigator.maybePop(context); }
-          }),
-          title: Text(_selecting ? '${_selected.length}/${files.length}' : 'Saved PDFs'),
-          actions: [
-            if (_selecting) Checkbox(semanticLabel: 'Select all', value: _selected.length == files.length,
-              onChanged: (checked) => setState(() {
-                _selected.clear();
-                if (checked == true) _selected.addAll(files.map((e) => e.id));
-              })),
-          ]),
-        body: snapshot.hasError ? const Center(child: Text('Could not load saved PDFs.'))
-          : !snapshot.hasData ? const Center(child: CircularProgressIndicator())
-          : files.isEmpty ? const Center(child: Text('No generated PDFs yet.'))
-          : AppScrollbar(controller: _scroll, child: ListView.builder(
-            controller: _scroll, padding: const EdgeInsets.all(12), itemCount: files.length,
-            itemBuilder: (context, i) {
-              final pdf = files[i];
-              return CompactNoteRow(
-                key: ValueKey(pdf.id),
-                leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
-                title: pdf.fileName, subtitle: '${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
-                trailing: _selecting
-                  ? Checkbox(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))
-                  : IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert), onPressed: () => _options(pdf)),
-                onTap: () { if (_selecting) { _toggle(pdf); } else { previewStudioPdf(context, pdf, offlineService: widget.offlineService); } },
-                onLongPress: () => _toggle(pdf),
-              );
-            })),
-        bottomNavigationBar: !_selecting ? null : Material(
-          color: Theme.of(context).colorScheme.surfaceContainer,
-          child: SafeArea(top: false, child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            _SavedAction(icon: Icons.download_outlined, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
-            _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.isEmpty ? null : () => _shareSelected(selected)),
-            _SavedAction(icon: Icons.delete_outline, title: 'Delete', onTap: selected.isEmpty ? null : () => _remove(selected)),
-            _SavedAction(icon: Icons.more_vert, title: 'More', onTap: selected.length == 1 ? () => _options(selected.single) : null),
-          ]))),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
+              child: SheetHeading(
+                title: _selecting ? '${_selected.length}/${files.length}' : 'Saved PDFs',
+                icon: _selecting ? null : Icons.folder_open_outlined,
+                trailing: _selecting ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: 'Cancel selection', icon: const Icon(Icons.close),
+                    onPressed: () => setState(_selected.clear)),
+                  Checkbox(semanticLabel: 'Select all', value: _selected.length == files.length,
+                    onChanged: (checked) => setState(() {
+                      _selected.clear();
+                      if (checked == true) _selected.addAll(files.map((e) => e.id));
+                    })),
+                ]) : null,
+              ),
+            ),
+            if (snapshot.hasError)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Could not load saved PDFs.')))
+            else if (!snapshot.hasData)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else if (files.isEmpty)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No generated PDFs yet.')))
+            else
+              Flexible(child: AppScrollbar(controller: _scroll, child: ListView.builder(
+                controller: _scroll, primary: false, shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                itemCount: files.length,
+                itemBuilder: (context, i) {
+                  final pdf = files[i];
+                  return CompactNoteRow(
+                    key: ValueKey(pdf.id),
+                    leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
+                    title: pdf.fileName, subtitle: '${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
+                    trailing: _selecting
+                      ? Checkbox(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))
+                      : IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert), onPressed: () => _options(pdf)),
+                    onTap: () { if (_selecting) { _toggle(pdf); } else { previewStudioPdf(context, pdf, offlineService: widget.offlineService); } },
+                    onLongPress: () => _toggle(pdf),
+                  );
+                },
+              ))),
+            if (_selecting)
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                  _SavedAction(icon: Icons.download_outlined, title: 'Download', onTap: selected.length == 1 ? () => exportStudioPdf(context, selected.single) : null),
+                  _SavedAction(icon: Icons.share_outlined, title: 'Share', onTap: selected.isEmpty ? null : () => _shareSelected(selected)),
+                  _SavedAction(icon: Icons.delete_outline, title: 'Delete', onTap: selected.isEmpty ? null : () => _remove(selected)),
+                  _SavedAction(icon: Icons.more_vert, title: 'More', onTap: selected.length == 1 ? () => _options(selected.single) : null),
+                ]),
+              )
+            else const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   });

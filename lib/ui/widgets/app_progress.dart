@@ -20,7 +20,7 @@ class AppLinearProgress extends StatelessWidget {
         tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
         curve: Curves.easeOut,
-        builder: (_, fraction, _) => bar(fraction),
+        builder: (context, fraction, child) => bar(fraction),
       ));
   }
 }
@@ -45,7 +45,7 @@ class AppCircularProgress extends StatelessWidget {
         tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
         curve: Curves.easeOut,
-        builder: (_, fraction, _) => ring(fraction),
+        builder: (context, fraction, child) => ring(fraction),
       ));
   }
 }

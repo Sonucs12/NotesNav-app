@@ -331,8 +331,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _validationTimer?.cancel();
     _childOpen = true;
     try {
-      final item = await Navigator.push<StudioPdf>(context, MaterialPageRoute(
-        builder: (_) => GeneratedPdfsScreen(storage: _storage, offlineService: _readerService)));
+      final item = await showAppBottomSheet<StudioPdf>(context: context,
+        builder: (_) => GeneratedPdfsScreen(storage: _storage, offlineService: _readerService));
       if (mounted && item != null) {
         setState(() { _mode = item.mode; _drafts[_mode] = StudioDraft.fromJson(item.draft.toJson());
           _formRevision++; _output = item; _outputSnapshot = item.id;
