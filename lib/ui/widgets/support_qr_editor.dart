@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_progress.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../services/cloudinary_service.dart';
@@ -55,7 +56,7 @@ class SupportQrEditor extends StatelessWidget {
                   side: BorderSide(color: colors.outlineVariant)),
                 clipBehavior: Clip.antiAlias,
                 child: uploading
-                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const Center(child: AppLoadingIndicator(strokeWidth: 2))
                   : url.isNotEmpty
                     ? Center(child: CachedQrImage(key: ValueKey(url), url: url, size: 110))
                     : InkWell(onTap: enabled ? () => _upload(context) : null,
