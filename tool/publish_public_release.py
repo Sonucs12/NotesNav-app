@@ -44,13 +44,19 @@ def publish(repo, tag, title, files):
         expected[path.name] = (path.stat().st_size, digest(path))
     if not expected:
         raise ValueError("No build assets")
-    endpoint = "repos/" + repo + "/releases/tags/" + tag
-    result = gh("api", endpoint, check=False)
-    if result.returncode != 0:
+    def lookup():
+        pages = json.loads(gh("api", "repos/" + repo + "/releases?per_page=100",
+                              "--paginate", "--slurp").stdout)
+        return next((release for page in pages for release in page
+                     if release["tag_name"] == tag), None)
+    release = lookup()
+    if release is None:
         gh("release", "create", tag, "--repo", repo, "--draft", "--title", title,
-           "--notes", "Automatic signed application release.")
-        result = gh("api", endpoint)
-    release = json.loads(result.stdout)
+           "--notes", "Automatic application release.")
+        release = lookup()
+    if release is None:
+        raise ValueError("Draft release was not created")
+    endpoint = "repos/" + repo + "/releases/" + str(release["id"])
     if release["draft"]:
         gh("release", "upload", tag, *files, "--repo", repo, "--clobber")
         release = json.loads(gh("api", endpoint).stdout)
