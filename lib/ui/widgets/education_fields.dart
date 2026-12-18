@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import 'app_select.dart';
+import 'app_progress.dart';
 
 /// Shared course picker for profile editing and onboarding. Uses the existing
 /// cached hierarchy queries and discards out-of-order selection responses.
@@ -140,7 +141,8 @@ class _EducationFieldsState extends State<EducationFields> {
             onChanged: (name) => _change(_value.copyWith(semester: name)),
           ),
         ]),
-        if (_loading) const LinearProgressIndicator(),
+        // Reserve a fixed status slot so selectors do not jump during loading.
+        SizedBox(height: 6, child: _loading ? const AppLinearProgress(value: null) : null),
         if (_failed)
           TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh),
             label: const Text('Could not load courses. Retry')),

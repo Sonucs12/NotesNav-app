@@ -159,6 +159,27 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
             feature: widget.features[index], width: tile, height: tileHeight,
           ),
         ));
+        // Keep the logo, gradient and shadow stable across every orbit tick.
+        final hubContent = RepaintBoundary(child: Container(
+                                  width: hub, height: hub,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(hub * .24),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft, end: Alignment.bottomRight,
+                                      colors: [colors.primaryContainer, colors.surfaceContainerHigh],
+                                    ),
+                                    border: Border.all(color: colors.primary.withValues(alpha: .75), width: 1.5),
+                                    boxShadow: [BoxShadow(
+                                      color: colors.primary.withValues(alpha: .26),
+                                      blurRadius: 24, spreadRadius: 2,
+                                    )],
+                                  ),
+                                  child: Center(
+                                    child: widget.centerIcon == null
+                                        ? NotesNavLogo(size: hub * .82)
+                                        : Icon(widget.centerIcon, size: hub * .48, color: colors.primary),
+                                  ),
+                                ));
         final directions = [
           Offset(-width * .58, 0),
           Offset(0, -height * .65),
@@ -192,9 +213,9 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
-                          child: CustomPaint(
+                          child: RepaintBoundary(child: CustomPaint(
                             painter: _OrbitPainter(colors.primary, orbit, _rotation.value, hubEntry, _tilt),
-                          ),
+                          )),
                         ),
                         for (final i in order)
                           if (_depth(i, count) < 0)
@@ -209,26 +230,7 @@ class _OnboardingGraphicsState extends State<OnboardingGraphics>
                               scale: .78 + .22 * hubEntry,
                               child: Transform.rotate(
                                 angle: -.07,
-                                child: Container(
-                                  width: hub, height: hub,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(hub * .24),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topLeft, end: Alignment.bottomRight,
-                                      colors: [colors.primaryContainer, colors.surfaceContainerHigh],
-                                    ),
-                                    border: Border.all(color: colors.primary.withValues(alpha: .75), width: 1.5),
-                                    boxShadow: [BoxShadow(
-                                      color: colors.primary.withValues(alpha: .26),
-                                      blurRadius: 24, spreadRadius: 2,
-                                    )],
-                                  ),
-                                  child: Center(
-                                    child: widget.centerIcon == null
-                                        ? NotesNavLogo(size: hub * .82)
-                                        : Icon(widget.centerIcon, size: hub * .48, color: colors.primary),
-                                  ),
-                                ),
+                                child: hubContent,
                               ),
                             ),
                           ),

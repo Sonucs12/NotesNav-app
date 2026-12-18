@@ -16,6 +16,10 @@ void main() {
       ]))));
     final field = find.byType(AppSearchField);
     expect(tester.getSize(field).height, closeTo(UiSpacing.compactSearchHeight, 1));
+    final original = tester.widget<TextField>(find.byType(TextField));
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)), same(original));
     await tester.enterText(find.byType(TextField), 'test');
     await tester.pumpAndSettle();
     expect(tester.getSize(field).height, closeTo(UiSpacing.compactSearchHeight, 1));

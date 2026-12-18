@@ -21,12 +21,12 @@ class AppFormField extends StatelessWidget {
   final InputDecoration decoration;
 
   @override
-  Widget build(BuildContext context) => TextFormField(
+  Widget build(BuildContext context) => RepaintBoundary(child: TextFormField(
     controller: controller, initialValue: initialValue, enabled: enabled,
     maxLines: maxLines, keyboardType: keyboardType, textInputAction: textInputAction,
     autofillHints: autofillHints, autocorrect: autocorrect,
     enableSuggestions: enableSuggestions, obscureText: obscureText,
     onChanged: onChanged, onFieldSubmitted: onFieldSubmitted,
     validator: validator, decoration: decoration,
-  );
+  ));
 }

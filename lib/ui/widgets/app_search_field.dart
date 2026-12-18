@@ -29,7 +29,17 @@ class AppSearchField extends StatefulWidget {
 
 class _AppSearchFieldState extends State<AppSearchField> {
   late final _controller = TextEditingController(text: widget.initialText);
-  bool _focused = false;
+  final _focused = ValueNotifier(false);
+  late final _hasText = ValueNotifier(_controller.text.isNotEmpty);
+
+  @override
+  void initState() {
+    super.initState();
+    _hasText.value = _controller.text.isNotEmpty;
+    _controller.addListener(_textChanged);
+  }
+
+  void _textChanged() => _hasText.value = _controller.text.isNotEmpty;
 
   @override
   void didUpdateWidget(covariant AppSearchField oldWidget) {
@@ -43,7 +53,10 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   void dispose() {
+    _controller.removeListener(_textChanged);
     _controller.dispose();
+    _focused.dispose();
+    _hasText.dispose();
     super.dispose();
   }
 
@@ -52,29 +65,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final compact = widget.compact;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (focused) => setState(() => _focused = focused),
-      child: AnimatedContainer(
-        constraints: compact ? const BoxConstraints(minHeight: UiSpacing.compactSearchHeight) : null,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(
-            color: _focused ? colors.primary : colors.outlineVariant,
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: colors.primary.withValues(alpha: _focused ? 0.3 : 0),
-              blurRadius: _focused ? 10 : 0,
-            ),
-          ],
-        ),
-        child: TextField(
+    final field = TextField(
           controller: _controller,
           autofocus: widget.autofocus,
           style: theme.textTheme.bodyMedium?.copyWith(fontSize: 14),
@@ -93,10 +84,10 @@ class _AppSearchFieldState extends State<AppSearchField> {
               padding: EdgeInsets.only(left: 8),
               child: Icon(Icons.search, size: 20),
             ),
-            suffixIcon: ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _controller,
-              builder: (context, value, child) => value.text.isEmpty
-                  ? const SizedBox.shrink()
+            suffixIcon: ValueListenableBuilder<bool>(
+              valueListenable: _hasText,
+              builder: (context, hasText, child) => !hasText
+                  ? SizedBox.square(dimension: compact ? 40 : 48)
                   : IconButton(
                       tooltip: 'Clear',
                       style: compact ? IconButton.styleFrom(
@@ -121,8 +112,31 @@ class _AppSearchFieldState extends State<AppSearchField> {
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
           ),
+    );
+
+    return RepaintBoundary(child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) => _focused.value = focused,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _focused,
+        child: field,
+        builder: (context, focused, child) => AnimatedContainer(
+          constraints: compact ? const BoxConstraints(minHeight: UiSpacing.compactSearchHeight) : null,
+          duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: focused ? colors.primary : colors.outlineVariant, width: 1.5),
+            boxShadow: [BoxShadow(
+              color: colors.primary.withValues(alpha: focused ? .3 : 0),
+              blurRadius: focused ? 10 : 0,
+            )],
+          ),
+          child: child,
         ),
       ),
-    );
+    ));
   }
 }

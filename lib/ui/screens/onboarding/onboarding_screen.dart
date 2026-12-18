@@ -43,6 +43,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   int _page = 0;
   bool _forward = true;
   bool _authBusy = false;
+  final _footerRevision = ValueNotifier(0);
+
+  @override
+  void dispose() {
+    _footerRevision.dispose();
+    super.dispose();
+  }
   bool _loading = false;
   bool _saving = false;
   bool _profileFailed = false;
@@ -141,10 +148,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final colors = theme.colorScheme;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final duration = reducedMotion ? Duration.zero : const Duration(milliseconds: 300);
-    final locked = _authBusy || _saving;
-    final canNext = !locked && (_page < _login ||
-        (_page == _login && _user != null) ||
-        (_page == _course && _courseComplete && !_loading));
+
     return Scaffold(
       // No app bar, navigation bar, or bitmap UI.
       body: DecoratedBox(
@@ -198,7 +202,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ),
                   ),
-                  Padding(
+                  ValueListenableBuilder<int>(
+                    valueListenable: _footerRevision,
+                    builder: (context, _, child) {
+                      final locked = _authBusy || _saving;
+                      final canNext = !locked && (_page < _login ||
+                        (_page == _login && _user != null) ||
+                        (_page == _course && _courseComplete && !_loading));
+                      return Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -275,6 +286,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ],
                     ),
+                  );
+                    },
                   ),
                 ],
               ),
@@ -330,7 +343,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: _user == null
             ? AuthMethods(
               onBusyChanged: (busy) {
-                if (mounted) setState(() => _authBusy = busy);
+                if (mounted && _authBusy != busy) {
+                  _authBusy = busy;
+                  _footerRevision.value++;
+                }
               },
               onSignedIn: (_) {
                 if (!mounted) return;
@@ -373,7 +389,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               key: ValueKey(_profileUid),
               initial: _draft!,
               repo: _repo,
-              onChanged: (value) => setState(() => _draft = value),
+              onChanged: (value) {
+                if (!mounted) return;
+                _draft = value;
+                _footerRevision.value++;
+              },
             ),
             ),
           ),

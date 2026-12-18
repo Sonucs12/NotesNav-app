@@ -1,53 +1,61 @@
 import 'package:flutter/material.dart';
 
-/// Pulsing Material 3 skeleton placeholder matching the app's surface colors.
-class SkeletonBox extends StatefulWidget {
-  const SkeletonBox({
-    super.key,
-    this.width = double.infinity,
-    required this.height,
-    this.radius = 8,
-  });
-
-  final double width;
-  final double height;
-  final double radius;
-
+/// One shared pulse per skeleton group instead of one ticker per rectangle.
+class _SkeletonPulse extends StatefulWidget {
+  const _SkeletonPulse({required this.child});
+  final Widget child;
   @override
-  State<SkeletonBox> createState() => _SkeletonBoxState();
+  State<_SkeletonPulse> createState() => _SkeletonPulseState();
 }
 
-class _SkeletonBoxState extends State<SkeletonBox>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
+class _SkeletonPulseState extends State<_SkeletonPulse> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this,
+    duration: const Duration(milliseconds: 1100));
+  late final _opacity = Tween<double>(begin: .45, end: .95)
+    .chain(CurveTween(curve: Curves.easeInOut)).animate(_controller);
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 1;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(child: FadeTransition(
+    opacity: _opacity,
+    child: _SkeletonScope(child: widget.child),
+  ));
+}
+
+class _SkeletonScope extends InheritedWidget {
+  const _SkeletonScope({required super.child});
+  @override
+  bool updateShouldNotify(_SkeletonScope oldWidget) => false;
+}
+
+/// Pulsing Material 3 skeleton placeholder matching the app's surface colors.
+class SkeletonBox extends StatelessWidget {
+  const SkeletonBox({super.key, this.width = double.infinity,
+    required this.height, this.radius = 8});
+  final double width, height, radius;
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0.45, end: 0.95).animate(
-        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    final box = SizedBox(width: width, height: height, child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(radius),
       ),
-      child: SizedBox(
-        width: widget.width,
-        height: widget.height,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: base,
-            borderRadius: BorderRadius.circular(widget.radius),
-          ),
-        ),
-      ),
-    );
+    ));
+    return context.dependOnInheritedWidgetOfExactType<_SkeletonScope>() == null
+      ? _SkeletonPulse(child: box) : box;
   }
 }
 
@@ -88,9 +96,9 @@ class SkeletonSectionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return _SkeletonPulse(child: Column(
       children: List.generate(count, (_) => const SkeletonListTile()),
-    );
+    ));
   }
 }
 
@@ -100,7 +108,7 @@ class SkeletonCourseForm extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return const _SkeletonPulse(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
       children: [
@@ -109,7 +117,7 @@ class SkeletonCourseForm extends StatelessWidget {
         SkeletonBox(height: 52, radius: 12),
         SkeletonBox(height: 52, radius: 12),
       ],
-    );
+    ));
   }
 }
 
@@ -119,7 +127,7 @@ class SkeletonCardBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return const _SkeletonPulse(child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
@@ -133,6 +141,6 @@ class SkeletonCardBlock extends StatelessWidget {
           ],
         ),
       ],
-    );
+    ));
   }
 }

@@ -34,6 +34,15 @@ void main() {
     expect(find.byIcon(Icons.person_add_alt_1_outlined), findsOneWidget);
     await tester.enterText(fields.at(0), 'student@example.com');
     await tester.enterText(fields.at(1), 'password123');
+    final emailField = tester.widget<TextFormField>(fields.at(0));
+    final heading = tester.widget<Text>(find.text('Create your account'));
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(fields.at(0)), same(emailField));
+    expect(tester.widget<Text>(find.text('Create your account')), same(heading));
+    expect(tester.widget<TextField>(find.byType(TextField).at(1)).obscureText, isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pumpAndSettle();
     await tester.enterText(fields.at(2), 'different');
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Register'));
     await tester.tap(find.widgetWithText(FilledButton, 'Register'));

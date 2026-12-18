@@ -26,8 +26,8 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
   final _confirm = TextEditingController();
   late bool _register = widget.initialSignUp;
   bool _busy = false;
-  bool _visible = false;
-  bool _confirmVisible = false;
+  final _visible = ValueNotifier(false);
+  final _confirmVisible = ValueNotifier(false);
   EmailVerificationSession? _pending;
   bool _newAccount = false;
 
@@ -36,6 +36,8 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     _email.dispose();
     _password.dispose();
     _confirm.dispose();
+    _visible.dispose();
+    _confirmVisible.dispose();
     super.dispose();
   }
 
@@ -53,8 +55,8 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     setState(() {
       _register = !_register;
       _confirm.clear();
-      _visible = false;
-      _confirmVisible = false;
+      _visible.value = false;
+      _confirmVisible.value = false;
     });
   }
 
@@ -157,37 +159,41 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                     decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined)),
                     validator: _validateEmail,
                   ),
-                  AppFormField(
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _visible,
+                    builder: (context, visible, _) => AppFormField(
                     controller: _password, enabled: !_busy,
-                    obscureText: !_visible, autocorrect: false, enableSuggestions: false,
+                    obscureText: !visible, autocorrect: false, enableSuggestions: false,
                     textInputAction: _register ? TextInputAction.next : TextInputAction.done,
                     autofillHints: [_register ? AutofillHints.newPassword : AutofillHints.password],
                     onFieldSubmitted: _register ? null : (_) => _submit(),
                     decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
-                        tooltip: _visible ? 'Hide password' : 'Show password',
-                        onPressed: _busy ? null : () => setState(() => _visible = !_visible),
-                        icon: Icon(_visible ? Icons.visibility_off_outlined : Icons.visibility_outlined))),
+                        tooltip: visible ? 'Hide password' : 'Show password',
+                        onPressed: _busy ? null : () => _visible.value = !visible,
+                        icon: Icon(visible ? Icons.visibility_off_outlined : Icons.visibility_outlined))),
                     validator: (value) {
                       if (value == null || value.isEmpty) return 'Enter your password.';
                       if (_register && value.length < 6) return 'Use at least 6 characters.';
                       return null;
                     },
-                  ),
+                  )),
                   if (_register)
-                    AppFormField(
+                    ValueListenableBuilder<bool>(
+                      valueListenable: _confirmVisible,
+                      builder: (context, visible, _) => AppFormField(
                       controller: _confirm, enabled: !_busy,
-                      obscureText: !_confirmVisible, autocorrect: false, enableSuggestions: false,
+                      obscureText: !visible, autocorrect: false, enableSuggestions: false,
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(labelText: 'Confirm password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          tooltip: _confirmVisible ? 'Hide confirmation' : 'Show confirmation',
-                          onPressed: _busy ? null : () => setState(() => _confirmVisible = !_confirmVisible),
-                          icon: Icon(_confirmVisible ? Icons.visibility_off_outlined : Icons.visibility_outlined))),
+                          tooltip: visible ? 'Hide confirmation' : 'Show confirmation',
+                          onPressed: _busy ? null : () => _confirmVisible.value = !visible,
+                          icon: Icon(visible ? Icons.visibility_off_outlined : Icons.visibility_outlined))),
                       validator: (value) => value != _password.text ? 'Passwords do not match.' : null,
-                    )
+                    ))
                   else
                     Align(alignment: Alignment.centerRight,
                       child: TextButton(onPressed: _busy ? null : _reset, child: const Text('Forgot password?'))),
