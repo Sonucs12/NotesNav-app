@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/models/note_models.dart';
+import 'package:notesnav_app/services/web_resource_search.dart';
+import 'package:notesnav_app/ui/screens/web_search_screen.dart';
+import 'package:notesnav_app/ui/widgets/app_search_field.dart';
+
+class _LocalService extends WebResourceService {
+  _LocalService(this.index);
+  final WebResourceIndex index;
+  int loads = 0, refreshes = 0;
+  @override
+  Future<WebResourceIndex> load() async { loads++; return index; }
+  @override
+  Future<WebResourceIndex?> refresh() async { refreshes++; return null; }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late WebResourceIndex index;
+  setUp(() {
+    index = decodeWebIndex(_fixture);
+  });
+
+  test('bundled index can be decoded', () async {
+    final bundled = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
+    expect(bundled.resources, isNotEmpty);
+  });
+
+  test('official GATE syllabus query returns the direct PDF', () {
+    final matches = index.search('GATE 2027 CSE official syllabus PDF', WebFilter.all);
+    expect(matches, hasLength(1));
+    final result = matches.single;
+    expect(result.official && result.isPdf, isTrue);
+    expect(result.url, endsWith('CS_GATE2027_Syllabus.pdf'));
+    expect(index.search('GATE 2025 CSE syllabus PDF', WebFilter.all), isEmpty);
+    final note = result.asNote();
+    expect(note.id, startsWith('web-'));
+    expect(note.resolvedPdfUrl, result.url);
+    expect(note.isPremium, isFalse);
+    expect(note.subjectName, 'Web resources');
+    expect(note.semesterName, 'External');
+  });
+
+  test('semester and source filters do not mislabel archive pages', () {
+    final matches = index.search('BEU CSE 5th sem PYQ', WebFilter.all);
+    expect(matches, isNotEmpty);
+    expect(matches.every((r) => r.type == 'pyq'), isTrue);
+    expect(matches.where((r) => r.format == 'page').every((r) => !r.official), isTrue);
+    expect(index.search('BEU CSE 5th sem PYQ official', WebFilter.all), isEmpty);
+    final sbte = index.search('SBTE CSE semester 5 syllabus', WebFilter.pdf);
+    expect(sbte, isNotEmpty);
+    expect(sbte.every((r) => r.type == 'syllabus' && r.isPdf), isTrue);
+  });
+
+  test('unsafe resource URLs are rejected', () {
+    for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
+      'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {
+      expect(WebResource.validUrl(url), isFalse, reason: url);
+    }
+  });
+
+  testWidgets('native web search uses cached index and opens the requested PDF', (tester) async {
+    final service = _LocalService(index);
+    PdfNote? opened;
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      service: service, onOpenPdf: (note) => opened = note)));
+    await tester.pumpAndSettle();
+    final field = tester.widget<AppSearchField>(find.byType(AppSearchField));
+    await tester.enterText(find.byType(TextField), 'GATE 2027 CSE official syllabus PDF');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('GATE 2027 Computer Science and Information Technology syllabus'), findsOneWidget);
+    await tester.tap(find.text('View PDF'));
+    await tester.pumpAndSettle();
+    expect(opened?.resolvedPdfUrl, endsWith('CS_GATE2027_Syllabus.pdf'));
+    expect(service.loads, 1);
+    expect(service.refreshes, 1);
+    expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
+    await tester.enterText(find.byType(TextField), 'no such resource 2099');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching resource in our index. Try fewer keywords.'), findsOneWidget);
+    expect(service.loads, 1);
+    expect(service.refreshes, 1);
+  });
+}
+
+// Fixed fixtures keep ranking tests independent of the daily index refresh.
+const _fixture = r'''{"version":1,"resources":[{"title":"GATE 2027 Computer Science and Information Technology syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/CS_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 cse"},{"title":"GATE 2027 General Aptitude syllabus","url":"https://gate2027.iitm.ac.in/static/doc/GATE2027_Syllabus/GA_GATE2027_Syllabus.pdf","sourceUrl":"https://gate2027.iitm.ac.in/exam_papers_and_syllabus","publisher":"GATE 2027 · IIT Madras","official":true,"type":"syllabus","format":"pdf","tags":"gate 2027 ga"},{"title":"BEU B.Tech Computer Science and Engineering syllabus (1st and 2nd semesters, 2024 onwards)","url":"https://beu-bih.ac.in/assets/static/doc/syllabus/BTech/Group%20B/Computer%20Science%20%26%20Engineering.pdf","sourceUrl":"https://beu-bih.ac.in/academics/Syllabus/B.Tech","publisher":"Bihar Engineering University","official":true,"type":"syllabus","format":"pdf","tags":"beu btech cse semester1 semester2 2024"},{"title":"SBTE Bihar Diploma CSE 5th semester syllabus (2024–25)","url":"https://sbte.bihar.gov.in/uploads/Syllabus/2024-25/S05/18.%20Computer%20Science%20and%20Engineering.pdf","sourceUrl":"https://sbte.bihar.gov.in/curriculum","publisher":"SBTE Bihar","official":true,"type":"syllabus","format":"pdf","tags":"sbte bihar diploma polytechnic cse semester5 2024 2025"},{"title":"BEU CSE 5th semester question paper collection","url":"https://www.beuconnect.in/pyq/cse/5th-sem","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse semester5"},{"title":"BEU CSE 5th semester Artificial Intelligence question paper transcripts","url":"https://www.beuconnect.in/pyq/cse/5th-sem/artificial-intelligence","sourceUrl":"https://www.beuconnect.in/pyq/cse/5th-sem","publisher":"BEU Connect","official":false,"type":"pyq","format":"page","tags":"beu btech cse ai semester5"},{"title":"BEU and AKU B.Tech CSE question paper archive","url":"https://www.akubihar.com/btech-cs-question-papers.html","sourceUrl":"https://www.akubihar.com/btech-cs-question-papers.html","publisher":"AKU Bihar (independent)","official":false,"type":"pyq","format":"page","tags":"beu aku btech cse semester3 semester4 semester5 semester6 semester7 semester8"}]}''';

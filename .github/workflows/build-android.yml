@@ -41,6 +41,8 @@ jobs:
           NOTESNAV_SIGNING_SHA256: ${{ steps.signing_identity.outputs.sha256 }}
       - name: Test release signing identity helpers
         run: python3 tool/test_release_signing_identity.py
+      - name: Test educational crawler
+        run: python3 -m unittest discover -s tool -p test_education_search.py
       - name: Test PDF engine bundling
         run: python3 tool/test_fetch_pdf_engine.py
       - name: Bundle offline PDF engine

@@ -59,3 +59,14 @@ New verification emails open the installed Android app when Android verifies the
 ### Google sign-in on Android
 
 In the existing Firebase project, enable Google under Authentication → Sign-in method. Register Android package `com.example.notesnav_app` and the SHA-1 and SHA-256 fingerprints of the permanent release certificate (shown in the GitHub Actions Android job summary after signing). Use the OAuth **Web application** client ID from the same project, not the Android client ID. Set repository Actions variable or secret `GOOGLE_WEB_CLIENT_ID` to that ID (ends in `.apps.googleusercontent.com`), then rebuild. Local builds can pass `--dart-define=GOOGLE_WEB_CLIENT_ID=...`. Do not use a client secret or replace the permanent signing key.
+
+## Educational web search
+
+Open **Search notes → Web search** in the Android app. This feature searches a public resource index, separate from NotesNav's uploaded notes. It uses no paid search or AI API and does not query Firestore for search results.
+
+- The bundled starter index includes official syllabus links and third-party academic archives.
+- The daily [crawler workflow](.github/workflows/education-search.yml) discovers links from the curated sources in `tool/education_search_sources.json`. It respects robots.txt, stays within allowed hosts and paths, bounds requests, and checks PDF headers before indexing discovered PDFs.
+- The app downloads the compact public index at most once per day per successful refresh, retains a local cached copy, and ranks results on-device. Queries are not sent to a search provider.
+- PDFs open in the existing reader and can be saved to Offline Library. Ordinary web pages open at their original source. External resources may disappear or restrict access; a third-party link is not proof of an authentic examination paper.
+
+To refresh the index manually, open **Actions → Refresh educational web index → Run workflow**, or run `python tool/crawl_education_search.py` from the repository root. Add additional allowed public sources by reviewing their crawling and access policies first. The crawler indexes link metadata, not the entire internet or the full text of PDF documents.

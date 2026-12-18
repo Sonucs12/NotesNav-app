@@ -1,0 +1,70 @@
+[
+  {
+    "url": "https://gate2027.iitm.ac.in/exam_papers_and_syllabus",
+    "publisher": "GATE 2027 · IIT Madras",
+    "official": true,
+    "type": "syllabus",
+    "tags": "gate 2027",
+    "paths": [
+      "/exam_papers_and_syllabus",
+      "/static/doc/"
+    ]
+  },
+  {
+    "url": "https://beu-bih.ac.in/academics/Syllabus/B.Tech",
+    "publisher": "Bihar Engineering University",
+    "official": true,
+    "type": "syllabus",
+    "tags": "beu btech",
+    "paths": [
+      "/academics/Syllabus/",
+      "/assets/static/doc/syllabus/",
+      "/backend/"
+    ]
+  },
+  {
+    "url": "https://sbte.bihar.gov.in/curriculum",
+    "publisher": "SBTE Bihar",
+    "official": true,
+    "type": "syllabus",
+    "tags": "sbte bihar diploma polytechnic",
+    "paths": [
+      "/curriculum",
+      "/uploads/Syllabus/",
+      "/sbteweb/assesets/component/pages/Syllabus/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-cs-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive",
+    "paths": [
+      "/btech-cs-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/cse",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech cse",
+    "paths": [
+      "/pyq/cse",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/syllabus/cse",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "syllabus",
+    "tags": "beu btech cse",
+    "paths": [
+      "/syllabus/cse",
+      "/pdfs/"
+    ]
+  }
+]
