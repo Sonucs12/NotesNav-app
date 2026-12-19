@@ -101,6 +101,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (history != null) unawaited(history.load());
     if (_query.isNotEmpty) {
       _restored = true;
+      _saveSession(immediate: true);
       _startSearch();
     } else if (history != null) {
       unawaited(_restoreSession());
@@ -167,7 +168,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             e.key: (matches: e.value.value.rows, related: e.value.value.related)},
         expanded: {for (final e in _showWebPages.entries) if (e.value.value) e.key},
         offsets: Map.of(_offsets));
-      unawaited(history.saveSession(session.encode()));
+      final size = session.tabs.values.fold<int>(0,
+        (count, rows) => count + rows.matches.length + rows.related.length);
+      unawaited(history.saveSessionWith(() async => size > 250
+        ? await compute(_encodeSession, session) : session.encode()));
     }
     if (immediate) {
       save();
@@ -176,7 +180,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
-  ScrollController _scrollFor(WebFilter filter, String query) {
+  ScrollController _scrollFor(WebFilter filter) {
     return _scrolls.putIfAbsent(filter, () => ScrollController(
       initialScrollOffset: _offsets[filter] ?? 0, keepScrollOffset: false));
   }
@@ -497,6 +501,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   @override
   void dispose() {
     _sessionSave?.cancel();
+    for (final entry in _scrolls.entries) {
+      if (entry.value.hasClients) _offsets[entry.key] = entry.value.offset.clamp(0.0, double.infinity).toDouble();
+    }
     _saveSession(immediate: true);
     _debounce?.cancel();
     _mergeDebounce?.cancel();
@@ -612,7 +619,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
               }
               return false;
             }, child: CustomScrollView(
-            controller: _scrollFor(filter, snapshot.query), primary: false,
+            controller: _scrollFor(filter), primary: false,
             key: PageStorageKey('web-resource-results-${filter.name}-${snapshot.query}'),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             cacheExtent: 240,
@@ -681,6 +688,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     ])),
   );
 }
+
+String _encodeSession(WebSearchSession session) => session.encode();
 
 typedef _RankedTab = ({List<WebResource> matches, List<WebResource> related});
 

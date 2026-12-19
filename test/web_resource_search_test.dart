@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/web_resource_search.dart';
 import 'package:notesnav_app/services/global_search_history.dart';
+import 'package:notesnav_app/services/web_search_session.dart';
 import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
 import 'package:notesnav_app/ui/screens/web_search_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
@@ -116,6 +117,23 @@ void main() {
     await tester.pumpAndSettle();
     await reopened.retire();
     expect(await GlobalSearchHistory(userId: 'alice', web: true).readSession(), isNull);
+  });
+
+  test('web session serializes result identity, expanded tabs and scroll offsets', () {
+    final rows = index.search('GATE 2027 CSE syllabus', WebFilter.all);
+    final session = WebSearchSession(query: 'GATE 2027 CSE syllabus', preference: '',
+      filter: WebFilter.syllabus, rankedAt: DateTime.now().millisecondsSinceEpoch,
+      tabs: {for (final f in WebFilter.values) f: (matches: rows, related: <WebResource>[])},
+      expanded: {WebFilter.syllabus}, offsets: {WebFilter.syllabus: 120.5});
+    final decoded = WebSearchSession.decode(session.encode())!;
+    expect(decoded.query, session.query);
+    expect(decoded.ready, isTrue);
+    expect(decoded.fresh, isTrue);
+    expect(decoded.filter, WebFilter.syllabus);
+    expect(decoded.tabs[WebFilter.all]!.matches.map((r) => r.url), rows.map((r) => r.url));
+    expect(decoded.expanded, {WebFilter.syllabus});
+    expect(decoded.offsets[WebFilter.syllabus], 120.5);
+    expect(WebSearchSession.decode('invalid'), isNull);
   });
 
   test('bundled index can be decoded', () async {

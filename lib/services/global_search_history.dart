@@ -20,8 +20,8 @@ class SearchSuggestion {
   };
 }
 
-/// Local-only, account-scoped search intentions. Never stores a PDF URL,
-/// entitlement, document ID or result list. Writes are serialized by account.
+/// Local-only search queries, with a separate optional public web session.
+/// Writes are serialized by account; no premium entitlements are stored.
 class GlobalSearchHistory {
   GlobalSearchHistory({String? userId, this.web = false})
       : _key = '${web ? 'web' : 'global'}-search-history:v2:${accountStorageScope(userId)}';
@@ -120,7 +120,11 @@ class GlobalSearchHistory {
     return _retired ? null : prefs.getString(_sessionKey);
   }
 
-  Future<void> saveSession(String? encoded) => _enqueue(() async {
+  Future<void> saveSession(String? encoded) => saveSessionWith(() async => encoded);
+
+  Future<void> saveSessionWith(Future<String?> Function() encode) => _enqueue(() async {
+    if (_retired) return;
+    final encoded = await encode();
     if (_retired) return;
     final prefs = await SharedPreferences.getInstance();
     if (_retired) return;
