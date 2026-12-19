@@ -142,6 +142,35 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
 class _LiveWebLookup {
   Future<List<_LiveSource>>? _sources;
   final _blockedUntil = <String, DateTime>{};
+  Future<void>? _cooldownLoad;
+  static const _cooldownKey = 'public_education_host_cooldown_v1';
+
+  Future<void> _loadCooldowns() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cooldownKey);
+      if (raw == null) return;
+      final data = jsonDecode(raw);
+      if (data is! Map) return;
+      final now = DateTime.now();
+      for (final entry in data.entries.take(200)) {
+        if (entry.key is! String || entry.value is! int) continue;
+        final until = DateTime.fromMillisecondsSinceEpoch(entry.value as int);
+        if (until.isAfter(now)) _blockedUntil[entry.key as String] = until;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCooldowns() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      _blockedUntil.removeWhere((_, until) => !until.isAfter(now));
+      await prefs.setString(_cooldownKey, jsonEncode({
+        for (final entry in _blockedUntil.entries) entry.key: entry.value.millisecondsSinceEpoch,
+      }));
+    } catch (_) {}
+  }
   final _rules = <String, ({DateTime at, _RobotsRules rules})>{};
   final _nextRequest = <String, DateTime>{};
   final _cache = <String, ({DateTime at, Future<List<WebResource>> result})>{};
@@ -153,9 +182,11 @@ class _LiveWebLookup {
   Stream<List<WebResource>> searchBatches(String query, WebFilter filter) async* {
     final terms = WebSearchQuery.parse(query).termsFor(filter);
     if (terms.isEmpty) return;
+    await (_cooldownLoad ??= _loadCooldowns());
     final sources = await (_sources ??= _loadSources());
     final ranked = <({_LiveSource source, int score})>[];
     for (final source in sources) {
+      if (_blockedUntil[source.uri.host]?.isAfter(DateTime.now()) == true) continue;
       final words = _tokens([source.tags, source.publisher, source.type].join(' '));
       if ((filter == WebFilter.official || terms.contains('official')) && !source.official) continue;
       final topics = WebSearchQuery.topicsOf(terms);
@@ -273,8 +304,15 @@ class _LiveWebLookup {
     request.headers['User-Agent'] = _liveAgent;
     final response = await client.send(request).timeout(const Duration(seconds: 5));
     if (response.statusCode == 429 || response.statusCode == 403) {
-      final seconds = int.tryParse(response.headers['retry-after'] ?? '') ?? 300;
-      _blockedUntil[uri.host] = DateTime.now().add(Duration(seconds: math.max(300, seconds)));
+      final now = DateTime.now();
+      final retry = response.headers['retry-after'] ?? '';
+      var seconds = int.tryParse(retry) ?? 0;
+      if (seconds == 0 && retry.isNotEmpty) {
+        try { seconds = HttpDate.parse(retry).difference(now).inSeconds; } catch (_) {}
+      }
+      final minimum = response.statusCode == 403 ? 7 * 86400 : 86400;
+      _blockedUntil[uri.host] = now.add(Duration(seconds: math.max(minimum, seconds)));
+      unawaited(_saveCooldowns());
     }
     if (response.statusCode != 200) return (status: response.statusCode, text: '', type: '');
     const cap = 2 * 1024 * 1024;

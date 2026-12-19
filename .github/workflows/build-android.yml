@@ -3,6 +3,9 @@ name: Build and Release NotesNav
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'assets/education_search/index.json'
+      - 'tool/education_crawl_state.json'
   workflow_dispatch:
 
 # A newer push replaces a build that is still running on this branch.

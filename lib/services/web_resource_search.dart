@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 import 'dart:math' as math;
 import 'package:html/parser.dart' as html;
 
@@ -260,14 +261,19 @@ class WebResourceIndex {
   bool needsLive(String query, WebFilter filter, {String preference = '', List<WebResource>? ranked}) {
     final matches = ranked ?? search(query, filter, preference: preference);
     final terms = _queryTerms(query, filter)..removeAll({'pdf','official'});
-    final exact = matches.where((row) => row.isPdf &&
-      terms.every(_IndexedResource(row).words.contains)).toList(growable: false);
-    // An exact official syllabus is sufficient; a page-only match never is.
-    if (terms.contains('syllabus') && terms.any(_domains.contains) &&
-        terms.any(_branches.contains) && (terms.any(_year) || terms.any(_semester)) &&
-        exact.any((row) => row.official)) return false;
     final specific = terms.any(_domains.contains) || WebSearchQuery.topicsOf(terms).isNotEmpty;
-    return exact.length < (specific ? 3 : 5);
+    final threshold = specific ? 3 : 5;
+    final exactSyllabus = terms.contains('syllabus') && terms.any(_domains.contains) &&
+        terms.any(_branches.contains) && (terms.any(_year) || terms.any(_semester));
+    var exact = 0;
+    for (final row in matches) {
+      if (!row.isPdf) continue;
+      final words = _IndexedResource(row).words;
+      if (!terms.every(words.contains)) continue;
+      if (exactSyllabus && row.official) return false;
+      if (++exact >= threshold) return false;
+    }
+    return true;
   }
 
   List<WebResource> search(String query, WebFilter filter, {String preference = ''}) {

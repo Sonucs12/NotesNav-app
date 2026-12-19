@@ -257,12 +257,17 @@ def crawl(source, fetcher, existing):
                  if item["format"] == "page" and item["url"] != root
                  and item["type"] == source["type"] and allowed(source, item["url"])]
     page_state = getattr(fetcher, "state", {}).get("pages", {})
+    prior = getattr(fetcher, "state", {}).get("sources", {}).get(policy.source_key(source), {})
+    now = time.time()
+    page_interval = policy.interval(source, False, prior.get("unchanged", 0))
+    def page_due(url):
+        return page_state.get(url, {}).get("lastChecked", 0) + page_interval <= now
+    old_pages = [item for item in old_pages if page_due(item["url"])]
     old_pages.sort(key=lambda item: (page_state.get(item["url"], {}).get("lastChecked", 0),
         item.get("checkedAt", ""), item["url"]))
     queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
     queued = {row[0] for row in queue}
     visited, found = set(), {}
-    prior = getattr(fetcher, "state", {}).get("sources", {}).get(policy.source_key(source), {})
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
 
     def save_pdf(url, parent, hint):
@@ -315,7 +320,7 @@ def crawl(source, fetcher, existing):
                 if suffix == ".pdf":
                     generic = not label or label.lower() in {"download", "pdf", "view", "open", "click here", "download pdf"}
                     save_pdf(link, url, hint if generic and hint and url != root else label)
-                elif suffix in ("", ".html", ".htm") and link not in queued:
+                elif suffix in ("", ".html", ".htm") and link not in queued and page_due(link):
                     queued.add(link)
                     title = title_for(link, label)
                     fresh.append((link, url, title))
