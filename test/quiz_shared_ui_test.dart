@@ -131,6 +131,7 @@ void main() {
     final tabs = find.byType(AppSegmentedTabs<QuizFilterStatus>);
     final tabWidget = tester.widget<AppSegmentedTabs<QuizFilterStatus>>(tabs);
     expect(tabWidget.fitWidth, isFalse);
+    expect(tabWidget.revealSelected, isTrue);
     final topGap = find.byKey(const ValueKey('quiz-review-top-gap'));
     expect(tester.getSize(topGap).height, 6);
     expect(tester.getRect(tabs).top, closeTo(tester.getRect(topGap).bottom, .1));
@@ -157,8 +158,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(
       find.byType(AppSegmentedTabs<QuizFilterStatus>)).selected, QuizFilterStatus.correct);
+    for (final next in [QuizFilterStatus.wrong, QuizFilterStatus.unanswered]) {
+      final area = tester.getRect(pager).intersect(const Rect.fromLTWH(0, 0, 360, 1200));
+      await tester.dragFrom(Offset(area.right - 24, area.center.dy), const Offset(-300, 0));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppSegmentedTabs<QuizFilterStatus>>(tabs).selected, next);
+      final label = next == QuizFilterStatus.wrong ? 'Incorrect' : 'Skipped';
+      expect(find.descendant(of: tabs, matching: find.text(label)).hitTestable(), findsOneWidget);
+    }
+    final skipped = find.descendant(of: tabs, matching: find.text('Skipped'));
+    expect(tester.getRect(skipped).right, lessThanOrEqualTo(tester.getRect(tabs).right));
     expect(identical(tester.widget(graphic), before), isTrue);
     expect(find.byType(Divider), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('review places the icon-only Ask AI action beside Explanation', (tester) async {
+    tester.view.physicalSize = const Size(360, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const explained = QuizQuestionItem(question: '2+2?', optionA: '3', optionB: '4',
+      optionC: '5', optionD: '6', correct: 'B', explanation: 'Addition.');
+    await tester.pumpWidget(MaterialApp(home: const Scaffold(body: QuizResultScreen(
+      attempt: QuizAttemptRecord(quizId: 'q', quizTitle: 'Math', subject: 'Math',
+        mode: 'test', score: 2, total: 1, correctCount: 1, completedAtIso: '',
+        answers: {'0': 1}), questions: [explained]))));
+    await tester.pumpAndSettle();
+    final heading = find.text('Explanation');
+    final button = find.byTooltip('Ask AI');
+    expect(heading, findsOneWidget);
+    expect(button, findsOneWidget);
+    expect(find.text('Ask AI'), findsNothing);
+    expect(tester.getCenter(heading).dy, closeTo(tester.getCenter(button).dy, 1));
+    expect(tester.getCenter(button).dx, greaterThan(tester.getCenter(heading).dx));
+    expect(find.text('Addition.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

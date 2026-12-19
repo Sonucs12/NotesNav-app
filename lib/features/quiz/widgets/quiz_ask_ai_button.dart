@@ -14,17 +14,11 @@ class QuizAskAiButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final accent = dark ? const Color(0xFFA5B4FC) : const Color(0xFF4338CA);
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: accent,
-        backgroundColor: accent.withValues(alpha: .08),
-        side: BorderSide(color: accent.withValues(alpha: .45)),
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      icon: const Icon(Icons.auto_awesome, size: 16),
-      label: const Text('Ask AI'),
+    return IconButton(
+      tooltip: 'Ask AI',
+      color: accent,
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.auto_awesome, size: 20),
       onPressed: () async {
         final opened = await QuizAskAi.open(QuizAskAi.prompt(question,
           subject: subject, quizTitle: quizTitle));

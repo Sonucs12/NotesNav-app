@@ -31,15 +31,19 @@ void main() {
       )))),
     );
     await render(false, 1, true);
-    expect(find.text('Ask AI'), findsNothing);
+    expect(find.byTooltip('Ask AI'), findsNothing);
     await render(true, null, false);
-    expect(find.text('Ask AI'), findsNothing);
+    expect(find.byTooltip('Ask AI'), findsNothing);
     await render(true, 0, false);
-    expect(find.text('Ask AI'), findsNothing);
+    expect(find.byTooltip('Ask AI'), findsNothing);
     await render(true, 0, true);
-    expect(find.text('Ask AI'), findsOneWidget);
+    expect(find.byTooltip('Ask AI'), findsOneWidget);
     await render(true, 1, false);
-    expect(find.text('Ask AI'), findsOneWidget);
+    expect(find.byTooltip('Ask AI'), findsOneWidget);
+    expect(find.text('Ask AI'), findsNothing);
+    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(tester.getCenter(find.text('Explanation')).dy,
+      closeTo(tester.getCenter(find.byTooltip('Ask AI')).dy, 1));
     expect(tester.takeException(), isNull);
   });
 

@@ -146,6 +146,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           valueListenable: _filter,
           builder: (context, selected, _) => AppSegmentedTabs<QuizFilterStatus>(
             selected: selected,
+            revealSelected: true,
             onChanged: (value) => animateAppTabPage(context, _pages, _filters.indexOf(value)),
             items: [
               AppTabItem(value: QuizFilterStatus.all, label: 'All', count: _reviews[QuizFilterStatus.all]!.length),
@@ -709,8 +710,7 @@ class _ReviewQuestionCard extends StatelessWidget {
                 },
               ),
             ],
-            if (q.explanation.isNotEmpty)
-              Container(
+            Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFF6366F1)
@@ -733,7 +733,7 @@ class _ReviewQuestionCard extends StatelessWidget {
                           size: 16,
                           color: Color(0xFFF59E0B),
                         ),
-                        Text(
+                        Expanded(child: Text(
                           'Explanation',
                           style: theme.textTheme.labelLarge?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -741,10 +741,11 @@ class _ReviewQuestionCard extends StatelessWidget {
                                 ? const Color(0xFFA5B4FC)
                                 : const Color(0xFF4338CA),
                           ),
-                        ),
+                        )),
+                        QuizAskAiButton(question: q, subject: subject, quizTitle: quizTitle),
                       ],
                     ),
-                    Text(
+                    if (q.explanation.isNotEmpty) Text(
                       q.explanation,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
@@ -754,8 +755,6 @@ class _ReviewQuestionCard extends StatelessWidget {
                   ],
                 ),
               ),
-            Align(alignment: Alignment.centerLeft, child: QuizAskAiButton(
-              question: q, subject: subject, quizTitle: quizTitle)),
           ],
         ),
       ),

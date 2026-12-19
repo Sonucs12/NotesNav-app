@@ -293,28 +293,17 @@ class _FeedbackBanner extends StatelessWidget {
               ),
             ],
           ),
+          Row(
+            children: [
+              Expanded(child: Text('Explanation',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700, color: colors.onSurface))),
+              QuizAskAiButton(question: question, subject: subject, quizTitle: quizTitle),
+            ],
+          ),
           if (explanation.isNotEmpty)
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Explanation: ',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.onSurface,
-                    ),
-                  ),
-                  TextSpan(
-                    text: explanation,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          QuizAskAiButton(question: question, subject: subject, quizTitle: quizTitle),
+            Text(explanation, style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant, height: 1.4)),
         ],
       ),
     );
