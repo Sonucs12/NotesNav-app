@@ -121,14 +121,22 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'] ??
         node.attributes['data-href'] ?? node.attributes['data-url'];
     if (href == null) continue;
-    final Uri uri;
-    try { uri = input.page.resolve(href).removeFragment(); } on FormatException { continue; }
+    Uri uri;
+    try {
+      uri = input.page.resolve(href).removeFragment();
+      if (uri.path.toLowerCase().endsWith('/viewer.html')) {
+        final files = uri.queryParametersAll['file'];
+        if (files == null || files.length != 1 || !source.allows(uri.replace(query: ''), pdfProbe: true)) continue;
+        uri = uri.resolve(files.single).removeFragment();
+      }
+    } on FormatException { continue; }
     final label = [node.text, node.attributes['title'] ?? '', node.attributes['aria-label'] ?? '',
       if (node.attributes.containsKey('download')) 'Download',
       if (node.attributes['type'] == 'application/pdf') 'PDF'].join(' ').trim().replaceAll(RegExp(r'\s+'), ' ');
     final path = uri.path.toLowerCase();
     final pdf = path.endsWith('.pdf');
-    final candidate = (!pdf || uri.hasQuery || source.resolvePdf) && _pdfEndpoint(source, uri, label);
+    final candidate = (!pdf || uri.hasQuery || source.resolvePdf || href.contains('/viewer.html')) &&
+        _pdfEndpoint(source, uri, label);
     if ((!source.allows(uri) && !candidate) || !input.robots.allows(uri) || uri == input.page ||
         (pdf && _restrictedPdf.hasMatch(label + ' ' + uri.pathSegments.join('/')))) continue;
     if (source.resolvePdf && pdf && !candidate) continue;

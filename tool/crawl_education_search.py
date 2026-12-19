@@ -15,7 +15,6 @@ import alpha_result_adapter
 import crawl_policy as policy
 import public_resource_adapter as public_resources
 import college_paper_adapter as college_papers
-import direct_pdf
 import direct_pdf_discovery as direct_pdf
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -285,8 +284,6 @@ def crawl(source, fetcher, existing, drive_candidates=None):
     queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
     queued = {row[0] for row in queue}
     visited, found = set(), {}
-    probed = set()
-    probe_budget = 8
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
     if source.get("generalNotes"):
         budget = min(budget, 8)
@@ -339,6 +336,7 @@ def crawl(source, fetcher, existing, drive_candidates=None):
             parser = Links()
             parser.feed(text)
             if source.get("resolveBook"):
+                found[root] = resource(source, root, root, source["title"], "page")
                 # A reviewed single-book page may expose multiple editions or samples.
                 # Only the configured full-book download paths are eligible.
                 for href, label in parser.links:
@@ -405,30 +403,10 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                 if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):
                     continue
                 suffix = pathlib.PurePosixPath(u.urlsplit(link).path).suffix.lower()
-                needs_probe = (suffix != ".pdf" or u.urlsplit(link).query or source.get("resolvePdf"))
-                if (needs_probe and probe_budget > 0 and link not in probed and
-                        direct_pdf.candidate(source, link, label, allowed)):
-                    probed.add(link)
-                    prior_pdf = existing.get(link)
-                    if (prior_pdf and prior_pdf.get("format") == "pdf" and
-                            "verifiedpdf" in prior_pdf.get("tags", "").split() and
-                            prior_pdf.get("checkedAt", "") >= (dt.date.today()-dt.timedelta(days=30)).isoformat()):
-                        continue
-                    probe_budget -= 1
-                    resolved = direct_pdf.resolve(source, link, fetcher, allowed, canonical)
-                    if resolved:
-                        generic = not label or re.fullmatch(r"(?:download|view|open|pdf|click here)(?: pdf)?", label, re.I)
-                        title = source.get("title") if source.get("resolvePdf") and source.get("title") else (
-                            hint if generic and hint else title_for(resolved, label))
-                        if title:
-                            row = resource(source, resolved, url, title, "pdf")
-                            row["tags"] += " verifiedpdf"
-                            found[resolved] = row
-                        continue
-                if u.urlsplit(link).query or (source.get("resolvePdf") and suffix == ".pdf"):
+                if u.urlsplit(link).query:
                     continue
                 if suffix == ".pdf":
-                    if direct_pdf.RESTRICTED.search(label) or direct_pdf.RESTRICTED.search(u.unquote(u.urlsplit(link).path)):
+                    if direct_pdf.BAD_LABEL.search(label) or not direct_pdf.safe_url(link):
                         continue
                     generic = not label or label.lower() in {"download", "pdf", "view", "open", "click here", "download pdf"}
                     save_pdf(link, url, hint if generic and hint and url != root else label)
@@ -615,7 +593,8 @@ def main():
             changed = set(before) != set(local) or any(
                 url not in before or stable(before[url]) != stable(row) for url, row in found.items())
             for url, row in found.items():
-                if url in before and stable(before[url]) == stable(row) and before[url].get('checkedAt'):
+                if (url in before and stable(before[url]) == stable(row) and before[url].get('checkedAt')
+                        and "verifiedpdf" not in row.get("tags", "").split()):
                     local[url] = before[url]
             policy.finish_source(state, source, time.time(), changed=changed,
                 failed=fetcher.errors > errors or (fetcher.successes == successes and not found and

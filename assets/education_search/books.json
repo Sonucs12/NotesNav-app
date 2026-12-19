@@ -819,7 +819,7 @@
       "official": true,
       "type": "book",
       "format": "pdf",
-      "tags": "engineering mechanics statics civil mechanical verifiedbook"
+      "tags": "engineering mechanics statics civil mechanical verifiedbook verifiedpdf"
     },
     {
       "title": "Think Java, 2nd edition — Allen B. Downey & Chris Mayfield",
@@ -829,7 +829,7 @@
       "official": true,
       "type": "book",
       "format": "pdf",
-      "tags": "java programming oop downey mayfield verifiedbook"
+      "tags": "java programming oop downey mayfield verifiedbook verifiedpdf"
     }
   ]
 }

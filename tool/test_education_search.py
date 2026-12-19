@@ -228,7 +228,7 @@ class CrawlerTest(unittest.TestCase):
         self.assertNotIn("checkedAt", row)
 
     def test_direct_endpoint_checks_signature_and_scoped_redirect(self):
-        import direct_pdf
+        import direct_pdf_discovery as direct_pdf
         import urllib.error
         source = {"url":"https://example.edu/start", "paths":["/start","/download","/pdf"],
                   "publisher":"Example","official":True,"type":"pyq","tags":"cse"}
@@ -256,8 +256,10 @@ class CrawlerTest(unittest.TestCase):
         self.assertIn("verifiedpdf", row["tags"])
         self.assertEqual(row["sourceUrl"], source["url"])
         self.assertEqual(len(result), 1)
-        self.assertFalse(direct_pdf.candidate(source, "https://example.edu/download?token=secret", "PDF", allowed))
-        self.assertFalse(direct_pdf.candidate(dict(source,pageOnly=True), "https://example.edu/pdf/a.pdf", "PDF", allowed))
+        self.assertIsNone(direct_pdf.candidate(source["url"], "/download?token=secret", "PDF", canonical,
+            lambda link: allowed(source, link)))
+        self.assertIsNone(direct_pdf.candidate(source["url"], "/pdf/a.pdf", "PDF", canonical,
+            lambda link: allowed(dict(source,pageOnly=True), link)))
 
     def test_many_pdfs_do_not_consume_page_budget(self):
         source = {"url": "https://example.edu/start", "paths": ["/start", "/pdf", "/paper"],

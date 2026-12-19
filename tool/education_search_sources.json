@@ -1022,7 +1022,11 @@
       "/thinkjava7/thinkjava2.pdf"
     ],
     "title": "Think Java, 2nd edition — Allen B. Downey & Chris Mayfield",
-    "resolvePdf": true
+    "resolvePdf": true,
+    "resolveBook": [
+      "/thinkjava7/thinkjava2.pdf"
+    ],
+    "archiveOnly": false
   },
   {
     "url": "https://greenteapress.com/wp/think-python-2e/",
@@ -1046,7 +1050,11 @@
       "/thinkdast/thinkdast.pdf"
     ],
     "title": "Think Data Structures — Allen B. Downey",
-    "resolvePdf": true
+    "resolvePdf": true,
+    "resolveBook": [
+      "/thinkdast/thinkdast.pdf"
+    ],
+    "archiveOnly": false
   },
   {
     "url": "https://open.umn.edu/opentextbooks",
@@ -1090,7 +1098,11 @@
       "/pdf/statics.pdf"
     ],
     "title": "Engineering Statics",
-    "resolvePdf": true
+    "resolvePdf": true,
+    "resolveBook": [
+      "/pdf/statics.pdf"
+    ],
+    "archiveOnly": false
   },
   {
     "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/book/Algorithms-JeffE.pdf",
@@ -1135,7 +1147,11 @@
       "/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf"
     ],
     "title": "Open Data Structures — Pat Morin",
-    "resolvePdf": true
+    "resolvePdf": true,
+    "resolveBook": [
+      "/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf"
+    ],
+    "archiveOnly": false
   },
   {
     "url": "https://pressbooks.bccampus.ca/thermo1/",
@@ -1622,38 +1638,6 @@
     "generalNotes": true
   },
   {
-    "url": "https://greenteapress.com/wp/think-data-structures/",
-    "publisher": "Green Tea Press",
-    "official": true,
-    "type": "book",
-    "tags": "dsa data structures algorithms java downey verifiedbook",
-    "title": "Think Data Structures — Allen B. Downey",
-    "paths": [
-      "/wp/think-data-structures/",
-      "/thinkdast/thinkdast.pdf"
-    ],
-    "resolveBook": [
-      "/thinkdast/thinkdast.pdf"
-    ],
-    "archiveOnly": true
-  },
-  {
-    "url": "https://www.aupress.ca/books/120226-open-data-structures/",
-    "publisher": "Athabasca University Press",
-    "official": true,
-    "type": "book",
-    "tags": "dsa data structures algorithms java cpp morin verifiedbook",
-    "title": "Open Data Structures — Pat Morin",
-    "paths": [
-      "/books/120226-open-data-structures/",
-      "/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf"
-    ],
-    "resolveBook": [
-      "/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf"
-    ],
-    "archiveOnly": true
-  },
-  {
     "url": "https://greenteapress.com/wp/think-dsp/",
     "publisher": "Green Tea Press",
     "official": true,
@@ -1667,7 +1651,8 @@
     "resolveBook": [
       "/thinkdsp/thinkdsp.pdf"
     ],
-    "archiveOnly": true
+    "archiveOnly": false,
+    "resolvePdf": true
   },
   {
     "url": "https://eloquentjavascript.net/3rd_edition/",
@@ -1683,7 +1668,8 @@
     "resolveBook": [
       "/3rd_edition/Eloquent_JavaScript.pdf"
     ],
-    "archiveOnly": true
+    "archiveOnly": false,
+    "resolvePdf": true
   },
   {
     "url": "https://beej.us/guide/bgc/",
@@ -1699,6 +1685,7 @@
     "resolveBook": [
       "/guide/bgc/pdf/bgc_a4_c_1.pdf"
     ],
-    "archiveOnly": true
+    "archiveOnly": false,
+    "resolvePdf": true
   }
 ]
