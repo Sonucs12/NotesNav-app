@@ -76,7 +76,7 @@ class StudioThumbnailCache {
     try {
       final data = UriData.parse(source);
       value = data.mimeType == 'image/svg+xml'
-          ? (bytes: null, svg: data.contentAsString())
+          ? (bytes: null, svg: utf8.decode(data.contentAsBytes()))
           : (bytes: data.contentAsBytes(), svg: null);
     } catch (_) {}
     final cost = _cost(source, value);
