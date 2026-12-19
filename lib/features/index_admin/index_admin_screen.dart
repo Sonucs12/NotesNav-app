@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -104,9 +105,9 @@ class IndexAdminScreen extends StatefulWidget {
 
 class _IndexAdminScreenState extends State<IndexAdminScreen> {
   Map<String, dynamic>? _report;
-  Map<String, int> _device = {};
-  List<WebResource> _local = [];
-  bool _loading = true, _denied = false, _error = false;
+  final _device = ValueNotifier<_DeviceSnapshot>(const _DeviceSnapshot({}, []));
+  final _loading = ValueNotifier<bool>(true);
+  bool _denied = false, _error = false;
   StreamSubscription<User?>? _auth;
   bool get _sameUser => FirebaseAuth.instance.currentUser?.uid == widget.user.uid;
 
@@ -115,7 +116,9 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
     super.initState();
     _auth = FirebaseAuth.instance.authStateChanges().listen((user) {
       if (user?.uid != widget.user.uid && mounted) {
-        setState(() { _report = null; _denied = true; _loading = false; });
+        _device.value = const _DeviceSnapshot({}, []);
+        setState(() { _report = null; _denied = true; });
+        _loading.value = false;
       }
     });
     unawaited(_load());
@@ -124,7 +127,19 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
   @override
   void dispose() {
     _auth?.cancel();
+    _loading.dispose();
+    _device.dispose();
     super.dispose();
+  }
+
+  void _applyReport(Map<String, dynamic>? report) {
+    final denied = report == null;
+    if (_sameJson(_report, report) && _denied == denied && !_error) return;
+    setState(() {
+      _report = report;
+      _denied = denied;
+      _error = false;
+    });
   }
 
   Future<void> _load({bool force = false}) async {
@@ -132,28 +147,19 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
     try {
       final cached = await IndexAdminCache.report(widget.user.uid);
       if (!mounted || !_sameUser) return;
-      // Device-only statistics can load in parallel with the remote request.
-      final localFuture = Future.wait<Object>([
+      if (_report == null && cached != null) _applyReport(cached.report);
+      final local = await Future.wait<Object>([
         IndexAdminService.deviceCooldowns(),
         WebResourceService.instance.cachedLiveResources(),
       ]);
-      if (cached != null) {
-        setState(() { _report = cached.report; _denied = false; _error = false; });
-      }
-      final local = await localFuture;
       if (!mounted || !_sameUser) return;
-      setState(() {
-        _device = local[0] as Map<String, int>;
-        _local = local[1] as List<WebResource>;
-      });
+      final next = _DeviceSnapshot(local[0] as Map<String, int>, local[1] as List<WebResource>);
+      if (!_device.value.sameAs(next)) _device.value = next;
       if (!force && cached?.fresh == true) return;
       final report = await IndexAdminService.request(widget.user);
       if (!mounted || !_sameUser) return;
-      setState(() {
-        _report = report;
-        _denied = report == null;
-        _error = false;
-      });
+      if (report == null) _device.value = const _DeviceSnapshot({}, []);
+      _applyReport(report);
     } catch (_) {
       if (!mounted || !_sameUser) return;
       if (_report != null) {
@@ -162,27 +168,70 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
         setState(() => _error = true);
       }
     } finally {
-      if (mounted && _sameUser) setState(() => _loading = false);
+      if (mounted && _sameUser) _loading.value = false;
     }
   }
 
   void _refresh() {
-    if (_loading || !_sameUser) return;
-    setState(() { _loading = true; _error = false; });
+    if (_loading.value || !_sameUser) return;
+    _loading.value = true;
     unawaited(_load(force: true));
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Search index monitor'), actions: [
-      IconButton(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh report'),
+      ValueListenableBuilder<bool>(
+        valueListenable: _loading,
+        builder: (context, loading, _) => IconButton(
+          onPressed: loading ? null : _refresh,
+          icon: loading
+              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.refresh),
+          tooltip: 'Refresh report',
+        ),
+      ),
     ]),
     body: !_sameUser || _denied ? const Center(child: Text('Admin access required.')) :
-      _report != null ? _ReportBody(report: _report!, device: _device, local: _local) :
-      _loading ? const Center(child: CircularProgressIndicator()) :
-      Center(child: TextButton(onPressed: _refresh,
-        child: Text(_error ? 'Report unavailable. Retry' : 'Refresh report'))),
+      _report != null ? _ReportBody(report: _report!, device: _device) :
+      ValueListenableBuilder<bool>(
+        valueListenable: _loading,
+        builder: (context, loading, _) => loading
+          ? const Center(child: CircularProgressIndicator())
+          : Center(child: TextButton(onPressed: _refresh,
+              child: Text(_error ? 'Report unavailable. Retry' : 'Refresh report'))),
+      ),
   );
+}
+
+bool _sameJson(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is Map && b is Map) {
+    return a.length == b.length && a.keys.every(
+      (key) => b.containsKey(key) && _sameJson(a[key], b[key]));
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_sameJson(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+class _DeviceSnapshot {
+  const _DeviceSnapshot(this.cooldowns, this.local);
+  final Map<String, int> cooldowns;
+  final List<WebResource> local;
+
+  bool sameAs(_DeviceSnapshot other) {
+    if (!mapEquals(cooldowns, other.cooldowns) || local.length != other.local.length) return false;
+    for (var i = 0; i < local.length; i++) {
+      if (!local[i].sameMetadata(other.local[i])) return false;
+    }
+    return true;
+  }
 }
 
 String _date(Object? raw, {bool millis = false}) {
@@ -198,10 +247,9 @@ List<Map<String,dynamic>> _rows(Object? value) => value is List
     : const [];
 
 class _ReportBody extends StatelessWidget {
-  const _ReportBody({required this.report, required this.device, required this.local});
+  const _ReportBody({required this.report, required this.device});
   final Map<String,dynamic> report;
-  final Map<String,int> device;
-  final List<WebResource> local;
+  final ValueListenable<_DeviceSnapshot> device;
 
   @override
   Widget build(BuildContext context) {
@@ -218,20 +266,24 @@ class _ReportBody extends StatelessWidget {
       SectionCard(icon: Icons.analytics_outlined, title: 'Index overview', children: [
         Text('Last report: ${_date(latest['at'])} · ${latest['kind'] ?? ''}',
           style: Theme.of(context).textTheme.bodySmall),
-        _MetricRow(label: 'Total indexed', value: '${latest['total'] ?? 0}'),
-        _MetricRow(label: 'New in latest run', value: '${latest['added'] ?? 0}'),
-        _MetricRow(label: 'Updated / removed', value: '${latest['updated'] ?? 0} / ${latest['removed'] ?? 0}'),
-        _MetricRow(label: 'PDFs / images / pages',
-          value: '${formats['pdf'] ?? 0} / ${formats['image'] ?? 0} / ${formats['page'] ?? 0}'),
+        _StatValue(label: 'Total indexed', value: '${latest['total'] ?? 0}', prominent: true),
+        _FormatBreakdown(formats: formats),
+        _StatGroup(items: [
+          ('New', '${latest['added'] ?? 0}'),
+          ('Updated', '${latest['updated'] ?? 0}'),
+          ('Removed', '${latest['removed'] ?? 0}'),
+        ]),
       ]),
       SectionCard(icon: Icons.shield_outlined, title: 'Source status', children: [
-        _MetricRow(label: 'Hosts monitored', value: '${hosts.length}'),
-        _MetricRow(label: 'Active crawler cooldowns', value: '${blocked.length}'),
-        _MetricRow(label: 'Hosts with source failures', value: '${failed.length}'),
+        _StatGroup(items: [
+          ('Hosts', '${hosts.length}'),
+          ('Cooldowns', '${blocked.length}'),
+          ('Failures', '${failed.length}'),
+        ]),
         Text('403 = access refused; 429 = rate limited. A failed source is not necessarily blocked.',
           style: Theme.of(context).textTheme.bodySmall),
         SectionCardRows(children: [
-          AppActionRow(icon: Icons.block, title: 'Blocked / rate-limited hosts (${blocked.length})',
+          AppActionRow(icon: Icons.block, title: 'Crawler cooldowns (${blocked.length})',
             onTap: () => _openList(context, 'Crawler cooldowns', blocked, _hostRow)),
           AppActionRow(icon: Icons.language, title: 'All source hosts (${hosts.length})',
             onTap: () => _openList(context, 'Source hosts', hosts, _hostRow)),
@@ -239,23 +291,10 @@ class _ReportBody extends StatelessWidget {
         for (final row in browser)
           _MetricRow(label: 'Browser crawler · ${row['status']}', value: _date(row['lastAttempt'])),
       ]),
-      SectionCard(icon: Icons.phone_android, title: 'This device', children: [
-        if (device.isEmpty) const Text('No active local cooldowns.')
-        else for (final e in device.entries)
-          _MetricRow(label: e.key, value: _date(e.value, millis: true)),
-        _MetricRow(label: 'Cached live resources', value: '${local.length}'),
-        SectionCardRows(children: [
-          AppActionRow(icon: Icons.folder_open_outlined, title: 'Review local discoveries',
-            onTap: () => _openList(context, 'Local discoveries', [
-              for (final row in local) {
-                'title': row.title, 'url': row.url, 'publisher': row.publisher, 'format': row.format,
-                'indexedAt': (DateTime.tryParse(row.checkedAt ?? '')?.millisecondsSinceEpoch ?? 0) ~/ 1000,
-              },
-            ], _resourceRow)),
-        ]),
-        Text('Local search cooldowns and cached discoveries are separate from scheduled crawler access.',
-          style: Theme.of(context).textTheme.bodySmall),
-      ]),
+      ValueListenableBuilder<_DeviceSnapshot>(
+        valueListenable: device,
+        builder: (context, snapshot, _) => _DevicePanel(snapshot: snapshot),
+      ),
       SectionCard(icon: Icons.fact_check_outlined, title: 'Review index', children: [
         SectionCardRows(children: [
           AppActionRow(icon: Icons.fiber_new_outlined, title: 'Recent additions (${recent.length})',
@@ -291,10 +330,21 @@ class _ReportBody extends StatelessWidget {
   static Widget _resourceRow(BuildContext context, Map<String,dynamic> row) {
     return ListTile(
       leading: Icon(row['format'] == 'pdf' ? Icons.picture_as_pdf_outlined :
-        row['format'] == 'image' ? Icons.image_outlined : Icons.language),
+        row['format'] == 'image' ? Icons.image_outlined : Icons.language,
+        color: Theme.of(context).colorScheme.primary),
       title: Text('${row['title']}', maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${row['publisher']} · ${row['format']} · ${_date(row['indexedAt'])}'),
-      trailing: const Icon(Icons.open_in_new),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${row['publisher']} · ${'${row['format']}'.toUpperCase()}',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(_date(row['indexedAt']), style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+      trailing: const Icon(Icons.open_in_new, size: 20),
       onTap: () async {
         final url = '${row['url']}';
         try {
@@ -316,6 +366,113 @@ class _ReportBody extends StatelessWidget {
   );
 }
 
+class _DevicePanel extends StatelessWidget {
+  const _DevicePanel({required this.snapshot});
+  final _DeviceSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    icon: Icons.phone_android, title: 'This device', children: [
+      _StatGroup(items: [
+        ('Cached resources', '${snapshot.local.length}'),
+        ('Local cooldowns', '${snapshot.cooldowns.length}'),
+      ]),
+      if (snapshot.cooldowns.isEmpty) const Text('No active local cooldowns.')
+      else for (final entry in snapshot.cooldowns.entries)
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(entry.key, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall),
+          Text('Until ${_date(entry.value, millis: true)}',
+            style: Theme.of(context).textTheme.bodySmall),
+        ]),
+      SectionCardRows(children: [
+        AppActionRow(icon: Icons.folder_open_outlined, title: 'Review local discoveries',
+          onTap: () => _ReportBody._openList(context, 'Local discoveries', [
+            for (final row in snapshot.local) {
+              'title': row.title, 'url': row.url, 'publisher': row.publisher, 'format': row.format,
+              'indexedAt': (DateTime.tryParse(row.checkedAt ?? '')?.millisecondsSinceEpoch ?? 0) ~/ 1000,
+            },
+          ], _ReportBody._resourceRow)),
+      ]),
+      Text('Device discoveries and cooldowns are separate from the scheduled crawler.',
+        style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+}
+
+class _StatValue extends StatelessWidget {
+  const _StatValue({required this.label, required this.value, this.prominent = false});
+  final String label, value;
+  final bool prominent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: theme.textTheme.bodySmall),
+      const SizedBox(height: 4),
+      Text(value, style: (prominent ? theme.textTheme.headlineLarge : theme.textTheme.titleLarge)
+        ?.copyWith(fontWeight: FontWeight.w700, color: prominent ? theme.colorScheme.primary : null)),
+    ]);
+  }
+}
+
+class _StatGroup extends StatelessWidget {
+  const _StatGroup({required this.items});
+  final List<(String, String)> items;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: 8,
+    children: [
+      for (final item in items)
+        Expanded(child: _StatValue(label: item.$1, value: item.$2)),
+    ],
+  );
+}
+
+class _FormatBreakdown extends StatelessWidget {
+  const _FormatBreakdown({required this.formats});
+  final Map<String, dynamic> formats;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    int count(String key) => ((formats[key] as num?)?.toInt() ?? 0).clamp(0, 1 << 31).toInt();
+    final values = [
+      ('PDFs', count('pdf'), colors.primary),
+      ('Pages', count('page'), colors.secondary),
+      ('Images', count('image'), colors.tertiary),
+    ];
+    final total = values.fold<int>(0, (sum, item) => sum + item.$2);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Resource formats', style: theme.textTheme.bodySmall),
+      const SizedBox(height: 8),
+      Semantics(label: values.map((v) => '${v.$1}: ${v.$2}').join(', '),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(height: 8, child: total == 0
+            ? ColoredBox(color: colors.outlineVariant)
+            : Row(children: [
+                for (final item in values)
+                  if (item.$2 > 0) Expanded(flex: item.$2, child: ColoredBox(color: item.$3)),
+              ])),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Wrap(spacing: 14, runSpacing: 6, children: [
+        for (final item in values)
+          Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+            Icon(Icons.circle, size: 9, color: item.$3),
+            Text('${item.$1} ${item.$2}', style: theme.textTheme.bodySmall),
+          ]),
+      ]),
+    ]);
+  }
+}
+
 class _MetricRow extends StatelessWidget {
   const _MetricRow({required this.label, required this.value});
   final String label, value;
@@ -326,16 +483,106 @@ class _MetricRow extends StatelessWidget {
   ]);
 }
 
-class _ReviewList extends StatelessWidget {
+class _ReviewList extends StatefulWidget {
   const _ReviewList({required this.title, required this.rows, required this.row});
   final String title;
   final List<Map<String,dynamic>> rows;
   final Widget Function(BuildContext, Map<String,dynamic>) row;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(title)),
-    body: rows.isEmpty ? const Center(child: Text('Nothing recorded.')) :
-      ListView.builder(padding: const EdgeInsets.all(12), itemCount: rows.length,
-        itemBuilder: (context, i) => Card(child: row(context, rows[i]))),
-  );
+  State<_ReviewList> createState() => _ReviewListState();
+}
+
+class _ReviewListState extends State<_ReviewList> {
+  final _query = TextEditingController();
+  final _scroll = ScrollController();
+  Timer? _debounce;
+  String _format = 'all';
+  late final _searchText = [
+    for (final row in widget.rows)
+      '${row['title'] ?? ''} ${row['publisher'] ?? ''} ${row['host'] ?? ''} ${row['format'] ?? ''}'.toLowerCase(),
+  ];
+  late List<int> _visible = List<int>.generate(widget.rows.length, (i) => i);
+  bool get _resources => widget.rows.isNotEmpty && widget.rows.first.containsKey('format');
+  bool get _searchable => _resources || (widget.rows.isNotEmpty && widget.rows.first.containsKey('host'));
+
+  void _filter() {
+    final query = _query.text.trim().toLowerCase();
+    final next = <int>[
+      for (var i = 0; i < widget.rows.length; i++)
+        if ((_format == 'all' || widget.rows[i]['format'] == _format) &&
+          (query.isEmpty || _searchText[i].contains(query))) i,
+    ];
+    if (listEquals(next, _visible)) return;
+    setState(() => _visible = next);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: widget.rows.isEmpty ? const Center(child: Text('Nothing recorded.')) :
+        Column(children: [
+          if (_searchable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: TextField(
+                controller: _query,
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search resources or hosts'),
+                onChanged: (_) {
+                  _debounce?.cancel();
+                  _debounce = Timer(const Duration(milliseconds: 180), _filter);
+                },
+              ),
+            ),
+          if (_resources)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(alignment: Alignment.centerLeft, child: Wrap(spacing: 6, children: [
+                for (final entry in const [('all', 'All'), ('pdf', 'PDFs'), ('page', 'Pages'), ('image', 'Images')])
+                  ChoiceChip(label: Text(entry.$2), selected: _format == entry.$1,
+                    onSelected: (_) {
+                      if (_format == entry.$1) return;
+                      _debounce?.cancel();
+                      setState(() => _format = entry.$1);
+                      _filter();
+                    }),
+              ])),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Align(alignment: Alignment.centerLeft,
+              child: Text('${_visible.length} of ${widget.rows.length} records', style: theme.textTheme.bodySmall)),
+          ),
+          Expanded(child: _visible.isEmpty ? const Center(child: Text('No matching records.')) :
+            ListView.separated(
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+              itemCount: _visible.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, i) {
+                final index = _visible[i];
+                return Card(
+                  key: ValueKey(index),
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: widget.row(context, widget.rows[index])),
+                );
+              },
+            )),
+        ]),
+    );
+  }
 }
