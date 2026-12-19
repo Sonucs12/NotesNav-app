@@ -19,6 +19,9 @@ import '../widgets/note_tile.dart';
 import '../widgets/web_pdf_options_sheet.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
+import '../widgets/app_swipe_tab_pager.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/web_search_illustration.dart';
 import '../widgets/messages.dart';
 import '../widgets/list_row_style.dart';
 import '../widgets/ui_spacing.dart';
@@ -44,11 +47,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   late final _service = widget.service ?? WebResourceService.instance;
   late final _field = AppSearchField(hintText: 'Search the educational web…',
     controller: _controller, onChanged: _change, onSubmitted: _submit);
-  final _results = ValueNotifier<({String query, WebFilter filter, bool ready, List<WebResource> rows, List<WebResource> related})>(
-    (query: '', filter: WebFilter.all, ready: false, rows: const [], related: const []));
+  final _results = {for (final filter in WebFilter.values) filter: ValueNotifier<_TabSnapshot>(const _TabSnapshot())};
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: true, failed: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
-  final _showWebPages = ValueNotifier(false);
+  final _showWebPages = {for (final filter in WebFilter.values) filter: ValueNotifier(false)};
+  final _pages = PageController();
+  final _storage = PageStorageBucket();
+  bool _animateIntro = true;
   final _suggestionQuery = ValueNotifier<String?>('');
   late final _history = WebPdfRecents(widget.offlineService?.userId);
   final _recents = ValueNotifier<List<LibraryEntry>>(const []);
@@ -56,13 +61,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   WebResourceIndex? _index;
   Set<String> _indexedUrls = const {};
   WebFilter get _filter => _selectedFilter.value;
-  Timer? _debounce, _liveDebounce, _mergeDebounce;
+  Timer? _debounce, _mergeDebounce;
   StreamSubscription<List<WebResource>>? _liveSubscription;
   String _query = '';
   int _generation = 0, _rankRevision = 0;
   bool _liveStarted = false;
   final _liveRows = <String, WebResource>{};
-  Map<WebFilter, _RankedTab> _tabCache = const {};
 
   static const _tabs = [
     AppTabItem(value: WebFilter.all, label: 'All'),
@@ -78,6 +82,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void initState() {
     super.initState();
     _query = widget.initialQuery.trim();
+    if (_query.isNotEmpty) {
+      _animateIntro = false;
+      for (final notifier in _results.values) { notifier.value = _TabSnapshot(query: _query); }
+    }
     _suggestionQuery.value = _query.isEmpty ? '' : null;
     final history = widget.searchHistory;
     if (history != null) unawaited(history.load());
@@ -94,8 +102,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _index = index;
       _indexedUrls = index.resources.map((row) => row.url).toSet();
       _loadState.value = (loading: false, failed: false);
-      _apply();
-      _scheduleLive();
+      if (_debounce?.isActive != true) _startSearch();
     } catch (_) {
       if (mounted) _loadState.value = (loading: false, failed: true);
       return;
@@ -106,7 +113,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _index = updated;
       _indexedUrls = updated.resources.map((row) => row.url).toSet();
       _liveRows.removeWhere((url, _) => _indexedUrls.contains(url));
-      _apply();
+      if (_debounce?.isActive != true && _query.isNotEmpty) _apply();
     } catch (_) {
       // Keep cached results if refreshing fails.
     }
@@ -115,61 +122,65 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void _invalidateLive() {
     _generation++;
     _rankRevision++;
-    _liveDebounce?.cancel();
     _mergeDebounce?.cancel();
     _mergeDebounce = null;
     final subscription = _liveSubscription;
     _liveSubscription = null;
     if (subscription != null) unawaited(subscription.cancel());
     _liveRows.clear();
-    _tabCache = const {};
     _liveStarted = false;
-    _showWebPages.value = false;
+    for (final expanded in _showWebPages.values) { expanded.value = false; }
   }
 
-  void _change(String value) {
-    _suggestionQuery.value = GlobalPdfSearch.normalize(value);
+  void _change(String value, {bool immediate = false}) {
+    _suggestionQuery.value = immediate ? null : GlobalPdfSearch.normalize(value);
     final query = value.trim();
-    if (query == _query) return;
+    if (query == _query) {
+      if (immediate && _debounce?.isActive == true) {
+        _debounce?.cancel();
+        _startSearch();
+      }
+      return;
+    }
     _debounce?.cancel();
     _invalidateLive();
     _query = query;
-    _publish(const [], ready: false);
-    if (_query.isEmpty) return;
-    _debounce = Timer(const Duration(milliseconds: 220), _apply);
-    _scheduleLive();
-  }
-
-  void _scheduleLive() {
-    _liveDebounce?.cancel();
-    if (_query.isEmpty || _liveStarted) return;
-    _liveDebounce = Timer(const Duration(milliseconds: 800), _findLive);
-  }
-
-  void _submit(String value) {
-    _suggestionQuery.value = value.trim().isEmpty ? '' : null;
-    final history = widget.searchHistory;
-    if (_active && history != null) unawaited(history.remember(value, SearchSuggestionKind.subject));
-    _debounce?.cancel();
-    _liveDebounce?.cancel();
-    final query = value.trim();
-    if (query != _query) {
-      _invalidateLive();
-      _query = query;
-      _publish(const [], ready: false);
+    if (query.isNotEmpty) _animateIntro = false;
+    for (final notifier in _results.values) {
+      final old = notifier.value;
+      if (old.ready || old.query.isEmpty != query.isEmpty) {
+        notifier.value = _TabSnapshot(query: query);
+      }
     }
-    if (_tabCache.isEmpty) _apply();
+    if (query.isEmpty) return;
+    if (immediate) {
+      _startSearch();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 500), _startSearch);
+    }
+  }
+
+  void _startSearch() {
+    if (!_active || _query.isEmpty || _index == null) return;
+    _apply();
     _findLive();
   }
 
+  void _submit(String value) {
+    final history = widget.searchHistory;
+    if (_active && history != null) unawaited(history.remember(value, SearchSuggestionKind.subject));
+    if (value.trim() != _query) _change(value);
+    _suggestionQuery.value = value.trim().isEmpty ? '' : null;
+  }
+
   void _changeFilter(WebFilter filter) {
-    if (_filter == filter) return;
-    _selectedFilter.value = filter;
-    _showWebPages.value = false;
-    final cached = _tabCache[filter];
-    _publish(cached?.matches ?? const [], related: cached?.related ?? const [],
-      ready: cached != null);
-    // The current query owns the discovery stream. Tabs only read cached ranks.
+    if (filter == _filter) return;
+    animateAppTabPage(context, _pages, _tabs.indexWhere((tab) => tab.value == filter));
+  }
+
+  void _pageChanged(int index) {
+    final next = _tabs[index].value;
+    if (_filter != next) _selectedFilter.value = next;
   }
 
   void _findLive() {
@@ -209,13 +220,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final revision = ++_rankRevision;
     final index = _index;
     final query = _query;
-    if (index == null || query.isEmpty) { _publish(const [], ready: false); return; }
+    if (index == null || query.isEmpty) return;
     final request = (index: index, extra: _liveRows.values.toList(growable: false),
       query: query, preference: widget.preference);
     final rows = index.resources.length + request.extra.length > 250
       ? await compute(_rankAll, request) : _rankAll(request);
     if (!_active || revision != _rankRevision) return;
-    _tabCache = rows;
     final selected = rows[_filter]!;
     final history = widget.searchHistory;
     if (history != null) {
@@ -226,14 +236,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         break;
       }
     }
-    _publish(selected.matches, related: selected.related);
-  }
-
-  void _publish(List<WebResource> rows, {List<WebResource> related = const [], bool ready = true}) {
-    final previous = _results.value;
-    if (previous.query == _query && previous.filter == _filter && previous.ready == ready &&
-        _sameRows(previous.rows, rows) && _sameRows(previous.related, related)) return;
-    _results.value = (query: _query, filter: _filter, ready: ready, rows: rows, related: related);
+    for (final entry in rows.entries) {
+      final notifier = _results[entry.key]!;
+      final old = notifier.value;
+      final value = entry.value;
+      if (old.ready && old.query == query && _sameRows(old.rows, value.matches) &&
+          _sameRows(old.related, value.related)) continue;
+      notifier.value = _TabSnapshot(query: query, ready: true,
+        rows: value.matches, related: value.related);
+    }
   }
 
   bool _sameRows(List<WebResource> a, List<WebResource> b) {
@@ -260,13 +271,17 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final history = widget.searchHistory;
       if (history != null) unawaited(history.remember(item.title, item.kind));
       FocusManager.instance.primaryFocus?.unfocus();
-      _submit(item.title);
+      _change(item.title, immediate: true);
+      _suggestionQuery.value = null;
     }
   }
 
   void _example(String query) {
     _controller.value = TextEditingValue(text: query, selection: TextSelection.collapsed(offset: query.length));
-    _submit(query);
+    final history = widget.searchHistory;
+    if (history != null) unawaited(history.remember(query, SearchSuggestionKind.subject));
+    _change(query, immediate: true);
+    _suggestionQuery.value = null;
   }
 
   Future<void> _openLink(String url) async {
@@ -369,17 +384,17 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _liveDebounce?.cancel();
     _mergeDebounce?.cancel();
     _generation++;
     _rankRevision++;
     final subscription = _liveSubscription;
     if (subscription != null) unawaited(subscription.cancel());
     _controller.dispose();
-    _results.dispose();
+    _pages.dispose();
+    for (final notifier in _results.values) { notifier.dispose(); }
     _loadState.dispose();
     _selectedFilter.dispose();
-    _showWebPages.dispose();
+    for (final notifier in _showWebPages.values) { notifier.dispose(); }
     _recents.dispose();
     _suggestionQuery.dispose();
     super.dispose();
@@ -434,35 +449,24 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         LibraryRecentFilesCard(entries: entries, initiallyExpanded: true, title: 'Recent PDFs',
           onOpen: (entry) => _openPdf(WebPdfRecents.noteFor(entry)),
           onOptions: (entry) => unawaited(_recentOptions(entry)))),
-    const SizedBox(height: 20),
-    Icon(Icons.travel_explore, size: 76, color: Theme.of(context).colorScheme.primary),
-    const SizedBox(height: 12),
-    Text('Find resources from other websites', textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.titleLarge),
-    const SizedBox(height: 8),
-    const Text('Search educational resources. Live results appear automatically from supported websites.', textAlign: TextAlign.center),
-    const SizedBox(height: 20),
+    WebSearchIllustration(animate: _animateIntro),
     for (final query in ['GATE 2027 CSE syllabus PDF', 'BEU CSE 5th sem PYQ', 'SBTE CSE 5th sem syllabus'])
       ListTile(leading: const Icon(Icons.search), title: Text(query), onTap: () => _example(query)),
-    const SizedBox(height: 8),
-    Text((_index?.resources.length ?? 0).toString() + ' indexed resources • Searches run on your device.',
-      textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
   ]);
 
-  Widget _resultBody() => ValueListenableBuilder(
-    valueListenable: _results,
+  Widget _resultBody(WebFilter filter) => ValueListenableBuilder<_TabSnapshot>(
+    valueListenable: _results[filter]!,
     builder: (context, snapshot, _) {
       if (snapshot.query.isEmpty) return _intro();
-      if (!snapshot.ready) return const SizedBox.shrink();
+      if (!snapshot.ready) return const _SearchSkeleton();
       final allRows = snapshot.rows;
       final related = snapshot.related;
-      if (allRows.isEmpty && related.isEmpty) return const Center(child: Padding(
-        padding: UiSpacing.page, child: Text('No matching resources found.', textAlign: TextAlign.center)));
+      if (allRows.isEmpty && related.isEmpty) return const WebSearchIllustration(empty: true);
       final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
       final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
       final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
       return ValueListenableBuilder<bool>(
-        valueListenable: _showWebPages,
+        valueListenable: _showWebPages[filter]!,
         builder: (context, expanded, _) {
           final primary = hasAlternatives ? pdfs : allRows;
           final entries = <Object>[
@@ -476,7 +480,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           };
           final theme = Theme.of(context);
           return CustomScrollView(
-            key: PageStorageKey('web-resource-results-${snapshot.filter.name}'),
+            key: PageStorageKey('web-resource-results-${filter.name}-${snapshot.query}'),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             cacheExtent: 240,
             slivers: [
@@ -490,23 +494,20 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                       if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                         child: Text('${allRows.length} matching ${allRows.length == 1 ? 'resource' : 'resources'}',
                           style: theme.textTheme.bodySmall));
-                      if (i == entries.length + 1) return Padding(padding: const EdgeInsets.all(12),
-                        child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.',
-                          style: theme.textTheme.bodySmall));
                       final entry = entries[i - 1];
                       if (entry is WebResource) return Material(key: ValueKey(entry.url),
                         type: MaterialType.transparency, child: _row(entry));
                       if (entry == 'web-pages') return Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: TextButton.icon(
-                          onPressed: () => _showWebPages.value = !expanded,
+                          onPressed: () => _showWebPages[filter]!.value = !expanded,
                           icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
                           label: Text(expanded ? 'Hide web pages' : 'Show ${pages.length} web pages'),
                         ));
                       return Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
                         child: Text('Related PDFs', style: theme.textTheme.titleSmall));
                     },
-                    childCount: entries.length + 2,
+                    childCount: entries.length + 1,
                     addAutomaticKeepAlives: false,
                     findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
                   )),
@@ -521,22 +522,27 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Web search')),
     body: SafeArea(top: false, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(padding: UiSpacing.page, child: _field),
+      Padding(padding: UiSpacing.page, child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640), child: _field))),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640), child: ValueListenableBuilder(
+          valueListenable: _selectedFilter,
+          builder: (context, filter, _) => AppSegmentedTabs<WebFilter>(
+            items: _tabs, selected: filter, onChanged: _changeFilter, revealSelected: true))))),
       if (widget.searchHistory != null) SearchSuggestions(history: widget.searchHistory!,
         query: _suggestionQuery, onSelect: _selectSuggestion),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: ValueListenableBuilder(
-        valueListenable: _selectedFilter,
-        builder: (context, filter, _) => AppSegmentedTabs<WebFilter>(
-          items: _tabs, selected: filter, onChanged: _changeFilter))),
       const SizedBox(height: 4),
       Expanded(child: RepaintBoundary(child: ValueListenableBuilder(
         valueListenable: _loadState,
-        builder: (context, state, _) => state.loading ? const Center(child: CircularProgressIndicator())
+        builder: (context, state, _) => state.loading ? const _SearchSkeleton()
           : state.failed ? Center(child: TextButton(onPressed: () {
             _loadState.value = (loading: true, failed: false);
             unawaited(_load());
           }, child: const Text('Could not load resources. Retry')))
-          : _resultBody()))),
+          : PageStorage(bucket: _storage, child: AppSwipeTabPager(
+            pageKey: const ValueKey('web-search-tab-pager'), controller: _pages,
+            itemCount: _tabs.length, fadePages: false, onPageChanged: _pageChanged,
+            itemBuilder: (_, index) => _resultBody(_tabs[index].value)))))),
     ])),
   );
 }
@@ -557,4 +563,19 @@ _RankedTab _rankTab(WebResourceIndex index, String query, WebFilter filter, Stri
   final matches = index.search(query, filter, preference: preference);
   final related = index.relatedPdfs(query, filter, preference: preference, matches: matches);
   return (matches: matches, related: related);
+}
+
+class _TabSnapshot {
+  const _TabSnapshot({this.query = '', this.ready = false, this.rows = const [], this.related = const []});
+  final String query;
+  final bool ready;
+  final List<WebResource> rows, related;
+}
+
+class _SearchSkeleton extends StatelessWidget {
+  const _SearchSkeleton();
+  @override
+  Widget build(BuildContext context) => const SingleChildScrollView(
+    padding: UiSpacing.page, child: Center(child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: 640), child: SkeletonSectionList())));
 }

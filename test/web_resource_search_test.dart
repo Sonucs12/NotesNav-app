@@ -11,6 +11,9 @@ import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
 import 'package:notesnav_app/ui/screens/web_search_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
+import 'package:notesnav_app/ui/widgets/app_swipe_tab_pager.dart';
+import 'package:notesnav_app/ui/widgets/skeleton.dart';
+import 'package:notesnav_app/ui/widgets/web_search_illustration.dart';
 
 class _LocalService extends WebResourceService {
   _LocalService(this.index);
@@ -273,6 +276,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('web search uses debounce, shared skeleton and swipe tabs', (tester) async {
+    final service = _CountingTabService(index);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(service: service, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    expect(find.text('Explore the educational web'), findsOneWidget);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'G');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(field, 'GATE');
+    await tester.pump();
+    expect(find.byType(SkeletonSectionList), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(service.calls, isEmpty);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(service.calls[WebFilter.all], 1);
+    await tester.drag(find.byType(AppSwipeTabPager), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).selected,
+      WebFilter.pdf);
+    expect(service.calls.values.fold<int>(0, (a,b) => a+b), 1);
+    tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).onChanged(WebFilter.notes);
+    await tester.pumpAndSettle();
+    expect(find.text('No matching resources found.'), findsOneWidget);
+    expect(find.byType(WebSearchIllustration), findsOneWidget);
+    expect(find.textContaining('External resources may change'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {
@@ -288,7 +321,7 @@ void main() {
     await tester.pumpAndSettle();
     final field = tester.widget<AppSearchField>(find.byType(AppSearchField));
     await tester.enterText(find.byType(TextField), 'GATE 2027 CSE official syllabus PDF');
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 550));
     await tester.pumpAndSettle();
     expect(find.text('GATE 2027 Computer Science and Information Technology syllabus'), findsOneWidget);
     expect(find.text('View PDF'), findsNothing);
@@ -301,7 +334,7 @@ void main() {
     expect(service.refreshes, 1);
     expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
     await tester.enterText(find.byType(TextField), 'no such resource 2099');
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 550));
     await tester.pumpAndSettle();
     expect(find.text('No matching resources found.'), findsOneWidget);
     expect(find.text('Search websites'), findsNothing);
@@ -323,7 +356,7 @@ void main() {
       sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
       type: 'syllabus', format: 'pdf', tags: 'syllabus')]);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
     unawaited(service.controller.close());
     await tester.pumpAndSettle();
     expect(find.text('5 matching resources'), findsOneWidget);

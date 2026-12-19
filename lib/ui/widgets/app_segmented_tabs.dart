@@ -25,6 +25,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     required this.onChanged,
     this.compact = false,
     this.fitWidth = false,
+    this.revealSelected = false,
   });
 
   final List<AppTabItem<T>> items;
@@ -33,6 +34,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
   final bool compact;
   /// Keep every segment visible; used for result filters with counts.
   final bool fitWidth;
+  final bool revealSelected;
 
   double _segmentWidth(BuildContext context, AppTabItem<T> item, TextStyle? style) {
     final painter = TextPainter(
@@ -142,6 +144,10 @@ class AppSegmentedTabs<T> extends StatelessWidget {
             items.length - 1;
         final extra = ((constraints.maxWidth - total) / items.length)
             .clamp(0.0, double.infinity).toDouble();
+        final selectedIndex = items.indexWhere((item) => item.value == selected);
+        final start = selectedIndex < 0 ? 0.0 : widths.take(selectedIndex)
+          .fold<double>(0, (sum, width) => sum + width + extra + 1);
+        final end = selectedIndex < 0 ? 0.0 : start + widths[selectedIndex] + extra;
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: DecoratedBox(
@@ -153,9 +159,8 @@ class AppSegmentedTabs<T> extends StatelessWidget {
               clipper: const ShapeBorderClipper(shape: StadiumBorder()),
               child: Material(
                 type: MaterialType.transparency,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  primary: false,
+                child: _SegmentScroll(reveal: revealSelected, start: start, end: end,
+                  viewportWidth: constraints.maxWidth,
                   child: IntrinsicHeight(
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -257,4 +262,47 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     );
   }
 
+}
+
+class _SegmentScroll extends StatefulWidget {
+  const _SegmentScroll({required this.reveal, required this.start,
+    required this.end, required this.viewportWidth, required this.child});
+  final bool reveal;
+  final double start, end, viewportWidth;
+  final Widget child;
+  @override
+  State<_SegmentScroll> createState() => _SegmentScrollState();
+}
+class _SegmentScrollState extends State<_SegmentScroll> {
+  final _controller = ScrollController();
+  @override
+  void initState() { super.initState(); _reveal(); }
+  @override
+  void didUpdateWidget(covariant _SegmentScroll oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.start != widget.start || oldWidget.end != widget.end ||
+        oldWidget.viewportWidth != widget.viewportWidth || oldWidget.reveal != widget.reveal) _reveal();
+  }
+  void _reveal() {
+    if (!widget.reveal) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients || !_controller.position.hasContentDimensions) return;
+      final pos = _controller.position;
+      final offset = pos.pixels;
+      final target = (widget.start < offset ? widget.start :
+        widget.end > offset + pos.viewportDimension ? widget.end - pos.viewportDimension : offset)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent).toDouble();
+      if ((target - offset).abs() < 1) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.jumpTo(target);
+      } else {
+        _controller.animateTo(target, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      }
+    });
+  }
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _controller, scrollDirection: Axis.horizontal, primary: false, child: widget.child);
 }
