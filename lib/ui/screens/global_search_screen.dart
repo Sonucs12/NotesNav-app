@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import '../../models/note_models.dart';
 import '../../core/utils/pdf_order.dart';
 import '../../services/global_pdf_search.dart';
@@ -34,6 +35,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   bool _pending = false;
   final _fieldController = TextEditingController();
   final _suggestionQuery = ValueNotifier<String?>('');
+  final _resultsRevision = ValueNotifier<int>(0);
+  void _publishResults() => _resultsRevision.value++;
   late final _field = AppSearchField(hintText: 'Search notes, PYQs, subjects…',
     autofocus: false, controller: _fieldController,
     onChanged: _change, onSubmitted: _submit);
@@ -83,7 +86,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     _loading = false;
     // Typing while the same empty/pending body is visible only updates
     // local suggestions, not the whole search page.
-    if (needsBuild) setState(() {});
+    if (needsBuild) _publishResults();
     if (pending) {
       if (immediate) {
         unawaited(_fetch(query, epoch));
@@ -103,7 +106,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     if (!_failed || _debounce?.isActive == true) return;
     _debounce?.cancel();
     final epoch = ++_epoch;
-    setState(() { _pending = true; _loading = false; _failed = false; });
+    _pending = true; _loading = false; _failed = false;
+    _publishResults();
     unawaited(_fetch(_query, epoch));
   }
 
@@ -112,11 +116,16 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final history = widget.history;
     if (history != null) unawaited(history.rememberQuery(_fieldController.text));
     void onMiss() {
-      if (mounted && epoch == _epoch) setState(() => _loading = true);
+      if (mounted && epoch == _epoch && !_loading) {
+        _loading = true;
+        _publishResults();
+      }
     }
     void onError(Object error) {
       if (mounted && epoch == _epoch) {
-        setState(() { _pending = false; _loading = false; _failed = true; });
+        if (!_pending && !_loading && _failed) return;
+        _pending = false; _loading = false; _failed = true;
+        _publishResults();
       }
     }
     void apply(List<SearchPdfResult> results) {
@@ -126,16 +135,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         subjectId: r.note.subjectId, semester: r.semester.isEmpty ? r.note.semesterName ?? r.note.semesterId : r.semester,
         university: r.university.isEmpty ? r.note.universityId : r.university, isPyq: r.note.isPyq,
       ));
+      final notes = ordered.where((r) => !r.note.isPyq).toList();
+      final pyqs = ordered.where((r) => r.note.isPyq).toList();
       final first = _pending;
-      setState(() {
-        _notes = ordered.where((r) => !r.note.isPyq).toList();
-        _pyqs = ordered.where((r) => r.note.isPyq).toList();
-        if (first) {
-          if (_selected == 'notes' && _notes.isEmpty && _pyqs.isNotEmpty) _selected = 'pyq';
-          else if (_selected == 'pyq' && _pyqs.isEmpty && _notes.isNotEmpty) _selected = 'notes';
-        }
-        _pending = false; _loading = false; _failed = false;
-      });
+      if (!first && !_loading && !_failed && _sameResults(_notes, notes) &&
+          _sameResults(_pyqs, pyqs)) return;
+      _notes = notes;
+      _pyqs = pyqs;
+      if (first) {
+        if (_selected == 'notes' && _notes.isEmpty && _pyqs.isNotEmpty) _selected = 'pyq';
+        else if (_selected == 'pyq' && _pyqs.isEmpty && _notes.isNotEmpty) _selected = 'notes';
+      }
+      _pending = false; _loading = false; _failed = false;
+      _publishResults();
     }
     final watch = widget.watchSearch;
     if (watch != null) {
@@ -146,6 +158,19 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     try {
       apply(await widget.search(query));
     } catch (error) { onError(error); }
+  }
+
+  bool _sameResults(List<SearchPdfResult> a, List<SearchPdfResult> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i], y = b[i];
+      if (identical(x, y)) continue;
+      if (x.subtitle != y.subtitle || x.university != y.university ||
+          x.subject != y.subject || x.semester != y.semester ||
+          !listEquals(x.branches, y.branches) ||
+          !mapEquals(x.note.toJson(), y.note.toJson())) return false;
+    }
+    return true;
   }
 
   bool _unlocked(PdfNote note) => !note.isPremium || widget.purchasedIds.contains(note.id) ||
@@ -176,13 +201,12 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel(); _cancelSubscription();
-    _fieldController.dispose(); _suggestionQuery.dispose();
+    _fieldController.dispose(); _suggestionQuery.dispose(); _resultsRevision.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasResults = _notes.isNotEmpty || _pyqs.isNotEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('Search notes'), actions: [
         if (widget.onWebSearch != null) TextButton.icon(
@@ -199,7 +223,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
           if (widget.history != null)
             SearchSuggestions(history: widget.history!, query: _suggestionQuery,
               onSelect: _selectSuggestion),
-          Expanded(child: _loading
+          Expanded(child: RepaintBoundary(child: ValueListenableBuilder<int>(
+            valueListenable: _resultsRevision,
+            builder: (_, __, ___) => _loading
             ? const Padding(padding: UiSpacing.page, child: SingleChildScrollView(child: SkeletonSectionList()))
             : _pending
               ? const SizedBox.shrink()
@@ -210,7 +236,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 ]))
               : _query.isEmpty
                 ? _GlobalSearchIntroduction(animate: _animateIntroduction)
-                : !hasResults
+                : _notes.isEmpty && _pyqs.isEmpty
                   ? const EmptyState(Icons.search_off, 'No PDFs found.')
                   : _SearchResultsTabs(
                       key: ValueKey(_query),
@@ -218,7 +244,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       notes: _notes, pyqs: _pyqs,
                       onChanged: (value) => _selected = value,
                       rowBuilder: _row,
-                    )),
+                    )))),
         ],
       )),
     );
@@ -413,14 +439,15 @@ class _SearchResultsTabs extends StatefulWidget {
 
 class _SearchResultsTabsState extends State<_SearchResultsTabs> {
   static const _tabs = ['notes', 'pyq'];
-  late String _selected = widget.initialTab;
-  late final _pages = PageController(initialPage: _tabs.indexOf(_selected));
+  late final _selected = ValueNotifier<String>(widget.initialTab);
+  late final _pages = PageController(initialPage: _tabs.indexOf(_selected.value));
   final _scrolls = [ScrollController(), ScrollController()];
   final _storage = PageStorageBucket();
 
   @override
   void dispose() {
     _pages.dispose();
+    _selected.dispose();
     for (final controller in _scrolls) { controller.dispose(); }
     super.dispose();
   }
@@ -453,17 +480,18 @@ class _SearchResultsTabsState extends State<_SearchResultsTabs> {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
-          child: NotesPyqTabs(selected: _selected,
-            notesCount: widget.notes.length, pyqsCount: widget.pyqs.length,
-            onChanged: (value) => animateAppTabPage(context, _pages, _tabs.indexOf(value))),
+          child: ValueListenableBuilder<String>(valueListenable: _selected,
+            builder: (_, selected, __) => NotesPyqTabs(selected: selected,
+              notesCount: widget.notes.length, pyqsCount: widget.pyqs.length,
+              onChanged: (value) => animateAppTabPage(context, _pages, _tabs.indexOf(value)))),
         ))),
       Expanded(child: PageStorage(bucket: _storage, child: AppSwipeTabPager(
         pageKey: const ValueKey('global-search-tab-pager'),
         controller: _pages, itemCount: _tabs.length, fadePages: false,
         onPageChanged: (index) {
           final next = _tabs[index];
-          if (_selected == next) return;
-          setState(() => _selected = next);
+          if (_selected.value == next) return;
+          _selected.value = next;
           widget.onChanged(next);
         },
         itemBuilder: (_, index) => _list(index),

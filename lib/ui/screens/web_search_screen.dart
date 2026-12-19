@@ -237,7 +237,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _offsets.clear();
     final oldScrolls = _scrolls.values.toList();
     _scrolls.clear();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (oldScrolls.isNotEmpty) WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final controller in oldScrolls) { controller.dispose(); }
     });
     if (_tabCounts.value.isNotEmpty) _tabCounts.value = const {};
@@ -261,11 +261,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (query.isNotEmpty) _animateIntro = false;
     for (final notifier in _results.values) {
       final old = notifier.value;
-      if (old.ready || old.query != query) {
+      // A pending body has no query-specific rows; do not rebuild it per key.
+      if (old.ready || old.query.isEmpty != query.isEmpty) {
         notifier.value = _TabSnapshot(query: query);
       }
     }
-    _saveSession(immediate: true);
+    _saveSession(immediate: query.isEmpty);
     if (query.isEmpty) return;
     if (immediate) {
       _startSearch();

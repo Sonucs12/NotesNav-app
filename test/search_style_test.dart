@@ -17,17 +17,19 @@ void main() {
       hintText: 'Search', rotatingHints: const ['Books: R.S. Khurmi', 'Notes: BEU CSE 3rd sem'],
       onChanged: (_) => changes++,
     ))));
-    String? hint() => tester.widget<TextField>(find.byType(TextField)).decoration?.hintText;
-    expect(hint(), 'Search');
+    final original = tester.widget<TextField>(find.byType(TextField));
+    expect(find.text('Search'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(hint(), 'Books: R.S. Khurmi');
+    expect(find.text('Books: R.S. Khurmi'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)), same(original));
     await tester.pump(const Duration(seconds: 3));
-    expect(hint(), 'Notes: BEU CSE 3rd sem');
+    expect(find.text('Notes: BEU CSE 3rd sem'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)), same(original));
     expect(changes, 0);
     await tester.enterText(find.byType(TextField), 'Python');
     await tester.pump(const Duration(seconds: 4));
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Python');
-    expect(hint(), 'Notes: BEU CSE 3rd sem');
+    expect(tester.widget<TextField>(find.byType(TextField)), same(original));
     expect(changes, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });

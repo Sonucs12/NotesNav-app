@@ -37,7 +37,8 @@ class _AppSearchFieldState extends State<AppSearchField> {
   late TextEditingController _controller = widget.controller ?? TextEditingController(text: widget.initialText);
   final _focused = ValueNotifier(false);
   Timer? _hintTimer;
-  int _hintIndex = -1;
+  final _hintIndex = ValueNotifier<int>(-1);
+  bool _allowHints = true;
   late final _hasText = ValueNotifier(_controller.text.isNotEmpty);
 
   @override
@@ -50,19 +51,20 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _allowHints = !MediaQuery.disableAnimationsOf(context) && TickerMode.of(context);
     _syncHintTimer();
   }
 
   void _syncHintTimer() {
     if (widget.rotatingHints.isEmpty || _controller.text.isNotEmpty ||
-        MediaQuery.disableAnimationsOf(context)) {
+        !_allowHints) {
       _hintTimer?.cancel();
       _hintTimer = null;
       return;
     }
     _hintTimer ??= Timer.periodic(const Duration(seconds: 3), (_) {
       if (mounted && _controller.text.isEmpty && widget.rotatingHints.isNotEmpty) {
-        setState(() => _hintIndex = (_hintIndex + 1) % widget.rotatingHints.length);
+        _hintIndex.value = (_hintIndex.value + 1) % widget.rotatingHints.length;
       }
     });
   }
@@ -76,7 +78,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
   void didUpdateWidget(covariant AppSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.rotatingHints != widget.rotatingHints) {
-      _hintIndex = -1;
+      _hintIndex.value = -1;
       _syncHintTimer();
     }
     if (oldWidget.controller != widget.controller) {
@@ -96,6 +98,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   void dispose() {
     _hintTimer?.cancel();
+    _hintIndex.dispose();
     _controller.removeListener(_textChanged);
     if (widget.controller == null) _controller.dispose();
     _focused.dispose();
@@ -147,8 +150,17 @@ class _AppSearchFieldState extends State<AppSearchField> {
                       },
                     ),
             ),
-            hintText: _hintIndex >= 0 && _hintIndex < widget.rotatingHints.length
-                ? widget.rotatingHints[_hintIndex] : widget.hintText,
+            hintText: widget.rotatingHints.isEmpty ? widget.hintText : null,
+            hint: widget.rotatingHints.isEmpty ? null : ValueListenableBuilder<int>(
+              valueListenable: _hintIndex,
+              builder: (_, index, __) => Text(
+                index >= 0 && index < widget.rotatingHints.length
+                    ? widget.rotatingHints[index] : widget.hintText,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16,
+                  fontWeight: FontWeight.w400, color: colors.onSurfaceVariant),
+              ),
+            ),
             hintMaxLines: 1,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(
               fontSize: 16, fontWeight: FontWeight.w400, color: colors.onSurfaceVariant,
@@ -165,7 +177,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
       onFocusChange: (focused) => _focused.value = focused,
       child: ValueListenableBuilder<bool>(
         valueListenable: _focused,
-        child: field,
+        child: RepaintBoundary(child: field),
         builder: (context, focused, child) => AnimatedContainer(
           constraints: compact ? const BoxConstraints(minHeight: UiSpacing.compactSearchHeight) : null,
           duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
