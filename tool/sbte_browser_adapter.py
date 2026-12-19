@@ -85,6 +85,8 @@ def paper_rows(source, tables, selected):
                 continue
             conflict = False
             for i,h in enumerate(headers):
+                if i == subject_columns[0]:
+                    continue
                 kind = field_kind(h)
                 if kind == "year" and year_of(cells[i]) != year: conflict = True
                 if kind == "semester" and semester_of(cells[i]) != sem: conflict = True
@@ -114,8 +116,8 @@ def paper_rows(source, tables, selected):
                     type="pyq",format="pdf",tags=f"sbte diploma polytechnic {branch} semester{sem} {year}")
     return rows
 
-CONTROL_JS = """els => els.filter(e => e.offsetWidth && e.offsetHeight && !e.disabled).map(e => ({
-  index: [...document.querySelectorAll('select')].indexOf(e),
+CONTROL_JS = """els => els.filter(e => e.offsetWidth && e.offsetHeight).map(e => ({
+  index: [...document.querySelectorAll('select')].indexOf(e), disabled:e.disabled, selected:e.selectedOptions[0]?.text.trim() || '',
   label: [e.getAttribute('aria-label'), e.name, e.id,
     ...Array.from(e.labels || []).map(l => l.innerText),
     e.getAttribute('aria-labelledby') ? document.getElementById(e.getAttribute('aria-labelledby'))?.innerText : ''].filter(Boolean).join(' '),
@@ -139,7 +141,7 @@ def controls(page):
             result[kind]=item
     return result
 
-def run(session, source, history, known_urls, found):
+def run(session, source, history, attempts, known_urls, found):
     session.start()
     initial = controls(session.page)
     if set(initial)!=set(FIELDS):
@@ -156,6 +158,9 @@ def run(session, source, history, known_urls, found):
         if depth == len(order):
             if not due_combo(history,selected,now):
                 return
+            actual = controls(session.page)
+            if any(k not in actual or actual[k]['selected'] != selected[k] for k in FIELDS):
+                raise StopCrawl('Selected filters changed unexpectedly')
             before = session.page.locator("table").evaluate_all(TABLE_JS)
             # Only an unambiguous public search/filter button; never submit login or purchase.
             button = session.page.get_by_role("button",name=re.compile(r"^(search|show|view|filter|go|get (?:question papers|results))$",re.I))
@@ -167,7 +172,11 @@ def run(session, source, history, known_urls, found):
                 # Auto-filter forms may render on selection. Do not attribute stale tables.
                 raise StopCrawl("Explicit public search action not recognized")
             after = session.page.locator("table").evaluate_all(TABLE_JS)
+            actual = controls(session.page)
+            if any(k not in actual or actual[k]['selected'] != selected[k] for k in FIELDS):
+                raise StopCrawl('Results no longer match the selected filters')
             completed += 1
+            attempts[combo_key(selected)] = now
             if after == before:
                 # Cannot establish that the displayed rows correspond to this selection.
                 return
@@ -185,8 +194,8 @@ def run(session, source, history, known_urls, found):
             return
         kind=order[depth]
         control=controls(session.page).get(kind)
-        if not control:
-            raise StopCrawl("Dependent control unavailable")
+        if not control or control['disabled']:
+            return
         options=control["options"]
         if kind=="year":
             options=[o for o in options if year_of(o["label"])]
@@ -197,6 +206,15 @@ def run(session, source, history, known_urls, found):
         else:
             options=[o for o in options if semester_of(o["label"])]
             options.sort(key=lambda o:int(semester_of(o["label"])))
+        # Keep the initial recency/CSE ordering for ties; rotate previously
+        # attempted prefixes behind unexplored combinations.
+        def last_attempt(option):
+            prefix = {**selected,kind:option['label']}
+            matching = [stamp for key,stamp in attempts.items()
+                        if all(key.split('|')[FIELDS.index(k)] == clean(v).lower()
+                               for k,v in prefix.items())]
+            return max(matching,default=0)
+        options.sort(key=last_attempt)
         for option in options:
             if completed >= MAX_COMBINATIONS:
                 break

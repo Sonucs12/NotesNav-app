@@ -73,7 +73,7 @@ def main():
                 found={}
                 try:
                     session=PublicBrowser(browser,source,shared,time.monotonic()+180)
-                    count=sbte.run(session,source,record["combinations"],known,found)
+                    count=sbte.run(session,source,record["combinations"],record.setdefault("attempts",{}),known,found)
                     record["status"]="completed"
                     print(source["publisher"],"form combinations:",count,"verified new PDFs:",len(found))
                 except (StopCrawl,Error,OSError) as exc:
@@ -85,6 +85,7 @@ def main():
                 # Only individually validated PDFs are eligible, even if later work stops.
                 additions.update(found)
                 record["combinations"]=dict(sorted(record["combinations"].items(),key=lambda item:item[1],reverse=True)[:1000])
+                record["attempts"]=dict(sorted(record.get("attempts",{}).items(),key=lambda item:item[1],reverse=True)[:1000])
         finally:
             browser.close()
     encoded,count=merge_index(data,additions)
