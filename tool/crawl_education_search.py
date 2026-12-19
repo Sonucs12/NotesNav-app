@@ -236,6 +236,12 @@ def resource(source, url, parent, title, fmt):
     tags = source["tags"]
     if "akubihar.com" in u.urlsplit(url).hostname and "/papers/" in url:
         tags = "aku beu archive btech"
+        branch = re.search(r"/btech-(ee|eee|ece|ec|ce|me|cs|cse)-", url, re.I)
+        branches = {"ee":"electrical","eee":"eee electrical","ece":"ece","ec":"ece","ce":"civil","me":"mechanical","cs":"cse","cse":"cse"}
+        if branch:
+            tags += " " + branches[branch[1].lower()]
+        if re.search(r"electrical[-_ ]+machines?", url, re.I):
+            tags += " electrical eee"
     path = u.unquote(u.urlsplit(url).path)
     if source.get("branches"):
         match = re.search(r"/pyq/download/(\d+)/sem-([1-8])(?:/|$)", path)

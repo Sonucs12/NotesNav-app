@@ -1687,5 +1687,304 @@
     ],
     "archiveOnly": false,
     "resolvePdf": true
+  },
+  {
+    "url": "https://www.akubihar.com/btech-e-all-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech electrical eee ece",
+    "paths": [
+      "/btech-e-all-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-ee-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech electrical",
+    "paths": [
+      "/btech-ee-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-ec-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech ece",
+    "paths": [
+      "/btech-ec-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-ce-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech civil",
+    "paths": [
+      "/btech-ce-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-me-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech mechanical",
+    "paths": [
+      "/btech-me-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/btech-others-question-papers.html",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "tags": "aku beu archive btech",
+    "paths": [
+      "/btech-others-question-papers.html",
+      "/papers/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/electrical",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech electrical",
+    "paths": [
+      "/pyq/electrical",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/civil",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech civil",
+    "paths": [
+      "/pyq/civil",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/mechanical",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech mechanical",
+    "paths": [
+      "/pyq/mechanical",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/ece",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech ece",
+    "paths": [
+      "/pyq/ece",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/eee",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech eee",
+    "paths": [
+      "/pyq/eee",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/it",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech it",
+    "paths": [
+      "/pyq/it",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/first-year",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech firstyear semester1 semester2",
+    "paths": [
+      "/pyq/first-year",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/chemical",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech chemical",
+    "paths": [
+      "/pyq/chemical",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/mining",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech mining",
+    "paths": [
+      "/pyq/mining",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/aeronautical",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech aeronautical",
+    "paths": [
+      "/pyq/aeronautical",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/biomedical",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech biomedical",
+    "paths": [
+      "/pyq/biomedical",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/fire",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech fire",
+    "paths": [
+      "/pyq/fire",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/food",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech food",
+    "paths": [
+      "/pyq/food",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/robotics",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech robotics",
+    "paths": [
+      "/pyq/robotics",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/production",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech production",
+    "paths": [
+      "/pyq/production",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/textile",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech textile",
+    "paths": [
+      "/pyq/textile",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/biotechnology",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech biotechnology",
+    "paths": [
+      "/pyq/biotechnology",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.beuconnect.in/pyq/vlsi",
+    "publisher": "BEU Connect",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech vlsi",
+    "paths": [
+      "/pyq/vlsi",
+      "/pdfs/"
+    ]
+  },
+  {
+    "url": "https://www.lnjpitchapra.ac.in/department/electrical-engineering/question-bank/",
+    "publisher": "LNJPIT Chhapra",
+    "official": true,
+    "type": "pyq",
+    "tags": "beu btech eee electrical collegearchive",
+    "paths": [
+      "/department/electrical-engineering/question-bank/",
+      "/wp-content/uploads/"
+    ]
+  },
+  {
+    "url": "https://www.akubihar.com/papers/btech-eee-3-sem-electrical-machine-1-100307-2023.pdf",
+    "publisher": "AKU Bihar (independent)",
+    "official": false,
+    "type": "pyq",
+    "title": "Electrical Machine-I — BEU 2023 (100307)",
+    "tags": "beu btech electrical eee semester3 2023 100307",
+    "paths": [
+      "/papers/btech-eee-3-sem-electrical-machine-1-100307-2023.pdf"
+    ],
+    "sourceUrl": "https://www.akubihar.com/btech-e-all-question-papers.html"
+  },
+  {
+    "url": "https://www.lnjpitchapra.ac.in/wp-content/uploads/2024/05/2022_3_ElectricalXMachineX1.pdf",
+    "publisher": "LNJPIT Chhapra",
+    "official": true,
+    "type": "pyq",
+    "title": "Electrical Machines-I — BEU 2022 (100307)",
+    "tags": "beu btech electrical eee semester3 2022 100307",
+    "paths": [
+      "/wp-content/uploads/2024/05/2022_3_ElectricalXMachineX1.pdf"
+    ],
+    "sourceUrl": "https://www.lnjpitchapra.ac.in/department/electrical-engineering/question-bank/"
   }
 ]

@@ -175,6 +175,14 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
         RegExp(r'/Group [AB]/', caseSensitive: false).hasMatch(uri.path)) {
       tags += ' semester1 semester2 firstyear';
     }
+    if (source.uri.host == 'www.akubihar.com' && uri.path.startsWith('/papers/')) {
+      final branch = RegExp(r'/btech-(ee|eee|ece|ec|ce|me|cs|cse)-', caseSensitive: false).firstMatch(uri.path)?.group(1)?.toLowerCase();
+      const branches = {'ee':'electrical','eee':'eee electrical','ece':'ece','ec':'ece','ce':'civil','me':'mechanical','cs':'cse','cse':'cse'};
+      final branchWords = branches[branch] ?? '';
+      final cleanTags = tags.split(' ').where((word) => !_branches.contains(word)).join(' ');
+      tags = '$cleanTags $branchWords';
+      if (ownTerms.contains('electrical') && ownTerms.contains('machine')) tags += ' electrical eee';
+    }
     if (source.uri.host == 'www.akubihar.com' && (ownTerms.contains('cse') ||
         RegExp(r'\b(?:105|051)\d{3}\b').hasMatch(title))) {
       tags += ' cse';
@@ -263,7 +271,8 @@ class _LiveWebLookup {
         if (topical.isEmpty && terms.any(_branches.contains) && !terms.where(_branches.contains).every(words.contains)) continue;
         if (!terms.contains('book') && filter != WebFilter.book && topical.isEmpty) continue;
       }
-      ranked.add((source: source, score: terms.where(words.contains).length * 3 + (source.official ? 1 : 0)));
+      final branchScore = terms.intersection(_branches).where(words.contains).length * 8;
+      ranked.add((source: source, score: terms.where(words.contains).length * 3 + branchScore + (source.official ? 1 : 0)));
     }
     ranked.sort((a,b) => b.score.compareTo(a.score));
     final hosts = <String, List<_LiveSource>>{};

@@ -38,6 +38,23 @@ void main() {
     index = decodeWebIndex(_fixture);
   });
 
+  test('electrical machine singular plural Roman numeral and part matching', () async {
+    final raw = await rootBundle.loadString('assets/education_search/competitive.json');
+    final catalog = decodeWebIndex(raw);
+    const other = WebResource(title: 'Electrical Machine-II BEU 2025',
+      url: 'https://example.edu/part2.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'pyq', format: 'pdf',
+      tags: 'beu electrical eee semester4 2025');
+    final engine = WebResourceIndex([...catalog.resources, other]);
+    final matches = engine.search('electrical machine 1 pyq beu', WebFilter.all);
+    expect(matches.where((row) => row.isPdf && row.title.contains('2023')), isNotEmpty);
+    expect(matches.where((row) => row.publisher == 'LNJPIT Chhapra'), isNotEmpty);
+    expect(matches.where((row) => row.publisher == 'Scribd' && row.format == 'page'), isNotEmpty);
+    expect(matches, isNot(contains(other)));
+    expect(engine.search('Electrical Machines-I BEU PYQ', WebFilter.all).map((row) => row.url).toSet(),
+      matches.map((row) => row.url).toSet());
+  });
+
   test('live metadata updates by URL and survives a new service instance', () async {
     SharedPreferences.setMockInitialValues({});
     const old = WebResource(title: 'Old syllabus', url: 'https://example.edu/test.pdf',

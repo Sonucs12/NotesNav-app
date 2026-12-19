@@ -320,6 +320,56 @@
       "type": "notes",
       "format": "page",
       "official": false
+    },
+    {
+      "title": "Electrical Machine-I — BEU 2023 (100307)",
+      "url": "https://www.akubihar.com/papers/btech-eee-3-sem-electrical-machine-1-100307-2023.pdf",
+      "sourceUrl": "https://www.akubihar.com/btech-e-all-question-papers.html",
+      "publisher": "AKU Bihar (independent)",
+      "official": false,
+      "format": "pdf",
+      "tags": "beu btech electrical eee semester3 2023 100307",
+      "type": "pyq"
+    },
+    {
+      "title": "Electrical Machines-I — BEU 2022 (100307)",
+      "url": "https://www.lnjpitchapra.ac.in/wp-content/uploads/2024/05/2022_3_ElectricalXMachineX1.pdf",
+      "sourceUrl": "https://www.lnjpitchapra.ac.in/department/electrical-engineering/question-bank/",
+      "publisher": "LNJPIT Chhapra",
+      "official": true,
+      "format": "pdf",
+      "tags": "beu btech electrical eee semester3 2022 100307",
+      "type": "pyq"
+    },
+    {
+      "title": "Electrical Machines-I — BEU 2020 question paper transcript (100307)",
+      "url": "https://www.beuconnect.in/pyq/electrical/3rd-sem/electrical-machines-i",
+      "sourceUrl": "https://www.beuconnect.in/pyq/electrical/3rd-sem",
+      "publisher": "BEU Connect",
+      "official": false,
+      "format": "page",
+      "tags": "beu btech electrical eee semester3 2020 100307",
+      "type": "pyq"
+    },
+    {
+      "title": "Electrical Machines-I — BEU 2022 question paper",
+      "url": "https://www.scribd.com/document/825082386/2022-3-ElectricalXMachineX1",
+      "sourceUrl": "https://www.scribd.com/document/825082386/2022-3-ElectricalXMachineX1",
+      "publisher": "Scribd",
+      "official": false,
+      "format": "page",
+      "tags": "beu btech electrical eee semester3 2022",
+      "type": "pyq"
+    },
+    {
+      "title": "Electrical Machine-I and other BEU EE third semester papers — 2025 collection",
+      "url": "https://www.scribd.com/document/1096064357/EE-All-PYQs-For-3rd-Sem-Exam-2026-pdf",
+      "sourceUrl": "https://www.scribd.com/document/1096064357/EE-All-PYQs-For-3rd-Sem-Exam-2026-pdf",
+      "publisher": "Scribd",
+      "official": false,
+      "format": "page",
+      "tags": "beu btech electrical semester3 2025 collection",
+      "type": "pyq"
     }
   ]
 }

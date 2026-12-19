@@ -141,6 +141,10 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\bmachine learning\b'), 'ml')
   .replaceAll(RegExp(r'\bengineering (?:drawing|graphics)\b'), 'engineering graphics')
   .replaceAll(RegExp(r'\bmath(?:s)?\b'), 'mathematics')
+  .replaceAllMapped(RegExp(r'\belectrical(?:[\s_-]+|x)machines?(?:(?:[\s_-]+|x)(iii|ii|i|[123])\b)?\b'), (m) {
+    final part = m[1];
+    return 'electrical machine' + (part == null ? '' : ' ' + (part == 'i' ? '1' : part == 'ii' ? '2' : part == 'iii' ? '3' : part));
+  })
   .replaceAll(RegExp(r'\bmech\b'), 'mechanical')
   .replaceAll(RegExp(r'\bc\+\+|\bcplusplus\b'), 'cpp')
   .replaceAll(RegExp(r'\bc#'), 'csharp')
@@ -548,6 +552,8 @@ class WebResourceIndex {
           row.words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2'));
       if (!generalReference && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
+      if (terms.contains('electrical') && terms.contains('machine') &&
+          terms.any((term) => const {'1','2','3'}.contains(term) && !row.subjectWords.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
       final sameGateBranchSyllabus = terms.contains('gate') && terms.contains('aptitude') &&
           resource.type == 'syllabus' && terms.any(_branches.contains) &&
@@ -669,7 +675,7 @@ class WebResourceService {
   Future<void> _writeTail = Future<void>.value();
   WebResourceIndex? _merged, _mergedBase;
   int _discoveryRevision = 0, _mergedRevision = -1;
-  static const _liveStampKey = 'public_education_live_refresh_v1';
+  static const _liveStampKey = 'public_education_live_refresh_v2';
   static const _liveRefreshInterval = Duration(hours: 24);
 
   String _refreshKey(String query, WebFilter filter) =>
