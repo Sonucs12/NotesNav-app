@@ -48,7 +48,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   late final _field = AppSearchField(hintText: 'Search the educational web…',
     controller: _controller, onChanged: _change, onSubmitted: _submit);
   final _results = {for (final filter in WebFilter.values) filter: ValueNotifier<_TabSnapshot>(const _TabSnapshot())};
-  final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: true, failed: false));
+  final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: false, failed: false));
+  bool _loadingIndex = false;
   final _selectedFilter = ValueNotifier(WebFilter.all);
   final _showWebPages = {for (final filter in WebFilter.values) filter: ValueNotifier(false)};
   final _pages = PageController();
@@ -89,23 +90,28 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _suggestionQuery.value = _query.isEmpty ? '' : null;
     final history = widget.searchHistory;
     if (history != null) unawaited(history.load());
-    unawaited(_load());
+    if (_query.isNotEmpty) _startSearch();
     if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
     final offline = widget.offlineService;
     if (offline != null) unawaited(offline.listOfflineNotes().then<void>((_) {}).catchError((Object _) {}));
   }
 
   Future<void> _load() async {
+    if (!_active || _loadingIndex || _index != null) return;
+    _loadingIndex = true;
+    _loadState.value = (loading: true, failed: false);
     try {
       final index = await _service.load();
-      if (!mounted) return;
+      if (!_active) return;
       _index = index;
       _indexedUrls = index.resources.map((row) => row.url).toSet();
       _loadState.value = (loading: false, failed: false);
       if (_debounce?.isActive != true) _startSearch();
     } catch (_) {
-      if (mounted) _loadState.value = (loading: false, failed: true);
+      if (_active) _loadState.value = (loading: false, failed: true);
       return;
+    } finally {
+      _loadingIndex = false;
     }
     try {
       final updated = await _service.refresh();
@@ -161,7 +167,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _startSearch() {
-    if (!_active || _query.isEmpty || _index == null) return;
+    if (!_active || _query.isEmpty) return;
+    if (_index == null) {
+      unawaited(_load());
+      return;
+    }
     _apply();
     _findLive();
   }
@@ -458,7 +468,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     valueListenable: _results[filter]!,
     builder: (context, snapshot, _) {
       if (snapshot.query.isEmpty) return _intro();
-      if (!snapshot.ready) return const _SearchSkeleton();
+      if (!snapshot.ready) return ValueListenableBuilder(
+        valueListenable: _loadState,
+        builder: (context, state, _) => state.failed
+          ? Center(child: TextButton(onPressed: _startSearch,
+              child: const Text('Could not load resources. Retry')))
+          : const _SearchSkeleton());
       final allRows = snapshot.rows;
       final related = snapshot.related;
       if (allRows.isEmpty && related.isEmpty) return const WebSearchIllustration(empty: true);
@@ -532,17 +547,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (widget.searchHistory != null) SearchSuggestions(history: widget.searchHistory!,
         query: _suggestionQuery, onSelect: _selectSuggestion),
       const SizedBox(height: 4),
-      Expanded(child: RepaintBoundary(child: ValueListenableBuilder(
-        valueListenable: _loadState,
-        builder: (context, state, _) => state.loading ? const _SearchSkeleton()
-          : state.failed ? Center(child: TextButton(onPressed: () {
-            _loadState.value = (loading: true, failed: false);
-            unawaited(_load());
-          }, child: const Text('Could not load resources. Retry')))
-          : PageStorage(bucket: _storage, child: AppSwipeTabPager(
-            pageKey: const ValueKey('web-search-tab-pager'), controller: _pages,
-            itemCount: _tabs.length, fadePages: false, onPageChanged: _pageChanged,
-            itemBuilder: (_, index) => _resultBody(_tabs[index].value)))))),
+      Expanded(child: RepaintBoundary(child: PageStorage(bucket: _storage,
+        child: AppSwipeTabPager(
+          pageKey: const ValueKey('web-search-tab-pager'), controller: _pages,
+          itemCount: _tabs.length, fadePages: false, onPageChanged: _pageChanged,
+          itemBuilder: (_, index) => _resultBody(_tabs[index].value))))),
     ])),
   );
 }
@@ -575,7 +584,7 @@ class _TabSnapshot {
 class _SearchSkeleton extends StatelessWidget {
   const _SearchSkeleton();
   @override
-  Widget build(BuildContext context) => const SingleChildScrollView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: UiSpacing.page, child: Center(child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: 640), child: SkeletonSectionList())));
+      constraints: const BoxConstraints(maxWidth: 640), child: const SkeletonSectionList())));
 }

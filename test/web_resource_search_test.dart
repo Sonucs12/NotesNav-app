@@ -281,6 +281,10 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: WebSearchScreen(service: service, onOpenPdf: (_) {})));
     await tester.pumpAndSettle();
     expect(find.text('Explore the educational web'), findsOneWidget);
+    expect(find.byType(SkeletonSectionList), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(service.loads, 0);
+    expect(service.refreshes, 0);
     final field = find.byType(TextField);
     await tester.enterText(field, 'G');
     await tester.pump(const Duration(milliseconds: 250));
@@ -290,9 +294,11 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pump(const Duration(milliseconds: 450));
     expect(service.calls, isEmpty);
+    expect(service.loads, 0);
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pumpAndSettle();
     expect(service.calls[WebFilter.all], 1);
+    expect(service.loads, 1);
     await tester.drag(find.byType(AppSwipeTabPager), const Offset(-600, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).selected,
