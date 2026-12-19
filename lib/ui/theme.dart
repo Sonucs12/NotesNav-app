@@ -62,7 +62,7 @@ ThemeData appTheme(Brightness brightness) {
           : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
-        side: BorderSide(color: colors.onSurface.withValues(alpha: brightness == Brightness.dark ? .14 : .10)),
+        side: UiSpacing.controlBorder(colors),
       ),
       titleTextStyle: text.titleLarge?.copyWith(
         fontSize: 18,
@@ -74,6 +74,9 @@ ThemeData appTheme(Brightness brightness) {
         color: colors.onSurfaceVariant,
       ),
     ),
+    segmentedButtonTheme: SegmentedButtonThemeData(style: ButtonStyle(
+      side: WidgetStatePropertyAll(UiSpacing.controlBorder(colors)),
+    )),
     cardTheme: CardThemeData(
       elevation: 0,
       color: colors.surfaceContainerHigh,

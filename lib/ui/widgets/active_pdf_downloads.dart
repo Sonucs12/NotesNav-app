@@ -6,15 +6,17 @@ import 'app_bottom_sheet.dart';
 import 'confirm_dialog.dart';
 import 'note_tile.dart';
 import 'note_type_icon.dart';
-import 'section_card.dart';
+import 'ui_spacing.dart';
 
-class ActivePdfDownloads extends StatelessWidget {
-  const ActivePdfDownloads({super.key, required this.service});
+class ActivePdfDownloadRow extends StatelessWidget {
+  const ActivePdfDownloadRow({super.key, required this.service, required this.note});
   final OfflinePdfService service;
-  Future<void> _options(BuildContext context, PdfNote note) async {
+  final PdfNote note;
+  Future<void> _options(BuildContext context) async {
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16), children: [
-        SheetHeading(title: note.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2),
+      ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
+        Padding(padding: UiSpacing.sheetActionHeading,
+          child: SheetHeading(title: note.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
         AppSheetActionRow(icon: Icons.pause_circle_outline,
           title: OfflinePdfService.downloadPhase(note.id) == PdfTransferPhase.paused ? 'Resume download' : 'Pause download',
           onTap: () => Navigator.pop(ctx, 'pause')),
@@ -30,19 +32,11 @@ class ActivePdfDownloads extends StatelessWidget {
     }
   }
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<List<PdfNote>>(
-    valueListenable: service.activeDownloads, builder: (context, notes, _) {
-      if (notes.isEmpty || !service.active.value) return const SizedBox.shrink();
-      return SectionCard(icon: Icons.download_outlined, title: 'Currently downloading',
-        trailing: Text('${notes.length}'), children: [
-          SectionCardRows(children: [
-            for (final note in notes) CompactNoteRow(key: ValueKey(note.id),
-              leading: note.isPyq ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
-              title: note.title,
-              subtitleWidget: PdfDownloadStatus(noteId: note.id),
-              trailing: PdfDownloadIconButton(noteId: note.id, isSavedOffline: false, onPressed: null),
-              onTap: () => _options(context, note), onLongPress: () => _options(context, note)),
-          ]),
-        ]);
-    });
+  Widget build(BuildContext context) => CompactNoteRow(
+    leading: note.isPyq ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
+    title: note.title,
+    trailing: PdfDownloadIconButton(noteId: note.id, isSavedOffline: false,
+      hideWhenIdle: true, onPressed: null),
+    onTap: () => _options(context), onLongPress: () => _options(context),
+  );
 }

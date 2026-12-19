@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'ui_spacing.dart';
 
 class AppTabItem<T> {
   const AppTabItem({
@@ -153,7 +154,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: ShapeDecoration(
-              shape: StadiumBorder(side: BorderSide(color: colors.outline)),
+              shape: StadiumBorder(side: UiSpacing.controlBorder(colors)),
             ),
             child: ClipPath(
               clipper: const ShapeBorderClipper(shape: StadiumBorder()),
@@ -168,7 +169,7 @@ class AppSegmentedTabs<T> extends StatelessWidget {
                       children: [
                         for (var i = 0; i < items.length; i++) ...[
                           if (i != 0)
-                            SizedBox(width: 1, child: ColoredBox(color: colors.outline)),
+                            SizedBox(width: UiSpacing.controlBorderWidth, child: ColoredBox(color: UiSpacing.controlBorder(colors).color)),
                           SizedBox(
                             width: widths[i] + extra,
                             child: Semantics(
@@ -220,14 +221,14 @@ class AppSegmentedTabs<T> extends StatelessWidget {
     final colors = theme.colorScheme;
     return DecoratedBox(
       position: DecorationPosition.foreground,
-      decoration: ShapeDecoration(shape: StadiumBorder(side: BorderSide(color: colors.outline))),
+      decoration: ShapeDecoration(shape: StadiumBorder(side: UiSpacing.controlBorder(colors))),
       child: ClipPath(
         clipper: const ShapeBorderClipper(shape: StadiumBorder()),
         child: Material(type: MaterialType.transparency,
           child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) SizedBox(width: 1, child: ColoredBox(color: colors.outline)),
+                if (i > 0) SizedBox(width: UiSpacing.controlBorderWidth, child: ColoredBox(color: UiSpacing.controlBorder(colors).color)),
                 Expanded(child: Semantics(button: true, selected: items[i].value == selected,
                   child: Ink(color: items[i].value == selected
                     ? items[i].activeColor ?? colors.secondaryContainer : Colors.transparent,

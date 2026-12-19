@@ -178,12 +178,15 @@ class AppSelectGroup extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16),
+        side: UiSpacing.controlBorder(colors)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, color: colors.outlineVariant),
+            if (i > 0) Divider(height: UiSpacing.controlBorderWidth, thickness: UiSpacing.controlBorderWidth,
+              color: UiSpacing.controlBorder(colors).color),
             children[i],
           ],
         ],

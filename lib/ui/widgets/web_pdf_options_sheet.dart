@@ -8,6 +8,7 @@ import '../../services/web_resource_search.dart';
 import '../../services/pdf_transfer.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
+import 'ui_spacing.dart';
 
 const _share = MethodChannel('notesnav/studio_files');
 
@@ -45,8 +46,8 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
   final size = await service?.cachedPdfSize(note) ?? 0;
   if (!context.mounted || service?.active.value == false) return;
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-    ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16), children: [
-      Padding(padding: const EdgeInsets.fromLTRB(8,0,8,10),
+    ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
+      Padding(padding: UiSpacing.sheetActionHeading,
         child: SheetHeading(title: note.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
       _detail(ctx, 'Source', resource.publisher),
       _detail(ctx, 'Category', resource.type == 'pyq' ? 'PYQ' : resource.type == 'book' ? 'Book'
@@ -85,8 +86,8 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
 Future<void> showSavedWebPdfOptions({required BuildContext context, required OfflineNoteMeta item,
   required OfflinePdfService service, required VoidCallback onOpen, required VoidCallback onDelete}) async {
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-    ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16), children: [
-      Padding(padding: const EdgeInsets.fromLTRB(8,0,8,10),
+    ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
+      Padding(padding: UiSpacing.sheetActionHeading,
         child: SheetHeading(title: item.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
       for (final (key, title, icon) in [
         ('open','Open PDF',Icons.open_in_new), ('share','Share PDF',Icons.share_outlined),

@@ -1,10 +1,42 @@
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/services/offline_pdf_service.dart';
+import 'package:notesnav_app/ui/widgets/note_tile.dart';
+import 'package:notesnav_app/ui/widgets/active_pdf_downloads.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/ui/screens/offline_screen.dart';
 import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
+  testWidgets('active downloads appear in the matching subject card without separate progress rows', (tester) async {
+    final service = OfflinePdfService();
+    const saved = OfflineNoteMeta(id: 'saved', title: 'AI Unit 1', filePath: '/saved.pdf',
+      sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'AI', semesterName: '5th Semester');
+    const active = PdfNote(id: 'active', title: 'AI Unit 2', subjectName: 'AI', semesterName: '5th Semester');
+    const web = PdfNote(id: 'web-test', title: 'GATE syllabus', subjectName: 'Web resources');
+    service.activeDownloads.value = [active, web];
+    OfflinePdfService.downloadProgress.value = {'active': .4, 'web-test': .6};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      service: service, items: const [saved], reload: () async => const [saved],
+      onOpenOffline: (_) async => const [saved], onRemoveOffline: (_) async => const [saved],
+    ))));
+    await tester.pump();
+    expect(find.text('AI'), findsOneWidget);
+    expect(find.text('Web resources'), findsOneWidget);
+    expect(find.text('Currently downloading'), findsNothing);
+    expect(find.byType(ActivePdfDownloadRow), findsNWidgets(2));
+    expect(find.byType(PdfDownloadIconButton), findsNWidgets(2));
+    expect(find.byType(PdfDownloadStatus), findsNothing);
+    expect(find.text('AI Unit 1'), findsOneWidget);
+    expect(find.text('AI Unit 2'), findsOneWidget);
+    service.activeDownloads.value = [web];
+    await tester.pump();
+    expect(find.text('AI Unit 2'), findsNothing);
+    expect(find.text('AI Unit 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    OfflinePdfService.downloadProgress.value = const {};
+  });
+
   testWidgets('offline removal requires shared destructive confirmation', (tester) async {
     const item = OfflineNoteMeta(id: 'a', title: 'AI Unit 1', filePath: '/a.pdf',
       sizeBytes: 1024, savedAtIso: '', isPremium: false);

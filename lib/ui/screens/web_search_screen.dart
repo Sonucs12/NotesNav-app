@@ -555,7 +555,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: resource.official ? colors.primary : null)),
             ]),
-            if (resource.isPdf) PdfDownloadStatus(noteId: resource.asNote().id),
           ])),
           if (resource.isPdf && widget.offlineService != null)
             ValueListenableBuilder<Set<String>>(valueListenable: widget.offlineService!.savedIds,

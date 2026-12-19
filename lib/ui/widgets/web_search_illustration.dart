@@ -78,7 +78,9 @@ class WebSearchIllustration extends StatelessWidget {
       art, const SizedBox(height: 16),
       Text(empty ? category.message : 'Explore the educational web',
         textAlign: TextAlign.center,
-        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+        style: (empty ? theme.textTheme.bodyMedium : theme.textTheme.titleLarge)
+          ?.copyWith(fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
+            color: empty ? colors.onSurfaceVariant : colors.onSurface)),
       if (!empty) ...[
         const SizedBox(height: 8),
         Text('Find PDFs, books, notes, syllabi and PYQs from supported websites.',

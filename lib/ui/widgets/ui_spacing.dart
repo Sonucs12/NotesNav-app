@@ -15,4 +15,11 @@ abstract final class UiSpacing {
   static const rowRadius = 12.0;
   static const noteIconSize = 38.0;
   static const actionTarget = 48.0;
+  static const controlBorderWidth = 1.0;
+  static BorderSide controlBorder(ColorScheme colors) => BorderSide(
+    width: controlBorderWidth,
+    color: colors.onSurface.withValues(alpha: colors.brightness == Brightness.dark ? .14 : .10),
+  );
+  static const sheetActions = EdgeInsets.fromLTRB(12, 0, 12, 16);
+  static const sheetActionHeading = EdgeInsets.fromLTRB(8, 0, 8, 4);
 }
