@@ -1986,5 +1986,44 @@
       "/wp-content/uploads/2024/05/2022_3_ElectricalXMachineX1.pdf"
     ],
     "sourceUrl": "https://www.lnjpitchapra.ac.in/department/electrical-engineering/question-bank/"
+  },
+  {
+    "url": "https://www.ocw.mit.edu/courses/6-685-electric-machines-fall-2013/pages/course-notes/",
+    "title": "Electric Machines course notes",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "tags": "generalnotes electrical eee electric electrical machine machines",
+    "paths": [
+      "/courses/6-685-electric-machines-fall-2013/",
+      "/static_resources/"
+    ],
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/6-622-power-electronics-spring-2023/lists/handwritten-lecture-notes/",
+    "title": "Power Electronics handwritten lecture notes",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "tags": "generalnotes electrical eee ece power electronics",
+    "paths": [
+      "/courses/6-622-power-electronics-spring-2023/",
+      "/static_resources/"
+    ],
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/6-642-continuum-electromechanics-fall-2008/pages/lecture-notes/",
+    "title": "Continuum Electromechanics lecture notes",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "tags": "generalnotes electrical eee electromechanics machines electromagnetic fields",
+    "paths": [
+      "/courses/6-642-continuum-electromechanics-fall-2008/",
+      "/static_resources/"
+    ],
+    "generalNotes": true
   }
 ]

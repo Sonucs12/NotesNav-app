@@ -163,6 +163,27 @@ class CrawlerTest(unittest.TestCase):
             def request(self, *args, **kwargs): raise AssertionError("must not request")
         self.assertFalse(a.verify_drive(row, Denied()))
 
+    def test_reviewed_image_requires_permission_and_real_signature(self):
+        import public_resource_adapter as a
+        row = dict(approved=True, permission=True, imageAuthorized=True, directDownload=True,
+            type="pyq", title="Electrical paper scan", publisher="College",
+            url="https://example.edu/papers/scan.png", sourceUrl="https://example.edu/papers/")
+        self.assertIsNone(a.approved_submission(dict(row, permission=False)))
+        self.assertIsNone(a.approved_submission(dict(row, imageAuthorized=False)))
+        self.assertIsNone(a.approved_submission(dict(row, url="https://www.scribd.com/scan.png",
+            sourceUrl="https://www.scribd.com/document/123")))
+        resource = a.approved_submission(row)
+        self.assertEqual(resource["format"], "image")
+        class F:
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                assert limit == 15 and extra_headers == {"Range":"bytes=0-15"}
+                return b"\x89PNG\r\n\x1a\n", "image/png"
+        self.assertTrue(a.verify_image(resource, F()))
+        class HTML(F):
+            def request(self, *args, **kwargs): return b"<html>", "text/html"
+        self.assertFalse(a.verify_image(resource, HTML()))
+
     def test_github_public_pdf_tree_and_submissions(self):
         import public_resource_adapter as a
         config = {"repository":"author/notes","publisher":"GitHub · Author",

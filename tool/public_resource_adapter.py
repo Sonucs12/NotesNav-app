@@ -174,6 +174,16 @@ def approved_submission(entry):
         return dict(title=title, url=link, sourceUrl=source_url, publisher=publisher,
             official=False, type=entry["type"], format="pdf",
             tags=clean("generalnotes google drive " + entry.get("tags", "")))
+    # Reviewed, explicitly downloadable educational images, not viewer tiles.
+    # Never fetch images from document-sharing services or their CDN hosts.
+    if (entry.get("imageAuthorized") is True and p.hostname == origin.hostname
+            and entry.get("directDownload") is True and not p.query and not p.fragment
+            and p.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+            and not re.search(r"(?:scribd|studocu|scribdassets|scdn|studycdn)", p.hostname, re.I)
+            and not BLOCKED_LABEL.search(p.path)):
+        return dict(title=title, url=url, sourceUrl=source_url, publisher=publisher,
+            official=False, type=entry["type"], format="image",
+            tags=clean(entry.get("tags", "") + " approvedimage"))
     # Only an explicitly authorized public post link, not a scraped PDF endpoint.
     if (entry.get("linkedinLinkAuthorized") is True and p.hostname in ("www.linkedin.com", "linkedin.com")
             and p.path.startswith(("/posts/", "/feed/update/")) and not p.query and not p.fragment):
@@ -181,6 +191,18 @@ def approved_submission(entry):
             official=False, type=entry["type"], format="page",
             tags=clean("generalnotes linkedin " + entry.get("tags", "")))
     return None
+
+def verify_image(row, fetcher):
+    if not fetcher.permitted(row["url"]):
+        return False
+    try:
+        body, kind = fetcher.request(row["url"], 15, extra_headers={"Range":"bytes=0-15"})
+        mime = kind.split(";")[0].strip().lower()
+        return ((mime == "image/png" and body.startswith(b"\x89PNG\r\n\x1a\n"))
+            or (mime == "image/jpeg" and body.startswith(b"\xff\xd8\xff"))
+            or (mime == "image/webp" and body.startswith(b"RIFF") and body[8:12] == b"WEBP"))
+    except (OSError, ValueError):
+        return False
 
 def refresh(config, candidates, existing, fetcher):
     state = fetcher.state
@@ -205,6 +227,22 @@ def refresh(config, candidates, existing, fetcher):
         print(repo["repository"], len(rows or {}), "public GitHub PDFs", flush=True)
     approved = [row for entry in config.get("submissions", [])[:200]
                 if (row := approved_submission(entry))]
+    # Check reviewed images at most once per crawl interval; keep metadata only.
+    image_attempts = 0
+    for row in approved:
+        if row["format"] != "image" or image_attempts >= 20 or time.monotonic() >= fetcher.deadline:
+            continue
+        source = {"url": row["url"], "type": row["type"], "generalNotes": True}
+        if not policy.due(state, source, now):
+            continue
+        image_attempts += 1
+        ok = verify_image(row, fetcher)
+        changed = False
+        if ok:
+            row = dict(row, tags=clean("verifiedimage " + row["tags"]))
+            changed = existing.get(row["url"]) != row
+            existing[row["url"]] = row
+        policy.finish_source(state, source, time.time(), changed=changed, failed=not ok)
     # Prioritize reviewed contributions. A public file may have been shared by several sources.
     known = {drive_identity(url): url for url in existing if drive_identity(url)}
     queue = {}

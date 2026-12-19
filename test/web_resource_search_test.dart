@@ -55,6 +55,20 @@ void main() {
       matches.map((row) => row.url).toSet());
   });
 
+  test('only verified image metadata is admitted and it is not a PDF', () {
+    final raw = <String, dynamic>{
+      'title': 'BEU electrical scan', 'url': 'https://example.edu/paper.png',
+      'sourceUrl': 'https://example.edu/papers', 'publisher': 'College',
+      'official': false, 'type': 'pyq', 'format': 'image', 'tags': 'beu electrical'
+    };
+    expect(WebResource.fromJson(raw), isNull);
+    raw['tags'] = 'beu electrical verifiedimage';
+    final image = WebResource.fromJson(raw)!;
+    expect(image.isImage, isTrue);
+    expect(image.isPdf, isFalse);
+    expect(WebResourceIndex([image]).search('beu electrical pyq', WebFilter.pyq), contains(image));
+  });
+
   test('live metadata updates by URL and survives a new service instance', () async {
     SharedPreferences.setMockInitialValues({});
     const old = WebResource(title: 'Old syllabus', url: 'https://example.edu/test.pdf',

@@ -574,14 +574,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
-          Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : Icons.language,
+          Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : resource.isImage ? Icons.image_outlined : Icons.language,
             color: resource.isPdf ? colors.error : colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
             Text(resource.title, style: materialListTitleStyle(context),
               maxLines: 2, overflow: TextOverflow.ellipsis),
             Text(resource.sourceLabel, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),
+              Text(resource.isPdf ? 'PDF' : resource.isImage ? 'Image' : 'Web page', style: theme.textTheme.labelSmall),
               Text(resource.tags.split(' ').contains('collegearchive') ? 'College source' : resource.official ? 'Official source' : resource.generalNotes ? 'General subject notes' : 'Third-party source',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: resource.official ? colors.primary : null)),
@@ -631,6 +631,24 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     ],
   );
 
+  Widget _externalSearch(String query) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('Find more resources on the web', style: Theme.of(context).textTheme.bodySmall),
+      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+        for (final site in const [('', 'Google'), ('scribd.com', 'Scribd'), ('studocu.com', 'Studocu')])
+          TextButton.icon(
+            onPressed: () {
+              _rememberResultQuery(query);
+              FocusManager.instance.primaryFocus?.unfocus();
+              final search = site.$1.isEmpty ? query : 'site:' + site.$1 + ' ' + query;
+              unawaited(_openLink(Uri.https('www.google.com', '/search', {'q': search}).toString()));
+            },
+            icon: const Icon(Icons.open_in_new, size: 16), label: Text(site.$2)),
+      ]),
+    ]),
+  );
+
   Widget _resultBody(WebFilter filter) => ValueListenableBuilder<_TabSnapshot>(
     valueListenable: _results[filter]!,
     builder: (context, snapshot, _) {
@@ -645,10 +663,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final related = snapshot.related;
       if (allRows.isEmpty && related.isEmpty) {
         return _scrollableState(
-          WebSearchIllustration(empty: true, filter: filter, scrollable: false), fill: true);
+          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            WebSearchIllustration(empty: true, filter: filter, scrollable: false),
+            _externalSearch(snapshot.query),
+          ]), fill: true);
       }
-      final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
-      final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
+      final pdfs = allRows.where((row) => row.isPdf || row.isImage).toList(growable: false);
+      final pages = allRows.where((row) => !row.isPdf && !row.isImage).toList(growable: false);
       final hasAlternatives = filter != WebFilter.book &&
         (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
       return ValueListenableBuilder<bool>(
@@ -711,6 +732,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                     findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
                   )),
                 )),
+              SliverToBoxAdapter(child: _externalSearch(snapshot.query)),
             ],
           ));
         },

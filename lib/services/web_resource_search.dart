@@ -25,6 +25,7 @@ class WebResource {
   final bool official;
   final String? checkedAt;
   bool get isPdf => format == 'pdf';
+  bool get isImage => format == 'image';
   bool get verifiedBook => type == 'book' && (tags.split(' ').contains('verifiedbook') ||
       (Uri.tryParse(sourceUrl)?.host == 'open.umn.edu' &&
        (Uri.tryParse(sourceUrl)?.path.startsWith('/opentextbooks/textbooks/') ?? false)));
@@ -96,11 +97,12 @@ class WebResource {
     final publisher = field('publisher'), type = field('type'), format = field('format');
     if (title.isEmpty || title.length > 400 || publisher.isEmpty ||
         !validUrl(url) || !validUrl(source) ||
-        !['pdf', 'page'].contains(format) ||
+        !['pdf', 'page', 'image'].contains(format) ||
         !['syllabus', 'pyq', 'notes', 'book', 'notification', 'other'].contains(type)) return null;
     final row = WebResource(title: title, url: url, sourceUrl: source,
       publisher: publisher, official: raw['official'] == true, type: type,
       format: format, tags: field('tags'), checkedAt: field('checkedAt').isEmpty ? null : field('checkedAt'));
+    if (row.isImage && !row.tags.split(' ').contains('verifiedimage')) return null;
     return row.indexable ? row : null;
   }
 
@@ -591,6 +593,7 @@ class WebResourceIndex {
       }
       score += terms.isEmpty ? 0.0 : 6 * matched.length / terms.length;
       if (resource.isPdf) score += 1.2;
+      if (resource.isImage) score += 0.9;
       if (resource.verifiedBook) score += 12;
       if (resource.official) score += 1;
       if (topicalNotes && requiredContext.any((term) => !row.words.contains(term))) score -= 8;
