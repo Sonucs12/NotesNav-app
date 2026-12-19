@@ -752,6 +752,12 @@ class WebResourceService {
     await write;
   }
 
+  /// Device-only cached discoveries, separate from the scheduled public index.
+  Future<List<WebResource>> cachedLiveResources() async {
+    await _loadDiscovered();
+    return List<WebResource>.unmodifiable(_discovered.values.toList().reversed);
+  }
+
   Future<void> _loadDiscovered() => _discoveryLoad ??= _readDiscovered();
 
   Future<void> _readDiscovered() async {

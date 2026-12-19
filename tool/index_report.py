@@ -70,7 +70,7 @@ def main():
         load(REPORT), int(time.time()), sys.argv[1],
         load(ROOT/"tool/education_search_sources.json"))
     REPORT.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":"))+"\n", encoding="utf-8")
-    print("Index report:", report["latest"])
+    print("Index report:", report["latest"], flush=True)
 
 if __name__ == "__main__":
     main()

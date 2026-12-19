@@ -80,12 +80,13 @@ class IndexAdminScreen extends StatefulWidget {
 }
 
 class _IndexAdminScreenState extends State<IndexAdminScreen> {
-  late Future<({Map<String, dynamic>? report, Map<String, int> device})> _data = _load();
+  late Future<({Map<String, dynamic>? report, Map<String, int> device, List<WebResource> local})> _data = _load();
 
-  Future<({Map<String, dynamic>? report, Map<String, int> device})> _load() async {
+  Future<({Map<String, dynamic>? report, Map<String, int> device, List<WebResource> local})> _load() async {
     final report = await IndexAdminService.request(widget.user);
     final device = report == null ? <String,int>{} : await IndexAdminService.deviceCooldowns();
-    return (report: report, device: device);
+    final local = report == null ? <WebResource>[] : await WebResourceService.instance.cachedLiveResources();
+    return (report: report, device: device, local: local);
   }
 
   void _refresh() => setState(() => _data = _load());
@@ -105,7 +106,7 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
           onPressed: _refresh, child: const Text('Report unavailable. Retry')));
         final data = snapshot.data;
         if (data == null || data.report == null) return const Center(child: Text('Admin access required.'));
-        return _ReportBody(report: data.report!, device: data.device);
+        return _ReportBody(report: data.report!, device: data.device, local: data.local);
       },
     ),
   );
@@ -124,9 +125,10 @@ List<Map<String,dynamic>> _rows(Object? value) => value is List
     : const [];
 
 class _ReportBody extends StatelessWidget {
-  const _ReportBody({required this.report, required this.device});
+  const _ReportBody({required this.report, required this.device, required this.local});
   final Map<String,dynamic> report;
   final Map<String,int> device;
+  final List<WebResource> local;
 
   @override
   Widget build(BuildContext context) {
@@ -168,7 +170,17 @@ class _ReportBody extends StatelessWidget {
         if (device.isEmpty) const Text('No active local cooldowns.')
         else for (final e in device.entries)
           _MetricRow(label: e.key, value: _date(e.value, millis: true)),
-        Text('Local search cooldowns are separate from scheduled crawler access.',
+        _MetricRow(label: 'Cached live resources', value: '${local.length}'),
+        SectionCardRows(children: [
+          AppActionRow(icon: Icons.folder_open_outlined, title: 'Review local discoveries',
+            onTap: () => _openList(context, 'Local discoveries', [
+              for (final row in local) {
+                'title': row.title, 'url': row.url, 'publisher': row.publisher, 'format': row.format,
+                'indexedAt': (DateTime.tryParse(row.checkedAt ?? '')?.millisecondsSinceEpoch ?? 0) ~/ 1000,
+              },
+            ], _resourceRow)),
+        ]),
+        Text('Local search cooldowns and cached discoveries are separate from scheduled crawler access.',
           style: Theme.of(context).textTheme.bodySmall),
       ]),
       SectionCard(icon: Icons.fact_check_outlined, title: 'Review index', children: [
