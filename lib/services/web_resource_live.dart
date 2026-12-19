@@ -149,7 +149,7 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
       tags: tags);
     if (found.length >= 1500) break;
   }
-  return found.values.toList();
+  return found.values.where((row) => row.indexable).toList();
 }
 
 class _LiveWebLookup {

@@ -31,7 +31,7 @@ class WebSearchSession {
       return rows.map((row) => row.url).toList();
     }
     final data = <String, dynamic>{
-      'version': 1, 'query': query, 'preference': preference, 'filter': filter.name,
+      'version': 2, 'query': query, 'preference': preference, 'filter': filter.name,
       'rankedAt': rankedAt, 'expanded': expanded.map((f) => f.name).toList(),
       'offsets': {for (final e in offsets.entries) e.key.name: e.value},
       'tabs': {for (final e in tabs.entries) e.key.name:
@@ -48,15 +48,15 @@ class WebSearchSession {
     if (raw == null || raw.length > maxBytes) return null;
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
-      if (data['version'] != 1 || data['query'] is! String ||
+      if (data['version'] != 2 || data['query'] is! String ||
           (data['query'] as String).length > 256 || data['preference'] is! String) return null;
       final resources = <String, WebResource>{};
       final rawResources = data['resources'] as Map;
-      for (final value in rawResources.values.take(8000)) {
+      for (final value in rawResources.values.take(40000)) {
         final row = WebResource.fromJson(value);
         if (row != null) resources[row.url] = row;
       }
-      List<WebResource> resolve(Object? refs) => (refs as List).take(8000)
+      List<WebResource> resolve(Object? refs) => (refs as List).take(40000)
         .map((url) => resources[url]).whereType<WebResource>().toList(growable: false);
       final tabs = <WebFilter, WebSessionRows>{};
       final expanded = <WebFilter>{};

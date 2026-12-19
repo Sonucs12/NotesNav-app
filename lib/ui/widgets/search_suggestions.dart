@@ -9,7 +9,8 @@ import 'list_row_style.dart';
 /// Only this small panel listens to local history changes.
 class SearchSuggestions extends StatelessWidget {
   const SearchSuggestions({required this.history, required this.query, required this.onSelect,
-    this.completions});
+    this.completions, this.verticalPadding = 0});
+  final double verticalPadding;
   final GlobalSearchHistory? history;
   final ValueListenable<List<String>>? completions;
   final ValueListenable<String?> query;
@@ -34,7 +35,7 @@ class SearchSuggestions extends StatelessWidget {
           if (matches.isEmpty) return const SizedBox.shrink();
           return RepaintBoundary(child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: verticalPadding),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   Expanded(child: Text(text.isEmpty ? 'Recent searches' : 'Suggestions',

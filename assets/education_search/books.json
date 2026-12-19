@@ -1,0 +1,365 @@
+{
+  "version": 1,
+  "resources": [
+    {
+      "title": "Introduction to Algorithms, 4th edition — Cormen, Leiserson, Rivest & Stein",
+      "url": "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/",
+      "sourceUrl": "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/",
+      "publisher": "MIT Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa algorithms data structures daa clrs cormen leiser son rivest stein isbn9780262046305 verifiedbook"
+    },
+    {
+      "title": "Think Data Structures — Allen B. Downey",
+      "url": "https://greenteapress.com/wp/think-data-structures/",
+      "sourceUrl": "https://greenteapress.com/wp/think-data-structures/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa data structures algorithms java downey verifiedbook"
+    },
+    {
+      "title": "Competitive Programmer's Handbook — Antti Laaksonen",
+      "url": "https://www.cses.fi/book/index.php",
+      "sourceUrl": "https://www.cses.fi/book/index.php",
+      "publisher": "CSES",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa algorithms competitive programming cpp laaksonen verifiedbook"
+    },
+    {
+      "title": "Open Data Structures — Pat Morin",
+      "url": "https://www.aupress.ca/books/120226-open-data-structures/",
+      "sourceUrl": "https://www.aupress.ca/books/120226-open-data-structures/",
+      "publisher": "Athabasca University Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa data structures algorithms java cpp morin verifiedbook"
+    },
+    {
+      "title": "Think Python, 3rd edition — Allen B. Downey",
+      "url": "https://greenteapress.com/wp/think-python-3rd-edition",
+      "sourceUrl": "https://greenteapress.com/wp/think-python-3rd-edition",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "python programming downey verifiedbook"
+    },
+    {
+      "title": "Think Java, 2nd edition — Allen B. Downey & Chris Mayfield",
+      "url": "https://greenteapress.com/wp/think-java-2e/",
+      "sourceUrl": "https://greenteapress.com/wp/think-java-2e/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "java programming oop downey mayfield verifiedbook"
+    },
+    {
+      "title": "Think Stats, 3rd edition — Allen B. Downey",
+      "url": "https://greenteapress.com/wp/think-stats-3e/",
+      "sourceUrl": "https://greenteapress.com/wp/think-stats-3e/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "statistics probability data science python downey verifiedbook"
+    },
+    {
+      "title": "Think DSP — Allen B. Downey",
+      "url": "https://greenteapress.com/wp/think-dsp/",
+      "sourceUrl": "https://greenteapress.com/wp/think-dsp/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "digital signal processing dsp python ece downey verifiedbook"
+    },
+    {
+      "title": "Database System Concepts, 7th edition — Silberschatz, Korth & Sudarshan",
+      "url": "https://www.db-book.com/index.html",
+      "sourceUrl": "https://www.db-book.com/index.html",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dbms database sql silberschatz korth sudarshan verifiedbook"
+    },
+    {
+      "title": "Artificial Intelligence: A Modern Approach, 4th edition — Russell & Norvig",
+      "url": "https://aima.cs.berkeley.edu/",
+      "sourceUrl": "https://aima.cs.berkeley.edu/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "ai artificial intelligence aiml russell norvig verifiedbook"
+    },
+    {
+      "title": "Deep Learning — Goodfellow, Bengio & Courville",
+      "url": "https://www.deeplearningbook.org/",
+      "sourceUrl": "https://www.deeplearningbook.org/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "deep learning machine learning ml ai aiml ann neural networks goodfellow bengio courville verifiedbook"
+    },
+    {
+      "title": "Introduction to Machine Learning, 4th edition — Ethem Alpaydin",
+      "url": "https://mitpress.mit.edu/9780262043793/introduction-to-machine-learning/",
+      "sourceUrl": "https://mitpress.mit.edu/9780262043793/introduction-to-machine-learning/",
+      "publisher": "MIT Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "machine learning ml ai aiml alpaydin isbn9780262043793 verifiedbook"
+    },
+    {
+      "title": "Operating Systems: Three Easy Pieces — Remzi & Andrea Arpaci-Dusseau",
+      "url": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+      "sourceUrl": "https://pages.cs.wisc.edu/~remzi/OSTEP/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "os operating systems arpaci dusseau verifiedbook"
+    },
+    {
+      "title": "Higher Engineering Mathematics — B.S. Grewal",
+      "url": "https://khannapublishers.in/index.php?path=60_70&product_id=243&route=product%2Fproduct",
+      "sourceUrl": "https://khannapublishers.in/index.php?path=60_70&product_id=243&route=product%2Fproduct",
+      "publisher": "Khanna Publishers",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics math 1 2 3 calculus linear algebra differential equations bsgrewal verifiedbook"
+    },
+    {
+      "title": "Engineering Mathematics — H.K. Dass, Rama Verma & Rajnish Verma",
+      "url": "https://www.schandpublishing.com/books/tech-professional/applied-science/engineering-mathematics-conventional-objective-type/9789352836536/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/applied-science/engineering-mathematics-conventional-objective-type/9789352836536/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics math 1 2 hkdass schand isbn9789352836536 verifiedbook"
+    },
+    {
+      "title": "Engineering Mathematics for 1st Year BE/B.Tech — P. Kandasamy, K. Gunavathy & K. Thilagavathy",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/engineering-mathematics-for-1st-year-beb-tech/9788121927970/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/engineering-mathematics-for-1st-year-beb-tech/9788121927970/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics 1 2 firstyear kandasamy schand isbn9788121927970 verifiedbook"
+    },
+    {
+      "title": "Engineering Mathematics I: Calculus and Differential Equations",
+      "url": "https://www.schandpublishing.com/books/tech-professional/core-engineering/engineering-mathematics-i/9789355011961/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/core-engineering/engineering-mathematics-i/9789355011961/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics 1 calculus differential equations schand isbn9789355011961 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Engineering Physics",
+      "url": "https://www.schandpublishing.com/books/tech-professional/core-engineering/a-textbook-engineering-physics/9789352833993/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/core-engineering/a-textbook-engineering-physics/9789352833993/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering physics 1 2 schand isbn9789352833993 verifiedbook"
+    },
+    {
+      "title": "Engineering Physics Semester I & II",
+      "url": "https://www.schandpublishing.com/books/higher-education/physics/engineering-physics-semester-i-ii-nep-2020-maharashtra/9789364683715/",
+      "sourceUrl": "https://www.schandpublishing.com/books/higher-education/physics/engineering-physics-semester-i-ii-nep-2020-maharashtra/9789364683715/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering physics 1 2 schand isbn9789364683715 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Engineering Drawing",
+      "url": "https://www.schandpublishing.com/books/tech-professional/core-engineering/a-textbook-engineering-drawing/9789352837373/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/core-engineering/a-textbook-engineering-drawing/9789352837373/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering graphics drawing cad schand isbn9789352837373 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Engineering Mechanics — R.S. Khurmi & N. Khurmi",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-engineering-mechanics/9789352833962/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-engineering-mechanics/9789352833962/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mechanics mechanical civil rskhurmi schand isbn9789352833962 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Machine Design — R.S. Khurmi & J.K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-machine-design/9789355010834/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-machine-design/9789355010834/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "machine design mechanical rskhurmi jkgupta schand isbn9789355010834 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Thermal Engineering — R.S. Khurmi & J.K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-thermal-engineering/9789355010544/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/a-textbook-thermal-engineering/9789355010544/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "thermal engineering thermodynamics mechanical rskhurmi jkgupta schand isbn9789355010544 verifiedbook"
+    },
+    {
+      "title": "Applied Mechanics and Strength of Materials — R.S. Khurmi",
+      "url": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/applied-mechanics-strength-materials/9788121910774/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/mechanical-engineering/applied-mechanics-strength-materials/9788121910774/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "mechanics strength materials som civil mechanical rskhurmi schand isbn9788121910774 verifiedbook"
+    },
+    {
+      "title": "Civil Engineering: Conventional and Objective Type — R.S. Khurmi & J.K. Gupta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/civil-engineering/9789355014443/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/civil-engineering/9789355014443/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "civil engineering rskhurmi jkgupta schand isbn9789355014443 verifiedbook"
+    },
+    {
+      "title": "Basic Electrical Engineering — V.K. Mehta & Rohit Mehta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/basic-electrical-engineering/9788121908719/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/basic-electrical-engineering/9788121908719/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "electrical engineering bee vkmehta schand isbn9788121908719 verifiedbook"
+    },
+    {
+      "title": "Principles of Electrical Engineering and Electronics — V.K. Mehta & Rohit Mehta",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electrical-engineering-electronics-lpspe/9789352837199/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electrical-engineering-electronics-lpspe/9789352837199/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "electrical electronics ece eee vkmehta schand isbn9789352837199 verifiedbook"
+    },
+    {
+      "title": "University Physics, Volume 1",
+      "url": "https://openstax.org/books/university-physics-volume-1/pages/preface",
+      "sourceUrl": "https://openstax.org/books/university-physics-volume-1/pages/preface",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering physics 1 mechanics thermodynamics verifiedbook"
+    },
+    {
+      "title": "University Physics, Volume 2",
+      "url": "https://openstax.org/books/university-physics-volume-2/pages/preface",
+      "sourceUrl": "https://openstax.org/books/university-physics-volume-2/pages/preface",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering physics 2 electricity magnetism verifiedbook"
+    },
+    {
+      "title": "Calculus, Volume 2",
+      "url": "https://openstax.org/books/calculus-volume-2/pages/preface",
+      "sourceUrl": "https://openstax.org/books/calculus-volume-2/pages/preface",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics 2 calculus verifiedbook"
+    },
+    {
+      "title": "Chemistry 2e",
+      "url": "https://openstax.org/details/books/chemistry-2e",
+      "sourceUrl": "https://openstax.org/details/books/chemistry-2e",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering chemistry verifiedbook"
+    },
+    {
+      "title": "Discrete Mathematics: An Open Introduction — Oscar Levin",
+      "url": "https://discrete.openmathbooks.org/dmoi4.html",
+      "sourceUrl": "https://discrete.openmathbooks.org/dmoi4.html",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "discrete mathematics cse logic combinatorics verifiedbook"
+    },
+    {
+      "title": "Engineering Statics",
+      "url": "https://engineeringstatics.org/preface.html",
+      "sourceUrl": "https://engineeringstatics.org/preface.html",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mechanics statics civil mechanical verifiedbook"
+    },
+    {
+      "title": "Introduction to Engineering Thermodynamics",
+      "url": "https://pressbooks.bccampus.ca/thermo1/",
+      "sourceUrl": "https://pressbooks.bccampus.ca/thermo1/",
+      "publisher": "BCcampus",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering thermodynamics mechanical verifiedbook"
+    },
+    {
+      "title": "Dart Apprentice: Fundamentals",
+      "url": "https://assets.carolus.raywenderlich.com/books/dart-apprentice-fundamentals",
+      "sourceUrl": "https://assets.carolus.raywenderlich.com/books/dart-apprentice-fundamentals",
+      "publisher": "Kodeco",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dart programming flutter verifiedbook"
+    },
+    {
+      "title": "Dart Apprentice: Beyond the Basics",
+      "url": "https://assets.carolus.raywenderlich.com/books/dart-apprentice-beyond-the-basics",
+      "sourceUrl": "https://assets.carolus.raywenderlich.com/books/dart-apprentice-beyond-the-basics",
+      "publisher": "Kodeco",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dart programming flutter verifiedbook"
+    }
+  ]
+}

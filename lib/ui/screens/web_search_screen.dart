@@ -333,7 +333,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         if (old != null && old.sameMetadata(next)) continue;
         _liveRows.remove(row.url);
         _liveRows[row.url] = next;
-        while (_liveRows.length > 1500) {
+        while (_liveRows.length > WebResourceService.liveLimit) {
           _liveRows.remove(_liveRows.keys.first);
         }
         changed = true;
@@ -590,7 +590,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   Widget _suggestions() => SearchSuggestions(history: widget.searchHistory,
-    query: _suggestionQuery, onSelect: _selectSuggestion, completions: _completions);
+    query: _suggestionQuery, onSelect: _selectSuggestion, completions: _completions,
+    verticalPadding: 8);
 
   Widget _intro(WebFilter filter) => ListView(
     key: PageStorageKey('web-search-intro-${filter.name}'),
@@ -640,7 +641,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       }
       final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
       final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
-      final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
+      final hasAlternatives = filter != WebFilter.book &&
+        (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
       return ValueListenableBuilder<bool>(
         valueListenable: _showWebPages[filter]!,
         builder: (context, expanded, _) {

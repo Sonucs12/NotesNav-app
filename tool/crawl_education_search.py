@@ -22,9 +22,9 @@ SOURCES = ROOT / "tool/education_search_sources.json"
 STATE = ROOT / "tool/education_crawl_state.json"
 PUBLIC_SOURCES = ROOT / "tool/public_resource_sources.json"
 AGENT = "NotesNavResourceIndex/1.0 (+https://github.com/Sonucs12/NotesNav-app)"
-MAX_ITEMS = 6000
+MAX_ITEMS = 30000
 MAX_PAGE = 2 * 1024 * 1024
-MAX_INDEX = 6 * 1024 * 1024
+MAX_INDEX = 24 * 1024 * 1024
 PAGE_BUDGET = 100
 
 
@@ -552,8 +552,23 @@ def main():
         candidates.extend(discovered)
     public_resources.refresh(json.loads(PUBLIC_SOURCES.read_text(encoding='utf-8')),
         candidates, existing, Fetcher(time.monotonic() + 60, state))
-    rows = sorted(existing.values(), key=lambda row: (
-        row["format"] != "pdf", not row["official"], row["title"], row["url"]))[:MAX_ITEMS]
+    # Keep publisher/author catalogue entries even when the crawl reaches its cap.
+    catalog = json.loads((INDEX.parent / "books.json").read_text(encoding="utf-8"))["resources"]
+    existing.update({row["url"]: row for row in catalog})
+    def indexable(row):
+        if row["type"] != "book":
+            return True
+        title = row["title"].lower()
+        path = u.urlsplit(row["url"]).path.lower()
+        if re.search(r"\b(?:exams?|finals?|midterms?|quizzes?|homework|assignments?|solutions?|errata|slides?|handouts?|syllabus|question papers?|answer keys?|sample chapters?|prefaces?)\b", title):
+            return False
+        if re.search(r"(?:^|/)(?:exams?|homework|hw|midterms?|finals?|solutions?|slides?|assignments?)(?:[/._-]|$)", path):
+            return False
+        if u.urlsplit(row["url"]).hostname == "jeffe.cs.illinois.edu":
+            return path in ("/teaching/algorithms/", "/teaching/algorithms/book.pdf")
+        return not re.fullmatch(r"(?:final|all|download|view|open|index|pdf|home|chapter|lecture)(?:\s+(?:final|all|download|view|open|index|pdf|home|chapter|lecture|\d+))*", title.strip())
+    rows = sorted((row for row in existing.values() if indexable(row)), key=lambda row: (
+        "verifiedbook" not in row["tags"].split(), row["format"] != "pdf", not row["official"], row["title"], row["url"]))[:MAX_ITEMS]
     # Compact JSON saves bandwidth and permits substantially more documents.
     def encode(items):
         return json.dumps({"version": 1, "resources": items}, ensure_ascii=False,

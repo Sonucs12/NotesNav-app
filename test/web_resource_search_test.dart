@@ -289,6 +289,21 @@ void main() {
     expect(matches.where((r) => !r.isPdf), isNotEmpty);
   });
 
+  test('book search excludes inherited exam titles and ranks curated textbooks', () {
+    const exam = WebResource(title: 'final final', url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/exams/final.pdf',
+      sourceUrl: 'https://jeffe.cs.illinois.edu/teaching/algorithms/', publisher: 'University of Illinois',
+      official: false, type: 'book', format: 'pdf', tags: 'dsa algorithms');
+    const book = WebResource(title: 'Introduction to Algorithms — Cormen',
+      url: 'https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/',
+      sourceUrl: 'https://mitpress.mit.edu/', publisher: 'MIT Press',
+      official: true, type: 'book', format: 'page', tags: 'dsa algorithms cormen verifiedbook');
+    final search = WebResourceIndex([exam, book]);
+    expect(search.search('dsa books', WebFilter.book), [book]);
+    expect(search.search('beu dsa 3rd sem notes', WebFilter.book), [book]);
+    expect(search.search('cormen book', WebFilter.book), [book]);
+    expect(search.resources, [book]);
+  });
+
   test('author-specific textbook queries do not return unrelated PDFs', () {
     const bali = WebResource(title: 'Engineering Mathematics — N. P. Bali',
       url: 'https://example.edu/bali', sourceUrl: 'https://example.edu/bali',

@@ -41,4 +41,5 @@ flutter:
   assets:
     - assets/pdf_engine/
     - assets/education_search/index.json
+    - assets/education_search/books.json
     - tool/education_search_sources.json
