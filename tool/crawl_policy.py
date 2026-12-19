@@ -50,7 +50,7 @@ def block(state, host, status, header, now):
     # Do not retry forbidden sites automatically for at least a week.
     # Always respect longer server-supplied Retry-After values.
     wait = max(7 * DAY if status == 403 else DAY, retry_after(header, now))
-    state["hosts"][host] = {"status": status, "until": now + wait}
+    state["hosts"][host] = {"status": status, "until": max(now + wait, blocked_until(state, host))}
 
 def interval(source, changed, unchanged):
     kind = source["type"]
@@ -72,7 +72,9 @@ def finish_source(state, source, now, *, changed, failed=False, incomplete=False
         DAY if incomplete else interval(source, changed, unchanged))
     state["sources"][key] = {
         "config": fingerprint(source), "lastCrawled": now,
-        "nextCrawl": max(now + delay, blocked_until(state, host)),
+        # Align normal refreshes to calendar days, so a daily 07:00 job
+        # does not miss tomorrow just because today finished at 07:05.
+        "nextCrawl": max((now // DAY) * DAY + delay, blocked_until(state, host)),
         "lastChanged": now if changed else prior.get("lastChanged", 0),
         "failureCount": failures, "unchanged": unchanged,
     }

@@ -17,6 +17,7 @@ class CrawlerTest(unittest.TestCase):
         self.assertTrue(p.due(state, book, now + 15*p.DAY))
         p.finish_source(state, paper, now, changed=False)
         self.assertTrue(p.due(state, paper, now + p.DAY))
+        self.assertTrue(p.due(state, paper, (now // p.DAY + 1) * p.DAY + 5400))
         p.block(state, "example.edu", 429, "172800", now)
         self.assertFalse(p.due(state, paper, now + p.DAY))
         p.block(state, "example.edu", 403, None, now)

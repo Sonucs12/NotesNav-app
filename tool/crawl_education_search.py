@@ -261,7 +261,8 @@ def crawl(source, fetcher, existing):
     now = time.time()
     page_interval = policy.interval(source, False, prior.get("unchanged", 0))
     def page_due(url):
-        return page_state.get(url, {}).get("lastChecked", 0) + page_interval <= now
+        last = page_state.get(url, {}).get("lastChecked", 0)
+        return (last // policy.DAY) * policy.DAY + page_interval <= now
     old_pages = [item for item in old_pages if page_due(item["url"])]
     old_pages.sort(key=lambda item: (page_state.get(item["url"], {}).get("lastChecked", 0),
         item.get("checkedAt", ""), item["url"]))
