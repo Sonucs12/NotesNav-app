@@ -265,6 +265,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     await tester.pumpAndSettle();
     expect(find.text('145 matching resources'), findsOneWidget);
+    final counted = tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>));
+    expect(counted.items.firstWhere((item) => item.value == WebFilter.all).count, 145);
+    expect(counted.items.firstWhere((item) => item.value == WebFilter.pyq).count, 145);
+    expect(counted.items.firstWhere((item) => item.value == WebFilter.pdf).count, 0);
     expect(find.text('IoT question paper page 000'), findsOneWidget);
     expect(find.text('IoT question paper page 144'), findsNothing);
     final tabs = find.byType(AppSegmentedTabs<WebFilter>);
@@ -281,6 +285,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: WebSearchScreen(service: service, onOpenPdf: (_) {})));
     await tester.pumpAndSettle();
     expect(find.text('Explore the educational web'), findsOneWidget);
+    expect(tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>))
+      .items.every((item) => item.count == null), isTrue);
     expect(find.byType(SkeletonSectionList), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(service.loads, 0);
@@ -306,9 +312,29 @@ void main() {
     expect(service.calls.values.fold<int>(0, (a,b) => a+b), 1);
     tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).onChanged(WebFilter.notes);
     await tester.pumpAndSettle();
-    expect(find.text('No matching resources found.'), findsOneWidget);
+    expect(find.text('No notes resources available.'), findsOneWidget);
     expect(find.byType(WebSearchIllustration), findsOneWidget);
     expect(find.textContaining('External resources may change'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('all empty categories use their own label, icon and message', (tester) async {
+    const expected = {
+      WebFilter.all: ('Web', Icons.description_outlined, 'No matching resources found.'),
+      WebFilter.pdf: ('PDFs', Icons.picture_as_pdf_outlined, 'No PDF resources available.'),
+      WebFilter.pyq: ('PYQs', Icons.quiz_outlined, 'No PYQ resources available.'),
+      WebFilter.syllabus: ('Syllabus', Icons.list_alt_rounded, 'No syllabus resources available.'),
+      WebFilter.notes: ('Notes', Icons.description_outlined, 'No notes resources available.'),
+      WebFilter.book: ('Books', Icons.menu_book_rounded, 'No book resources available.'),
+      WebFilter.official: ('Official', Icons.verified_outlined, 'No official resources available.'),
+    };
+    for (final entry in expected.entries) {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+        WebSearchIllustration(empty: true, filter: entry.key))));
+      expect(find.text(entry.value.$1), findsOneWidget);
+      expect(find.byIcon(entry.value.$2), findsOneWidget);
+      expect(find.text(entry.value.$3), findsOneWidget);
+    }
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -384,6 +410,9 @@ void main() {
     unawaited(service.controller.close());
     await tester.pumpAndSettle();
     expect(find.text('5 matching resources'), findsOneWidget);
+    final tabs = tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>));
+    expect(tabs.items.firstWhere((item) => item.value == WebFilter.all).count, 5);
+    expect(tabs.items.firstWhere((item) => item.value == WebFilter.syllabus).count, 5);
     expect(find.byType(DecoratedSliver), findsOneWidget);
     expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
     await tester.pumpWidget(const SizedBox.shrink());

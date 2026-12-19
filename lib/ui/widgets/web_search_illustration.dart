@@ -1,13 +1,37 @@
 import 'package:flutter/material.dart';
+import '../../services/web_resource_search.dart';
 
 /// Local, theme-aware artwork for both search states.
 class WebSearchIllustration extends StatelessWidget {
-  const WebSearchIllustration({super.key, this.empty = false, this.animate = false});
+  const WebSearchIllustration({super.key, this.empty = false, this.animate = false,
+    this.filter = WebFilter.all});
   final bool empty, animate;
+  final WebFilter filter;
+
+  ({String label, IconData icon, String message}) get _category => switch (filter) {
+    WebFilter.all => (label: 'Web', icon: Icons.description_outlined,
+      message: 'No matching resources found.'),
+    WebFilter.pdf => (label: 'PDFs', icon: Icons.picture_as_pdf_outlined,
+      message: 'No PDF resources available.'),
+    WebFilter.pyq => (label: 'PYQs', icon: Icons.quiz_outlined,
+      message: 'No PYQ resources available.'),
+    WebFilter.syllabus => (label: 'Syllabus', icon: Icons.list_alt_rounded,
+      message: 'No syllabus resources available.'),
+    WebFilter.notes => (label: 'Notes', icon: Icons.description_outlined,
+      message: 'No notes resources available.'),
+    WebFilter.book => (label: 'Books', icon: Icons.menu_book_rounded,
+      message: 'No book resources available.'),
+    WebFilter.official => (label: 'Official', icon: Icons.verified_outlined,
+      message: 'No official resources available.'),
+  };
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final category = _category;
+    final accent = !empty || filter == WebFilter.pdf || filter == WebFilter.notes
+      ? colors.error : filter == WebFilter.pyq ? colors.tertiary
+      : filter == WebFilter.all ? colors.outline : colors.primary;
     final art = RepaintBoundary(child: SizedBox(width: 220, height: 158, child: Stack(
       alignment: Alignment.center, children: [
         Container(width: 142, height: 142, decoration: BoxDecoration(
@@ -32,11 +56,15 @@ class WebSearchIllustration extends StatelessWidget {
             color: colors.surfaceContainerHigh, borderRadius: BorderRadius.circular(12),
             border: Border.all(color: colors.outlineVariant)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, spacing: 6, children: [
-              Icon(empty ? Icons.description_outlined : Icons.picture_as_pdf_outlined,
-                size: 32, color: empty ? colors.outline : colors.error),
+              Icon(empty ? category.icon : Icons.picture_as_pdf_outlined,
+                size: 30, color: accent),
+              if (empty) Padding(padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(category.label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(fontSize: 10, color: colors.onSurface),
+                  textAlign: TextAlign.center)),
               Container(width: 40, height: 4, decoration: BoxDecoration(
                 color: colors.outlineVariant, borderRadius: BorderRadius.circular(3))),
-              Container(width: 28, height: 4, decoration: BoxDecoration(
+              if (!empty) Container(width: 28, height: 4, decoration: BoxDecoration(
                 color: colors.outlineVariant, borderRadius: BorderRadius.circular(3))),
             ])))),
         Positioned(bottom: 3, left: 78, child: Container(width: 66, height: 66,
@@ -48,7 +76,7 @@ class WebSearchIllustration extends StatelessWidget {
     )));
     final content = Column(mainAxisSize: MainAxisSize.min, children: [
       art, const SizedBox(height: 16),
-      Text(empty ? 'No matching resources found.' : 'Explore the educational web',
+      Text(empty ? category.message : 'Explore the educational web',
         textAlign: TextAlign.center,
         style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
       if (!empty) ...[

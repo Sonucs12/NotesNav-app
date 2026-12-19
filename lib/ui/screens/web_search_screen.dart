@@ -51,6 +51,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: false, failed: false));
   bool _loadingIndex = false;
   final _selectedFilter = ValueNotifier(WebFilter.all);
+  final _tabCounts = ValueNotifier<Map<WebFilter, int>>(const {});
   final _showWebPages = {for (final filter in WebFilter.values) filter: ValueNotifier(false)};
   final _pages = PageController();
   final _storage = PageStorageBucket();
@@ -135,6 +136,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (subscription != null) unawaited(subscription.cancel());
     _liveRows.clear();
     _liveStarted = false;
+    if (_tabCounts.value.isNotEmpty) _tabCounts.value = const {};
     for (final expanded in _showWebPages.values) { expanded.value = false; }
   }
 
@@ -254,6 +256,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       notifier.value = _TabSnapshot(query: query, ready: true,
         rows: value.matches, related: value.related);
     }
+    final counts = {for (final entry in rows.entries)
+      entry.key: entry.value.matches.length + entry.value.related.length};
+    if (!mapEquals(_tabCounts.value, counts)) _tabCounts.value = counts;
     if (!_liveStarted && _debounce?.isActive != true &&
         index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)) _findLive();
   }
@@ -405,6 +410,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     for (final notifier in _results.values) { notifier.dispose(); }
     _loadState.dispose();
     _selectedFilter.dispose();
+    _tabCounts.dispose();
     for (final notifier in _showWebPages.values) { notifier.dispose(); }
     _recents.dispose();
     _suggestionQuery.dispose();
@@ -477,7 +483,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           : const _SearchSkeleton());
       final allRows = snapshot.rows;
       final related = snapshot.related;
-      if (allRows.isEmpty && related.isEmpty) return const WebSearchIllustration(empty: true);
+      if (allRows.isEmpty && related.isEmpty) {
+        return WebSearchIllustration(empty: true, filter: filter);
+      }
       final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
       final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
       final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
@@ -543,8 +551,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640), child: ValueListenableBuilder(
           valueListenable: _selectedFilter,
-          builder: (context, filter, _) => AppSegmentedTabs<WebFilter>(
-            items: _tabs, selected: filter, onChanged: _changeFilter, revealSelected: true))))),
+          builder: (context, filter, _) => ValueListenableBuilder<Map<WebFilter, int>>(
+            valueListenable: _tabCounts,
+            builder: (context, counts, _) => AppSegmentedTabs<WebFilter>(
+              items: [for (final tab in _tabs) AppTabItem(
+                value: tab.value, label: tab.label, activeColor: tab.activeColor,
+                count: counts[tab.value])],
+              selected: filter, onChanged: _changeFilter, revealSelected: true)))))),
       if (widget.searchHistory != null) SearchSuggestions(history: widget.searchHistory!,
         query: _suggestionQuery, onSelect: _selectSuggestion),
       const SizedBox(height: 4),
