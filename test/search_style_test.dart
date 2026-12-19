@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:notesnav_app/services/global_search_history.dart';
+import 'package:notesnav_app/ui/screens/web_search_screen.dart';
+import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/app_search_field.dart';
 import 'package:notesnav_app/ui/widgets/app_select.dart';
@@ -7,6 +11,38 @@ import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  testWidgets('web suggestions scroll with the page and keep an independent list', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(400, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final history = GlobalSearchHistory(web: true, userId: 'web-scroll-test');
+    for (var i = 0; i < 5; i++) {
+      await history.rememberQuery('Example search $i');
+    }
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      onOpenPdf: (_) {}, searchHistory: history,
+    )));
+    await tester.pumpAndSettle();
+    final intro = find.byKey(const PageStorageKey('web-search-intro-all'));
+    final suggestions = find.byType(SearchSuggestions);
+    expect(find.descendant(of: intro, matching: suggestions), findsOneWidget);
+    final list = find.descendant(of: suggestions, matching: find.byType(Scrollable));
+    final inner = tester.state<ScrollableState>(list);
+    expect(inner.position.maxScrollExtent, greaterThan(0));
+    final outer = tester.state<ScrollableState>(
+      find.descendant(of: intro, matching: find.byType(Scrollable)).first);
+    final heading = find.text('Recent searches');
+    final start = tester.getTopLeft(heading).dy;
+    inner.position.jumpTo(inner.position.maxScrollExtent);
+    await tester.pump();
+    expect(tester.getTopLeft(heading).dy, start);
+    expect(outer.position.maxScrollExtent, greaterThan(0));
+    outer.position.jumpTo(80);
+    await tester.pump();
+    expect(tester.getTopLeft(heading).dy, lessThan(start));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('compact search matches filter action height even with clear icon', (tester) async {
     await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.light),
       home: Scaffold(body: Row(spacing: 8, children: [

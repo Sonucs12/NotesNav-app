@@ -4,8 +4,8 @@ import '../../services/web_resource_search.dart';
 /// Local, theme-aware artwork for both search states.
 class WebSearchIllustration extends StatelessWidget {
   const WebSearchIllustration({super.key, this.empty = false, this.animate = false,
-    this.filter = WebFilter.all});
-  final bool empty, animate;
+    this.filter = WebFilter.all, this.scrollable = true});
+  final bool empty, animate, scrollable;
   final WebFilter filter;
 
   ({String label, IconData icon, String message}) get _category => switch (filter) {
@@ -95,6 +95,6 @@ class WebSearchIllustration extends StatelessWidget {
           child: Transform.translate(offset: Offset(0, 12 * (1-value)), child: child)));
     final layout = Padding(padding: const EdgeInsets.all(20), child: Center(
       child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: animated)));
-    return empty ? Center(child: SingleChildScrollView(child: layout)) : layout;
+    return empty && scrollable ? Center(child: SingleChildScrollView(child: layout)) : layout;
   }
 }

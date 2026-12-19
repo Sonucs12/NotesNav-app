@@ -559,7 +559,17 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     );
   }
 
-  Widget _intro() => ListView(padding: UiSpacing.page, children: [
+  Widget _suggestions() => widget.searchHistory == null ? const SizedBox.shrink() :
+    SearchSuggestions(history: widget.searchHistory!, query: _suggestionQuery,
+      onSelect: _selectSuggestion);
+
+  Widget _intro(WebFilter filter) => ListView(
+    key: PageStorageKey('web-search-intro-${filter.name}'),
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    children: [
+      _suggestions(),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     ValueListenableBuilder<List<LibraryEntry>>(valueListenable: _recents,
       builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() :
         LibraryRecentFilesCard(entries: entries, initiallyExpanded: true, title: 'Recent PDFs',
@@ -569,22 +579,35 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     WebSearchIllustration(animate: _animateIntro),
     for (final query in ['GATE 2027 CSE syllabus PDF', 'BEU CSE 5th sem PYQ', 'SBTE CSE 5th sem syllabus'])
       ListTile(leading: const Icon(Icons.search), title: Text(query), onTap: () => _example(query)),
+      ])),
   ]);
+
+  Widget _scrollableState(Widget content, {bool fill = false}) => CustomScrollView(
+    primary: false,
+    slivers: [
+      SliverToBoxAdapter(child: _suggestions()),
+      if (fill)
+        SliverFillRemaining(hasScrollBody: false, child: content)
+      else
+        SliverToBoxAdapter(child: content),
+    ],
+  );
 
   Widget _resultBody(WebFilter filter) => ValueListenableBuilder<_TabSnapshot>(
     valueListenable: _results[filter]!,
     builder: (context, snapshot, _) {
-      if (snapshot.query.isEmpty) return _intro();
+      if (snapshot.query.isEmpty) return _intro(filter);
       if (!snapshot.ready) return ValueListenableBuilder(
         valueListenable: _loadState,
         builder: (context, state, _) => state.failed
-          ? Center(child: TextButton(onPressed: _startSearch,
-              child: const Text('Could not load resources. Retry')))
-          : const _SearchSkeleton());
+          ? _scrollableState(Center(child: TextButton(onPressed: _startSearch,
+              child: const Text('Could not load resources. Retry'))), fill: true)
+          : _scrollableState(const _SearchSkeleton()));
       final allRows = snapshot.rows;
       final related = snapshot.related;
       if (allRows.isEmpty && related.isEmpty) {
-        return WebSearchIllustration(empty: true, filter: filter);
+        return _scrollableState(
+          WebSearchIllustration(empty: true, filter: filter, scrollable: false), fill: true);
       }
       final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
       final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
@@ -617,6 +640,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             cacheExtent: 240,
             slivers: [
+              SliverToBoxAdapter(child: _suggestions()),
               SliverPadding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                 sliver: DecoratedSliver(
                   decoration: BoxDecoration(
@@ -670,8 +694,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                 value: tab.value, label: tab.label, activeColor: tab.activeColor,
                 count: counts[tab.value])],
               selected: filter, onChanged: _changeFilter, revealSelected: true)))))),
-      if (widget.searchHistory != null) SearchSuggestions(history: widget.searchHistory!,
-        query: _suggestionQuery, onSelect: _selectSuggestion),
       const SizedBox(height: 4),
       Expanded(child: RepaintBoundary(child: PageStorage(bucket: _storage,
         child: AppSwipeTabPager(
@@ -712,7 +734,7 @@ class _TabSnapshot {
 class _SearchSkeleton extends StatelessWidget {
   const _SearchSkeleton();
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
+  Widget build(BuildContext context) => Padding(
     padding: UiSpacing.page, child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 640), child: const SkeletonSectionList())));
 }
