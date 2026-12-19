@@ -70,7 +70,7 @@ class PdfDownloadService : Service() {
     }
 
     private var foreground = false
-    private val children = mutableSetOf<String>()
+    private val children = mutableMapOf<String, Transfer>()
     private val manager get() = getSystemService(NotificationManager::class.java)
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -145,32 +145,42 @@ class PdfDownloadService : Service() {
             manager.notify(SUMMARY_ID, summary(rows))
         }
         val wanted = if (rows.size > 1) rows.map { it.id }.toSet() else emptySet()
-        for (id in children - wanted) manager.cancel(id, CHILD_ID)
-        children.retainAll(wanted)
+        for (id in children.keys.toSet() - wanted) {
+            manager.cancel(id, CHILD_ID)
+            children.remove(id)
+        }
         if (rows.size > 1) {
             for (row in rows) {
-                manager.notify(row.id, CHILD_ID, notification(row, true))
-                children.add(row.id)
+                if (children[row.id] != row) {
+                    manager.notify(row.id, CHILD_ID, notification(row, true))
+                    children[row.id] = row
+                }
             }
         }
         if (rows.isEmpty()) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            removeForeground()
             foreground = false
             if (running === this) running = null
             stopSelf()
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun removeForeground() {
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
+        else stopForeground(true)
+    }
+
     override fun onTimeout(startId: Int, fgsType: Int) {
         startFailed = true
         if (running === this) running = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        removeForeground()
         foreground = false
         stopSelf()
     }
 
     override fun onDestroy() {
-        for (id in children) manager.cancel(id, CHILD_ID)
+        for (id in children.keys) manager.cancel(id, CHILD_ID)
         children.clear()
         if (running === this) running = null
         super.onDestroy()
