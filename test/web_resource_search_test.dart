@@ -208,7 +208,8 @@ void main() {
     expect(tester.widget<AppSegmentedTabs<WebFilter>>(tabs).items.map((i) => i.count).toList(), counts);
     expect(second.loads, 0);
     expect(second.refreshes, 0);
-    expect(reopened.entries.value.first.title, 'GATE 2027 CSE syllabus');
+    // Restoring a ranked session must not create history without opening a result.
+    expect(reopened.entries.value, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     await reopened.retire();
