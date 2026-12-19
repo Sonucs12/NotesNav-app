@@ -274,11 +274,13 @@ class _FeedbackBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: tone.withValues(alpha: isDark ? 0.14 : 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: tone.withValues(alpha: isDark ? 0.5 : 0.35)),
+        border: Border.all(
+          color: tone.withValues(alpha: isCorrect ? (isDark ? 0.5 : 0.35) : (isDark ? 0.30 : 0.22)),
+          width: isCorrect ? 1 : 0.8,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
         children: [
           Row(
             spacing: 8,
@@ -293,6 +295,7 @@ class _FeedbackBanner extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(child: Text('Explanation',
@@ -301,9 +304,11 @@ class _FeedbackBanner extends StatelessWidget {
               QuizAskAiButton(question: question, subject: subject, quizTitle: quizTitle),
             ],
           ),
-          if (explanation.isNotEmpty)
+          if (explanation.isNotEmpty) ...[
+            const SizedBox(height: 2),
             Text(explanation, style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.onSurfaceVariant, height: 1.4)),
+          ],
         ],
       ),
     );

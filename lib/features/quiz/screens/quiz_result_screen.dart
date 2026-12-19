@@ -723,7 +723,7 @@ class _ReviewQuestionCard extends StatelessWidget {
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
+                  spacing: 2,
                   children: [
                     Row(
                       spacing: 6,

@@ -36,8 +36,8 @@ object QuizVibration {
                     return@setMethodCallHandler
                 }
                 val correct = call.method == "correct"
-                val pulse = 110L
-                val waveform = longArrayOf(0L, 100L, 70L, 140L)
+                val pulse = 40L
+                val waveform = longArrayOf(0L, 35L, 40L, 35L)
                 val audio = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

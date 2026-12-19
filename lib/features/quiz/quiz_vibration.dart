@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Distinct native answer pulses, long enough for slower vibration motors.
+/// Native answer pulses matching the web quiz.
 class QuizVibration {
   static const _channel = MethodChannel('notesnav/quiz_vibration');
 
-  // Slightly longer than the web pulses so Android motors can spin up.
-  static const correctPattern = <int>[110];
-  static const wrongPattern = <int>[100, 70, 140];
+  // Match the web quiz's pulse and pause durations.
+  static const correctPattern = <int>[40];
+  static const wrongPattern = <int>[35, 40, 35];
 
   static Future<void> correct() => answer(isCorrect: true);
   static Future<void> wrong() => answer(isCorrect: false);

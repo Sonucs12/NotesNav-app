@@ -38,10 +38,17 @@ void main() {
     expect(find.byTooltip('Ask AI'), findsNothing);
     await render(true, 0, true);
     expect(find.byTooltip('Ask AI'), findsOneWidget);
+    final wrongBanner = find.ancestor(of: find.text('Wrong answer'),
+      matching: find.byWidgetPredicate((widget) => widget is Container &&
+        widget.decoration is BoxDecoration && (widget.decoration as BoxDecoration).border != null)).first;
+    final border = (tester.widget<Container>(wrongBanner).decoration as BoxDecoration).border! as Border;
+    expect(border.top.width, .8);
     await render(true, 1, false);
     expect(find.byTooltip('Ask AI'), findsOneWidget);
-    expect(find.text('Ask AI'), findsNothing);
+    expect(find.text('Ask AI'), findsOneWidget);
     expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Addition.')).dy -
+      tester.getBottomLeft(find.byTooltip('Ask AI')).dy, closeTo(2, 1));
     expect(tester.getCenter(find.text('Explanation')).dy,
       closeTo(tester.getCenter(find.byTooltip('Ask AI')).dy, 1));
     expect(tester.takeException(), isNull);
@@ -72,7 +79,7 @@ void main() {
     await QuizVibration.correct();
     await QuizVibration.wrong();
     expect(calls.map((call) => call.method), ['correct', 'wrong']);
-    expect(calls[0].arguments, [110]);
-    expect(calls[1].arguments, [100, 70, 140]);
+    expect(calls[0].arguments, [40]);
+    expect(calls[1].arguments, [35, 40, 35]);
   }, variant: TargetPlatformVariant({TargetPlatform.android}));
 }

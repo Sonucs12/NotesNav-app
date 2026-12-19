@@ -173,7 +173,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('review places the icon-only Ask AI action beside Explanation', (tester) async {
+  testWidgets('review places the labeled Ask AI action beside Explanation', (tester) async {
     tester.view.physicalSize = const Size(360, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -189,7 +189,7 @@ void main() {
     final button = find.byTooltip('Ask AI');
     expect(heading, findsOneWidget);
     expect(button, findsOneWidget);
-    expect(find.text('Ask AI'), findsNothing);
+    expect(find.text('Ask AI'), findsOneWidget);
     expect(tester.getCenter(heading).dy, closeTo(tester.getCenter(button).dy, 1));
     expect(tester.getCenter(button).dx, greaterThan(tester.getCenter(heading).dx));
     expect(find.text('Addition.'), findsOneWidget);
