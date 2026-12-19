@@ -123,6 +123,43 @@ void main() {
     expect(after.entries.value, isEmpty);
   });
 
+  testWidgets('web history saves the full input only on opening a result', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final history = GlobalSearchHistory(userId: 'click-history', web: true);
+    const title = 'Python programming introduction with a deliberately long descriptive title for two-line truncation';
+    const resource = WebResource(title: title, url: 'https://example.edu/python.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'notes', format: 'pdf', tags: 'python');
+    PdfNote? opened;
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      service: _LocalService(WebResourceIndex([resource])), searchHistory: history,
+      onOpenPdf: (note) => opened = note)));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'pyt');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'python');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(history.entries.value, isEmpty);
+    final tabs = find.byType(AppSegmentedTabs<WebFilter>);
+    tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.notes);
+    await tester.pumpAndSettle();
+    expect(history.entries.value, isEmpty);
+    final result = find.text(title);
+    expect(tester.widget<Text>(result).maxLines, 2);
+    expect(tester.widget<Text>(result).overflow, TextOverflow.ellipsis);
+    await tester.tap(result);
+    await tester.pumpAndSettle();
+    expect(opened?.title, title);
+    expect(history.entries.value.map((entry) => entry.title), ['python']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final reopened = GlobalSearchHistory(userId: 'click-history', web: true);
+    await reopened.load();
+    expect(reopened.entries.value.map((entry) => entry.title), ['python']);
+  });
+
   testWidgets('web search reuses history panel and fills or runs saved searches', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final history = GlobalSearchHistory(userId: 'alice', web: true);
@@ -422,7 +459,8 @@ void main() {
     final counted = tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>));
     expect(counted.items.firstWhere((item) => item.value == WebFilter.all).count, 145);
     expect(counted.items.firstWhere((item) => item.value == WebFilter.pyq).count, 145);
-    expect(counted.items.firstWhere((item) => item.value == WebFilter.pdf).count, 0);
+    expect(counted.items.map((item) => item.value), [WebFilter.all, WebFilter.notes,
+      WebFilter.pyq, WebFilter.syllabus, WebFilter.book, WebFilter.official]);
     expect(find.text('IoT question paper page 000'), findsOneWidget);
     expect(find.text('IoT question paper page 144'), findsNothing);
     final tabs = find.byType(AppSegmentedTabs<WebFilter>);
@@ -462,7 +500,7 @@ void main() {
     await tester.drag(find.byType(AppSwipeTabPager), const Offset(-600, 0));
     await tester.pumpAndSettle();
     expect(tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).selected,
-      WebFilter.pdf);
+      WebFilter.notes);
     expect(service.calls.values.fold<int>(0, (a,b) => a+b), 1);
     tester.widget<AppSegmentedTabs<WebFilter>>(find.byType(AppSegmentedTabs<WebFilter>)).onChanged(WebFilter.notes);
     await tester.pumpAndSettle();

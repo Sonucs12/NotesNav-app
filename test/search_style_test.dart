@@ -22,7 +22,11 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(find.text('Books: R.S. Khurmi'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)), same(original));
-    await tester.pump(const Duration(seconds: 3));
+    expect(find.descendant(of: find.byType(AppSearchField),
+      matching: find.byType(AnimatedSwitcher)), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Search'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 2700));
     expect(find.text('Notes: BEU CSE 3rd sem'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)), same(original));
     expect(changes, 0);

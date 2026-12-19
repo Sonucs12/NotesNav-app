@@ -153,13 +153,36 @@ class _AppSearchFieldState extends State<AppSearchField> {
             hintText: widget.rotatingHints.isEmpty ? widget.hintText : null,
             hint: widget.rotatingHints.isEmpty ? null : ValueListenableBuilder<int>(
               valueListenable: _hintIndex,
-              builder: (_, index, __) => Text(
-                index >= 0 && index < widget.rotatingHints.length
-                    ? widget.rotatingHints[index] : widget.hintText,
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16,
-                  fontWeight: FontWeight.w400, color: colors.onSurfaceVariant),
-              ),
+              builder: (_, index, __) {
+                final hint = index >= 0 && index < widget.rotatingHints.length
+                    ? widget.rotatingHints[index] : widget.hintText;
+                return RepaintBoundary(child: ClipRect(child: AnimatedSwitcher(
+                  duration: _allowHints ? const Duration(milliseconds: 300) : Duration.zero,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      for (final child in previous) ExcludeSemantics(child: child),
+                      if (current != null) current,
+                    ],
+                  ),
+                  transitionBuilder: (child, animation) => AnimatedBuilder(
+                    animation: animation, child: child,
+                    builder: (_, child) {
+                      final outgoing = animation.status == AnimationStatus.reverse;
+                      return FractionalTranslation(
+                        translation: Offset(0, (outgoing ? -1 : 1) * (1 - animation.value)),
+                        child: Opacity(opacity: animation.value, child: child),
+                      );
+                    },
+                  ),
+                  child: Text(hint, key: ValueKey(hint), maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16,
+                      fontWeight: FontWeight.w400, color: colors.onSurfaceVariant)),
+                )));
+              },
             ),
             hintMaxLines: 1,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(

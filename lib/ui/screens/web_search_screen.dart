@@ -85,10 +85,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   static const _tabs = [
     AppTabItem(value: WebFilter.all, label: 'All'),
-    AppTabItem(value: WebFilter.pdf, label: 'PDFs'),
+    AppTabItem(value: WebFilter.notes, label: 'Notes'),
     AppTabItem(value: WebFilter.pyq, label: 'PYQs'),
     AppTabItem(value: WebFilter.syllabus, label: 'Syllabus'),
-    AppTabItem(value: WebFilter.notes, label: 'Notes'),
     AppTabItem(value: WebFilter.book, label: 'Books'),
     AppTabItem(value: WebFilter.official, label: 'Official'),
   ];
@@ -143,13 +142,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _tabCounts.value = {for (final e in saved.tabs.entries)
         e.key: e.value.matches.length + e.value.related.length};
     }
-    _selectedFilter.value = saved.filter;
+    final restoredFilter = saved.filter == WebFilter.pdf ? WebFilter.all : saved.filter;
+    _selectedFilter.value = restoredFilter;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_active && generation == _generation && _pages.hasClients) {
-        _pages.jumpToPage(_tabs.indexWhere((tab) => tab.value == saved!.filter));
+        _pages.jumpToPage(_tabs.indexWhere((tab) => tab.value == restoredFilter));
       }
     });
-    if (!saved.ready || !saved.fresh) _startSearch(remember: false);
+    if (!saved.ready || !saved.fresh) _startSearch();
   }
 
   void _saveSession({bool immediate = false}) {
@@ -200,7 +200,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _index = index;
       _indexedRows = {for (final row in index.resources) row.url: row};
       _loadState.value = (loading: false, failed: false);
-      if (_debounce?.isActive != true) _startSearch(remember: false);
+      if (_debounce?.isActive != true) _startSearch();
     } catch (_) {
       if (_active) _loadState.value = (loading: false, failed: true);
       return;
@@ -275,10 +275,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
-  void _startSearch({bool remember = true}) {
+  void _startSearch() {
     if (!_active || _query.isEmpty) return;
-    final history = widget.searchHistory;
-    if (remember && history != null) unawaited(history.rememberQuery(_query));
     if (_index == null) {
       unawaited(_load());
       return;
@@ -287,8 +285,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   void _submit(String value) {
-    final history = widget.searchHistory;
-    if (_active && history != null) unawaited(history.rememberQuery(value));
     if (value.trim() != _query) _change(value);
     _suggestionQuery.value = value.trim().isEmpty ? '' : null;
   }
@@ -403,8 +399,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (fillOnly) {
       _change(item.title);
     } else {
-      final history = widget.searchHistory;
-      if (history != null) unawaited(history.rememberQuery(item.title));
       FocusManager.instance.primaryFocus?.unfocus();
       _change(item.title, immediate: true);
       _suggestionQuery.value = null;
@@ -413,8 +407,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   void _example(String query) {
     _controller.value = TextEditingValue(text: query, selection: TextSelection.collapsed(offset: query.length));
-    final history = widget.searchHistory;
-    if (history != null) unawaited(history.rememberQuery(query));
     _change(query, immediate: true);
     _suggestionQuery.value = null;
   }
@@ -509,7 +501,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
+  void _rememberResultQuery(String query) {
+    final history = widget.searchHistory;
+    if (_active && history != null && query.trim().isNotEmpty) {
+      unawaited(history.rememberQuery(query));
+    }
+  }
+
   void _open(WebResource resource) {
+    _rememberResultQuery(_query);
     _suggestionQuery.value = null;
     FocusManager.instance.primaryFocus?.unfocus();
     if (resource.isPdf) {
@@ -550,8 +550,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   Future<void> _pdfDetails(WebResource resource) async {
     final offline = widget.offlineService;
     final note = resource.asNote();
+    final query = _query;
     await showWebPdfDetails(context: context, resource: resource, service: offline,
-      onOpenSource: () => unawaited(_openLink(resource.sourceUrl)),
+      onOpenSource: () {
+        _rememberResultQuery(query);
+        unawaited(_openLink(resource.sourceUrl));
+      },
       onDownload: widget.onDownload == null ? null : () => widget.onDownload!(note));
   }
 
@@ -563,14 +567,18 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
       onTap: () => _open(resource),
       onLongPress: resource.isPdf ? () => unawaited(_pdfDetails(resource)) :
-        resource.sourceUrl != resource.url ? () => unawaited(_openLink(resource.sourceUrl)) : null,
+        resource.sourceUrl != resource.url ? () {
+          _rememberResultQuery(_query);
+          unawaited(_openLink(resource.sourceUrl));
+        } : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
           Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : Icons.language,
             color: resource.isPdf ? colors.error : colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-            Text(resource.title, style: materialListTitleStyle(context)),
+            Text(resource.title, style: materialListTitleStyle(context),
+              maxLines: 2, overflow: TextOverflow.ellipsis),
             Text(resource.sourceLabel, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),

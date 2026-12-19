@@ -24,15 +24,17 @@ class SearchSuggestion {
 /// Writes are serialized by account; no premium entitlements are stored.
 class GlobalSearchHistory {
   GlobalSearchHistory({String? userId, this.web = false})
-      : _key = '${web ? 'web' : 'global'}-search-history:v2:${accountStorageScope(userId)}';
+      : _key = '${web ? 'web-search-history:v3' : 'global-search-history:v2'}:${accountStorageScope(userId)}';
 
   final bool web;
 
   static const limit = 30;
   static final _tails = <String, Future<void>>{};
   final String _key;
-  String get _legacyKey => _key.replaceFirst(':v2:', ':v1:');
-  String get _sessionKey => '$_key:session';
+  String get _legacyKey => _key.replaceFirst(web ? ':v3:' : ':v2:', ':v1:');
+  String get _oldWebHistoryKey => _key.replaceFirst(':v3:', ':v2:');
+  // Keep the ranked session independent of the history migration.
+  String get _sessionKey => '${web ? _oldWebHistoryKey : _key}:session';
   bool get active => !_retired;
   final _entries = ValueNotifier<List<SearchSuggestion>>(const []);
   ValueListenable<List<SearchSuggestion>> get entries => _entries;
@@ -55,6 +57,8 @@ class GlobalSearchHistory {
     if (_retired) return;
     // Legacy history mixed opened PDF titles and real queries.
     await prefs.remove(_legacyKey);
+    // Old web history includes incomplete, automatically saved input.
+    if (web) await prefs.remove(_oldWebHistoryKey);
     if (_retired) return;
     final raw = prefs.getString(_key);
     final next = <SearchSuggestion>[];
@@ -155,6 +159,7 @@ class GlobalSearchHistory {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key);
       await prefs.remove(_legacyKey);
+      if (web) await prefs.remove(_oldWebHistoryKey);
       await prefs.remove(_sessionKey);
     });
   }
