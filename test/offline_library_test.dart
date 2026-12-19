@@ -56,6 +56,29 @@ void main() {
     expect(find.text('GATE syllabus'), findsOneWidget);
   });
 
+  testWidgets('subject cards use tighter spacing without reducing the web card gap', (tester) async {
+    const items = [
+      OfflineNoteMeta(id: 'a', title: 'AI Unit 1', filePath: '/a.pdf',
+        sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'AI'),
+      OfflineNoteMeta(id: 'b', title: 'ANN Unit 1', filePath: '/b.pdf',
+        sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'ANN'),
+      OfflineNoteMeta(id: 'web-saved', title: 'GATE syllabus', filePath: '/web.pdf',
+        sizeBytes: 1024, savedAtIso: '', isPremium: false),
+    ];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      items: items, reload: () async => items,
+      onOpenOffline: (_) async => items, onRemoveOffline: (_) async => items,
+    ))));
+    await tester.pumpAndSettle();
+    final cards = find.byType(Card);
+    expect(cards, findsNWidgets(3));
+    final first = tester.getRect(cards.at(0));
+    final second = tester.getRect(cards.at(1));
+    final web = tester.getRect(cards.at(2));
+    expect(second.top - first.bottom, closeTo(6, .01));
+    expect(web.top - second.bottom, closeTo(12, .01));
+  });
+
   testWidgets('offline removal requires shared destructive confirmation', (tester) async {
     const item = OfflineNoteMeta(id: 'a', title: 'AI Unit 1', filePath: '/a.pdf',
       sizeBytes: 1024, savedAtIso: '', isPremium: false);

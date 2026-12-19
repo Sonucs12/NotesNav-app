@@ -15,6 +15,7 @@ import '../widgets/confirm_dialog.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/section_card.dart';
+import '../widgets/ui_spacing.dart';
 import '../widgets/active_pdf_downloads.dart';
 import '../widgets/web_pdf_options_sheet.dart';
 import '../../services/offline_pdf_service.dart';
@@ -164,15 +165,22 @@ class OfflineScreenState extends State<OfflineScreen> {
                 'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
             ],
           ),
-        for (final group in groups.entries)
-          _OfflineSubjectCard(
-            key: ValueKey(group.key),
-            subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
-                ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
-            semester: shortSemester(group.value.first.semesterName),
-            items: group.value,
-            onOpen: (item) => _run(() => widget.onOpenOffline(item)),
-            onRemove: _confirmRemove, service: widget.service,
+        if (groups.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: UiSpacing.pageGap / 2,
+            children: [
+              for (final group in groups.entries)
+                _OfflineSubjectCard(
+                  key: ValueKey(group.key),
+                  subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
+                      ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
+                  semester: shortSemester(group.value.first.semesterName),
+                  items: group.value,
+                  onOpen: (item) => _run(() => widget.onOpenOffline(item)),
+                  onRemove: _confirmRemove, service: widget.service,
+                ),
+            ],
           ),
         if (_items.any((item) => item.id.startsWith('web-')))
           _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
