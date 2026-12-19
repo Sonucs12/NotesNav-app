@@ -369,7 +369,10 @@ class _LiveWebLookup {
         if (delay > Duration.zero) await Future<void>.delayed(delay);
         final page = await _get(client, uri);
         if (page.status != 200 || !page.type.toLowerCase().contains('html')) return <WebResource>[];
-        return compute(_extractLiveLinks, (source: source, page: uri, body: page.text, robots: robots, hint: hint, tags: tags));
+        final rows = await compute(_extractLiveLinks,
+          (source: source, page: uri, body: page.text, robots: robots, hint: hint, tags: tags));
+        final stamp = DateTime.now().toUtc().toIso8601String();
+        return rows.map((row) => row.withCheckedAt(stamp)).toList(growable: false);
       })().timeout(const Duration(seconds: 15));
     } catch (_) {
       return const [];

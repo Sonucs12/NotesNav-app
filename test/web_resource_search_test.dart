@@ -25,6 +25,8 @@ class _LocalService extends WebResourceService {
   @override
   Future<WebResourceIndex?> refresh() async { refreshes++; return null; }
   @override
+  Future<bool> liveRefreshDue(String query, WebFilter filter) async => false;
+  @override
   Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) async* {}
 }
 
@@ -33,6 +35,27 @@ void main() {
   late WebResourceIndex index;
   setUp(() {
     index = decodeWebIndex(_fixture);
+  });
+
+  test('live metadata updates by URL and survives a new service instance', () async {
+    SharedPreferences.setMockInitialValues({});
+    const old = WebResource(title: 'Old syllabus', url: 'https://example.edu/test.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'syllabus', format: 'pdf', tags: 'cse', checkedAt: '2026-01-01');
+    const updated = WebResource(title: 'Updated syllabus', url: 'https://example.edu/test.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'syllabus', format: 'pdf', tags: 'cse', checkedAt: '2026-02-01');
+    const page = WebResource(title: 'CSE resource page', url: 'https://example.edu/cse',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'syllabus', format: 'page', tags: 'cse');
+    final service = WebResourceService();
+    await service.cacheLiveResources([old, page]);
+    await service.cacheLiveResources([updated]);
+    await service.cacheLiveResources([old]);
+    final reloaded = await WebResourceService().load();
+    expect(reloaded.resources.where((row) => row.url == old.url).single.title,
+      'Updated syllabus');
+    expect(reloaded.resources.any((row) => row.url == page.url), isTrue);
   });
 
   test('saved public PDFs are reused when the app reloads the index', () async {

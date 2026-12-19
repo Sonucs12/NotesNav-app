@@ -69,7 +69,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   bool get _active => mounted && (widget.offlineService?.active.value ?? true) &&
       (widget.searchHistory?.active ?? true);
   WebResourceIndex? _index;
-  Set<String> _indexedUrls = const {};
+  Map<String, WebResource> _indexedRows = const {};
   WebFilter get _filter => _selectedFilter.value;
   Timer? _debounce, _mergeDebounce;
   StreamSubscription<List<WebResource>>? _liveSubscription;
@@ -193,7 +193,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final index = await _service.load();
       if (!_active) return;
       _index = index;
-      _indexedUrls = index.resources.map((row) => row.url).toSet();
+      _indexedRows = {for (final row in index.resources) row.url: row};
       _loadState.value = (loading: false, failed: false);
       if (_debounce?.isActive != true) _startSearch(remember: false);
     } catch (_) {
@@ -206,8 +206,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final updated = await _service.refresh();
       if (!mounted || updated == null) return;
       _index = updated;
-      _indexedUrls = updated.resources.map((row) => row.url).toSet();
-      _liveRows.removeWhere((url, _) => _indexedUrls.contains(url));
+      _indexedRows = {for (final row in updated.resources) row.url: row};
+      _liveRows.removeWhere((url, row) {
+        final indexed = _indexedRows[url];
+        return indexed != null && identical(WebResource.newer(row, indexed), indexed);
+      });
       if (_debounce?.isActive != true && _query.isNotEmpty) _apply();
     } catch (_) {
       // Keep cached results if refreshing fails.
@@ -222,7 +225,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final subscription = _liveSubscription;
     _liveSubscription = null;
     if (subscription != null) unawaited(subscription.cancel());
-    _liveRows.clear();
+    // Keep discoveries available to later queries in this screen.
     _liveStarted = false;
     _rankedAt = 0;
     _offsets.clear();
@@ -296,12 +299,15 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
-  void _findLive() {
+  Future<void> _findLive({required bool insufficient}) async {
     if (!_active || _index == null || _query.isEmpty || _liveStarted) return;
     final effective = WebSearchQuery.parse(_query).discoveryQuery;
     if (effective.isEmpty) return;
     _liveStarted = true;
     final generation = _generation;
+    final due = await _service.liveRefreshDue(effective, WebFilter.all);
+    if (!_active || generation != _generation) return;
+    if (!due && !insufficient) return;
     void finish() {
       if (!mounted || generation != _generation) return;
       _liveSubscription = null;
@@ -315,9 +321,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (!_active || generation != _generation) return;
       var changed = false;
       for (final row in batch) {
-        if (_indexedUrls.contains(row.url) || _liveRows.containsKey(row.url)) continue;
-        if (_liveRows.length >= 1500) break;
-        _liveRows[row.url] = row;
+        final old = _liveRows[row.url] ?? _indexedRows[row.url];
+        final next = old == null ? row : WebResource.newer(old, row);
+        if (old != null && old.sameMetadata(next)) continue;
+        _liveRows.remove(row.url);
+        _liveRows[row.url] = next;
+        while (_liveRows.length > 1500) {
+          _liveRows.remove(_liveRows.keys.first);
+        }
         changed = true;
       }
       if (!changed) return;
@@ -353,8 +364,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (!mapEquals(_tabCounts.value, counts)) _tabCounts.value = counts;
     _rankedAt = DateTime.now().millisecondsSinceEpoch;
     _saveSession();
-    if (!_liveStarted && _debounce?.isActive != true &&
-        index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)) _findLive();
+    if (!_liveStarted && _debounce?.isActive != true) {
+      unawaited(_findLive(insufficient:
+        index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)));
+    }
   }
 
   bool _sameRows(List<WebResource> a, List<WebResource> b) {
@@ -710,8 +723,12 @@ typedef _RankedTab = ({List<WebResource> matches, List<WebResource> related});
 
 Map<WebFilter, _RankedTab> _rankAll(
     ({WebResourceIndex index, List<WebResource> extra, String query, String preference}) request) {
-  final index = request.extra.isEmpty ? request.index :
-    WebResourceIndex([...request.index.resources, ...request.extra]);
+  final combined = <String, WebResource>{for (final row in request.index.resources) row.url: row};
+  for (final row in request.extra) {
+    final old = combined[row.url];
+    combined[row.url] = old == null ? row : WebResource.newer(old, row);
+  }
+  final index = request.extra.isEmpty ? request.index : WebResourceIndex(combined.values.toList());
   return {
     for (final filter in WebFilter.values)
       filter: _rankTab(index, request.query, filter, request.preference),
