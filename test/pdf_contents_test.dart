@@ -114,6 +114,7 @@ void main() {
     controller.state.value = const PdfContentsState(original: true, finished: true, entries: [
       PdfContentsEntry(title: 'Unit 1', page: 1, depth: 0),
       PdfContentsEntry(title: 'Subheading', page: 3, depth: 1),
+      PdfContentsEntry(title: 'Intelligence', page: 4, depth: 2),
     ]);
     PdfContentsEntry? picked;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
@@ -123,11 +124,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Table of Contents'), findsOneWidget);
     expect(find.textContaining('Selected page'), findsNothing);
-    expect(tester.getCenter(find.byTooltip('Collapse heading')).dx,
+    expect(tester.getCenter(find.byTooltip('Collapse heading').first).dx,
       greaterThan(tester.getCenter(find.text('1')).dx));
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w700);
     expect(tester.widget<Text>(find.text('Subheading')).style?.fontWeight, FontWeight.w600);
-    await tester.tap(find.byTooltip('Collapse heading'));
+    expect(tester.widget<Text>(find.text('Intelligence')).style?.fontWeight, FontWeight.w500);
+    await tester.tap(find.byTooltip('Collapse heading').first);
     await tester.pumpAndSettle();
     expect(find.text('Subheading'), findsNothing);
     await tester.tap(find.byTooltip('Expand heading'));

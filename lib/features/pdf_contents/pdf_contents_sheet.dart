@@ -62,7 +62,8 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> {
               dense: true, minTileHeight: 44,
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               title: Text(item.title, style: listRowTitleStyle(context,
-                fontWeight: item.depth == 0 ? FontWeight.w700 : FontWeight.w600,
+                fontWeight: item.depth == 0 ? FontWeight.w700
+                  : item.depth == 1 ? FontWeight.w600 : FontWeight.w500,
                 color: item.depth == 0 ? theme.colorScheme.onSurface
                   : theme.colorScheme.onSurfaceVariant)),
               trailing: Row(
