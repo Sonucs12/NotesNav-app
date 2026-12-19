@@ -93,7 +93,10 @@ List<WebResource> _extractStudyLinks(_LiveSource source, String body) {
     if (uri.host == 'drive.google.com') {
       final match = RegExp(r'^/file/d/([A-Za-z0-9_-]+)/view/?$').firstMatch(uri.path);
       if (match == null) continue;
-      url = Uri.https('drive.google.com', '/uc', {'export':'download', 'id':match[1]!}).toString();
+      final key = uri.queryParameters['resourcekey'];
+      if (key != null && !RegExp(r'^[A-Za-z0-9_-]{8,200}$').hasMatch(key)) continue;
+      url = Uri.https('drive.google.com', '/uc', {'export':'download', 'id':match[1]!,
+        if (key != null) 'resourcekey': key}).toString();
     } else if (uri.host == 'res.cloudinary.com' && uri.path.startsWith('/dyyagvui1/') &&
         uri.path.contains('/upload/') && uri.path.toLowerCase().endsWith('.pdf') && !uri.hasQuery) {
       url = uri.toString();
@@ -241,12 +244,13 @@ class _LiveWebLookup {
 
   Stream<List<WebResource>> searchBatches(String query, WebFilter filter) async* {
     final terms = WebSearchQuery.parse(query).termsFor(filter);
+    final driveOnly = terms.remove('drivesite');
     if (terms.isEmpty) return;
     await (_cooldownLoad ??= _loadCooldowns());
     final sources = await (_sources ??= _loadSources());
     final ranked = <({_LiveSource source, int score})>[];
     for (final source in sources) {
-      if (source.scheduledOnly) continue;
+      if (source.scheduledOnly || (driveOnly && !source.study)) continue;
       if (_blockedUntil[source.uri.host]?.isAfter(DateTime.now()) == true) continue;
       final words = _tokens([source.tags, source.publisher, source.type].join(' '));
       if ((filter == WebFilter.official || terms.contains('official')) && !source.official) continue;

@@ -38,6 +38,22 @@ void main() {
     index = decodeWebIndex(_fixture);
   });
 
+  test('Drive site query keeps scope through category filtering and discovery', () {
+    const drive = WebResource(title: 'BEU electrical notes', url: 'https://drive.google.com/uc?id=abcdefghijk&export=download',
+      sourceUrl: 'https://example.edu/notes', publisher: 'College', official: false,
+      type: 'notes', format: 'pdf', tags: 'beu electrical');
+    const other = WebResource(title: 'BEU electrical notes', url: 'https://example.edu/notes.pdf',
+      sourceUrl: 'https://example.edu/notes', publisher: 'College', official: false,
+      type: 'notes', format: 'pdf', tags: 'beu electrical');
+    final engine = WebResourceIndex([drive, other]);
+    expect(engine.search('site:drive.google.com BEU electrical notes', WebFilter.all), [drive]);
+    expect(engine.search('BEU electrical Google Drive', WebFilter.notes), [drive]);
+    expect(engine.search('BEU electrical notes', WebFilter.all), contains(other));
+    expect(engine.search('site:drive.google.com', WebFilter.all), [drive]);
+    final query = WebSearchQuery.parse('site:drive.google.com BEU electrical notes');
+    expect(query.discoveryQuery, contains('drivesite'));
+  });
+
   test('electrical machine singular plural Roman numeral and part matching', () async {
     final raw = await rootBundle.loadString('assets/education_search/competitive.json');
     final catalog = decodeWebIndex(raw);

@@ -13,6 +13,7 @@ on:
       - 'tool/index_report.py'
       - 'assets/education_search/competitive.json'
       - 'tool/public_resource_adapter.py'
+      - 'tool/drive_folder_adapter.py'
       - 'tool/college_paper_adapter.py'
       - 'tool/public_resource_sources.json'
       - 'tool/alpha_result_adapter.py'
@@ -38,6 +39,7 @@ jobs:
       - run: python -m unittest discover -s tool -p test_education_search.py
       - run: python tool/crawl_education_search.py
         env:
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
           ALPHA_RESULT_PUBLIC_FEED: ${{ vars.ALPHA_RESULT_PUBLIC_FEED }}
           ALPHA_RESULT_PDF_HOSTS: ${{ vars.ALPHA_RESULT_PDF_HOSTS }}
       - run: python tool/index_report.py scheduled

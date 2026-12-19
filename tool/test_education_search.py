@@ -3,6 +3,37 @@ import unittest
 from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
+    def test_approved_drive_folder_listing_and_download_permission(self):
+        import drive_folder_adapter as d
+        import public_resource_adapter as public
+        import json
+        import time
+        entry = dict(approved=True, permission=True, type="pyq",
+                     url="https://drive.google.com/drive/folders/abcdefghijk",
+                     tags="beu electrical")
+        self.assertIsNone(d.config_folder(dict(entry, permission=False)))
+        self.assertIsNone(d.config_folder(dict(entry, url="https://example.edu/folders/abcdefghijk")))
+        class F:
+            deadline = time.monotonic() + 20
+            state = {"sources": {}, "hosts": {}, "pages": {}}
+            def request(self, url, limit, extra_headers=None):
+                assert extra_headers["X-Goog-Api-Key"] == "test-key"
+                assert url.startswith(d.API)
+                return json.dumps({"files":[
+                    {"id":"abcdefghijl","name":"Machine 1.pdf","mimeType":"application/pdf","capabilities":{"canDownload":True}},
+                    {"id":"abcdefghijm","name":"Machine 2.pdf","mimeType":"application/pdf","capabilities":{"canDownload":False}},
+                    {"id":"abcdefghijn","name":"Shortcut","mimeType":"application/vnd.google-apps.shortcut"}]}).encode(), "application/json"
+        rows, complete = d.scan(entry, "test-key", F())
+        self.assertTrue(complete)
+        self.assertEqual(len(rows), 2)
+        self.assertIsNotNone(rows["abcdefghijl"][1])
+        self.assertIsNone(rows["abcdefghijm"][1])
+        existing = {}
+        d.refresh([entry], existing, F(), "test-key", lambda row, fetcher: True, public.drive_identity)
+        self.assertEqual(sorted(r["format"] for r in existing.values()), ["page","pdf"])
+        d.refresh([], existing, F(), "test-key", lambda row, fetcher: True, public.drive_identity)
+        self.assertFalse(existing)
+
     def test_index_report_tracks_real_changes_and_host_blocks(self):
         from index_report import make_report
         old = dict(url="https://example.edu/old.pdf", title="Old", format="pdf")

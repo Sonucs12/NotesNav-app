@@ -22,7 +22,7 @@ class WebSearchQuery {
   }.contains(filter);
 
   static Set<String> topicsOf(Set<String> terms) => terms.difference({
-    ..._categories, ..._domains, ..._branches, 'pdf','official','btech','engineering','bihar',
+    ..._categories, ..._domains, ..._branches, 'pdf','official','btech','engineering','bihar','drivesite',
   }).where((t) => !_semester(t) && !_year(t)).toSet();
 
   Set<String> termsFor(WebFilter filter, {String Function(String)? correct}) {

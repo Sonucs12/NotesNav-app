@@ -1,5 +1,7 @@
 """Discover public educational resources without credentials or PDF hosting."""
 import json
+import os
+import drive_folder_adapter
 import pathlib
 import re
 import time
@@ -207,6 +209,8 @@ def verify_image(row, fetcher):
 def refresh(config, candidates, existing, fetcher):
     state = fetcher.state
     now = time.time()
+    drive_folder_adapter.refresh(config.get("driveFolders", []), existing, fetcher,
+        os.environ.get("DRIVE_API_KEY", ""), verify_drive, drive_identity)
     for repo in config.get("github", [])[:12]:
         if time.monotonic() >= fetcher.deadline:
             break
@@ -257,7 +261,8 @@ def refresh(config, candidates, existing, fetcher):
     if not isinstance(pending, list):
         pending = []
     for row in [*approved, *candidates, *pending, *(
-            row for row in existing.values() if "verifieddrive" in row.get("tags", "").split())]:
+            row for row in existing.values() if "verifieddrive" in row.get("tags", "").split()
+            and "drivefolder" not in row.get("tags", "").split())]:
         if row["format"] == "page":
             existing[row["url"]] = row
         elif (file_id := drive_identity(row["url"])):

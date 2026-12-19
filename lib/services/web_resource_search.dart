@@ -25,6 +25,7 @@ class WebResource {
   final bool official;
   final String? checkedAt;
   bool get isPdf => format == 'pdf';
+  bool get isDrive => const {'drive.google.com','drive.usercontent.google.com'}.contains(Uri.tryParse(url)?.host);
   bool get isImage => format == 'image';
   bool get verifiedBook => type == 'book' && (tags.split(' ').contains('verifiedbook') ||
       (Uri.tryParse(sourceUrl)?.host == 'open.umn.edu' &&
@@ -118,6 +119,9 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
   'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
 String normalizeWebQuery(String value) => value.toLowerCase()
+  .replaceAll(RegExp(r'\bsite:\s*(?:https?://)?(?:www\.)?drive\.google\.com/?(?=\s|$)'), ' drivesite ')
+  .replaceAll(RegExp(r'\bsite:\s*(?:https?://)?drive\.usercontent\.google\.com/?(?=\s|$)'), ' drivesite ')
+  .replaceAll(RegExp(r'\bgoogle\s+drive\b'), ' drivesite ')
   .replaceAll(RegExp(r'\b(?:issro|indian space research organisation|indian space research organization)\b'), 'isro')
   .replaceAll(RegExp(r'\b(?:wiplp|wipro integrated learning program(?:me)?)\b'), 'wilp')
   .replaceAll(RegExp(r'\b(?:rrb[\s-]*je|railway recruitment board junior engineer)\b'), 'rrbje')
@@ -230,7 +234,8 @@ int _distance(String a, String b) {
 
 class _IndexedResource {
   _IndexedResource(this.resource) : title = _tokens(resource.title),
-    words = _tokens([resource.title, resource.publisher, resource.tags, resource.type, resource.format].join(' ')),
+    words = {..._tokens([resource.title, resource.publisher, resource.tags, resource.type, resource.format].join(' ')),
+      if (resource.isDrive) 'drivesite'},
     subjectWords = _tokens(resource.title + ' ' + (Uri.tryParse(resource.url)?.path ?? ''));
   final WebResource resource;
   final Set<String> title, words, subjectWords;
@@ -374,7 +379,7 @@ class WebResourceIndex {
     final prefix = match.group(0)!.toLowerCase();
     final context = _tokens(query.substring(0, match.start));
     final words = _trie.complete(prefix).where((w) => w != prefix &&
-      !{'verifiedbook','generalnotes','collegearchive','notesnav','firstyear'}.contains(w) &&
+      !{'verifiedbook','generalnotes','collegearchive','notesnav','firstyear','drivesite','drivefolder','verifieddrive'}.contains(w) &&
       !w.startsWith('isbn') && !RegExp(r'^\d+$').hasMatch(w)).toList();
     int score(String word) {
       final ids = _postings[word]!;
@@ -399,7 +404,7 @@ class WebResourceIndex {
 
   String _correct(String term) {
     if (_frequency.containsKey(term) || _bookAuthors.contains(term) || _domains.contains(term) || _categories.contains(term) ||
-        _branches.contains(term) || term == 'official' || term == 'pdf' ||
+        _branches.contains(term) || term == 'official' || term == 'pdf' || term == 'drivesite' ||
         term.length < 5 || term.length > 32 ||
         RegExp(r'\d').hasMatch(term)) return term;
     if (_corrections.length >= 256) _corrections.clear();
@@ -528,6 +533,7 @@ class WebResourceIndex {
     final weights = {for (final term in terms) term: _weight(term)};
     for (final row in _candidates(terms)) {
       final resource = row.resource;
+      if (terms.contains('drivesite') && !resource.isDrive) continue;
       final authorMatch = authors.isNotEmpty && authors.every(row.words.contains);
       // On All/Books an exact author catalogue is useful even if no free PDF exists.
       if ((pdf && !resource.isPdf && !(authorMatch && filter != WebFilter.pdf && resource.type == 'book')) ||
@@ -716,11 +722,14 @@ class WebResourceService {
   Stream<List<WebResource>> liveSearchBatches(String query, WebFilter filter) async* {
     await _loadDiscovered();
     var found = false;
+    final driveOnly = WebSearchQuery.parse(query).terms.contains('drivesite');
     await for (final batch in _live.searchBatches(query, filter)) {
       if (batch.isEmpty) continue;
-      found = true;
       await cacheLiveResources(batch);
-      yield batch;
+      final visible = driveOnly ? batch.where((row) => row.isDrive).toList() : batch;
+      if (visible.isEmpty) continue;
+      found = true;
+      yield visible;
     }
     if (found) await _markLiveRefresh(query, filter);
   }
