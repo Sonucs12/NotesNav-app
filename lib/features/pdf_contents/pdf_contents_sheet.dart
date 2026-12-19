@@ -15,22 +15,66 @@ class PdfContentsSheet extends StatefulWidget {
   State<PdfContentsSheet> createState() => _PdfContentsSheetState();
 }
 
-class _PdfContentsSheetState extends State<PdfContentsSheet> {
-  final _collapsed = <int>{};
+class _PdfContentsSheetState extends State<PdfContentsSheet> with TickerProviderStateMixin {
+  final _collapsed = <PdfContentsEntry>{};
+  final _animations = <PdfContentsEntry, AnimationController>{};
+
+  void _toggle(PdfContentsEntry item) {
+    final closing = !_collapsed.contains(item);
+    final animation = _animations.putIfAbsent(item, () {
+      final controller = AnimationController(vsync: this,
+        duration: const Duration(milliseconds: 250), value: closing ? 1 : 0);
+      controller.addStatusListener((status) {
+        if (status == AnimationStatus.dismissed && mounted) setState(() {});
+      });
+      return controller;
+    });
+    setState(() {
+      if (closing) {
+        _collapsed.add(item);
+      } else {
+        _collapsed.remove(item);
+      }
+    });
+    if (MediaQuery.disableAnimationsOf(context)) {
+      animation.value = closing ? 0 : 1;
+    } else if (closing) {
+      animation.reverse();
+    } else {
+      animation.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final animation in _animations.values) { animation.dispose(); }
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<PdfContentsState>(
     valueListenable: widget.controller.state,
     builder: (context, state, _) {
       final entries = state.entries;
-      final visible = <int>[];
-      int? hiddenDepth;
+      final visible = <({int index, List<AnimationController> animations, bool blocked})>[];
+      final ancestors = <PdfContentsEntry>[];
       for (var i = 0; i < entries.length; i++) {
-        final depth = entries[i].depth;
-        if (hiddenDepth != null && depth > hiddenDepth) continue;
-        hiddenDepth = null;
-        visible.add(i);
-        if (_collapsed.contains(i)) hiddenDepth = depth;
+        final entry = entries[i];
+        while (ancestors.isNotEmpty && ancestors.last.depth >= entry.depth) {
+          ancestors.removeLast();
+        }
+        final hidden = ancestors.any((parent) => _collapsed.contains(parent) &&
+          (_animations[parent]?.isDismissed ?? true));
+        if (!hidden) {
+          visible.add((index: i,
+            animations: [for (final parent in ancestors)
+              if (_animations[parent] != null) _animations[parent]!],
+            blocked: ancestors.any(_collapsed.contains)));
+        }
+        ancestors.add(entry);
       }
+      final positions = <PdfContentsEntry, int>{
+        for (var i = 0; i < visible.length; i++) entries[visible[i].index]: i + 1,
+      };
       final theme = Theme.of(context);
       final status = state.running ? 'Finding headings… ${state.scanned}/${state.total} pages'
         : state.incomplete ? 'Some pages could not be fully analyzed.'
@@ -41,8 +85,14 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> {
         shrinkWrap: true, primary: true,
         padding: const EdgeInsets.fromLTRB(16,0,16,16),
         itemCount: visible.length + 1,
+        findChildIndexCallback: (key) {
+          if (key == const ValueKey('toc-header')) return 0;
+          if (key is ObjectKey) return positions[key.value];
+          return null;
+        },
         itemBuilder: (context, index) {
           if (index == 0) return Column(
+            key: const ValueKey('toc-header'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SheetHeading(title: 'Table of Contents', icon: Icons.format_list_bulleted),
@@ -53,10 +103,11 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> {
               const SizedBox(height: 4),
             ],
           );
-          final i = visible[index-1], item = entries[i];
+          final row = visible[index-1];
+          final i = row.index, item = entries[i];
           final hasChildren = i+1 < entries.length && entries[i+1].depth > item.depth;
-          final collapsed = _collapsed.contains(i);
-          return Padding(
+          final collapsed = _collapsed.contains(item);
+          Widget tile = Padding(
             padding: EdgeInsets.only(left: (item.depth.clamp(0, 5) * 8).toDouble()),
             child: ListTile(
               dense: true, minTileHeight: 44,
@@ -82,9 +133,7 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       icon: Icon(collapsed ? Icons.expand_more : Icons.expand_less, size: 20),
-                      onPressed: () => setState(() {
-                        if (!_collapsed.add(i)) _collapsed.remove(i);
-                      }),
+                      onPressed: () => _toggle(item),
                     )
                   else const SizedBox(width: 36),
                 ],
@@ -92,6 +141,17 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> {
               onTap: () => Navigator.pop(context, item),
             ),
           );
+          // Animate only descendants. The lazy list retains unrelated rows.
+          if (row.animations.isNotEmpty) {
+            tile = IgnorePointer(ignoring: row.blocked,
+              child: ExcludeSemantics(excluding: row.blocked, child: tile));
+            for (final animation in row.animations.reversed) {
+              tile = SizeTransition(
+                sizeFactor: animation.drive(CurveTween(curve: Curves.easeInOutCubic)),
+                axisAlignment: -1, child: tile);
+            }
+          }
+          return KeyedSubtree(key: ObjectKey(item), child: tile);
         },
       );
     },

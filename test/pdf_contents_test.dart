@@ -109,6 +109,45 @@ void main() {
     expect(detectPdfHeadings([(page: 1, height: 800.0, lines: <PdfHeadingLine>[])]), isEmpty);
   });
 
+  testWidgets('TOC smoothly moves following headings and retains nested collapse state', (tester) async {
+    final controller = PdfContentsController();
+    controller.state.value = const PdfContentsState(original: true, finished: true, entries: [
+      PdfContentsEntry(title: 'Unit 1', page: 1, depth: 0),
+      PdfContentsEntry(title: 'Overview', page: 2, depth: 1),
+      PdfContentsEntry(title: 'Intelligence', page: 3, depth: 2),
+      PdfContentsEntry(title: 'Unit 2', page: 4, depth: 0),
+    ]);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PdfContentsSheet(controller: controller))));
+    double nextTop() => tester.getTopLeft(find.text('Unit 2')).dy;
+    final open = nextTop();
+    await tester.tap(find.byTooltip('Collapse heading').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Intelligence'), findsNothing);
+    final nestedClosed = nextTop();
+    expect(nestedClosed, lessThan(open));
+    await tester.tap(find.byTooltip('Collapse heading'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final closing = nextTop();
+    await tester.pumpAndSettle();
+    final closed = nextTop();
+    expect(closing, lessThan(nestedClosed));
+    expect(closing, greaterThan(closed));
+    expect(find.text('Overview'), findsNothing);
+    await tester.tap(find.byTooltip('Expand heading'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(nextTop(), greaterThan(closed));
+    expect(nextTop(), lessThan(nestedClosed));
+    await tester.pumpAndSettle();
+    expect(nextTop(), closeTo(nestedClosed, .01));
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Intelligence'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
   testWidgets('contents expand and select heading without a selected page footer', (tester) async {
     final controller = PdfContentsController();
     controller.state.value = const PdfContentsState(original: true, finished: true, entries: [
