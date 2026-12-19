@@ -12,10 +12,12 @@ import urllib.parse as u
 import urllib.request as req
 import urllib.robotparser as robots
 import alpha_result_adapter
+import crawl_policy as policy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
 SOURCES = ROOT / "tool/education_search_sources.json"
+STATE = ROOT / "tool/education_crawl_state.json"
 AGENT = "NotesNavResourceIndex/1.0 (+https://github.com/Sonucs12/NotesNav-app)"
 MAX_ITEMS = 6000
 MAX_PAGE = 2 * 1024 * 1024
@@ -108,18 +110,25 @@ class NoRedirect(req.HTTPRedirectHandler):
 
 
 class Fetcher:
-    def __init__(self, deadline=None):
+    def __init__(self, deadline=None, state=None):
         self.opener = req.build_opener(NoRedirect())
         self.rules = {}
         self.last = {}
         self.deadline = deadline if deadline is not None else time.monotonic() + 420
         self.blocked = set()
+        self.state = state if state is not None else {"version": 1, "sources": {}, "pages": {}, "hosts": {}}
+        self.errors = 0
+        self.successes = 0
+        self.incomplete = False
 
-    def request(self, url, limit):
+    def request_page(self, url, limit):
+        return self.request(url, limit, conditional=True)
+
+    def request(self, url, limit, conditional=False):
         if time.monotonic() > self.deadline:
             raise TimeoutError("crawl budget exhausted")
         host = u.urlsplit(url).hostname
-        if host in self.blocked:
+        if host in self.blocked or policy.blocked_until(self.state, host) > time.time():
             raise OSError('Source temporarily unavailable')
         delay = max(1.2, self.rules.get(host, (None, 0))[1])
         wait = delay - (time.monotonic() - self.last.get(host, 0))
@@ -127,16 +136,35 @@ class Fetcher:
             time.sleep(wait)
         self.last[host] = time.monotonic()
         headers = {"User-Agent": AGENT, "Accept-Encoding": "identity"}
+        if conditional:
+            headers.update(policy.page_headers(self.state, url))
         try:
             with self.opener.open(req.Request(url, headers=headers), timeout=12) as response:
-                return response.read(limit + 1), response.headers.get("Content-Type", "")
+                body = response.read(limit + 1)
+                content_type = response.headers.get("Content-Type", "")
+                self.successes += 1
+                if conditional and len(body) <= limit and "html" in content_type.lower():
+                    policy.checked_page(self.state, url, response.headers, time.time())
+                return body, content_type
         except urllib.error.HTTPError as exc:
+            if conditional and exc.code == 304:
+                self.successes += 1
+                policy.checked_page(self.state, url, exc.headers, time.time(), unchanged=True)
+                raise policy.NotModified(url) from None
             if exc.code in (403, 429):
                 self.blocked.add(host)
+                policy.block(self.state, host, exc.code, exc.headers.get("Retry-After"), time.time())
+            if exc.code not in (404, 410):
+                self.errors += 1
+            raise
+        except OSError:
+            self.errors += 1
             raise
 
     def permitted(self, url):
         host = u.urlsplit(url).hostname
+        if host in self.blocked or policy.blocked_until(self.state, host) > time.time():
+            return False
         if host not in self.rules:
             rule = robots.RobotFileParser()
             try:
@@ -228,11 +256,14 @@ def crawl(source, fetcher, existing):
     old_pages = [item for item in existing.values()
                  if item["format"] == "page" and item["url"] != root
                  and item["type"] == source["type"] and allowed(source, item["url"])]
-    old_pages.sort(key=lambda item: (item.get("checkedAt", ""), item["url"]))
+    page_state = getattr(fetcher, "state", {}).get("pages", {})
+    old_pages.sort(key=lambda item: (page_state.get(item["url"], {}).get("lastChecked", 0),
+        item.get("checkedAt", ""), item["url"]))
     queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
     queued = {row[0] for row in queue}
     visited, found = set(), {}
-    budget = PAGE_BUDGET
+    prior = getattr(fetcher, "state", {}).get("sources", {}).get(policy.source_key(source), {})
+    budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
 
     def save_pdf(url, parent, hint):
         if not fetcher.permitted(url):
@@ -256,7 +287,7 @@ def crawl(source, fetcher, existing):
             continue
         budget -= 1
         try:
-            body, content_type = fetcher.request(url, MAX_PAGE)
+            body, content_type = getattr(fetcher, "request_page", fetcher.request)(url, MAX_PAGE)
             if content_type.split(";", 1)[0].strip().lower() == "application/pdf":
                 found[url] = resource(source, url, parent, title_for(url, hint), "pdf")
                 continue
@@ -293,15 +324,21 @@ def crawl(source, fetcher, existing):
                         row = resource(source, link, url, title, "page")
                         row.pop("checkedAt", None)
                         found[link] = row
-            queue.extend(fresh)
+            queue.extendleft(reversed(fresh))
+        except policy.NotModified:
+            # Existing indexed links and frontier remain intact on HTTP 304.
+            continue
         except urllib.error.HTTPError as exc:
             if exc.code in (404, 410):
                 existing.pop(url, None)
                 found.pop(url, None)
+                page_state.pop(url, None)
             if exc.code in (403, 429):
                 break
         except (OSError, ValueError, UnicodeError):
             continue
+    if hasattr(fetcher, "incomplete"):
+        fetcher.incomplete = bool(queue and (not budget or time.monotonic() >= fetcher.deadline))
     return found
 
 
@@ -368,17 +405,29 @@ def catalog_book_rows(record):
     return rows
 
 
-def import_open_textbooks(existing, deadline):
-    fetcher = Fetcher(deadline)
+def import_open_textbooks(existing, deadline, state):
+    fetcher = Fetcher(deadline, state)
     found = {}
-    for subject in OTL_SUBJECTS:
+    subjects = sorted(OTL_SUBJECTS, key=lambda subject: state['sources'].get(
+        'book|' + OTL_BASE + '/subjects/' + subject + '.json', {}).get('lastCrawled', 0))
+    for subject in subjects:
+        if time.monotonic() >= deadline:
+            break
         base = OTL_BASE + "/subjects/" + subject + ".json"
-        url = base
+        source = {'url': base, 'type': 'book'}
+        if not policy.due(state, source, time.time()):
+            continue
+        prior = state['sources'].get(policy.source_key(source), {})
+        url = prior.get('cursor') or base
+        before = dict(found)
+        errors = fetcher.errors
+        failed = False
         for _ in range(35):
             if not url or time.monotonic() >= deadline:
                 break
             try:
                 if not fetcher.permitted(url):
+                    failed = True
                     break
                 body, _ = fetcher.request(url, 12 * 1024 * 1024)
                 data = json.loads(body)
@@ -392,7 +441,13 @@ def import_open_textbooks(existing, deadline):
                     and parsed.path == u.urlsplit(base).path and
                     re.fullmatch(r"page=\d+", parsed.query)) else None
             except (OSError, ValueError, TypeError, AttributeError):
+                failed = True
                 break
+        changed = any(existing.get(k) != v and before.get(k) != v for k, v in found.items())
+        policy.finish_source(state, source, time.time(), changed=changed,
+            failed=failed or fetcher.errors > errors, incomplete=bool(url))
+        if url and not failed:
+            state['sources'][policy.source_key(source)]['cursor'] = url
     existing.update(found)
     print("Open Textbook Library:", len(found), "catalogue and direct PDF entries", flush=True)
     return found
@@ -401,17 +456,28 @@ def import_open_textbooks(existing, deadline):
 def main():
     data = json.loads(INDEX.read_text(encoding="utf-8"))
     existing = {item["url"]: item for item in data["resources"]}
+    state = policy.read_state(STATE)
     groups = collections.defaultdict(list)
+    now = time.time()
     for source in json.loads(SOURCES.read_text(encoding="utf-8")):
-        groups[u.urlsplit(source["url"]).hostname].append(source)
+        if policy.due(state, source, now):
+            groups[u.urlsplit(source["url"]).hostname].append(source)
     # Separate bounded catalogue refresh. No per-user API requests.
-    import_open_textbooks(existing, time.monotonic() + 150)
+    import_open_textbooks(existing, time.monotonic() + 150, state)
     deadline = time.monotonic() + 420
 
     def crawl_host(sources):
         local = dict(existing)
-        fetcher = Fetcher(deadline)
+        fetcher = Fetcher(deadline, state)
+        sources.sort(key=lambda source: state['sources'].get(policy.source_key(source), {}).get('lastCrawled', 0))
         for source in sources:
+            if time.monotonic() >= deadline:
+                break
+            if not policy.due(state, source, time.time()):
+                continue
+            errors, successes = fetcher.errors, fetcher.successes
+            fetcher.incomplete = False
+            before = dict(local)
             if source["publisher"] == "Alpha Result":
                 pages, papers = alpha_result_adapter.refresh(source, fetcher, Links, MAX_PAGE)
                 found = pages
@@ -425,6 +491,16 @@ def main():
             else:
                 found = crawl(source, fetcher, local)
             local.update(found)
+            def stable(row):
+                return {k: v for k, v in row.items() if k != 'checkedAt'}
+            changed = set(before) != set(local) or any(
+                url not in before or stable(before[url]) != stable(row) for url, row in found.items())
+            for url, row in found.items():
+                if url in before and stable(before[url]) == stable(row) and before[url].get('checkedAt'):
+                    local[url] = before[url]
+            policy.finish_source(state, source, time.time(), changed=changed,
+                failed=fetcher.errors > errors or fetcher.successes == successes,
+                incomplete=fetcher.incomplete)
             print(source["publisher"], len(found), "new or refreshed links", flush=True)
         return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local)
 
@@ -448,6 +524,7 @@ def main():
     if not rows:
         raise RuntimeError("Refusing empty index")
     INDEX.write_text(output, encoding="utf-8")
+    policy.write_state(STATE, state, time.time())
     print("Indexed", len(rows), "resources;", sum(row["format"] == "pdf" for row in rows), "PDF links")
 
 

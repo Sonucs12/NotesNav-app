@@ -257,12 +257,17 @@ class WebResourceIndex {
     return candidates.take(20).toList(growable: false);
   }
 
-  bool needsLive(String query, WebFilter filter, {String preference = ''}) {
-    final matches = search(query, filter, preference: preference);
-    if (matches.length < 3) return true;
+  bool needsLive(String query, WebFilter filter, {String preference = '', List<WebResource>? ranked}) {
+    final matches = ranked ?? search(query, filter, preference: preference);
     final terms = _queryTerms(query, filter)..removeAll({'pdf','official'});
-    final first = _IndexedResource(matches.first);
-    return terms.any((term) => !first.words.contains(term));
+    final exact = matches.where((row) => row.isPdf &&
+      terms.every(_IndexedResource(row).words.contains)).toList(growable: false);
+    // An exact official syllabus is sufficient; a page-only match never is.
+    if (terms.contains('syllabus') && terms.any(_domains.contains) &&
+        terms.any(_branches.contains) && (terms.any(_year) || terms.any(_semester)) &&
+        exact.any((row) => row.official)) return false;
+    final specific = terms.any(_domains.contains) || WebSearchQuery.topicsOf(terms).isNotEmpty;
+    return exact.length < (specific ? 3 : 5);
   }
 
   List<WebResource> search(String query, WebFilter filter, {String preference = ''}) {

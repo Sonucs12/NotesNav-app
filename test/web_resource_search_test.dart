@@ -312,6 +312,24 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('live discovery skips sufficient exact PDFs but not page-only or missing years', () {
+    final official = index.search('GATE 2027 CSE syllabus', WebFilter.all);
+    expect(index.needsLive('GATE 2027 CSE syllabus', WebFilter.all, ranked: official), isFalse);
+    expect(index.needsLive('GATE 2025 CSE syllabus', WebFilter.all), isTrue);
+    expect(index.needsLive('BEU CSE 5th sem PYQ', WebFilter.all), isTrue);
+  });
+
+  testWidgets('exact official cached syllabus does not start live discovery', (tester) async {
+    final service = _CountingTabService(index);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(initialQuery: 'GATE 2027 CSE syllabus',
+      service: service, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    expect(service.loads, 1);
+    expect(service.calls, isEmpty);
+    expect(find.text('GATE 2027 Computer Science and Information Technology syllabus'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('unsafe resource URLs are rejected', () {
     for (final url in ['http://example.edu/a.pdf','javascript:alert(1)',
       'https://127.0.0.1/a.pdf','https://user@example.edu/a.pdf','https://host.local/a.pdf']) {

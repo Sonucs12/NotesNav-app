@@ -173,7 +173,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       return;
     }
     _apply();
-    _findLive();
   }
 
   void _submit(String value) {
@@ -255,6 +254,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       notifier.value = _TabSnapshot(query: query, ready: true,
         rows: value.matches, related: value.related);
     }
+    if (!_liveStarted && _debounce?.isActive != true &&
+        index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)) _findLive();
   }
 
   bool _sameRows(List<WebResource> a, List<WebResource> b) {

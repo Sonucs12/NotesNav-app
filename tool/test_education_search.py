@@ -3,6 +3,52 @@ import unittest
 from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
+    def test_adaptive_schedule_and_persistent_host_backoff(self):
+        import crawl_policy as p
+        import tempfile
+        import pathlib
+        now = 1000000
+        state = {"version": 1, "sources": {}, "pages": {}, "hosts": {}}
+        book = {"url": "https://example.edu/book", "type": "book"}
+        paper = {"url": "https://example.edu/pyq", "type": "pyq"}
+        self.assertTrue(p.due(state, book, now))
+        p.finish_source(state, book, now, changed=True)
+        self.assertFalse(p.due(state, book, now + p.DAY))
+        self.assertTrue(p.due(state, book, now + 15*p.DAY))
+        p.finish_source(state, paper, now, changed=False)
+        self.assertTrue(p.due(state, paper, now + p.DAY))
+        p.block(state, "example.edu", 429, "172800", now)
+        self.assertFalse(p.due(state, paper, now + p.DAY))
+        p.block(state, "example.edu", 403, None, now)
+        self.assertFalse(p.due(state, paper, now + 6*p.DAY))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "state.json"
+            p.write_state(path, state, now)
+            self.assertEqual(p.read_state(path), state)
+
+    def test_conditional_headers_and_304_keep_existing_links(self):
+        import crawl_policy as p
+        from crawl_education_search import Fetcher
+        import urllib.error
+        from unittest.mock import Mock
+        source = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"],
+                  "publisher": "Example", "official": False, "type": "pyq", "tags": "cse"}
+        state = {"version": 1, "sources": {}, "pages": {}, "hosts": {}}
+        p.checked_page(state, source["url"], {"ETag": '"abc"', "Last-Modified": "Yesterday"}, 1)
+        f = Fetcher(state=state)
+        f.rules["example.edu"] = (True, 0)
+        f.opener = Mock()
+        f.opener.open.side_effect = urllib.error.HTTPError(source["url"], 304,
+            "Not Modified", {}, None)
+        pdf = "https://example.edu/pdf/old.pdf"
+        existing = {pdf: {"url": pdf, "format": "pdf", "type": "pyq"}}
+        self.assertEqual(crawl(source, f, existing), {})
+        self.assertIn(pdf, existing)
+        request = f.opener.open.call_args.args[0]
+        self.assertEqual(request.get_header("If-none-match"), '"abc"')
+        self.assertEqual(request.get_header("If-modified-since"), "Yesterday")
+        self.assertEqual(p.page_headers(state, source["url"])["If-None-Match"], '"abc"')
+
     def test_scope(self):
         src = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"]}
         self.assertTrue(allowed(src, "https://example.edu/pdf/a.pdf"))
