@@ -91,7 +91,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       if (immediate) {
         unawaited(_fetch(query, epoch));
       } else {
-        _debounce = Timer(const Duration(milliseconds: 500), () => _fetch(query, epoch));
+        _debounce = Timer(const Duration(milliseconds: 700), () => _fetch(query, epoch));
       }
     }
   }

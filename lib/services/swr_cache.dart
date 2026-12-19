@@ -21,16 +21,17 @@ class SwrCache {
 
   Future<_MemoryEntry<T>?> _read<T>(String key, T Function(Object?) decode) async {
     final mem = _memory[key];
-    if (mem != null) return _MemoryEntry<T>(mem.value as T, mem.cachedAtMs);
+    if (mem != null) return _MemoryEntry<T>(mem.value as T, mem.cachedAtMs, version: mem.version, sourceAtMs: mem.sourceAtMs);
     try {
       final raw = (await _getPrefs()).getString('$_prefix$key');
       if (raw == null) return null;
       final envelope = jsonDecode(raw) as Map<String, dynamic>;
       final stamp = (envelope['t'] as num?)?.toInt() ?? 0;
-      final entry = _MemoryEntry<T>(decode(envelope['v']), stamp);
+      final entry = _MemoryEntry<T>(decode(envelope['v']), stamp,
+        version: envelope['version'] as String?, sourceAtMs: (envelope['sourceAt'] as num?)?.toInt());
       // A network result might have landed during the disk read.
       final latest = _memory[key];
-      if (latest != null) return _MemoryEntry<T>(latest.value as T, latest.cachedAtMs);
+      if (latest != null) return _MemoryEntry<T>(latest.value as T, latest.cachedAtMs, version: latest.version, sourceAtMs: latest.sourceAtMs);
       _memory[key] = entry;
       return entry;
     } catch (_) {
@@ -52,10 +53,13 @@ class SwrCache {
     required T Function(Object? raw) decode,
     bool forceRefresh = false,
     Duration? staleIfError,
+    Future<Map<String, String>?> Function()? versions,
+    Duration maxVersionAge = const Duration(days: 1),
   }) async {
     final values = await fetchMany<T>(
       keys: [key], ttl: ttl, encode: encode, decode: decode,
       forceRefresh: forceRefresh, staleIfError: staleIfError,
+      versions: versions, maxVersionAge: maxVersionAge,
       fetcher: (_) async => {key: await fetcher()},
     );
     return values[key] as T;
@@ -75,6 +79,8 @@ class SwrCache {
     required T Function(Object? raw) decode,
     void Function()? onMiss,
     bool Function()? isActive,
+    Future<Map<String, String>?> Function()? versions,
+    Duration maxVersionAge = const Duration(days: 1),
   }) async* {
     bool active() => isActive?.call() ?? true;
     final cached = await _read<T>(key, decode);
@@ -86,7 +92,8 @@ class SwrCache {
       if (!active() || _within(cached, ttl)) return;
       try {
         final fresh = await fetch<T>(key: key, ttl: ttl,
-          fetcher: fetcher, encode: encode, decode: decode);
+          fetcher: fetcher, encode: encode, decode: decode,
+          versions: versions, maxVersionAge: maxVersionAge);
         if (active() && jsonEncode(encode(fresh)) != previous) yield fresh;
       } catch (_) {
         // A failed revalidation must never replace displayed cached data.
@@ -96,7 +103,8 @@ class SwrCache {
     onMiss?.call();
     if (!active()) return;
     final fresh = await fetch<T>(key: key, ttl: ttl,
-      fetcher: fetcher, encode: encode, decode: decode);
+      fetcher: fetcher, encode: encode, decode: decode,
+          versions: versions, maxVersionAge: maxVersionAge);
     if (active()) yield fresh;
   }
 
@@ -110,6 +118,8 @@ class SwrCache {
     required Object? Function(T value) encode,
     required T Function(Object? raw) decode,
     bool Function()? isActive,
+    Future<Map<String, String>?> Function()? versions,
+    Duration maxVersionAge = const Duration(days: 1),
   }) async* {
     bool active() => isActive?.call() ?? true;
     final unique = keys.toSet().toList();
@@ -128,7 +138,8 @@ class SwrCache {
       if (!active() || entries.every((e) => _within(e, ttl))) return;
       try {
         final fresh = await fetchMany<T>(keys: unique, ttl: ttl,
-          fetcher: fetcher, encode: encode, decode: decode);
+          fetcher: fetcher, encode: encode, decode: decode,
+          versions: versions, maxVersionAge: maxVersionAge);
         if (active() && fingerprint(fresh) != before) yield fresh;
       } catch (_) {
         // Keep the previous complete display if refresh fails.
@@ -136,7 +147,8 @@ class SwrCache {
       return;
     }
     final fresh = await fetchMany<T>(keys: unique, ttl: ttl,
-      fetcher: fetcher, encode: encode, decode: decode, staleIfError: maxStale);
+      fetcher: fetcher, encode: encode, decode: decode, staleIfError: maxStale,
+      versions: versions, maxVersionAge: maxVersionAge);
     if (active()) yield fresh;
   }
 
@@ -150,15 +162,18 @@ class SwrCache {
     required T Function(Object? raw) decode,
     bool forceRefresh = false,
     Duration? staleIfError,
+    Future<Map<String, String>?> Function()? versions,
+    Duration maxVersionAge = const Duration(days: 1),
   }) async {
     final unique = keys.toSet().toList();
     final entries = await Future.wait(unique.map((key) => _read<T>(key, decode)));
     final pending = <String, Future<T>>{};
     final claims = <String, Completer<T>>{};
+    final previous = <String, _MemoryEntry<T>>{};
     for (var i = 0; i < unique.length; i++) {
       final key = unique[i];
       final latest = _memory[key];
-      final cached = latest == null ? entries[i] : _MemoryEntry<T>(latest.value as T, latest.cachedAtMs);
+      final cached = latest == null ? entries[i] : _MemoryEntry<T>(latest.value as T, latest.cachedAtMs, version: latest.version, sourceAtMs: latest.sourceAtMs);
       if (!forceRefresh && _within(cached, ttl)) {
         pending[key] = Future.value(cached!.value);
         continue;
@@ -167,6 +182,7 @@ class SwrCache {
       if (running != null) {
         pending[key] = running.then((value) => value as T);
       } else {
+        if (cached != null) previous[key] = cached;
         final claim = Completer<T>();
         claims[key] = claim;
         _inflight[key] = claim.future;
@@ -182,7 +198,24 @@ class SwrCache {
     if (claims.isNotEmpty) {
       unawaited(() async {
         try {
-          final fetched = await fetcher(claims.keys.toList());
+          Map<String, String>? tokens;
+          if (versions != null) {
+            try { tokens = await versions(); } catch (_) {}
+          }
+          final reused = <String, _MemoryEntry<T>>{};
+          if (!forceRefresh && tokens != null) {
+            for (final key in claims.keys) {
+              final old = previous[key];
+              if (old == null || old.version == null || old.version != tokens[key]) continue;
+              final age = _now().millisecondsSinceEpoch - old.sourceAtMs;
+              if (age >= 0 && age < maxVersionAge.inMilliseconds) reused[key] = old;
+            }
+          }
+          final missing = claims.keys.where((key) => !reused.containsKey(key)).toList();
+          final fetched = <String, T>{
+            if (missing.isNotEmpty) ...await fetcher(missing),
+            for (final entry in reused.entries) entry.key: entry.value.value,
+          };
           for (final e in claims.entries) {
             final key = e.key;
             if (!fetched.containsKey(key)) {
@@ -191,7 +224,8 @@ class SwrCache {
             }
             final value = fetched[key] as T;
             if (identical(_inflight[key], e.value.future)) {
-              await mutate<T>(key: key, value: value, encode: encode);
+              await mutate<T>(key: key, value: value, encode: encode,
+                version: tokens?[key], sourceAtMs: reused[key]?.sourceAtMs);
             }
             e.value.complete(value);
           }
@@ -213,14 +247,16 @@ class SwrCache {
     required String key,
     required T value,
     required Object? Function(T value) encode,
+    String? version,
+    int? sourceAtMs,
   }) async {
     final now = _now().millisecondsSinceEpoch;
-    _memory[key] = _MemoryEntry<T>(value, now);
+    _memory[key] = _MemoryEntry<T>(value, now, version: version, sourceAtMs: sourceAtMs);
     try {
       final prefs = await _getPrefs();
       // Do not overwrite a more recent mutation or invalidation.
       if (_memory[key]?.cachedAtMs != now || !identical(_memory[key]?.value, value)) return;
-      await prefs.setString('$_prefix$key', jsonEncode({'t': now, 'v': encode(value)}));
+      await prefs.setString('$_prefix$key', jsonEncode({'t': now, 'v': encode(value), if (version != null) 'version': version, 'sourceAt': sourceAtMs ?? now}));
     } catch (_) {
       // Non-fatal if disk write fails.
     }
@@ -271,7 +307,9 @@ class SwrCache {
 }
 
 class _MemoryEntry<T> {
-  const _MemoryEntry(this.value, this.cachedAtMs);
+  const _MemoryEntry(this.value, this.cachedAtMs, {this.version, int? sourceAtMs})
+      : sourceAtMs = sourceAtMs ?? cachedAtMs;
   final T value;
-  final int cachedAtMs;
+  final int cachedAtMs, sourceAtMs;
+  final String? version;
 }

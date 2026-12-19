@@ -9,6 +9,48 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('unchanged catalog version renews cache without reading documents', () async {
+    var now = DateTime(2026, 12, 20);
+    var version = 'v1';
+    var reads = 0;
+    var checks = 0;
+    Future<String> fetch(SwrCache cache, {bool force = false}) => cache.fetch<String>(
+      key: 'catalog-a', ttl: const Duration(minutes: 30), forceRefresh: force,
+      versions: () async { checks++; return {'catalog-a': version}; },
+      fetcher: () async { reads++; return version; },
+      encode: (v) => v, decode: (v) => v as String);
+    final first = SwrCache(now: () => now);
+    expect(await fetch(first), 'v1');
+    expect(await fetch(first), 'v1');
+    expect(checks, 1);
+    now = now.add(const Duration(minutes: 31));
+    final reopened = SwrCache(now: () => now);
+    expect(await fetch(reopened), 'v1');
+    expect(reads, 1);
+    version = 'v2';
+    now = now.add(const Duration(minutes: 31));
+    expect(await fetch(reopened), 'v2');
+    expect(reads, 2);
+    expect(await fetch(reopened, force: true), 'v2');
+    expect(reads, 3);
+    now = now.add(const Duration(days: 1));
+    expect(await fetch(reopened), 'v2');
+    expect(reads, 4);
+  });
+
+  test('version endpoint failure keeps ordinary TTL refresh behavior', () async {
+    var now = DateTime(2026, 12, 20);
+    var reads = 0;
+    final cache = SwrCache(now: () => now);
+    Future<int> fetch() => cache.fetch<int>(key: 'catalog-b',
+      ttl: const Duration(minutes: 30),
+      versions: () async => null,
+      fetcher: () async => ++reads, encode: (v) => v, decode: (v) => v as int);
+    expect(await fetch(), 1);
+    now = now.add(const Duration(minutes: 31));
+    expect(await fetch(), 2);
+  });
+
   test('semester batch reuses subject entries and persists across cache instances', () async {
     final first = SwrCache();
     final calls = <List<String>>[];

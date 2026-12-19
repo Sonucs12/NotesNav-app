@@ -320,7 +320,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await Future.wait([
       _loadProfile(),
       _loadPurchases(),
-      _loadPosts(),
     ]);
   }
 

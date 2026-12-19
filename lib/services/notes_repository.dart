@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/note_models.dart';
 import 'swr_cache.dart';
@@ -28,6 +30,43 @@ class NotesRepository {
   static const _subjectMaxStale = Duration(days: 7);
   static const _quizListTtl = Duration(minutes: 15);
   static const _profileTtl = Duration(days: 30);
+  static const _sellerTtl = Duration(days: 1);
+  static const _postTtl = Duration(minutes: 30);
+
+  // Shared across catalog pages; only called by the cache for expired entries.
+  Future<Map<String, String>?> _catalogVersions(Iterable<String> keys) async {
+    try {
+      final fields = await _cache.fetch<Map<String, String>>(
+        key: 'catalog-versions:v1', ttl: const Duration(minutes: 30),
+        fetcher: () async {
+          const base = String.fromEnvironment('NOTESNAV_WEB_URL', defaultValue: 'https://notesnav.vercel.app');
+          final response = await http.get(Uri.parse(base).resolve('/api/catalog-version'))
+              .timeout(const Duration(seconds: 5));
+          if (response.statusCode != 200) throw StateError('Catalog versions unavailable');
+          final body = jsonDecode(response.body);
+          if (body is! Map || body['version'] != 1 || body['fields'] is! Map) {
+            throw const FormatException('Invalid catalog versions');
+          }
+          return Map<String, String>.from(body['fields'] as Map);
+        },
+        encode: (value) => value,
+        decode: (raw) => Map<String, String>.from(raw as Map),
+      );
+      String token(String key) {
+        if (key.startsWith('notes:v3:')) {
+          return jsonEncode([fields['pdfs'], fields['subject:${key.substring(9)}']]);
+        }
+        if (key == 'quizzes:published' || key.startsWith('quiz-questions:')) {
+          return jsonEncode([fields['quizzes']]);
+        }
+        return jsonEncode([fields['hierarchy']]);
+      }
+      return {for (final key in keys) key: token(key)};
+    } catch (_) {
+      // Old deployments and KV outages retain the original TTL behavior.
+      return null;
+    }
+  }
 
   Future<List<T>> _swrList<T>({
     required String key,
@@ -37,12 +76,16 @@ class NotesRepository {
     required T Function(Map<String, dynamic> json) fromJson,
     bool refresh = false,
     Duration? staleIfError,
+    bool versioned = false,
+    Duration maxVersionAge = const Duration(days: 1),
   }) {
     return _cache.fetch<List<T>>(
       key: key,
       ttl: ttl,
       forceRefresh: refresh,
       staleIfError: staleIfError,
+      versions: versioned ? () => _catalogVersions([key]) : null,
+      maxVersionAge: maxVersionAge,
       fetcher: fetcher,
       encode: (items) => items.map(toJson).toList(),
       decode: (raw) => (raw as List<dynamic>? ?? const [])
@@ -72,6 +115,8 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'universities',
         ttl: _hierarchyTtl,
+        versioned: true,
+        maxVersionAge: const Duration(days: 7),
         staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy('universities'),
@@ -86,6 +131,8 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'branches:$universityId',
         ttl: _hierarchyTtl,
+        versioned: true,
+        maxVersionAge: const Duration(days: 7),
         staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
@@ -104,6 +151,8 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'semesters:$branchId',
         ttl: _hierarchyTtl,
+        versioned: true,
+        maxVersionAge: const Duration(days: 7),
         staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
@@ -122,6 +171,8 @@ class NotesRepository {
       _swrList<HierarchyItem>(
         key: 'subjects:$semesterId',
         ttl: _hierarchyTtl,
+        versioned: true,
+        maxVersionAge: const Duration(days: 7),
         staleIfError: const Duration(days: 30),
         refresh: refresh,
         fetcher: () => _fetchHierarchy(
@@ -151,6 +202,7 @@ class NotesRepository {
     final result = await _cache.fetchMany<List<PdfNote>>(
       keys: keys,
       ttl: _subjectTtl,
+      versions: () => _catalogVersions(keys),
       forceRefresh: refresh,
       // Metadata can still be browsed offline. PDF access remains gated.
       staleIfError: const Duration(days: 7),
@@ -169,15 +221,14 @@ class NotesRepository {
     final bySubject = <String, Map<String, PdfNote>>{for (final id in ids) id: {}};
     for (var i = 0; i < ids.length; i += 10) {
       final batch = ids.sublist(i, (i + 10).clamp(0, ids.length));
-      final results = batch.length == 1
-          ? [await _db.collection('pdfNotes').where(Filter.or(
-              Filter('subjectId', isEqualTo: batch.single),
-              Filter('subjectIds', arrayContains: batch.single),
-            )).get()]
-          : await Future.wait([
-              _db.collection('pdfNotes').where('subjectId', whereIn: batch).get(),
-              _db.collection('pdfNotes').where('subjectIds', arrayContainsAny: batch).get(),
-            ]);
+      final results = [await _db.collection('pdfNotes').where(Filter.or(
+        batch.length == 1
+          ? Filter('subjectId', isEqualTo: batch.single)
+          : Filter('subjectId', whereIn: batch),
+        batch.length == 1
+          ? Filter('subjectIds', arrayContains: batch.single)
+          : Filter('subjectIds', arrayContainsAny: batch),
+      )).get()];
       for (final snap in results) {
         for (final doc in snap.docs) {
           final data = doc.data();
@@ -205,6 +256,7 @@ class NotesRepository {
     return _cache.watchMany<List<PdfNote>>(
       keys: subjectIds.where((id) => id.isNotEmpty).map((id) => '$prefix$id'),
       ttl: _subjectTtl, maxStale: _subjectMaxStale,
+      versions: () => _catalogVersions(subjectIds.map((id) => '$prefix$id')),
       fetcher: _fetchSubjectBatch,
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
@@ -312,7 +364,7 @@ class NotesRepository {
         fromJson: (json) => PdfNote.fromJson(json).withoutPremiumDelivery(),
       );
 
-  /// Mirrors `["seller-payment", uploaderId]` SWR key with 5-minute TTL.
+  /// Seller details use a one-day cache.
   Future<SellerPaymentInfo> getSellerPaymentInfo(
     String? uploaderId, {
     bool refresh = false,
@@ -320,13 +372,13 @@ class NotesRepository {
     if (uploaderId == null || uploaderId.isEmpty) {
       return SellerPaymentInfo.defaults;
     }
-    return _cache.fetch<SellerPaymentInfo>(
+    try {
+      return await _cache.fetch<SellerPaymentInfo>(
       key: 'seller-payment:$uploaderId',
-      ttl: _listTtl,
+      ttl: _sellerTtl,
       forceRefresh: refresh,
       fetcher: () async {
-        try {
-          final doc = await _db.collection('users').doc(uploaderId).get();
+        final doc = await _db.collection('users').doc(uploaderId).get();
           if (!doc.exists) return SellerPaymentInfo.defaults;
           final data = doc.data() ?? const {};
           final socials = data['socials'];
@@ -348,9 +400,6 @@ class NotesRepository {
                 : SellerPaymentInfo.defaults.email,
             supportQrUrl: (data['supportQrUrl'] as String?)?.trim(),
           );
-        } catch (_) {
-          return SellerPaymentInfo.defaults;
-        }
       },
       encode: (info) => info.toJson(),
       decode: (raw) => raw is Map<String, dynamic>
@@ -363,6 +412,7 @@ class NotesRepository {
       _swrList<QuizMetadata>(
         key: 'quizzes:published',
         ttl: _quizListTtl,
+        versioned: true,
         refresh: refresh,
         fetcher: () async {
           final snap = await _db
@@ -384,7 +434,8 @@ class NotesRepository {
   }) =>
       _swrList<QuizQuestionItem>(
         key: 'quiz-questions:$quizId',
-        ttl: _hierarchyTtl,
+        ttl: const Duration(minutes: 30),
+        versioned: true,
         refresh: refresh,
         fetcher: () async {
           final doc = await _db.collection('quizQuestions').doc(quizId).get();
@@ -416,7 +467,7 @@ class NotesRepository {
   }) =>
       _swrList<UserPostSummary>(
         key: 'user-posts:$userId',
-        ttl: _listTtl,
+        ttl: _postTtl,
         refresh: refresh,
         fetcher: () => _fetchUserPosts(userId),
         toJson: (p) => p.toJson(),
@@ -436,7 +487,7 @@ class NotesRepository {
 
   Stream<List<UserPostSummary>> watchUserPosts(String userId, {bool Function()? isActive}) =>
     _cache.watch<List<UserPostSummary>>(
-      key: 'user-posts:$userId', ttl: _listTtl, maxStale: const Duration(days: 7),
+      key: 'user-posts:$userId', ttl: _postTtl, maxStale: const Duration(days: 7),
       fetcher: () => _fetchUserPosts(userId),
       encode: (posts) => posts.map((p) => p.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
