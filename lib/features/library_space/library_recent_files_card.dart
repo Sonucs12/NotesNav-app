@@ -22,9 +22,10 @@ List<LibraryEntry> libraryRecentFiles(List<LibraryEntry> entries) {
 /// The recent list never enters the file manager's selection mode.
 class LibraryRecentFilesCard extends StatefulWidget {
   const LibraryRecentFilesCard({super.key, required this.entries, required this.initiallyExpanded,
-    required this.onOpen, required this.onOptions, this.title = 'Recent files'});
+    required this.onOpen, required this.onOptions, this.title = 'Recent files', this.downloadNoteId});
   final List<LibraryEntry> entries;
   final String title;
+  final String Function(LibraryEntry)? downloadNoteId;
   final bool initiallyExpanded;
   final ValueChanged<LibraryEntry> onOpen, onOptions;
   @override
@@ -44,12 +45,17 @@ class _LibraryRecentFilesCardState extends State<LibraryRecentFilesCard> with Au
         onPressed: _toggle),
       children: [
         if (_expanded) SectionCardRows(children: [
-          for (final entry in widget.entries) CompactNoteRow(
+          for (final entry in widget.entries) CompactNoteRow(key: ValueKey(entry.id),
             leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
             title: entry.name, subtitle: entry.size > 0 ? formatFileSize(entry.size) : 'Size unavailable',
-            trailing: IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert),
-              onPressed: () => widget.onOptions(entry)),
-            onTap: () => widget.onOpen(entry)),
+            trailing: widget.downloadNoteId == null
+              ? IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert),
+                  onPressed: () => widget.onOptions(entry))
+              : PdfDownloadIconButton(noteId: widget.downloadNoteId!(entry), isSavedOffline: false,
+                  onPressed: null, idleChild: IconButton(tooltip: 'File options',
+                    icon: const Icon(Icons.more_vert), onPressed: () => widget.onOptions(entry))),
+            onTap: () => widget.onOpen(entry),
+            onLongPress: widget.downloadNoteId == null ? null : () => widget.onOptions(entry)),
         ]),
       ]);
   }

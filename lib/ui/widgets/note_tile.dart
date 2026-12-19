@@ -68,6 +68,7 @@ class PdfDownloadIconButton extends StatefulWidget {
     this.savedIcon = Icons.offline_pin,
     this.savedTooltip = 'Saved in app',
     this.hideWhenIdle = false,
+    this.idleChild,
   });
 
   final String noteId;
@@ -76,6 +77,7 @@ class PdfDownloadIconButton extends StatefulWidget {
   final IconData savedIcon;
   final String savedTooltip;
   final bool hideWhenIdle;
+  final Widget? idleChild;
 
   @override
   State<PdfDownloadIconButton> createState() => _PdfDownloadIconButtonState();
@@ -152,6 +154,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
             )),
           );
         }
+        if (widget.idleChild != null) return widget.idleChild!;
         if (widget.hideWhenIdle && !widget.isSavedOffline) return const SizedBox.shrink();
         return IconButton(
           onPressed: widget.onPressed,

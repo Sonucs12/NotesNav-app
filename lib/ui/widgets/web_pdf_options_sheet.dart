@@ -5,7 +5,7 @@ import '../../core/utils/file_size.dart';
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../services/web_resource_search.dart';
-import '../../services/pdf_transfer.dart';
+import 'pdf_download_actions.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
 import 'ui_spacing.dart';
@@ -60,9 +60,7 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
       if (service?.savedIds.value.contains(note.id) == true)
         AppSheetActionRow(icon: Icons.share_outlined, title: 'Share downloaded PDF', onTap: () => Navigator.pop(ctx, 'file')),
       if (OfflinePdfService.isDownloading(note.id))
-        AppSheetActionRow(icon: Icons.pause_circle_outline,
-          title: OfflinePdfService.downloadPhase(note.id) == PdfTransferPhase.paused ? 'Resume download' : 'Pause download',
-          onTap: () => Navigator.pop(ctx, 'pause'))
+        PdfDownloadActions(noteId: note.id, parentContext: context, service: service)
       else if (onDownload != null && service?.savedIds.value.contains(note.id) != true)
         AppSheetActionRow(icon: Icons.download_outlined, title: 'Download', onTap: () => Navigator.pop(ctx, 'download'))
       else if (service?.savedIds.value.contains(note.id) == true)
@@ -74,7 +72,6 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
     case 'source': onOpenSource(); break;
     case 'link': await _shareLink(context, note.title, resource.url); break;
     case 'download': onDownload?.call(); break;
-    case 'pause': OfflinePdfService.toggleDownloadPause(note.id); break;
     case 'file':
       if (service == null) return;
       final saved = await service.getOfflineNote(note.id);

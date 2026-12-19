@@ -159,6 +159,7 @@ class OfflinePdfService {
       }
     }
     _ownedTransfers.clear();
+    _downloadOwners.removeWhere((_, owner) => identical(owner, this));
     _updateForeground();
     activeDownloads.value = const [];
     savedIds.value = const {};
@@ -248,6 +249,13 @@ class OfflinePdfService {
     final transfer = _transfers[noteId];
     return (received: transfer?.received ?? 0, total: transfer?.total);
   }
+
+  static final _downloadOwners = <String, OfflinePdfService>{};
+  static OfflinePdfService? downloadOwner(String noteId) {
+    final owner = _downloadOwners[noteId];
+    return owner?.active.value == true ? owner : null;
+  }
+  static Object? downloadIdentity(String noteId) => _transfers[noteId];
 
   void cancelDownload(String noteId) {
     final transfer = _ownedTransfers[noteId];
@@ -392,11 +400,13 @@ class OfflinePdfService {
     }
     if (isDownloading(note.id)) throw const AppFailure('This PDF is already downloading.');
     _cancelledDownloads.remove(note.id);
+    _downloadOwners[note.id] = this;
     _setProgress(note.id, null);
     activeDownloads.value = List.unmodifiable([...activeDownloads.value, note]);
     try {
       return await _saveNoteOffline(note, premiumBytes: premiumBytes);
     } finally {
+      if (identical(_downloadOwners[note.id], this)) _downloadOwners.remove(note.id);
       if (active.value) {
         _clearProgress(note.id);
         activeDownloads.value = List.unmodifiable(activeDownloads.value.where((n) => n.id != note.id));

@@ -8,7 +8,6 @@ import '../../models/note_models.dart';
 import '../../services/web_resource_search.dart';
 import '../../services/web_pdf_recents.dart';
 import '../../services/web_search_session.dart';
-import '../../services/pdf_transfer.dart';
 import '../../services/global_search_history.dart';
 import '../../services/global_pdf_search.dart';
 import '../widgets/search_suggestions.dart';
@@ -18,6 +17,7 @@ import '../../features/library_space/library_store.dart';
 import '../../core/utils/file_size.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/pdf_download_actions.dart';
 import '../widgets/web_pdf_options_sheet.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
@@ -445,22 +445,20 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           for (final (key, label, icon) in [
             ('open', 'Open PDF', Icons.open_in_new),
             ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
-            if (downloading) ('pause', OfflinePdfService.downloadPhase(note.id) == PdfTransferPhase.paused
-              ? 'Resume download' : 'Pause download', Icons.pause_circle_outline)
-            else if (saved) ('saved', 'Saved in Offline Library', Icons.check_circle_outline)
-            else if (widget.onDownload != null && service != null)
+            if (!downloading && saved) ('saved', 'Saved in Offline Library', Icons.check_circle_outline)
+            else if (!downloading && widget.onDownload != null && service != null)
               ('save', 'Save to library', Icons.download_outlined),
             ('source', 'Open original PDF link', Icons.link),
             ('info', 'File information', Icons.info_outline),
             ('remove', 'Remove from recent files', Icons.delete_outline),
           ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
             onTap: () => Navigator.pop(ctx, key)),
+          if (downloading) PdfDownloadActions(noteId: note.id, parentContext: context, service: service),
         ]));
     if (!_active) return;
     switch (action) {
       case 'open': _openPdf(note); break;
       case 'save': widget.onDownload?.call(note); break;
-      case 'pause': OfflinePdfService.toggleDownloadPause(note.id); break;
       case 'saved': break;
       case 'pin':
         final rows = await _history.togglePin(entry.id, () => _active);
@@ -570,6 +568,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     ValueListenableBuilder<List<LibraryEntry>>(valueListenable: _recents,
       builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() :
         LibraryRecentFilesCard(entries: entries, initiallyExpanded: true, title: 'Recent PDFs',
+          downloadNoteId: (entry) => entry.id,
           onOpen: (entry) => _openPdf(WebPdfRecents.noteFor(entry)),
           onOptions: (entry) => unawaited(_recentOptions(entry)))),
     WebSearchIllustration(animate: _animateIntro),

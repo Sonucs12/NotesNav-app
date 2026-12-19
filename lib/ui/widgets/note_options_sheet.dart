@@ -6,6 +6,8 @@ import '../../models/note_models.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
 import 'ui_spacing.dart';
+import 'pdf_download_actions.dart';
+import '../../services/offline_pdf_service.dart';
 
 Future<void> showNoteOptionsSheet({
   required BuildContext context,
@@ -27,7 +29,9 @@ Future<void> showNoteOptionsSheet({
           iconColor: isUnlocked ? null : Colors.amber.shade700,
           title: isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})',
           onTap: () { Navigator.pop(ctx); onOpen(); }),
-        if (isUnlocked)
+        if (isUnlocked && OfflinePdfService.isDownloading(note.id))
+          PdfDownloadActions(noteId: note.id, parentContext: context)
+        else if (isUnlocked)
           AppSheetActionRow(icon: isSavedOffline ? Icons.delete_outline : AppIcons.download,
             title: isSavedOffline ? removeLabel : 'Save offline',
             destructive: isSavedOffline,
@@ -68,6 +72,8 @@ Future<void> showNoteDetailsSheet({
           spacing: 12,
           children: [
             SheetHeading(title: note.title, icon: Icons.description_outlined, compact: true),
+            if (isUnlocked && OfflinePdfService.isDownloading(note.id))
+              PdfDownloadActions(noteId: note.id, parentContext: context),
             for (final field in fields)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

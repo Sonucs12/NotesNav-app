@@ -54,14 +54,11 @@ class OfflineScreenState extends State<OfflineScreen> {
   late List<OfflineNoteMeta> _items = widget.items;
   bool _working = false;
   bool _refreshPending = false;
-  late List<PdfNote> _downloads = widget.service?.activeDownloads.value ?? const [];
-  final _finishing = <String, PdfNote>{};
 
   @override
   void initState() {
     super.initState();
     widget.service?.savedRevision.addListener(_savedChanged);
-    _downloads = widget.service?.activeDownloads.value ?? const [];
     widget.service?.activeDownloads.addListener(_downloadsChanged);
     _refresh(recoverMetadata: true);
   }
@@ -74,28 +71,7 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   void _downloadsChanged() {
-    final service = widget.service;
-    if (!mounted || service == null) return;
-    final next = service.activeDownloads.value;
-    final activeIds = next.map((note) => note.id).toSet();
-    final saved = _items.map((item) => item.id).toSet();
-    // Keep a successfully completed row in place while its saved metadata loads.
-    for (final note in _downloads) {
-      if (!activeIds.contains(note.id) && !saved.contains(note.id) &&
-          service.savedIds.value.contains(note.id)) {
-        _finishing[note.id] = note;
-      }
-    }
-    _finishing.removeWhere((id, _) => saved.contains(id) ||
-      activeIds.contains(id) || !service.savedIds.value.contains(id) || !service.active.value);
-    setState(() => _downloads = next);
-  }
-
-  void _replaceItems(List<OfflineNoteMeta> items) {
-    _items = items;
-    for (final item in items) {
-      _finishing.remove(item.id);
-    }
+    if (mounted) setState(() {});
   }
 
   void _savedChanged() {
@@ -106,7 +82,7 @@ class OfflineScreenState extends State<OfflineScreen> {
   Future<void> _refresh({bool recoverMetadata = false}) async {
     try {
       final items = await (recoverMetadata ? widget.reload() : widget.service?.listOfflineNotes() ?? widget.reload());
-      if (mounted && !_working) setState(() => _replaceItems(items));
+      if (mounted && !_working) setState(() => _items = items);
     } catch (_) {}
   }
 
@@ -115,7 +91,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     _working = true;
     try {
       final items = await action();
-      if (mounted && !identical(items, _items)) setState(() => _replaceItems(items));
+      if (mounted && !identical(items, _items)) setState(() => _items = items);
     } catch (_) {
       // Keep the existing offline list if metadata recovery fails.
     } finally {
@@ -160,29 +136,26 @@ class OfflineScreenState extends State<OfflineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = <(String, String), List<_OfflineLibraryEntry>>{};
-    final saved = _items.map((item) => item.id).toSet();
-    final entries = [
-      for (final item in _items) _OfflineLibraryEntry(saved: item),
-      if (widget.service?.active.value == true)
-        for (final note in [..._downloads, ..._finishing.values])
-          if (!saved.contains(note.id)) _OfflineLibraryEntry(downloading: note),
-    ];
-    for (final item in entries) {
+    final groups = <(String, String), List<OfflineNoteMeta>>{};
+    for (final item in _items) {
+      if (item.id.startsWith('web-')) continue;
       final name = item.subjectName?.trim() ?? '';
       final semester = shortSemester(item.semesterName);
-      final key = item.id.startsWith('web-') ? ('external-web', '') :
-        (name.isEmpty ? 'unknown:${item.subjectId ?? ''}'
+      // Different course branches can have separate IDs for the same subject.
+      // Group by the visible subject and semester, not by database document ID.
+      final key = (name.isEmpty ? 'unknown:${item.subjectId ?? ''}'
           : name.toLowerCase().replaceAll(RegExp(r'\s+'), ' '), semester.toLowerCase());
       (groups[key] ??= []).add(item);
     }
-    final web = groups.remove(('external-web', ''));
-    if (web != null) groups[('external-web', '')] = web;
+    final downloads = widget.service?.active.value == true
+      ? widget.service!.activeDownloads.value : const <PdfNote>[];
     return PageBody(
       title: 'Offline Library',
       showTitle: false,
       children: [
-        if (entries.isEmpty)
+        if (downloads.isNotEmpty)
+          ActivePdfDownloads(service: widget.service!, notes: downloads),
+        if (_items.isEmpty && downloads.isEmpty)
           const SectionCard(
             icon: Icons.offline_pin_outlined,
             title: 'Saved in App',
@@ -194,29 +167,21 @@ class OfflineScreenState extends State<OfflineScreen> {
         for (final group in groups.entries)
           _OfflineSubjectCard(
             key: ValueKey(group.key),
-            subject: group.key.$1 == 'external-web' ? 'Web resources' :
-              (group.value.first.subjectName?.trim().isNotEmpty ?? false)
+            subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
                 ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
-            semester: group.key.$1 == 'external-web' ? '' : shortSemester(group.value.first.semesterName),
+            semester: shortSemester(group.value.first.semesterName),
             items: group.value,
             onOpen: (item) => _run(() => widget.onOpenOffline(item)),
             onRemove: _confirmRemove, service: widget.service,
           ),
+        if (_items.any((item) => item.id.startsWith('web-')))
+          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resources', semester: '',
+            items: _items.where((item) => item.id.startsWith('web-')).toList(),
+            onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
+            service: widget.service),
       ],
     );
   }
-}
-
-class _OfflineLibraryEntry {
-  const _OfflineLibraryEntry({this.saved, this.downloading});
-  final OfflineNoteMeta? saved;
-  final PdfNote? downloading;
-  String get id => saved?.id ?? downloading!.id;
-  String? get subjectName => saved?.subjectName ?? downloading?.subjectName;
-  String? get subjectId => saved?.subjectId ?? downloading?.subjectId;
-  String? get semesterName => saved?.semesterName ?? downloading?.semesterName;
-  bool get isPyq => saved?.isPyq ?? downloading?.isPyq ?? false;
-  PdfOrderKey get order => saved != null ? PdfOrderKey.fromOffline(saved!) : PdfOrderKey.fromNote(downloading!);
 }
 
 class _OfflineSubjectCard extends StatefulWidget {
@@ -227,7 +192,7 @@ class _OfflineSubjectCard extends StatefulWidget {
   final String subject;
   final String semester;
   final OfflinePdfService? service;
-  final List<_OfflineLibraryEntry> items;
+  final List<OfflineNoteMeta> items;
   final ValueChanged<OfflineNoteMeta> onOpen;
   final ValueChanged<OfflineNoteMeta> onRemove;
 
@@ -241,9 +206,9 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ordered = orderStudyPdfs(widget.items, keyOf: (item) => item.order);
-    final notes = ordered.where((item) => !item.isPyq).toList();
-    final pyqs = ordered.where((item) => item.isPyq).toList();
+    final ordered = orderStudyPdfs(widget.items, keyOf: PdfOrderKey.fromOffline);
+    final notes = ordered.where((item) => item.isPyq != true).toList();
+    final pyqs = ordered.where((item) => item.isPyq == true).toList();
     final both = notes.isNotEmpty && pyqs.isNotEmpty;
     final visible = both ? (_tab == 'notes' ? notes : pyqs) : ordered;
     return SectionCard(
@@ -260,13 +225,10 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
           ),
         SectionCardRows(topPadding: 4, children: [
           for (final item in visible)
-            if (item.saved case final saved?)
-              KeyedSubtree(key: ValueKey(item.id), child: _offlineRow(context, saved,
-                onOpen: () => widget.onOpen(saved),
-                onOptions: () => _offlineOptions(context, saved,
-                  () => widget.onOpen(saved), () => widget.onRemove(saved), service: widget.service)))
-            else if (widget.service != null)
-              ActivePdfDownloadRow(key: ValueKey(item.id), service: widget.service!, note: item.downloading!),
+            _offlineRow(context, item,
+              onOpen: () => widget.onOpen(item),
+              onOptions: () => _offlineOptions(context, item,
+                () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service)),
         ]),
       ],
     );

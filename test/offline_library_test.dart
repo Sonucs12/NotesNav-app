@@ -8,7 +8,7 @@ import 'package:notesnav_app/ui/screens/offline_screen.dart';
 import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
-  testWidgets('active downloads appear in the matching subject card without separate progress rows', (tester) async {
+  testWidgets('active downloads appear in one separate card with circular progress', (tester) async {
     final service = OfflinePdfService();
     const saved = OfflineNoteMeta(id: 'saved', title: 'AI Unit 1', filePath: '/saved.pdf',
       sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'AI', semesterName: '5th Semester');
@@ -22,8 +22,9 @@ void main() {
     ))));
     await tester.pump();
     expect(find.text('AI'), findsOneWidget);
-    expect(find.text('Web resources'), findsOneWidget);
-    expect(find.text('Currently downloading'), findsNothing);
+    expect(find.text('Web resources'), findsNothing);
+    expect(find.text('Currently downloading'), findsOneWidget);
+    expect(find.byType(ActivePdfDownloads), findsOneWidget);
     expect(find.byType(ActivePdfDownloadRow), findsNWidgets(2));
     expect(find.byType(PdfDownloadIconButton), findsNWidgets(2));
     expect(find.byType(PdfDownloadStatus), findsNothing);
