@@ -11,6 +11,7 @@ import '../widgets/cached_profile_avatar.dart';
 import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
 import '../widgets/ui_spacing.dart';
+import '../../features/index_admin/index_admin_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -137,6 +138,7 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
         shortcuts,
+        IndexAdminShortcut(key: ValueKey(activeUser.uid), user: activeUser),
         Card(
           clipBehavior: Clip.antiAlias,
           child: ListTile(
