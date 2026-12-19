@@ -53,6 +53,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Timer? _saveTimer, _validationTimer, _jsonRefreshTimer;
   Map<String, dynamic>? _validation;
   final _statusRevision = ValueNotifier<int>(0);
+  final _jsonRevision = ValueNotifier<int>(0);
+  final _visualBusy = ValueNotifier<bool>(false);
+  final _operationLock = ValueNotifier<bool>(false);
   void _publishStatus() {
     if (mounted) _statusRevision.value++;
   }
@@ -77,7 +80,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     final drafts = await _storage.loadDrafts();
     if (!mounted) return;
     setState(() { _drafts.addAll(drafts); _loading = false; });
-    _scheduleValidation(delay: const Duration(milliseconds: 850));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduleValidation(delay: const Duration(milliseconds: 850));
+    });
   }
 
   void _persist() {
@@ -115,10 +120,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (invalidateOutput) { _outputSnapshot = null; _currentOutputs.remove(_mode); }
     _persist();
     if (validate) _validationEpoch++;
-    if (mounted) setState(() {
-      if (validate) _validation = _cachedValidation;
-      _error = null;
-    });
+    if (validate) _validation = _cachedValidation;
+    _error = null;
+    _publishStatus();
     if (validate) _scheduleValidation();
   }
 
@@ -128,35 +132,50 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     _pageScroll.dispose();
     _statusRevision.dispose();
+    _jsonRevision.dispose();
+    _visualBusy.dispose();
+    _operationLock.dispose();
     _engine.dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() task, {bool generate = false}) async {
+  Future<void> _run(Future<void> Function() task, {bool generate = false, bool quiet = false}) async {
     if (_busy || _childOpen || !mounted) return;
     _validationTimer?.cancel();
     if (generate) _engine.progress.value = (step: 'Preparing document...', fraction: 0);
-    setState(() { _busy = true; _generating = generate; _error = null; });
+    final hadError = _error != null;
+    _busy = true;
+    _generating = generate;
+    _error = null;
+    _operationLock.value = true;
+    if (!quiet) _visualBusy.value = true;
+    if (!quiet || hadError) _publishStatus();
     try {
       await _validationTask;
       if (mounted) await task();
-    }
-    catch (e) {
-      if (mounted) setState(() {
+    } catch (e) {
+      if (mounted) {
         _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
           : e is FormatException ? e.message : 'Could not complete this operation. Try again.';
-      });
+        _publishStatus();
+      }
     } finally {
       if (mounted) {
-        setState(() { _busy = false; _generating = false; });
+        _busy = false;
+        _generating = false;
+        _operationLock.value = false;
+        if (!quiet) {
+          _visualBusy.value = false;
+          _publishStatus();
+        }
         if (generate) _engine.progress.value = null;
         if (_error == null) _scheduleValidation();
       }
     }
   }
 
-  Future<Map<String, dynamic>> _engineData(String op, {bool mcp = false}) async {
-    final response = await _engine.run(_mode, _draft, op, mcp: mcp);
+  Future<Map<String, dynamic>> _engineData(String op, {bool mcp = false, StudioDraft? draft}) async {
+    final response = await _engine.run(_mode, draft ?? _draft, op, mcp: mcp);
     try { return response.data; }
     finally { await response.directory.delete(recursive: true); }
   }
@@ -186,6 +205,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _jsonRefreshTimer?.cancel();
     if (_draft.json == json) return;
     _draft.json = json;
+    _jsonRevision.value++;
     _changed();
   }
 
@@ -213,8 +233,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   Future<void> _paste() async {
     if (_busy || _childOpen) return;
+    final mode = _mode;
+    final draft = _draft;
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (mounted && !_childOpen && !_busy && text != null) _replaceJson(text);
+    if (mounted && !_childOpen && !_busy && mode == _mode && identical(draft, _draft) && text != null) {
+      _replaceJson(text);
+    }
   }
 
   Future<void> _import() => _run(() async {
@@ -256,13 +280,17 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _changed();
   });
 
-  Future<void> _prompt({bool mcp = false, String? launch, bool show = false}) => _run(() async {
-    if (_draft.form['subject']?.trim().isNotEmpty != true ||
-        _draft.form[_mode.detailKey]?.trim().isNotEmpty != true) {
-      if (mounted) showMessage(context, 'Enter subject and ${_mode.detailLabel.toLowerCase()}.', error: true);
+  Future<void> _prompt({bool mcp = false, String? launch, bool show = false}) async {
+    if (_busy || _childOpen || !mounted) return;
+    // Prompt builders only read the form; do not serialize the pasted JSON or figures.
+    final draft = StudioDraft(form: Map.of(_draft.form));
+    if (draft.form['subject']?.trim().isNotEmpty != true ||
+        draft.form[_mode.detailKey]?.trim().isNotEmpty != true) {
+      showMessage(context, 'Enter subject and ${_mode.detailLabel.toLowerCase()}.', error: true);
       return;
     }
-    final data = await _engineData('prompt', mcp: mcp);
+    await _run(() async {
+    final data = await _engineData('prompt', mcp: mcp, draft: draft);
     final text = data['text'] as String;
     if (!mounted) return;
     if (show) {
@@ -273,8 +301,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     }
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) showMessage(context, 'Prompt copied. Paste it in your AI chat.');
-    if (launch != null) await launchUrl(Uri.parse(launch), mode: LaunchMode.externalApplication);
-  });
+    if (launch != null && mounted) await launchUrl(Uri.parse(launch), mode: LaunchMode.externalApplication);
+    }, quiet: true);
+  }
 
   Future<void> _editor({bool blocks = false}) async {
     if (_busy || _childOpen) return;
@@ -311,6 +340,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       final assetsChanged = !mapEquals(beforeImages, draft.images) ||
           beforeSupport != draft.supportPath;
       if (jsonChanged || assetsChanged) {
+        if (jsonChanged) _jsonRevision.value++;
         _changed(validate: jsonChanged);
       }
     } finally {
@@ -387,8 +417,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (!mounted) return;
       _engine.progress.value = (step: 'PDF ready', fraction: 1);
       completed = pdf;
-      setState(() { _output = pdf; _outputSnapshot = pdf.id;
-        _modeOutputs[mode] = pdf; _currentOutputs.add(mode); });
+      _output = pdf; _outputSnapshot = pdf.id;
+      _modeOutputs[mode] = pdf; _currentOutputs.add(mode);
+      _publishStatus();
     } finally { await result.directory.delete(recursive: true); }
     }, generate: true);
     final pdf = completed;
@@ -416,7 +447,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Widget _field(String key, String label, {int lines = 1}) => AppFormField(
     key: ValueKey('${_mode.name}-$_formRevision-$key'),
     initialValue: _draft.form[key] ?? '',
-    enabled: !_busy,
+    enabled: !_visualBusy.value,
     maxLines: lines,
     decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1),
     onChanged: (value) {
@@ -470,8 +501,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
-        IconButton(tooltip: 'Saved PDFs', onPressed: _busy || _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
-        IconButton(tooltip: 'PDF Settings', onPressed: _busy || _loading ? null :
+        IconButton(tooltip: 'Saved PDFs', onPressed: _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
+        IconButton(tooltip: 'PDF Settings', onPressed: _loading ? null :
           _openSettings, icon: const Icon(Icons.settings_outlined)),
       ]),
       body: _loading ? const Center(child: CircularProgressIndicator()) : NotificationListener<ScrollNotification>(
@@ -480,20 +511,25 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         controller: _pageScroll, child: ListView(
         controller: _pageScroll, primary: false,
         padding: const EdgeInsets.all(12), children: [
-          IgnorePointer(ignoring: _busy, child: AppSegmentedTabs<StudioMode>(
+          RepaintBoundary(child: ValueListenableBuilder<bool>(
+            valueListenable: _operationLock,
+            builder: (_, locked, child) => IgnorePointer(ignoring: locked, child: child),
+            child: AppSegmentedTabs<StudioMode>(
             items: [for (final mode in StudioMode.values) AppTabItem(value: mode, label: mode.label)],
             selected: _mode, onChanged: (value) {
               _jsonRefreshTimer?.cancel();
-              if (_mode == value) return;
+              if (_busy || _childOpen || _mode == value) return;
               _validationTimer?.cancel();
               _validationEpoch++;
               setState(() { _mode = value; _output = _modeOutputs[value];
                 _outputSnapshot = _currentOutputs.contains(value) ? _output?.id : null;
                 _formRevision++; _validation = _cachedValidation; _error = null; });
               _scheduleValidation();
-            })),
+            }))),
           const SizedBox(height: 12),
-          _section('Document details', [
+          RepaintBoundary(child: ValueListenableBuilder<bool>(
+            valueListenable: _visualBusy,
+            builder: (_, busy, __) => _section('Document details', [
             _field('subject', 'Subject *'),
             _field(_mode.detailKey, '${_mode.detailLabel} *'),
             Row(spacing: 8, children: [Expanded(child: _field('branch', 'Branch')), Expanded(child: _field('semester', 'Semester'))]),
@@ -501,29 +537,34 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           ], trailing: TextButton(
             style: TextButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6)),
-            onPressed: _busy ? null : _sample, child: Text(_sampleModes.contains(_mode) ? 'Clear sample' : 'Sample'))),
+            onPressed: busy ? null : _sample, child: Text(_sampleModes.contains(_mode) ? 'Clear sample' : 'Sample'))))),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
             child: Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium),
           ),
-          AppSelectGroup(children: [
-            AppActionRow(icon: Icons.copy_outlined, title: 'Copy prompt',
-              onTap: _busy ? null : () => _prompt()),
-            AppActionRow(icon: Icons.visibility_outlined, title: 'Show prompt',
-              onTap: _busy ? null : () => _prompt(show: true)),
-            AppActionRow(icon: Icons.auto_awesome_outlined, title: 'NotesNav MCP',
-              onTap: _busy ? null : () => _prompt(mcp: true)),
-            AppActionRow(icon: Icons.chat_bubble_outline, title: 'Copy & open ChatGPT',
-              onTap: _busy ? null : () => _prompt(launch: 'https://chatgpt.com')),
-            AppActionRow(icon: Icons.wb_sunny_outlined, title: 'Copy & open Claude',
-              onTap: _busy ? null : () => _prompt(launch: 'https://claude.ai')),
-          ]),
+          RepaintBoundary(child: ValueListenableBuilder<bool>(
+            valueListenable: _operationLock,
+            builder: (_, locked, child) => AbsorbPointer(absorbing: locked, child: child),
+            child: AppSelectGroup(children: [
+              AppActionRow(icon: Icons.copy_outlined, title: 'Copy prompt',
+                onTap: () => _prompt()),
+              AppActionRow(icon: Icons.visibility_outlined, title: 'Show prompt',
+                onTap: () => _prompt(show: true)),
+              AppActionRow(icon: Icons.auto_awesome_outlined, title: 'NotesNav MCP',
+                onTap: () => _prompt(mcp: true)),
+              AppActionRow(icon: Icons.chat_bubble_outline, title: 'Copy & open ChatGPT',
+                onTap: () => _prompt(launch: 'https://chatgpt.com')),
+              AppActionRow(icon: Icons.wb_sunny_outlined, title: 'Copy & open Claude',
+                onTap: () => _prompt(launch: 'https://claude.ai')),
+            ]))),
           const SizedBox(height: 12),
-          StudioJsonPanel(
+          ListenableBuilder(
+            listenable: Listenable.merge([_jsonRevision, _visualBusy]),
+            builder: (_, __) => StudioJsonPanel(
             key: ValueKey(_mode),
             value: _draft.json,
-            busy: _busy,
+            busy: _visualBusy.value,
             onChanged: _jsonTyped,
             onPaste: _paste,
             onImport: _import,
@@ -531,30 +572,33 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             onPrompt: () => _prompt(),
             onBlocks: () => _editor(blocks: true),
             onExpand: _editor,
-          ),
+          )),
           const SizedBox(height: 8),
           RepaintBoundary(child: ValueListenableBuilder<int>(
             valueListenable: _statusRevision, builder: (_, __, ___) => _issues())),
           const SizedBox(height: 12),
-          AppSelectGroup(children: [
+          RepaintBoundary(child: AppSelectGroup(children: [
             AppActionRow(icon: Icons.image_outlined, title: 'Figures & Diagrams',
-              onTap: _busy ? null : _images),
-          ]),
+              onTap: _images),
+          ])),
           const SizedBox(height: 16),
         ]))),
       bottomNavigationBar: _loading ? null : SafeArea(
         child: Padding(padding: const EdgeInsets.all(12),
-          child: RepaintBoundary(child: ValueListenableBuilder<int>(
+          child: RepaintBoundary(child: ValueListenableBuilder<bool>(
+            valueListenable: _operationLock,
+            builder: (_, locked, child) => AbsorbPointer(absorbing: locked, child: child),
+            child: ValueListenableBuilder<int>(
             valueListenable: _statusRevision,
             builder: (_, __, ___) => StudioGenerationCard(
-              output: _output, stale: _stale, busy: _busy, generating: _generating,
+              output: _output, stale: _stale, busy: _visualBusy.value, generating: _generating,
               progress: _engine.progress,
               hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
               invalid: _cachedValidation?['ok'] == false,
               onGenerate: _generate,
               onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
             ),
-          ))),
+          )))),
       ),
     );
   }

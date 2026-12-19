@@ -33,7 +33,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
   @override
   void didUpdateWidget(covariant StudioJsonPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != oldWidget.value && widget.value != _controller.text) {
+    if (widget.value != _controller.text) {
       _controller.value = TextEditingValue(text: widget.value,
         selection: TextSelection.collapsed(offset: widget.value.length));
       _empty = widget.value.trim().isEmpty;
