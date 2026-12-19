@@ -472,7 +472,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         if (!context.mounted) return;
         await showAppBottomSheet<void>(context: context, builder: (ctx) =>
           AppSheetMenu(title: 'File information', icon: Icons.info_outline,
-            headingGap: 8, children: [
+            children: [
             AppSheetDetailRow(label: 'Title', value: entry.name),
             AppSheetDetailRow(label: 'Cache', value: size > 0 ? formatFileSize(size) : 'Unavailable; opens from source when online.'),
             const AppSheetDetailRow(label: 'Storage', value: 'Save in Offline Library to keep a permanent copy.'),

@@ -263,19 +263,17 @@ class SheetHeading extends StatelessWidget {
 // Shared layout for action menus and file information.
 class AppSheetMenu extends StatelessWidget {
   const AppSheetMenu({super.key, required this.title, this.icon,
-    required this.children, this.maxLines = 2,
-    this.headingGap = UiSpacing.sheetHeadingGap});
+    required this.children, this.maxLines = 2});
   final String title;
   final IconData? icon;
   final List<Widget> children;
   final int? maxLines;
-  final double headingGap;
 
   @override
   Widget build(BuildContext context) => ListView(
     primary: true, shrinkWrap: true, padding: UiSpacing.sheetActions,
     children: [
-      Padding(padding: UiSpacing.sheetActionHeading.copyWith(bottom: headingGap),
+      Padding(padding: UiSpacing.sheetActionHeading,
         child: SheetHeading(title: title, icon: icon, maxLines: maxLines)),
       ...children,
     ],

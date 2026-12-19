@@ -264,7 +264,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     if (!_active || _busy || _loading || _failed) return;
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
       AppSheetMenu(title: 'Add to Library', icon: Icons.add_circle_outline,
-        headingGap: 8, children: [
+        children: [
         AppSheetActionRow(icon: Icons.create_new_folder_outlined, title: 'New folder', onTap: () => Navigator.pop(ctx, 'folder')),
         AppSheetActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
         AppSheetActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),

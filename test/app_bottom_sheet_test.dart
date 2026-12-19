@@ -4,11 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('menu and information sheets share identical title spacing and action typography', (tester) async {
-    Future<void> open(bool info, {double gap = 10}) async {
+    Future<void> open(bool info) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
         builder: (context) => TextButton(onPressed: () => showAppBottomSheet<void>(
           context: context, builder: (_) => AppSheetMenu(
-            title: 'PDF file', icon: Icons.picture_as_pdf_outlined, headingGap: gap, children: [
+            title: 'PDF file', icon: Icons.picture_as_pdf_outlined, children: [
               if (info) const AppSheetDetailRow(label: 'Size', value: '100 KB')
               else ...[
                 AppSheetActionRow(icon: Icons.open_in_new, title: 'Open PDF', onTap: () {}),
@@ -35,13 +35,6 @@ void main() {
     await open(true);
     expect(tester.getTopLeft(find.byType(AppSheetDetailRow)).dy -
       tester.getBottomLeft(find.byType(SheetHeading)).dy, 10);
-    for (final gap in [8.0, 12.0]) {
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await open(true, gap: gap);
-      expect(tester.getTopLeft(find.byType(AppSheetDetailRow)).dy -
-        tester.getBottomLeft(find.byType(SheetHeading)).dy, gap);
-    }
     expect(tester.takeException(), isNull);
   });
 
