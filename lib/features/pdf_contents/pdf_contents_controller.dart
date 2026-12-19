@@ -132,6 +132,7 @@ class PdfContentsController {
         } catch (_) { if (!active()) return; }
       }
       final batch = <PdfHeadingPage>[];
+      var inSection = false;
       for (var i = 0; i < total; i++) {
         if (!active()) return;
         try {
@@ -180,7 +181,10 @@ class PdfContentsController {
             final recent = entries.isEmpty ? null : entries.last;
             if (recent != null && recent.title.toLowerCase() == item.title.toLowerCase() &&
                 item.page - recent.page <= 1) continue;
-            entries.add(PdfContentsEntry(title: item.title, page: item.page, depth: item.depth,
+            final section = isPdfSectionHeading(item.title);
+            if (section) inSection = true;
+            final depth = inSection && !section && item.depth == 0 ? 1 : item.depth;
+            entries.add(PdfContentsEntry(title: item.title, page: item.page, depth: depth,
               rect: PdfRect(item.left,item.top,item.right,item.bottom)));
           }
           state.value = PdfContentsState(entries: List.unmodifiable(entries), scanned: scanned,
@@ -201,7 +205,7 @@ class PdfContentsController {
     }
   }
 
-  static String _key(String scope) => 'notesnav_pdf_contents_v1:$scope';
+  static String _key(String scope) => 'notesnav_pdf_contents_v2:$scope';
   static Future<List<PdfContentsEntry>?> _readCache(String scope, String id, int pages) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key(scope));

@@ -23,6 +23,40 @@ void main() {
     expect(result.every((e) => e.page == 2), isTrue);
   });
 
+  test('rejects equation fragments, branding, labels and prose despite large glyphs', () {
+    final result = detectPdfHeadings([
+      (page: 4, height: 800.0, lines: [
+        line('NotesNav', 22, 765),
+        line('UNIT 1', 22, 725),
+        line('Basic Linear Algebra', 18, 685),
+        line('Characteristic equation', 16, 645),
+        line('2 + S2λ - |A| = 0', 20, 605),
+        line('S1 = 1 + 1 + 3 = 5', 20, 565),
+        line('S2 = (1×3 - 2×2) + (1×3 - 1×1)', 20, 525),
+        line('Answer: Characteristic equation: λ', 20, 485),
+        line('[BEU MVVI]', 20, 445),
+        line('dt (', 20, 405),
+        line('This is an ordinary paragraph with enough text to estimate body height.', 10, 365),
+        line('Another ordinary paragraph describing the calculation in this chapter.', 10, 345),
+      ]),
+    ]);
+    expect(result.map((e) => e.title), [
+      'UNIT 1', 'Basic Linear Algebra', 'Characteristic equation',
+    ]);
+    expect(result.map((e) => e.depth), [0, 1, 1]);
+  });
+
+  test('overlapping glyph bounds do not count as heading spacing', () {
+    final result = detectPdfHeadings([
+      (page: 2, height: 800.0, lines: [
+        line('This is a long ordinary paragraph describing how the algorithms work in practice.', 10, 700),
+        line('Ordinary Wrapped Text', 12, 695),
+        line('Another ordinary paragraph containing a sentence about the topic in this chapter.', 10, 690),
+      ]),
+    ]);
+    expect(result, isEmpty);
+  });
+
   test('empty scanned page produces no guessed headings', () {
     expect(detectPdfHeadings([(page: 1, height: 800.0, lines: <PdfHeadingLine>[])]), isEmpty);
   });
@@ -41,6 +75,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Table of Contents'), findsOneWidget);
     expect(find.textContaining('Selected page'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('Collapse heading')).dx,
+      greaterThan(tester.getCenter(find.text('1')).dx));
+    expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w700);
+    expect(tester.widget<Text>(find.text('Subheading')).style?.fontWeight, FontWeight.w600);
     await tester.tap(find.byTooltip('Collapse heading'));
     await tester.pumpAndSettle();
     expect(find.text('Subheading'), findsNothing);

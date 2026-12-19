@@ -61,8 +61,6 @@ class StudioPreviewScreen extends StatelessWidget {
     localActions: [
       (ctx) => IconButton(tooltip: 'Download', icon: const Icon(AppIcons.download),
         onPressed: () => exportStudioPdf(ctx, pdf)),
-      (ctx) => IconButton(tooltip: 'Share', icon: const Icon(Icons.share_outlined),
-        onPressed: () => shareStudioPdf(ctx, pdf)),
       (ctx) => IconButton(tooltip: 'PDF information', icon: const Icon(Icons.more_vert),
         onPressed: () => showStudioPdfInfo(ctx, pdf)),
     ],

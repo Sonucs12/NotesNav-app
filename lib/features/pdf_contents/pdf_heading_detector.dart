@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 /// Plain data transferred to the background isolate, not native PDF handles.
 typedef PdfHeadingLine = ({String text, double height, double left, double top,
   double right, double bottom});
@@ -7,53 +5,92 @@ typedef PdfHeadingPage = ({int page, double height, List<PdfHeadingLine> lines})
 typedef DetectedPdfHeading = ({String title, int page, int depth,
   double left, double top, double right, double bottom});
 
+final _section = RegExp(r'^(unit|chapter|module|part|section)\s*[-:–]?\s*(?:\d+|[ivxlcdm]+)\b',
+  caseSensitive: false);
+final _numbered = RegExp(r'^(\d{1,2}(?:\.\d{1,2}){0,5})[.)]?\s+(\S.*)$');
+final _common = RegExp(r'^(introduction|overview|definition|objectives|applications|advantages|disadvantages|types|classification|summary|conclusion|references|bibliography|working principle|architecture|features|examples)(?:\s+(?:of|to|and|for)\b.{1,65})?:?$',
+  caseSensitive: false);
+final _excluded = RegExp(r'^(?:notes\s*nav\b|page\s*\d+|https?://|www\.|copyright\b|[-•●▪]|\[|(?:answer|solution|ans|sol|proof|figure|fig|table|step)\s*[:.]|(?:step|figure|fig|table)\s+\d+\b|(?:beu|sbte)\s+(?:mvvi|vvi|pyq)\b)',
+  caseSensitive: false);
+final _sentence = RegExp(r'^(?:this|these|those|it|they|we|you|there|let|hence|therefore|thus|then|now|where|given|find|calculate|solve|show that|prove that|consider|using|substituting)\b|\b(?:is|are|was|were|has|have|can be|will be|must be)\b',
+  caseSensitive: false);
+
+bool isPdfSectionHeading(String text) => _section.hasMatch(text);
+
 double _median(List<double> values) {
   if (values.isEmpty) return 0;
   values.sort();
   return values[values.length ~/ 2];
 }
 
-/// Estimate typography from glyph bounds. Numbering and layout are hints,
-/// not proof of document structure. Do not treat ordinary body text as titles.
+bool _looksLikeMath(String text) {
+  if (RegExp(r'[=≠≤≥±×÷∑∫√∂∞∏→←<>^{}|]').hasMatch(text)) return true;
+  if (RegExp(r'\d\s*[+\-*/]\s*[\dA-Za-z(]|\b[xyz]\s*[+\-*/]\s*[\dxyz(]',
+      caseSensitive: false).hasMatch(text)) return true;
+  if (RegExp(r'^(?:d[xyztr]|[A-Za-z]\d*|[α-ωΑ-Ω])\s*\(').hasMatch(text)) return true;
+  if ('('.allMatches(text).length != ')'.allMatches(text).length) return true;
+  final words = RegExp(r'[A-Za-z\u0900-\u097F]{2,}').allMatches(text).length;
+  return words == 0;
+}
+
+bool _looksLikeTitle(String text) {
+  final words = RegExp(r'[A-Za-z]+').allMatches(text).map((m) => m.group(0)!).toList();
+  if (words.isEmpty) return false;
+  final significant = words.where((word) => !const {
+    'a', 'an', 'the', 'of', 'and', 'or', 'to', 'in', 'for', 'with', 'on', 'by', 'from'
+  }.contains(word.toLowerCase())).toList();
+  if (significant.isEmpty) return false;
+  final capitalized = significant.where((word) =>
+    RegExp(r'^[A-Z]').hasMatch(word)).length;
+  return capitalized * 3 >= significant.length * 2;
+}
+
+/// Bounds estimate font size, not font weight. Require text and layout evidence
+/// together; prefer missing an ambiguous heading over indexing an equation.
 List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages) {
   final results = <DetectedPdfHeading>[];
-  final section = RegExp(r'^(unit|chapter|module|part|section)\s*[-:–]?\s*(?:\d+|[ivxlcdm]+)\b',
-    caseSensitive: false);
-  final numbered = RegExp(r'^(\d{1,2}(?:\.\d{1,2}){0,5})[.)]?\s+\S');
-  final common = RegExp(r'^(introduction|overview|definition|objectives|applications|advantages|disadvantages|types|classification|summary|conclusion|references|bibliography|working principle|architecture|features|examples)(?:\s+(?:of|to|and|for)\b.{1,65})?:?$',
-    caseSensitive: false);
+  var inSection = false;
   for (final page in pages) {
     final lines = page.lines.where((line) => line.height > 0 && line.height.isFinite).toList();
     if (lines.isEmpty) continue;
-    final body = lines.where((line) => line.text.trim().length >= 65).map((line) => line.height).toList();
-    final typical = _median(body.length >= 2 ? body : lines.map((line) => line.height).toList());
+    final prose = lines.where((line) => line.text.trim().length >= 45 &&
+      !_looksLikeMath(line.text) && !_excluded.hasMatch(line.text.trim()))
+      .map((line) => line.height).toList();
+    final typical = _median(prose.length >= 2 ? prose : lines.map((line) => line.height).toList());
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       final text = line.text.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (text.length < 3 || text.length > 140 || text.split(' ').length > 18) continue;
-      if (!RegExp(r'[A-Za-z\u0900-\u097F]').hasMatch(text)) continue;
-      if (RegExp(r'^(page\s*\d+|https?://|www\.|copyright\b|[-•●▪])', caseSensitive: false).hasMatch(text)) continue;
-      final isSection = section.hasMatch(text);
-      final number = numbered.firstMatch(text);
+      if (!RegExp(r'[A-Za-z\u0900-\u097F]').hasMatch(text) || _excluded.hasMatch(text)) continue;
+      final isSection = isPdfSectionHeading(text);
+      final number = _numbered.firstMatch(text);
+      final phrase = number?.group(2) ?? text;
+      if (_looksLikeMath(phrase)) continue;
       final ratio = typical > 0 ? line.height / typical : 1.0;
-      final before = i > 0 ? (lines[i-1].bottom - line.top).abs() : typical;
-      final after = i+1 < lines.length ? (line.bottom - lines[i+1].top).abs() : typical;
-      final separated = math.max(before,after) > typical * .65;
-      final isCommon = common.hasMatch(text);
-      final caps = text.contains(RegExp(r'[A-Z]')) && text == text.toUpperCase();
-      // Keep explicit unit/chapter titles; avoid numbered exercises and sentences.
-      if (!isSection && (text.endsWith('.') || text.endsWith('?') || text.endsWith('!'))) continue;
-      if (!isSection && line.top > page.height * .96 && ratio < 1.4) continue;
-      if (!isSection && line.bottom < page.height * .035) continue;
+      // PDF coordinates run upwards. Overlapping glyphs are not whitespace.
+      final before = i > 0 ? lines[i-1].bottom - line.top : typical;
+      final after = i+1 < lines.length ? line.bottom - lines[i+1].top : typical;
+      final separated = before > typical * .65 || after > typical * .65;
+      final isolated = before > typical * .65 && after > typical * .35;
+      final isCommon = _common.hasMatch(phrase);
+      final titleLike = _looksLikeTitle(phrase);
       final subnumber = number?.group(1)?.contains('.') == true;
-      final recognized = isSection || (subnumber && (ratio >= 1.03 || separated)) ||
-        (ratio >= 1.23 && (separated || ratio >= 1.48)) ||
-        (isCommon && (separated || ratio >= 1.03)) ||
-        (caps && ratio >= 1.08 && separated && text.length >= 6);
+      if (!isSection) {
+        if (RegExp(r'[.!?;]$').hasMatch(text) || _sentence.hasMatch(phrase)) continue;
+        if (line.top > page.height * .96 || line.bottom < page.height * .035) continue;
+      }
+      final recognized = isSection ||
+        (subnumber && (titleLike || isCommon || ratio >= 1.18) &&
+          (ratio >= 1.08 || separated)) ||
+        (isCommon && (separated || ratio >= 1.08)) ||
+        (titleLike && ratio >= 1.15 && separated) ||
+        (titleLike && ratio >= 1.35) ||
+        (ratio >= 1.28 && isolated && phrase.split(' ').length <= 8);
       if (!recognized) continue;
+      if (isSection) inSection = true;
       final depth = isSection ? 0 : subnumber
           ? (number!.group(1)!.split('.').length - 1).clamp(1, 5).toInt()
-          : ratio >= 1.55 && !isCommon ? 0 : 1;
+          : inSection ? 1 : ratio >= 1.55 && !isCommon ? 0 : 1;
       results.add((title: text, page: page.page, depth: depth,
         left: line.left, top: line.top, right: line.right, bottom: line.bottom));
     }
