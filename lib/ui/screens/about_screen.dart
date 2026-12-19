@@ -115,6 +115,15 @@ class AboutScreen extends StatelessWidget {
                   if (index > 1) const Divider(height: 16),
                   _FeatureIntro(title: title, feature: introFeatures[index]),
                 ],
+                const Divider(height: 16),
+                Text('Web search', style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600, color: colors.onSurface)),
+                const _AboutText(
+                  'Find **public study resources** beyond NotesNav, including notes, PYQs, syllabi and books from educational websites, GitHub and verified Google Drive PDF links. Open available PDFs in the app, visit original sources or save files for offline study.',
+                ),
+                const _AboutText(
+                  'General subject notes can help with your course even if they are not university-specific. External links remain subject to their owners’ access rules.',
+                ),
               ],
             ),
             SectionCard(
@@ -125,6 +134,8 @@ class AboutScreen extends StatelessWidget {
                   onTap: () => openNotesNavGuide(context, topic: GuideTopic.notes)),
                 AppActionRow(icon: Icons.folder_outlined, title: 'How to use Library Space',
                   onTap: () => openNotesNavGuide(context, topic: GuideTopic.library)),
+                AppActionRow(icon: Icons.travel_explore, title: 'How to use Web search',
+                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.webSearch)),
               ])],
             ),
             SectionCard(

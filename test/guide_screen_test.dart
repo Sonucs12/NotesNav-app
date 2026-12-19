@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/screens/guide_screen.dart';
 
 void main() {
-  testWidgets('guide opens both topics and retains shared navigation', (tester) async {
+  testWidgets('guide opens all topics and retains shared navigation', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: GuideScreen()));
     await tester.tap(find.text('How to create notes'));
     await tester.pumpAndSettle();
@@ -23,6 +23,18 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('How to create notes'), findsOneWidget);
+    await tester.ensureVisible(find.text('How to use Web search'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How to use Web search'));
+    await tester.pumpAndSettle();
+    expect(find.text('What is Web search?'), findsOneWidget);
+    expect(find.text('Choose a category'), findsOneWidget);
+    expect(find.text('Save for offline study'), findsOneWidget);
+    expect(find.textContaining('Google Drive', findRichText: true), findsWidgets);
+    expect(find.textContaining('General subject notes', findRichText: true), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('How to use Web search'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

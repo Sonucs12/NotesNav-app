@@ -29,7 +29,16 @@ void main() {
     expect(find.textContaining('State Board of Technical Education', findRichText: true), findsOneWidget);
     expect(find.text('Offline Library & Library Space'), findsOneWidget);
     expect(find.byTooltip('Visit Website'), findsOneWidget);
-    expect(find.textContaining('GitHub', findRichText: true), findsNothing);
+    expect(find.text('Web search'), findsOneWidget);
+    expect(find.textContaining('GitHub', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Google Drive', findRichText: true), findsOneWidget);
+    await tester.ensureVisible(find.text('How to use Web search'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How to use Web search'));
+    await tester.pumpAndSettle();
+    expect(find.text('What is Web search?'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Explore'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Explore'));

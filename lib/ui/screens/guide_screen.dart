@@ -5,7 +5,7 @@ import '../widgets/list_row_style.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 
-enum GuideTopic { notes, library }
+enum GuideTopic { notes, library, webSearch }
 
 Future<void> openNotesNavGuide(BuildContext context, {GuideTopic? topic}) =>
     Navigator.of(context).push<void>(MaterialPageRoute(
@@ -21,6 +21,7 @@ class GuideScreen extends StatelessWidget {
     final title = switch (topic) {
       GuideTopic.notes => 'Create notes',
       GuideTopic.library => 'Library Space',
+      GuideTopic.webSearch => 'Web search',
       null => 'Guide',
     };
     return Scaffold(
@@ -44,7 +45,16 @@ class GuideScreen extends StatelessWidget {
                     onTap: () => openNotesNavGuide(context, topic: GuideTopic.library)),
                 ]),
               ]),
+            SectionCard(icon: Icons.travel_explore, title: 'Web search',
+              children: [
+                const _GuideText('Find notes, PYQs, syllabi and other study resources from public educational sources beyond NotesNav.'),
+                SectionCardRows(children: [
+                  AppActionRow(icon: Icons.menu_book_outlined, title: 'How to use Web search',
+                    onTap: () => openNotesNavGuide(context, topic: GuideTopic.webSearch)),
+                ]),
+              ]),
           ] else if (topic == GuideTopic.notes) ..._notesGuide
+          else if (topic == GuideTopic.webSearch) ..._webSearchGuide
           else ..._libraryGuide,
         ],
       )),
@@ -119,6 +129,41 @@ const _libraryGuide = <Widget>[
       _GuideText('Removing a file or folder from Library Space removes its references only. Your original device files remain unchanged. Renaming or moving a reference changes its organization inside NotesNav, not in your device storage.'),
       _GuideText('The PDF reader may create a temporary copy while a linked PDF is open. If a file has moved, been deleted or lost permission, use **Locate file** to link it again.'),
       _GuideText('Guest and signed-in libraries are separate and stored locally on this device. Library Space does not sync your folders or upload your PDFs to NotesNav.'),
+    ]),
+];
+
+const _webSearchGuide = <Widget>[
+  SectionCard(icon: Icons.travel_explore, title: 'What is Web search?',
+    children: [
+      _GuideText('I created Web search so students can spend less time visiting different websites to find a useful PDF. It searches an index of public educational resources, including material from outside NotesNav.'),
+      _GuideText('Find **notes, PYQs, syllabi and books**, including general subject notes from educational websites, public GitHub repositories and verified downloadable Google Drive links. Reviewed student-shared links may also appear.'),
+      _GuideText('Unlike **Search notes**, which searches NotesNav material across courses, Web search looks for resources from external sources. It is not a search of the entire internet.'),
+    ]),
+  SectionCard(icon: Icons.search, title: 'How to use Web search',
+    children: [
+      _GuideStep(1, 'Open Web search',
+        'Tap the globe search icon in the main app header. You can also tap Web search from the Search notes page to use the same query.'),
+      _GuideStep(2, 'Search for a subject or PDF',
+        'Type what you need, such as BEU CSE 5th sem PYQ, DBMS notes, Python handwritten notes or GATE CSE syllabus. Include the university, semester or year when relevant. Results update when you stop typing.'),
+      _GuideStep(3, 'Choose a category',
+        'Tap or swipe between **All, PDFs, PYQs, Syllabus, Notes, Books and Official**. The tabs group results by content, not by website. The numbers show how many results are available in each category.'),
+      _GuideStep(4, 'Read or open a resource',
+        'Tap a PDF to read it in NotesNav. Tap a web page to visit the original website. Long-press a PDF to see file details, the source and sharing or download options.'),
+      _GuideStep(5, 'Save for offline study',
+        'Tap the download icon, or choose **Save to library** from the menu in Recent PDFs. Saved files appear in Offline Library under Web resources. You can pause or resume an active download.'),
+      _GuideStep(6, 'Continue your search',
+        'Your latest Web search input, results and selected category are restored when you reopen the search. Recent searches store your search text, while Recent PDFs keeps documents you have opened. Use the clear icon to start a new search.'),
+    ]),
+  SectionCard(icon: Icons.language, title: 'Where do the results come from?',
+    children: [
+      _GuideText('Results can include university websites, educational creators such as CodeWithHarry and Apna College, public GitHub notes and downloadable files shared on Google Drive. Authorized LinkedIn submissions may appear as links to posts, not direct PDFs.'),
+      _GuideText('Check the source label. **General subject notes** may help with your course even when they were not written for BEU or SBTE. Use Official for official sources and compare material with your syllabus.'),
+      _GuideText('Only accessible public links are intended for indexing. NotesNav does not unlock paid, private or restricted documents. If a website removes a file or changes access, the link may stop working.'),
+    ]),
+  SectionCard(icon: Icons.info_outline, title: 'Internet and storage',
+    children: [
+      _GuideText('The search index is refreshed periodically. Previously cached results can be shown locally, but opening an uncached PDF or website requires internet. Save a PDF to Offline Library if you want to read it later without internet.'),
+      _GuideText('Search history and the last Web search state are stored on your device for your account. External sources may have their own access rules.'),
     ]),
 ];
 
