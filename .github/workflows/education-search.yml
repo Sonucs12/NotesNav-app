@@ -10,6 +10,8 @@ on:
       - 'tool/direct_pdf_discovery.py'
       - 'assets/education_search/books.json'
       - 'tool/crawl_policy.py'
+      - 'tool/index_report.py'
+      - 'assets/education_search/competitive.json'
       - 'tool/public_resource_adapter.py'
       - 'tool/college_paper_adapter.py'
       - 'tool/public_resource_sources.json'
@@ -38,11 +40,12 @@ jobs:
         env:
           ALPHA_RESULT_PUBLIC_FEED: ${{ vars.ALPHA_RESULT_PUBLIC_FEED }}
           ALPHA_RESULT_PDF_HOSTS: ${{ vars.ALPHA_RESULT_PDF_HOSTS }}
+      - run: python tool/index_report.py scheduled
       - name: Publish updated resource index
         run: |
           git config user.name "notesnav-index[bot]"
           git config user.email "notesnav-index[bot]@users.noreply.github.com"
-          git add assets/education_search/index.json tool/education_crawl_state.json
+          git add assets/education_search/index.json assets/education_search/report.json tool/education_crawl_state.json
           git diff --cached --quiet && exit 0
           git commit -m "Refresh public educational resource index"
           git pull --rebase origin main

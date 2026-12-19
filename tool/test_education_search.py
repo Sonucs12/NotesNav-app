@@ -3,6 +3,22 @@ import unittest
 from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
+    def test_index_report_tracks_real_changes_and_host_blocks(self):
+        from index_report import make_report
+        old = dict(url="https://example.edu/old.pdf", title="Old", format="pdf")
+        added = dict(url="https://example.edu/new.png", title="New", format="image")
+        state = {"sources": {"pyq|https://example.edu/papers": {"lastCrawled": 9, "failureCount": 1}},
+                 "hosts": {"example.edu": {"status": 403, "until": 100}}}
+        report = make_report([old], [dict(old, checkedAt="today"), added], state, {}, {}, 10, "scheduled", [])
+        self.assertEqual(report["latest"]["added"], 1)
+        self.assertEqual(report["latest"]["updated"], 0)
+        self.assertEqual(report["hosts"][0]["status"], 403)
+        self.assertEqual(report["recent"][0]["indexedAt"], 10)
+        next_report = make_report([old, added], [old, added], state, {}, report, 101, "scheduled", [])
+        self.assertEqual(next_report["latest"]["added"], 0)
+        self.assertIsNone(next_report["hosts"][0]["status"])
+        self.assertEqual(len(next_report["recent"]), 1)
+
     def test_direct_pdf_probe_and_redirect_scope(self):
         import direct_pdf_discovery as discovery
         import urllib.error
