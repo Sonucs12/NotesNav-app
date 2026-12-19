@@ -116,6 +116,15 @@ final _stopWords = {'a','an','the','for','of','in','on','from','and','please','f
   'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
 String normalizeWebQuery(String value) => value.toLowerCase()
+  .replaceAll(RegExp(r'\b(?:issro|indian space research organisation|indian space research organization)\b'), 'isro')
+  .replaceAll(RegExp(r'\b(?:wiplp|wipro integrated learning program(?:me)?)\b'), 'wilp')
+  .replaceAll(RegExp(r'\b(?:rrb[\s-]*je|railway recruitment board junior engineer)\b'), 'rrbje')
+  .replaceAll(RegExp(r'\b(?:ssc[\s-]*je|staff selection commission junior engineer)\b'), 'sscje')
+  .replaceAll(RegExp(r'\b(?:engineering services examination|ies)\b'), 'ese')
+  .replaceAll(RegExp(r'\bb\s*\.?\s*c\s*\.?\s*punmi[ay]a?\b'), 'bcpunmia')
+  .replaceAll(RegExp(r'\bm\s*\.?\s*s\s*\.?\s*shetty\b'), 'msshetty')
+  .replaceAll(RegExp(r'\bp\s*\.?\s*s\s*\.?\s*bimbhra\b'), 'psbimbhra')
+  .replaceAll(RegExp(r'\br\s*\.?\s*s\s*\.?\s*aggarwal\b'), 'rsaggarwal')
   .replaceAll(RegExp(r'\bn\s*\.?\s*p\s*\.?\s*bali\b|\bnpbali\b'), 'npbali')
   .replaceAll(RegExp(r'\bmanish\s+goyal\b'), 'manishgoyal')
   .replaceAll(RegExp(r'\br\s*\.?\s*s\s*\.?\s*(?:khurmi|kurmi|krumi)\b'), 'rskhurmi')
@@ -186,10 +195,11 @@ String normalizeWebQuery(String value) => value.toLowerCase()
 Set<String> _tokens(String text) => normalizeWebQuery(text).split(' ')
     .where((word) => word.isNotEmpty && !_stopWords.contains(word)).toSet();
 
-const _domains = {'gate','beu','sbte','aku'};
+const _competitiveDomains = {'isro','barc','hpcl','rrbje','sscje','drdo','bhel','ese','wipro','wilp','tcs','nqt','ceptam','oces','dgfs'};
+const _domains = {'gate','beu','sbte','aku', ..._competitiveDomains};
 const _categories = {'syllabus','pyq','notes','book','notification'};
 const _branches = {'cse','ece','eee','civil','mechanical','electrical','aiml','it'};
-const _bookAuthors = {'npbali','manishgoyal','rskhurmi','bsgrewal','vkmehta','bltheraja','rkbansal','jkgupta','aktheraja','cormen','silberschatz','korth','sudarshan','norvig','goodfellow','bengio','courville','alpaydin','downey','laaksonen','morin','karumanchi','lipschutz','forouzan','tanenbaum','galvin','weiss','navathe','balagurusamy','kanetkar','hkdass'};
+const _bookAuthors = {'npbali','manishgoyal','rskhurmi','bsgrewal','vkmehta','bltheraja','rkbansal','jkgupta','aktheraja','cormen','silberschatz','korth','sudarshan','norvig','goodfellow','bengio','courville','alpaydin','downey','laaksonen','morin','karumanchi','lipschutz','forouzan','tanenbaum','galvin','weiss','navathe','balagurusamy','kanetkar','hkdass','bcpunmia','msshetty','psbimbhra','rsaggarwal','ogata','boylestad','nashelsky','fiore','udoeyo','tgsitharam','ramamurthy'};
 bool _year(String word) => RegExp(r'^(19|20)\d{2}$').hasMatch(word);
 bool _semester(String word) => RegExp(r'^semester[1-8]$').hasMatch(word);
 
@@ -523,6 +533,8 @@ class WebResourceIndex {
       final topicalBook = referenceBook && subjectTerms.isNotEmpty;
       final topicalNotes = resource.generalNotes && subjectTerms.isNotEmpty && !official;
       final generalReference = topicalBook || topicalNotes;
+      if (terms.any(_competitiveDomains.contains) && generalReference &&
+          terms.any((term) => _branches.contains(term) && !row.words.contains(term))) continue;
       // With only a semester, do not claim unrelated textbooks match it.
       // General subject references can ignore institution/semester, but still
       // need a real topical or author match.
@@ -790,11 +802,20 @@ class WebResourceService {
     return _withDiscovered(base);
   }
 
+  Future<WebResourceIndex> _loadCuratedCatalog() async {
+    final indexes = await Future.wait([
+      for (final path in ['assets/education_search/books.json', 'assets/education_search/competitive.json'])
+        rootBundle.loadString(path).then((raw) => compute(decodeWebIndex, raw)),
+    ]);
+    return compute(_mergePublicResources, [
+      for (final index in indexes) ...index.resources,
+    ]);
+  }
+
   Future<WebResourceIndex> _read() async {
     final seed = await rootBundle.loadString(_asset);
     final base = await compute(decodeWebIndex, seed);
-    final WebResourceIndex catalog = _bookCatalog ?? await compute(decodeWebIndex,
-      await rootBundle.loadString('assets/education_search/books.json'));
+    final WebResourceIndex catalog = _bookCatalog ?? await _loadCuratedCatalog();
     _bookCatalog = catalog;
     final bundled = await compute(_mergePublicResources, [...base.resources, ...catalog.resources]);
     try {

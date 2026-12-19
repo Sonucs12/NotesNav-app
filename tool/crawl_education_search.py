@@ -553,8 +553,9 @@ def main():
     public_resources.refresh(json.loads(PUBLIC_SOURCES.read_text(encoding='utf-8')),
         candidates, existing, Fetcher(time.monotonic() + 60, state))
     # Keep publisher/author catalogue entries even when the crawl reaches its cap.
-    catalog = json.loads((INDEX.parent / "books.json").read_text(encoding="utf-8"))["resources"]
-    existing.update({row["url"]: row for row in catalog})
+    for name in ("books.json", "competitive.json"):
+        catalog = json.loads((INDEX.parent / name).read_text(encoding="utf-8"))["resources"]
+        existing.update({row["url"]: row for row in catalog})
     def indexable(row):
         if row["type"] != "book":
             return True

@@ -327,6 +327,24 @@ void main() {
     expect(matches.where((r) => !r.isPdf), isNotEmpty);
   });
 
+  test('competitive aliases keep exam documents separate and support EEE books', () {
+    const isro = WebResource(title: 'ISRO Civil PYQ 2023', url: 'https://www.isro.gov.in/civil.pdf',
+      sourceUrl: 'https://www.isro.gov.in/', publisher: 'ISRO', official: true,
+      type: 'pyq', format: 'pdf', tags: 'isro civil 2023');
+    const rrb = WebResource(title: 'RRB JE Civil syllabus', url: 'https://www.rrbajmer.gov.in/je.pdf',
+      sourceUrl: 'https://www.rrbajmer.gov.in/', publisher: 'RRB', official: true,
+      type: 'syllabus', format: 'pdf', tags: 'rrbje civil');
+    const book = WebResource(title: 'Electrical Machinery — P.S. Bimbhra', url: 'https://example.edu/book',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'book', format: 'page', tags: 'electrical eee electrical machines psbimbhra verifiedbook');
+    final search = WebResourceIndex([isro, rrb, book]);
+    expect(search.search('issro civil 2023 pyq', WebFilter.pyq), [isro]);
+    expect(search.search('rrb je civil syllabus', WebFilter.syllabus), [rrb]);
+    expect(search.search('ssc je civil syllabus', WebFilter.syllabus), isEmpty);
+    expect(search.search('p s bimbhra books', WebFilter.book), [book]);
+    expect(search.search('eee books', WebFilter.book), [book]);
+  });
+
   test('book search excludes inherited exam titles and ranks curated textbooks', () {
     const exam = WebResource(title: 'final final', url: 'https://jeffe.cs.illinois.edu/teaching/algorithms/exams/final.pdf',
       sourceUrl: 'https://jeffe.cs.illinois.edu/teaching/algorithms/', publisher: 'University of Illinois',

@@ -1206,5 +1206,409 @@
     "paths": [
       "/syllabus/btech/ece"
     ]
+  },
+  {
+    "url": "https://www.isro.gov.in/media_isro/pdf/recruitmentNotice/2025_May/CS_2023_merge.pdf",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO Scientist Engineer SC Computer Science PYQ 2023",
+    "tags": "isro icrb scientist engineer cse 2023",
+    "paths": [
+      "/media_isro/pdf/recruitmentNotice/2025_May/CS_2023_merge.pdf"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment9.html"
+  },
+  {
+    "url": "https://www.isro.gov.in/media_isro/pdf/recruitmentNotice/2025_May/Electronics_2023_merge.pdf",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO Scientist Engineer SC Electronics PYQ 2023",
+    "tags": "isro icrb scientist engineer ece electronics 2023",
+    "paths": [
+      "/media_isro/pdf/recruitmentNotice/2025_May/Electronics_2023_merge.pdf"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment9.html"
+  },
+  {
+    "url": "https://www.isro.gov.in/media_isro/pdf/recruitmentNotice/2025_May/Mechanical_2023_merge.pdf",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO Scientist Engineer SC Mechanical PYQ 2023",
+    "tags": "isro icrb scientist engineer mechanical 2023",
+    "paths": [
+      "/media_isro/pdf/recruitmentNotice/2025_May/Mechanical_2023_merge.pdf"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment9.html"
+  },
+  {
+    "url": "https://www.isro.gov.in/media_isro/pdf/recruitmentNotice/2025_June/Civil-2023_merge.pdf",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO Scientist Engineer SC Civil PYQ 2023",
+    "tags": "isro icrb scientist engineer civil 2023",
+    "paths": [
+      "/media_isro/pdf/recruitmentNotice/2025_June/Civil-2023_merge.pdf"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment10.html"
+  },
+  {
+    "url": "https://www.isro.gov.in/media_isro/pdf/recruitmentNotice/2025_June/Electrical-2023_merge.pdf",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO Scientist Engineer SC Electrical PYQ 2023",
+    "tags": "isro icrb scientist engineer electrical eee 2023",
+    "paths": [
+      "/media_isro/pdf/recruitmentNotice/2025_June/Electrical-2023_merge.pdf"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment10.html"
+  },
+  {
+    "url": "https://www.isro.gov.in/OldQuestionPapers.html",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "pyq",
+    "title": "ISRO official previous question paper archive",
+    "tags": "isro icrb scientist engineer",
+    "paths": [
+      "/OldQuestionPapers.html"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/OldQuestionPapers.html",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.isro.gov.in/Careers.html",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "notification",
+    "title": "ISRO recruitment and exam notices",
+    "tags": "isro icrb scientist engineer",
+    "paths": [
+      "/Careers.html"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/Careers.html",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment9.html",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "notification",
+    "title": "ISRO 2025 recruitment and previous papers (EMC)",
+    "tags": "isro icrb scientist engineer cse ece mechanical 2025",
+    "paths": [
+      "/ISRO_EN/ICRB_Recruitment9.html"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment9.html",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment10.html",
+    "publisher": "ISRO",
+    "official": true,
+    "type": "notification",
+    "title": "ISRO 2025 recruitment and previous papers (CEPO)",
+    "tags": "isro icrb scientist engineer civil electrical eee 2025",
+    "paths": [
+      "/ISRO_EN/ICRB_Recruitment10.html"
+    ],
+    "sourceUrl": "https://www.isro.gov.in/ISRO_EN/ICRB_Recruitment10.html",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.barc.gov.in/careers/recruitment.html",
+    "publisher": "BARC",
+    "official": true,
+    "type": "notification",
+    "title": "BARC OCES DGFS recruitment and screening information",
+    "tags": "barc oces dgfs scientific officer screening",
+    "paths": [
+      "/careers/recruitment.html"
+    ],
+    "sourceUrl": "https://www.barc.gov.in/careers/recruitment.html",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://barc.gov.in/careers/vacancy30.pdf",
+    "publisher": "BARC",
+    "official": true,
+    "type": "notification",
+    "title": "BARC OCES DGFS 2027 recruitment notice",
+    "tags": "barc oces dgfs scientific officer 2027",
+    "paths": [
+      "/careers/vacancy30.pdf"
+    ],
+    "sourceUrl": "https://www.barc.gov.in/careers/recruitment.html"
+  },
+  {
+    "url": "https://www.hindustanpetroleum.com/job-openings",
+    "publisher": "HPCL",
+    "official": true,
+    "type": "notification",
+    "title": "HPCL recruitment and selection methodology",
+    "tags": "hpcl recruitment officer junior executive",
+    "paths": [
+      "/job-openings"
+    ],
+    "sourceUrl": "https://www.hindustanpetroleum.com/job-openings",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.hindustanpetroleum.com/images/pdf/Selection_methodology_for_Recruitment_of_Officers_131023.pdf",
+    "publisher": "HPCL",
+    "official": true,
+    "type": "syllabus",
+    "title": "HPCL officer selection methodology and exam pattern (2023)",
+    "tags": "hpcl officer aptitude exam pattern 2023",
+    "paths": [
+      "/images/pdf/Selection_methodology_for_Recruitment_of_Officers_131023.pdf"
+    ],
+    "sourceUrl": "https://www.hindustanpetroleum.com/job-openings"
+  },
+  {
+    "url": "https://www.rrbajmer.gov.in/Upload_PDF/CEN%205_2025_JE_DMS_CMA_%20English-638972750526741778.pdf",
+    "publisher": "Railway Recruitment Board Ajmer",
+    "official": true,
+    "type": "syllabus",
+    "title": "RRB JE CEN 05/2025 notification including CBT syllabus",
+    "tags": "rrbje railway junior engineer civil electrical eee mechanical ece aptitude reasoning 2025",
+    "paths": [
+      "/Upload_PDF/CEN%205_2025_JE_DMS_CMA_%20English-638972750526741778.pdf"
+    ],
+    "sourceUrl": "https://www.rrbajmer.gov.in/Upload_PDF/CEN%205_2025_JE_DMS_CMA_%20English-638972750526741778.pdf"
+  },
+  {
+    "url": "https://www.rrbcdg.gov.in/uploads/2024/03-JE/CEN%2003%202024_JE.pdf",
+    "publisher": "Railway Recruitment Board Chandigarh",
+    "official": true,
+    "type": "syllabus",
+    "title": "RRB JE CEN 03/2024 notification including CBT syllabus",
+    "tags": "rrbje railway junior engineer civil electrical eee mechanical ece aptitude reasoning 2024",
+    "paths": [
+      "/uploads/2024/03-JE/CEN%2003%202024_JE.pdf"
+    ],
+    "sourceUrl": "https://www.rrbcdg.gov.in/uploads/2024/03-JE/CEN%2003%202024_JE.pdf"
+  },
+  {
+    "url": "https://ssc.gov.in/api/attachment/uploads/masterData/Static/JE.pdf",
+    "publisher": "Staff Selection Commission",
+    "official": true,
+    "type": "syllabus",
+    "title": "SSC JE official examination scheme",
+    "tags": "sscje junior engineer civil electrical eee mechanical exam pattern",
+    "paths": [
+      "/api/attachment/uploads/masterData/Static/JE.pdf"
+    ],
+    "sourceUrl": "https://ssc.gov.in/for-candidates/scheme-of-examination"
+  },
+  {
+    "url": "https://ssc.gov.in/for-candidates/syllabus",
+    "publisher": "Staff Selection Commission",
+    "official": true,
+    "type": "syllabus",
+    "title": "SSC official examination syllabus archive",
+    "tags": "sscje ssc syllabus",
+    "paths": [
+      "/for-candidates/syllabus"
+    ],
+    "sourceUrl": "https://ssc.gov.in/for-candidates/syllabus",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://ssc.gov.in/for-candidates/scheme-of-examination",
+    "publisher": "Staff Selection Commission",
+    "official": true,
+    "type": "syllabus",
+    "title": "SSC examination scheme archive",
+    "tags": "sscje ssc exam pattern",
+    "paths": [
+      "/for-candidates/scheme-of-examination"
+    ],
+    "sourceUrl": "https://ssc.gov.in/for-candidates/scheme-of-examination",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://drdo.gov.in/drdo/en/offerings/vacancies/ceptam-11-advertisement-post-sta-b-and-technician",
+    "publisher": "DRDO",
+    "official": true,
+    "type": "syllabus",
+    "title": "DRDO CEPTAM-11 recruitment and Tier II syllabus",
+    "tags": "drdo ceptam technician sta b syllabus",
+    "paths": [
+      "/drdo/en/offerings/vacancies/ceptam-11-advertisement-post-sta-b-and-technician"
+    ],
+    "sourceUrl": "https://drdo.gov.in/drdo/en/offerings/vacancies/ceptam-11-advertisement-post-sta-b-and-technician",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://rac.gov.in/download/advt_156_v3.pdf",
+    "publisher": "DRDO RAC",
+    "official": true,
+    "type": "notification",
+    "title": "DRDO RAC Scientist B recruitment notice (2025)",
+    "tags": "drdo rac scientist b 2025 gate",
+    "paths": [
+      "/download/advt_156_v3.pdf"
+    ],
+    "sourceUrl": "https://rac.gov.in/download/advt_156_v3.pdf"
+  },
+  {
+    "url": "https://careers.bhel.in/",
+    "publisher": "BHEL",
+    "official": true,
+    "type": "notification",
+    "title": "BHEL Engineer Trainee recruitment portal",
+    "tags": "bhel engineer trainee supervisor recruitment",
+    "paths": [
+      "/"
+    ],
+    "sourceUrl": "https://careers.bhel.in/",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.upsc.gov.in/active-examinations/engineering-services-preliminary-examination-2027/",
+    "publisher": "UPSC",
+    "official": true,
+    "type": "notification",
+    "title": "UPSC ESE 2027 official examination notice",
+    "tags": "ese upsc engineering services 2027 civil electrical eee mechanical ece",
+    "paths": [
+      "/active-examinations/engineering-services-preliminary-examination-2027/"
+    ],
+    "sourceUrl": "https://www.upsc.gov.in/active-examinations/engineering-services-preliminary-examination-2027/",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://careers.wipro.com/content/Early-Careers/",
+    "publisher": "Wipro",
+    "official": true,
+    "type": "notification",
+    "title": "Wipro WILP and early careers official program information",
+    "tags": "wipro wilp hiring placement",
+    "paths": [
+      "/content/Early-Careers/"
+    ],
+    "sourceUrl": "https://careers.wipro.com/content/Early-Careers/",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.tcs.com/careers/india/tcs-all-india-nqt-hiring",
+    "publisher": "TCS",
+    "official": true,
+    "type": "syllabus",
+    "title": "TCS NQT official hiring and test pattern",
+    "tags": "tcs nqt placement aptitude coding test pattern",
+    "paths": [
+      "/careers/india/tcs-all-india-nqt-hiring"
+    ],
+    "sourceUrl": "https://www.tcs.com/careers/india/tcs-all-india-nqt-hiring",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.tcsion.com/hub/national-qualifier-test/cognitive-ability/",
+    "publisher": "TCS iON",
+    "official": true,
+    "type": "other",
+    "title": "TCS iON NQT cognitive test and preparation information",
+    "tags": "tcs nqt aptitude reasoning verbal",
+    "paths": [
+      "/hub/national-qualifier-test/cognitive-ability/"
+    ],
+    "sourceUrl": "https://www.tcsion.com/hub/national-qualifier-test/cognitive-ability/",
+    "archiveOnly": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/1-361-advanced-soil-mechanics-fall-2004/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Advanced Soil Mechanics lecture notes",
+    "tags": "civil soil mechanics geotechnical generalnotes",
+    "paths": [
+      "/courses/1-361-advanced-soil-mechanics-fall-2004/pages/lecture-notes/",
+      "/courses/1-361-advanced-soil-mechanics-fall-2004/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://ocw.mit.edu/courses/1-361-advanced-soil-mechanics-fall-2004/pages/lecture-notes/",
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/2-080j-structural-mechanics-fall-2013/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Structural Mechanics lecture notes",
+    "tags": "civil mechanical structural mechanics analysis generalnotes",
+    "paths": [
+      "/courses/2-080j-structural-mechanics-fall-2013/pages/lecture-notes/",
+      "/courses/2-080j-structural-mechanics-fall-2013/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://ocw.mit.edu/courses/2-080j-structural-mechanics-fall-2013/pages/lecture-notes/",
+    "generalNotes": true
+  },
+  {
+    "url": "https://www.ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Circuits and Electronics lecture notes",
+    "tags": "electrical eee ece circuits electronics circuit analysis generalnotes",
+    "paths": [
+      "/courses/6-002-circuits-and-electronics-spring-2007/pages/lecture-notes/",
+      "/courses/6-002-circuits-and-electronics-spring-2007/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://www.ocw.mit.edu/courses/6-002-circuits-and-electronics-spring-2007/pages/lecture-notes/",
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Electronics, Signals and Measurement lecture notes",
+    "tags": "electrical eee ece electronics signals measurement instrumentation generalnotes",
+    "paths": [
+      "/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/pages/lecture-notes/",
+      "/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://ocw.mit.edu/courses/6-071j-introduction-to-electronics-signals-and-measurement-spring-2006/pages/lecture-notes/",
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Introduction to Algorithms lecture notes",
+    "tags": "cse dsa algorithms generalnotes",
+    "paths": [
+      "/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/",
+      "/courses/6-006-introduction-to-algorithms-spring-2020/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/",
+    "generalNotes": true
+  },
+  {
+    "url": "https://ocw.mit.edu/courses/1-151-probability-and-statistics-in-engineering-spring-2005/pages/lecture-notes/",
+    "publisher": "MIT OpenCourseWare",
+    "official": false,
+    "type": "notes",
+    "title": "Probability and Statistics in Engineering lecture notes",
+    "tags": "civil probability statistics mathematics generalnotes",
+    "paths": [
+      "/courses/1-151-probability-and-statistics-in-engineering-spring-2005/pages/lecture-notes/",
+      "/courses/1-151-probability-and-statistics-in-engineering-spring-2005/resources/",
+      "/static_resources/"
+    ],
+    "sourceUrl": "https://ocw.mit.edu/courses/1-151-probability-and-statistics-in-engineering-spring-2005/pages/lecture-notes/",
+    "generalNotes": true
   }
 ]

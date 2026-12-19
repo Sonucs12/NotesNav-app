@@ -550,6 +550,216 @@
       "type": "book",
       "format": "page",
       "tags": "engineering chemistry schand isbn9789325969018 verifiedbook"
+    },
+    {
+      "title": "Concrete Technology — M.S. Shetty & Manish Mokal",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/engineering-technology/concrete-technology-9e-theory-practice/9789355014207/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/engineering-technology/concrete-technology-9e-theory-practice/9789355014207/",
+      "tags": "civil concrete technology construction materials msshetty verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Geotechnical Engineering — T.G. Sitharam & T.N. Ramamurthy",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/geotechnical-engineering/9788121924573/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/geotechnical-engineering/9788121924573/",
+      "tags": "civil geotechnical soil mechanics foundation tgsitharam ramamurthy verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Plane Surveying — Alak De",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/plane-surveying/9788121917803/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/plane-surveying/9788121917803/",
+      "tags": "civil surveying levelling verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Surveying Volume 1 — B.C. Punmia & Jain",
+      "publisher": "KLEF Library / Laxmi Publications",
+      "url": "https://library.kluniversity.in/bib/538292",
+      "sourceUrl": "https://library.kluniversity.in/bib/538292",
+      "tags": "civil surveying levelling bcpunmia verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Fluid Mechanics and Hydraulic Machines — R.K. Bansal",
+      "publisher": "IIT Jodhpur Library / Laxmi Publications",
+      "url": "https://libraryopac.iitj.ac.in/cgi-bin/koha/opac-detail.pl?biblionumber=12549",
+      "sourceUrl": "https://libraryopac.iitj.ac.in/cgi-bin/koha/opac-detail.pl?biblionumber=12549",
+      "tags": "civil mechanical fluid mechanics hydraulics hydraulic machines rkbansal verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Estimating and Costing (Civil) — D.D. Kohli & R.C. Kohli",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/a-textbook-estimating-costing-civil/9788121903325/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/a-textbook-estimating-costing-civil/9788121903325/",
+      "tags": "civil estimating estimation costing quantity surveying kohli verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Principles, Practice and Design of Highway Engineering",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/principles-practice-design-highway-engineering/9788121901314/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/principles-practice-design-highway-engineering/9788121901314/",
+      "tags": "civil transportation highway pavement verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "S. Chand's Basics of Civil Engineering",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/s-chands-basics-civil-engineering/9789355016133/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/civil-engineering/s-chands-basics-civil-engineering/9789355016133/",
+      "tags": "civil structural geotechnical hydraulics irrigation environmental surveying construction verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Structural Analysis — Felix Udoeyo",
+      "publisher": "Engineering LibreTexts",
+      "url": "https://eng.libretexts.org/Bookshelves/Civil_Engineering/Structural_Analysis_%28Udoeyo%29",
+      "sourceUrl": "https://eng.libretexts.org/Bookshelves/Civil_Engineering/Structural_Analysis_%28Udoeyo%29",
+      "tags": "civil structural analysis structures beams trusses udoeyo verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Principles of Power System — V.K. Mehta & Rohit Mehta",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-power-system-lpspe/9789355010773/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-power-system-lpspe/9789355010773/",
+      "tags": "electrical eee power system systems transmission distribution protection vkmehta verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Electrical Machinery — P.S. Bimbhra",
+      "publisher": "Khanna Publishers",
+      "url": "https://khannapublishers.in/index.php?path=60_68&product_id=92&route=product%2Fproduct",
+      "sourceUrl": "https://khannapublishers.in/index.php?path=60_68&product_id=92&route=product%2Fproduct",
+      "tags": "electrical eee machines machinery transformer motor generator psbimbhra verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Objective Electrical Technology — V.K. Mehta & Rohit Mehta",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/objective-electrical-technology/9789355014467/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/objective-electrical-technology/9789355014467/",
+      "tags": "electrical eee objective competitive electrical technology vkmehta verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Principles of Electronics — V.K. Mehta & Rohit Mehta",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electronicslpspe/9789352838363/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/principles-electronicslpspe/9789352838363/",
+      "tags": "electrical eee ece electronics analog semiconductor devices circuits vkmehta verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Modern Control Engineering — Katsuhiko Ogata",
+      "publisher": "Pearson",
+      "url": "https://www.pearson.com/en-us/subject-catalog/p/modern-control-engineering/P200000003521",
+      "sourceUrl": "https://www.pearson.com/en-us/subject-catalog/p/modern-control-engineering/P200000003521",
+      "tags": "electrical eee ece mechanical control systems ogata verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Electronic Devices and Circuit Theory — Boylestad & Nashelsky",
+      "publisher": "Pearson",
+      "url": "https://www.pearson.com/en-gb/subject-catalog/p/electronic-devices-and-circuit-theory-pearson-new-international-edition/P200000003794/9781292025636",
+      "sourceUrl": "https://www.pearson.com/en-gb/subject-catalog/p/electronic-devices-and-circuit-theory-pearson-new-international-edition/P200000003794/9781292025636",
+      "tags": "electrical eee ece electronic devices circuit theory analog electronics boylestad nashelsky verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "A Textbook of Digital Electronics",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-digital-electronics/9788121923781/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-digital-electronics/9788121923781/",
+      "tags": "electrical eee ece cse digital electronics logic design vhdl verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "DC Electrical Circuit Analysis — James M. Fiore",
+      "publisher": "Engineering LibreTexts",
+      "url": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/DC_Electrical_Circuit_Analysis_-_A_Practical_Approach_%28Fiore%29",
+      "sourceUrl": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/DC_Electrical_Circuit_Analysis_-_A_Practical_Approach_%28Fiore%29",
+      "tags": "electrical eee ece circuit analysis network theory dc fiore verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "AC Electrical Circuit Analysis — James M. Fiore",
+      "publisher": "Engineering LibreTexts",
+      "url": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/AC_Electrical_Circuit_Analysis%3A_A_Practical_Approach_%28Fiore%29",
+      "sourceUrl": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/AC_Electrical_Circuit_Analysis%3A_A_Practical_Approach_%28Fiore%29",
+      "tags": "electrical eee ece circuit analysis network theory ac fiore verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Semiconductor Devices: Theory and Application — James M. Fiore",
+      "publisher": "Engineering LibreTexts",
+      "url": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Semiconductor_Devices_-_Theory_and_Application_%28Fiore%29",
+      "sourceUrl": "https://eng.libretexts.org/Bookshelves/Electrical_Engineering/Electronics/Semiconductor_Devices_-_Theory_and_Application_%28Fiore%29",
+      "tags": "electrical eee ece semiconductor devices electronics analog fiore verifiedbook",
+      "official": false,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "Quantitative Aptitude for Competitive Examinations — R.S. Aggarwal",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/competitive-books/dr-rs-aggarwal/quantitative-aptitude-competitive-examinations-fully-video-edition-2026-27/9789358705010",
+      "sourceUrl": "https://www.schandpublishing.com/books/competitive-books/dr-rs-aggarwal/quantitative-aptitude-competitive-examinations-fully-video-edition-2026-27/9789358705010",
+      "tags": "aptitude quantitative mathematics arithmetic rsaggarwal verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
+    },
+    {
+      "title": "A Modern Approach to Verbal & Non-Verbal Reasoning — R.S. Aggarwal",
+      "publisher": "S. Chand",
+      "url": "https://www.schandpublishing.com/books/competitive-books/all-competitive-exam-books/a-modern-approach-verbal-non-verbal-reasoning-fully-revised-video-edition-2024-25/9789364685979/",
+      "sourceUrl": "https://www.schandpublishing.com/books/competitive-books/all-competitive-exam-books/a-modern-approach-verbal-non-verbal-reasoning-fully-revised-video-edition-2024-25/9789364685979/",
+      "tags": "reasoning logical verbal non verbal aptitude rsaggarwal verifiedbook",
+      "official": true,
+      "type": "book",
+      "format": "page"
     }
   ]
 }
