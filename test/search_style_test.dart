@@ -11,6 +11,27 @@ import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  testWidgets('optional hints rotate only while the input is empty', (tester) async {
+    var changes = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSearchField(
+      hintText: 'Search', rotatingHints: const ['Books: R.S. Khurmi', 'Notes: BEU CSE 3rd sem'],
+      onChanged: (_) => changes++,
+    ))));
+    String? hint() => tester.widget<TextField>(find.byType(TextField)).decoration?.hintText;
+    expect(hint(), 'Search');
+    await tester.pump(const Duration(seconds: 3));
+    expect(hint(), 'Books: R.S. Khurmi');
+    await tester.pump(const Duration(seconds: 3));
+    expect(hint(), 'Notes: BEU CSE 3rd sem');
+    expect(changes, 0);
+    await tester.enterText(find.byType(TextField), 'Python');
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Python');
+    expect(hint(), 'Notes: BEU CSE 3rd sem');
+    expect(changes, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('web suggestions scroll with the page and keep an independent list', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.binding.setSurfaceSize(const Size(400, 600));

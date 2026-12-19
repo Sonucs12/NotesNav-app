@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'ui_spacing.dart';
@@ -14,9 +16,11 @@ class AppSearchField extends StatefulWidget {
     this.autofocus = false,
     this.onSubmitted,
     this.controller,
+    this.rotatingHints = const [],
   });
 
   final String hintText;
+  final List<String> rotatingHints;
   final ValueChanged<String> onChanged;
   final bool compact;
   final String initialText;
@@ -32,6 +36,8 @@ class AppSearchField extends StatefulWidget {
 class _AppSearchFieldState extends State<AppSearchField> {
   late TextEditingController _controller = widget.controller ?? TextEditingController(text: widget.initialText);
   final _focused = ValueNotifier(false);
+  Timer? _hintTimer;
+  int _hintIndex = -1;
   late final _hasText = ValueNotifier(_controller.text.isNotEmpty);
 
   @override
@@ -41,11 +47,38 @@ class _AppSearchFieldState extends State<AppSearchField> {
     _controller.addListener(_textChanged);
   }
 
-  void _textChanged() => _hasText.value = _controller.text.isNotEmpty;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncHintTimer();
+  }
+
+  void _syncHintTimer() {
+    if (widget.rotatingHints.isEmpty || _controller.text.isNotEmpty ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _hintTimer?.cancel();
+      _hintTimer = null;
+      return;
+    }
+    _hintTimer ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && _controller.text.isEmpty && widget.rotatingHints.isNotEmpty) {
+        setState(() => _hintIndex = (_hintIndex + 1) % widget.rotatingHints.length);
+      }
+    });
+  }
+
+  void _textChanged() {
+    _hasText.value = _controller.text.isNotEmpty;
+    if (widget.rotatingHints.isNotEmpty) _syncHintTimer();
+  }
 
   @override
   void didUpdateWidget(covariant AppSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.rotatingHints != widget.rotatingHints) {
+      _hintIndex = -1;
+      _syncHintTimer();
+    }
     if (oldWidget.controller != widget.controller) {
       _controller.removeListener(_textChanged);
       if (oldWidget.controller == null) _controller.dispose();
@@ -62,6 +95,7 @@ class _AppSearchFieldState extends State<AppSearchField> {
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
     _controller.removeListener(_textChanged);
     if (widget.controller == null) _controller.dispose();
     _focused.dispose();
@@ -113,7 +147,9 @@ class _AppSearchFieldState extends State<AppSearchField> {
                       },
                     ),
             ),
-            hintText: widget.hintText,
+            hintText: _hintIndex >= 0 && _hintIndex < widget.rotatingHints.length
+                ? widget.rotatingHints[_hintIndex] : widget.hintText,
+            hintMaxLines: 1,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(
               fontSize: 16, fontWeight: FontWeight.w400, color: colors.onSurfaceVariant,
             ),

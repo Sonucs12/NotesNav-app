@@ -48,6 +48,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   late final _controller = TextEditingController(text: widget.initialQuery);
   late final _service = widget.service ?? WebResourceService.instance;
   late final _field = AppSearchField(hintText: 'Search the educational web…',
+    rotatingHints: const ['Books: R.S. Khurmi', 'Notes: BEU CSE 3rd sem',
+      'PYQs: BEU AI 2026', 'Syllabus: GATE 2027 CSE', 'Notes: SBTE Python'],
     controller: _controller, onChanged: _change, onSubmitted: _submit);
   final _results = {for (final filter in WebFilter.values) filter: ValueNotifier<_TabSnapshot>(const _TabSnapshot())};
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: false, failed: false));
