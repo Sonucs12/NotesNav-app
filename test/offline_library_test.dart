@@ -22,7 +22,7 @@ void main() {
     ))));
     await tester.pump();
     expect(find.text('AI'), findsOneWidget);
-    expect(find.text('Web resources'), findsNothing);
+    expect(find.text('Web resource downloads'), findsNothing);
     expect(find.text('Currently downloading'), findsOneWidget);
     expect(find.byType(ActivePdfDownloads), findsOneWidget);
     expect(find.byType(ActivePdfDownloadRow), findsNWidgets(2));
@@ -36,6 +36,24 @@ void main() {
     expect(find.text('AI Unit 1'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     OfflinePdfService.downloadProgress.value = const {};
+  });
+
+  testWidgets('saved web resources use the globe icon and downloads title', (tester) async {
+    const items = [
+      OfflineNoteMeta(id: 'web-saved', title: 'GATE syllabus', filePath: '/web.pdf',
+        sizeBytes: 1024, savedAtIso: '', isPremium: false),
+      OfflineNoteMeta(id: 'saved', title: 'AI Unit 1', filePath: '/ai.pdf',
+        sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'AI'),
+    ];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      items: items, reload: () async => items,
+      onOpenOffline: (_) async => items, onRemoveOffline: (_) async => items,
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('Web resource downloads'), findsOneWidget);
+    expect(find.byIcon(Icons.language), findsOneWidget);
+    expect(find.byIcon(Icons.book_outlined), findsOneWidget);
+    expect(find.text('GATE syllabus'), findsOneWidget);
   });
 
   testWidgets('offline removal requires shared destructive confirmation', (tester) async {

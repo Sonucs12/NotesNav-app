@@ -175,7 +175,8 @@ class OfflineScreenState extends State<OfflineScreen> {
             onRemove: _confirmRemove, service: widget.service,
           ),
         if (_items.any((item) => item.id.startsWith('web-')))
-          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resources', semester: '',
+          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
+            icon: Icons.language,
             items: _items.where((item) => item.id.startsWith('web-')).toList(),
             onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
             service: widget.service),
@@ -188,9 +189,11 @@ class _OfflineSubjectCard extends StatefulWidget {
   const _OfflineSubjectCard({
     super.key, required this.subject, required this.semester,
     required this.items, required this.onOpen, required this.onRemove, this.service,
+    this.icon = Icons.book_outlined,
   });
   final String subject;
   final String semester;
+  final IconData icon;
   final OfflinePdfService? service;
   final List<OfflineNoteMeta> items;
   final ValueChanged<OfflineNoteMeta> onOpen;
@@ -212,7 +215,7 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
     final both = notes.isNotEmpty && pyqs.isNotEmpty;
     final visible = both ? (_tab == 'notes' ? notes : pyqs) : ordered;
     return SectionCard(
-      icon: Icons.book_outlined,
+      icon: widget.icon,
       title: widget.subject,
       trailing: widget.semester.isEmpty ? null : Text(
         widget.semester, maxLines: 1, style: theme.textTheme.bodyMedium,
