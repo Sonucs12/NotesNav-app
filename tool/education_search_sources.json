@@ -1,5 +1,29 @@
 [
   {
+    "url": "https://www.lnjpitchapra.ac.in/wp-content/uploads/2024/08/5th-sem.-AI105501-2023.pdf",
+    "publisher": "LNJPIT Chhapra",
+    "official": true,
+    "type": "pyq",
+    "title": "Artificial Intelligence (105501) — 2023 Semester 5",
+    "tags": "beu btech cse semester5 2023 collegearchive",
+    "paths": [
+      "/wp-content/uploads/2024/08/5th-sem.-AI105501-2023.pdf"
+    ],
+    "sourceUrl": "https://www.lnjpitchapra.ac.in/department/computer-engineering/question-bank/"
+  },
+  {
+    "url": "https://gpkaimur.ac.in/uploads/pyqs/1769502661_Database%20management%20system.pdf",
+    "publisher": "Government Polytechnic Kaimur",
+    "official": true,
+    "type": "pyq",
+    "title": "Database Management System (2018402) — 2024 Semester 4",
+    "tags": "sbte diploma cse semester4 2024 collegearchive",
+    "paths": [
+      "/uploads/pyqs/1769502661_Database%20management%20system.pdf"
+    ],
+    "sourceUrl": "https://gpkaimur.ac.in/pyq.php"
+  },
+  {
     "url": "https://sbte.bihar.gov.in/question-answer-key",
     "publisher": "SBTE Bihar",
     "official": true,
@@ -28,7 +52,7 @@
     "publisher": "LNJPIT Chhapra",
     "official": true,
     "type": "pyq",
-    "title": "LNJPIT CSE university question paper archive",
+    "title": "BEU and AKU CSE question paper archive",
     "tags": "btech cse collegearchive",
     "paths": [
       "/department/computer-engineering/question-bank/",

@@ -551,7 +551,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             Text(resource.sourceLabel, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),
-              Text(resource.official ? 'Official source' : resource.generalNotes ? 'General subject notes' : 'Third-party source',
+              Text(resource.tags.split(' ').contains('collegearchive') ? 'College source' : resource.official ? 'Official source' : resource.generalNotes ? 'General subject notes' : 'Third-party source',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: resource.official ? colors.primary : null)),
             ]),

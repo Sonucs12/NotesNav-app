@@ -314,7 +314,8 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                 continue
             text = body.decode("utf-8", "replace")
             if source.get("collegePapers"):
-                found.update(college_papers.extract(source, text, canonical, allowed, resource))
+                rows = college_papers.extract(source, text, canonical, allowed, resource)
+                found.update({link: row for link, row in rows.items() if fetcher.permitted(link)})
                 if source.get("title"):
                     found[url] = resource(source, url, url, source["title"], "page")
                 continue

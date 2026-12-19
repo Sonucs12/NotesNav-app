@@ -10,12 +10,13 @@ class _LiveSource {
       study = json['study'] == true,
       generalNotes = json['generalNotes'] == true,
       pageOnly = json['pageOnly'] == true,
+      scheduledOnly = json['archiveOnly'] == true || json['collegePapers'] != null,
       title = json['title'] as String? ?? '',
       sourceUrl = json['sourceUrl'] as String? ?? json['url'] as String,
       branches = (json['branches'] as Map?)?.map((k,v) => MapEntry(k.toString(), v.toString())) ?? const <String,String>{};
   final Uri uri;
   final String publisher, type, tags, title, sourceUrl;
-  final bool official, study, generalNotes, pageOnly;
+  final bool official, study, generalNotes, pageOnly, scheduledOnly;
   final Map<String, String> branches;
   final List<String> paths;
 
@@ -198,6 +199,7 @@ class _LiveWebLookup {
     final sources = await (_sources ??= _loadSources());
     final ranked = <({_LiveSource source, int score})>[];
     for (final source in sources) {
+      if (source.scheduledOnly) continue;
       if (_blockedUntil[source.uri.host]?.isAfter(DateTime.now()) == true) continue;
       final words = _tokens([source.tags, source.publisher, source.type].join(' '));
       if ((filter == WebFilter.official || terms.contains('official')) && !source.official) continue;
