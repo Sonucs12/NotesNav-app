@@ -11,6 +11,7 @@ class SectionCard extends StatelessWidget {
     this.trailing,
     this.onHeaderTap,
     this.fullWidthRows = false,
+    this.childSpacing = UiSpacing.cardGap,
   });
 
   final IconData icon;
@@ -19,6 +20,7 @@ class SectionCard extends StatelessWidget {
   /// Optional full-header tap target without a row-wide hover or ripple.
   final VoidCallback? onHeaderTap;
   final bool fullWidthRows;
+  final double childSpacing;
   final List<Widget> children;
 
   @override
@@ -47,7 +49,7 @@ class SectionCard extends StatelessWidget {
         child: Column(
           mainAxisSize: fullWidthRows ? MainAxisSize.min : MainAxisSize.max,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: UiSpacing.cardGap,
+          spacing: childSpacing,
           children: [
             if (onHeaderTap == null) header
             else GestureDetector(

@@ -71,6 +71,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('recent card animates its height in both directions without leaving a gap', (tester) async {
+    const entries = [LibraryEntry(id: 'p', parent: '', name: 'Recent.pdf',
+      uri: 'content://test/pdf', size: 2048, opened: 1)];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: LibraryRecentFilesCard(entries: entries, initiallyExpanded: false,
+        onOpen: (_) {}, onOptions: (_) {}),
+    ))));
+    final card = find.byType(LibraryRecentFilesCard);
+    double height() => tester.getSize(card).height;
+    final closed = height();
+    await tester.tap(find.byTooltip('Expand recent files'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final opening = height();
+    await tester.pumpAndSettle();
+    final open = height();
+    expect(opening, greaterThan(closed));
+    expect(opening, lessThan(open));
+    await tester.tap(find.byTooltip('Collapse recent files'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(height(), greaterThan(closed));
+    expect(height(), lessThan(open));
+    await tester.pumpAndSettle();
+    expect(height(), closeTo(closed, .01));
+    expect(find.text('Recent.pdf'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('recent card toggles from the full header or arrow and never enables selection', (tester) async {
     const entries = [LibraryEntry(id: 'p', parent: '', name: 'Recent.pdf',
       uri: 'content://test/pdf', size: 2048, opened: 1)];
