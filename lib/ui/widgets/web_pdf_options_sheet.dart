@@ -8,7 +8,6 @@ import '../../services/web_resource_search.dart';
 import 'pdf_download_actions.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
-import 'ui_spacing.dart';
 
 const _share = MethodChannel('notesnav/studio_files');
 
@@ -33,28 +32,19 @@ Future<void> _shareSaved(BuildContext context, OfflinePdfService service, Offlin
   }
 }
 
-Widget _detail(BuildContext context, String label, String value) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Expanded(child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
-    Expanded(flex: 2, child: Text(value, textAlign: TextAlign.end)),
-  ]));
-
 Future<void> showWebPdfDetails({required BuildContext context, required WebResource resource,
   required OfflinePdfService? service, required VoidCallback onOpenSource, VoidCallback? onDownload}) async {
   final note = resource.asNote();
   final size = await service?.cachedPdfSize(note) ?? 0;
   if (!context.mounted || service?.active.value == false) return;
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-    ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
-      Padding(padding: UiSpacing.sheetActionHeading,
-        child: SheetHeading(title: note.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
-      _detail(ctx, 'Source', resource.publisher),
-      _detail(ctx, 'Category', resource.type == 'pyq' ? 'PYQ' : resource.type == 'book' ? 'Book'
+    AppSheetMenu(title: note.title, icon: Icons.picture_as_pdf_outlined, children: [
+      AppSheetDetailRow(label: 'Source', value: resource.publisher),
+      AppSheetDetailRow(label: 'Category', value: resource.type == 'pyq' ? 'PYQ' : resource.type == 'book' ? 'Book'
         : resource.type == 'syllabus' ? 'Syllabus' : resource.type == 'notes' ? 'Notes' : 'Resource'),
-      _detail(ctx, 'File type', 'PDF'),
-      if (size > 0) _detail(ctx, 'File size', formatFileSize(size)),
-      _detail(ctx, 'Source type', resource.official ? 'Official' : 'Third-party'),
+      AppSheetDetailRow(label: 'File type', value: 'PDF'),
+      if (size > 0) AppSheetDetailRow(label: 'File size', value: formatFileSize(size)),
+      AppSheetDetailRow(label: 'Source type', value: resource.official ? 'Official' : 'Third-party'),
       AppSheetActionRow(icon: Icons.link, title: 'Original source', onTap: () => Navigator.pop(ctx, 'source')),
       AppSheetActionRow(icon: Icons.share_outlined, title: 'Share PDF link', onTap: () => Navigator.pop(ctx, 'link')),
       if (service?.savedIds.value.contains(note.id) == true)
@@ -83,9 +73,7 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
 Future<void> showSavedWebPdfOptions({required BuildContext context, required OfflineNoteMeta item,
   required OfflinePdfService service, required VoidCallback onOpen, required VoidCallback onDelete}) async {
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-    ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
-      Padding(padding: UiSpacing.sheetActionHeading,
-        child: SheetHeading(title: item.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
+    AppSheetMenu(title: item.title, icon: Icons.picture_as_pdf_outlined, children: [
       for (final (key, title, icon) in [
         ('open','Open PDF',Icons.open_in_new), ('share','Share PDF',Icons.share_outlined),
         ('info','File information',Icons.info_outline), ('delete','Delete offline file',Icons.delete_outline),
@@ -99,13 +87,12 @@ Future<void> showSavedWebPdfOptions({required BuildContext context, required Off
     case 'share': await _shareSaved(context, service, item); break;
     case 'info':
       await showAppBottomSheet<void>(context: context, builder: (ctx) =>
-        ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,20), children: [
-          const SheetHeading(title: 'File information', icon: Icons.info_outline),
-          _detail(ctx, 'Title', item.title),
-          _detail(ctx, 'Size', formatFileSize(item.sizeBytes)),
-          _detail(ctx, 'Type', 'PDF'),
-          _detail(ctx, 'Storage', 'Offline Library · Web resources'),
-          if (item.savedAtIso.isNotEmpty) _detail(ctx, 'Saved', item.savedAtIso.split('T').first),
+        AppSheetMenu(title: 'File information', icon: Icons.info_outline, children: [
+          AppSheetDetailRow(label: 'Title', value: item.title),
+          AppSheetDetailRow(label: 'Size', value: formatFileSize(item.sizeBytes)),
+          AppSheetDetailRow(label: 'Type', value: 'PDF'),
+          AppSheetDetailRow(label: 'Storage', value: 'Offline Library · Web resources'),
+          if (item.savedAtIso.isNotEmpty) AppSheetDetailRow(label: 'Saved', value: item.savedAtIso.split('T').first),
         ]));
       break;
   }

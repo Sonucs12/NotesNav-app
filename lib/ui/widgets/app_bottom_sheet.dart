@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'list_row_style.dart';
+import 'ui_spacing.dart';
 
 /// Content-sized modal, capped at the available screen height. Dragging at
 /// the top of the content moves the whole route, not a second sheet extent.
@@ -259,23 +260,65 @@ class SheetHeading extends StatelessWidget {
   }
 }
 
+// Shared layout for action menus and file information.
+class AppSheetMenu extends StatelessWidget {
+  const AppSheetMenu({super.key, required this.title, this.icon,
+    required this.children, this.maxLines = 2});
+  final String title;
+  final IconData? icon;
+  final List<Widget> children;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    primary: true, shrinkWrap: true, padding: UiSpacing.sheetActions,
+    children: [
+      Padding(padding: UiSpacing.sheetActionHeading,
+        child: SheetHeading(title: title, icon: icon, maxLines: maxLines)),
+      ...children,
+    ],
+  );
+}
+
+class AppSheetDetailRow extends StatelessWidget {
+  const AppSheetDetailRow({super.key, required this.label, required this.value});
+  final String label, value;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.sheetMenuInset, vertical: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+        Expanded(child: Text(label, style: theme.textTheme.bodySmall?.copyWith(height: 1.4))),
+        Expanded(flex: 2, child: Text(value, textAlign: TextAlign.end,
+          style: theme.textTheme.bodyMedium?.copyWith(height: 1.4, color: theme.colorScheme.onSurfaceVariant))),
+      ]),
+    );
+  }
+}
+
 /// Compact shared sheet action with a stable icon/text inset and touch target.
 class AppSheetActionRow extends StatelessWidget {
   const AppSheetActionRow({super.key, required this.icon, required this.title,
-    required this.onTap, this.destructive = false, this.iconColor});
+    required this.onTap, this.destructive = false, this.iconColor, this.trailing});
   final IconData icon;
   final String title;
   final VoidCallback? onTap;
   final bool destructive;
   final Color? iconColor;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-      minTileHeight: 44, minVerticalPadding: 2, visualDensity: VisualDensity.compact,
-      leading: Icon(icon, size: 21, color: destructive ? colors.error : iconColor ?? colors.onSurfaceVariant),
+      contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.sheetMenuInset),
+      minLeadingWidth: 24, horizontalTitleGap: 10,
+      minTileHeight: UiSpacing.sheetActionHeight, minVerticalPadding: 2,
+      visualDensity: VisualDensity.standard,
+      leading: SizedBox(width: 24, child: Icon(icon, size: 21,
+        color: destructive ? colors.error : iconColor ?? colors.onSurfaceVariant)),
       title: Text(title, style: materialListTitleStyle(context)),
+      trailing: trailing,
       onTap: onTap,
     );
   }

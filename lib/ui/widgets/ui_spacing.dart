@@ -21,5 +21,8 @@ abstract final class UiSpacing {
     color: colors.onSurface.withValues(alpha: colors.brightness == Brightness.dark ? .14 : .10),
   );
   static const sheetActions = EdgeInsets.fromLTRB(12, 0, 12, 16);
-  static const sheetActionHeading = EdgeInsets.fromLTRB(8, 0, 8, 4);
+  static const sheetMenuInset = 8.0;
+  static const sheetHeadingGap = 10.0;
+  static const sheetActionHeading = EdgeInsets.fromLTRB(sheetMenuInset, 0, sheetMenuInset, sheetHeadingGap);
+  static const sheetActionHeight = 44.0;
 }

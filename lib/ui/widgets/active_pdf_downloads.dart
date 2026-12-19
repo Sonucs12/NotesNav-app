@@ -6,7 +6,6 @@ import 'pdf_download_actions.dart';
 import 'section_card.dart';
 import 'note_tile.dart';
 import 'note_type_icon.dart';
-import 'ui_spacing.dart';
 
 class ActivePdfDownloadRow extends StatelessWidget {
   const ActivePdfDownloadRow({super.key, required this.service, required this.note});
@@ -14,9 +13,7 @@ class ActivePdfDownloadRow extends StatelessWidget {
   final PdfNote note;
   Future<void> _options(BuildContext context) async {
     await showAppBottomSheet<void>(context: context, builder: (ctx) =>
-      ListView(shrinkWrap: true, primary: true, padding: UiSpacing.sheetActions, children: [
-        Padding(padding: UiSpacing.sheetActionHeading,
-          child: SheetHeading(title: note.title, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
+      AppSheetMenu(title: note.title, icon: Icons.picture_as_pdf_outlined, children: [
         PdfDownloadActions(noteId: note.id, parentContext: context, service: service),
       ]));
   }

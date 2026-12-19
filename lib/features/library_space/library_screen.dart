@@ -8,7 +8,6 @@ import 'library_pdf_open.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
 import '../../ui/widgets/app_file_search_page.dart';
 import '../../ui/widgets/app_breadcrumbs.dart';
-import '../../ui/widgets/app_action_row.dart';
 import '../../ui/screens/offline_screen.dart';
 import '../../ui/widgets/app_segmented_tabs.dart';
 import '../../ui/widgets/app_select.dart';
@@ -264,12 +263,10 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> showAddSheet() async {
     if (!_active || _busy || _loading || _failed) return;
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
-        const Padding(padding: EdgeInsets.fromLTRB(8, 0, 8, 8),
-          child: SheetHeading(title: 'Add to Library', icon: Icons.add_circle_outline)),
-        AppActionRow(icon: Icons.create_new_folder_outlined, title: 'New folder', onTap: () => Navigator.pop(ctx, 'folder')),
-        AppActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
-        AppActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),
+      AppSheetMenu(title: 'Add to Library', icon: Icons.add_circle_outline, children: [
+        AppSheetActionRow(icon: Icons.create_new_folder_outlined, title: 'New folder', onTap: () => Navigator.pop(ctx, 'folder')),
+        AppSheetActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
+        AppSheetActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),
       ]));
     if (!_active) return;
     if (action == 'folder') await _newFolder();
@@ -280,22 +277,21 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> showSortSheet() async {
     if (!_active || _busy || _loading || _failed) return;
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-        const SheetHeading(title: 'Sort & filter', icon: Icons.sort),
+      AppSheetMenu(title: 'Sort & filter', icon: Icons.sort, children: [
         for (final (name, icon) in [('Name', Icons.sort_by_alpha), ('Size', Icons.storage_outlined), ('Date added', Icons.calendar_today_outlined)])
-          ListTile(leading: Icon(icon), title: Text(name, style: materialListTitleStyle(ctx)),
+          AppSheetActionRow(icon: icon, title: name,
             trailing: _sort == name ? Icon(Icons.check, color: Theme.of(ctx).colorScheme.primary) : null,
             onTap: () => Navigator.pop(ctx, 'sort:$name')),
         const Divider(),
         for (final (name, value) in [('Ascending', true), ('Descending', false)])
-          ListTile(title: Text(name, style: materialListTitleStyle(ctx)),
-            leading: Icon(value ? Icons.arrow_upward : Icons.arrow_downward),
+          AppSheetActionRow(title: name,
+            icon: value ? Icons.arrow_upward : Icons.arrow_downward,
             trailing: _ascending == value ? const Icon(Icons.check) : null,
             onTap: () => Navigator.pop(ctx, value ? 'asc' : 'desc')),
         const Divider(),
         for (final name in ['All files', 'Folders only', 'PDFs only'])
-          ListTile(title: Text(name, style: materialListTitleStyle(ctx)),
-            leading: Icon(name == 'Folders only' ? Icons.folder_outlined : name == 'PDFs only' ? Icons.picture_as_pdf_outlined : Icons.list),
+          AppSheetActionRow(title: name,
+            icon: name == 'Folders only' ? Icons.folder_outlined : name == 'PDFs only' ? Icons.picture_as_pdf_outlined : Icons.list,
             trailing: _filter == name ? const Icon(Icons.check) : null,
             onTap: () => Navigator.pop(ctx, 'filter:$name')),
       ]));
@@ -444,11 +440,8 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   }
   Future<void> _options(LibraryEntry e, {bool recent = false}) async {
     if(_busy)return;
-    final action=await showAppBottomSheet<String>(context:context,builder:(ctx)=>ListView(
-      shrinkWrap:true,primary:true,padding:const EdgeInsets.fromLTRB(12,0,12,16),children:[
-        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: SheetHeading(title:e.name,icon:e.folder?Icons.folder_outlined:Icons.picture_as_pdf_outlined,
-            compact: true, maxLines: 2)),
+    final action=await showAppBottomSheet<String>(context:context,builder:(ctx)=>AppSheetMenu(
+      title: e.name, icon: e.folder ? Icons.folder_outlined : Icons.picture_as_pdf_outlined, children:[
         for(final (key,label,icon) in [
           ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
           ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
@@ -475,14 +468,13 @@ class _LibrarySpaceState extends State<LibrarySpace> {
           clearSelection: false));
         break;
       case 'share':await _run(()async{await StudioFiles.channel.invokeMethod<void>('shareLinkedPdf',{'uri':e.uri});});break;
-      case 'info':await showAppBottomSheet<void>(context:context,builder:(ctx)=>Padding(
-        padding:const EdgeInsets.fromLTRB(16,0,16,20),child:Column(mainAxisSize:MainAxisSize.min,
-          crossAxisAlignment:CrossAxisAlignment.start,spacing:10,children:[
-          const SheetHeading(title:'File information',icon:Icons.info_outline),
-          Text(e.name,style:materialListTitleStyle(ctx)),
-          Text(e.size>0?formatFileSize(e.size):'Size unavailable'),Text(_path(e.parent)),
-          const Text('Linked device PDF. No permanent copy is stored by NotesNav.'),
-        ])));break;
+      case 'info':await showAppBottomSheet<void>(context:context,builder:(ctx)=>AppSheetMenu(
+        title: 'File information', icon: Icons.info_outline, children: [
+          AppSheetDetailRow(label: 'Title', value: e.name),
+          AppSheetDetailRow(label: 'Size', value: e.size > 0 ? formatFileSize(e.size) : 'Unavailable'),
+          AppSheetDetailRow(label: 'Folder', value: _path(e.parent)),
+          const AppSheetDetailRow(label: 'Storage', value: 'Linked device PDF. No permanent copy is stored by NotesNav.'),
+        ]));break;
       default:break;
     }
   }
@@ -530,9 +522,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     if (_busy) return;
     if (entries.length == 1) { await _options(entries.single); return; }
     final choice = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-      ListView(primary: true, shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), children: [
-        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: SheetHeading(title: '${entries.length} selected', compact: true)),
+      AppSheetMenu(title: '${entries.length} selected', children: [
         AppSheetActionRow(icon: Icons.copy_outlined, title: 'Copy names', onTap: () => Navigator.pop(ctx, 'names')),
         AppSheetActionRow(icon: Icons.select_all, title: 'Select all', onTap: () => Navigator.pop(ctx, 'all')),
       ]));

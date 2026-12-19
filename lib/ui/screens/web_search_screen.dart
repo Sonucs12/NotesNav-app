@@ -438,10 +438,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final saved = service?.savedIds.value.contains(note.id) == true;
     final downloading = OfflinePdfService.isDownloading(note.id);
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
-      ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16),
-        children: [
-          Padding(padding: const EdgeInsets.fromLTRB(8,0,8,10),
-            child: SheetHeading(title: entry.name, icon: Icons.picture_as_pdf_outlined, maxLines: 2)),
+      AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
           for (final (key, label, icon) in [
             ('open', 'Open PDF', Icons.open_in_new),
             ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
@@ -473,15 +470,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         final size = await widget.offlineService?.cachedPdfSize(WebPdfRecents.noteFor(entry)) ?? 0;
         if (!_active) return;
         if (!context.mounted) return;
-        await showAppBottomSheet<void>(context: context, builder: (ctx) => Padding(
-          padding: const EdgeInsets.fromLTRB(16,0,16,20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8, children: [
-              const SheetHeading(title: 'File information', icon: Icons.info_outline),
-              Text(entry.name, style: materialListTitleStyle(ctx)),
-              Text(size > 0 ? 'Cached on device · ${formatFileSize(size)}' : 'Cache unavailable; opens from source when online.'),
-              const Text('Save in Offline Library to keep a permanent copy.'),
-            ])));
+        await showAppBottomSheet<void>(context: context, builder: (ctx) =>
+          AppSheetMenu(title: 'File information', icon: Icons.info_outline, children: [
+            AppSheetDetailRow(label: 'Title', value: entry.name),
+            AppSheetDetailRow(label: 'Cache', value: size > 0 ? formatFileSize(size) : 'Unavailable; opens from source when online.'),
+            const AppSheetDetailRow(label: 'Storage', value: 'Save in Offline Library to keep a permanent copy.'),
+          ]));
         break;
     }
   }

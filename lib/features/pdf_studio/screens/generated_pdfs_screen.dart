@@ -10,7 +10,6 @@ import '../../../ui/widgets/app_scrollbar.dart';
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/app_bottom_sheet.dart';
-import '../../../ui/widgets/list_row_style.dart';
 import '../models/studio_models.dart';
 import '../services/studio_storage.dart';
 import '../services/studio_files.dart';
@@ -39,7 +38,6 @@ Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf, {OfflinePdfSe
 
 Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
     showAppBottomSheet<void>(context: context, builder: (ctx) {
-      final theme = Theme.of(ctx);
       final date = DateTime.fromMillisecondsSinceEpoch(pdf.createdAt).toLocal();
       final localizations = MaterialLocalizations.of(ctx);
       final fields = <(String, String)>[
@@ -47,15 +45,9 @@ Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
         ('Size', formatFileSize(pdf.size)), ('Pages', '${pdf.pages}'),
         ('Created', '${localizations.formatMediumDate(date)} · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}'),
       ];
-      return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: [
-          const SheetHeading(title: 'PDF information', icon: Icons.info_outline),
-          for (final field in fields) Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
-            SizedBox(width: 100, child: Text(field.$1, style: theme.textTheme.bodySmall)),
-            Expanded(child: Text(field.$2, style: materialListTitleStyle(ctx))),
-          ]),
-        ]),
-      ));
+      return AppSheetMenu(title: 'PDF information', icon: Icons.info_outline, children: [
+        for (final field in fields) AppSheetDetailRow(label: field.$1, value: field.$2),
+      ]);
     });
 
 class StudioPreviewScreen extends StatelessWidget {
@@ -116,11 +108,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
   }
 
   Future<void> _options(StudioPdf pdf) async {
-    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) => ListView(
-      primary: true, shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-      children: [
-        Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: SheetHeading(title: pdf.fileName, icon: Icons.picture_as_pdf_outlined, compact: true, maxLines: 2)),
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) => AppSheetMenu(title: pdf.fileName, icon: Icons.picture_as_pdf_outlined, children: [
         for (final (key, label, icon) in [
           ('info', 'PDF information', Icons.info_outline),
           ('edit', 'Insert JSON into editor', Icons.edit_outlined),
