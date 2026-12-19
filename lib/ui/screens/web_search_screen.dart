@@ -44,25 +44,25 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   late final _service = widget.service ?? WebResourceService.instance;
   late final _field = AppSearchField(hintText: 'Search the educational web…',
     controller: _controller, onChanged: _change, onSubmitted: _submit);
-  final _results = ValueNotifier<({String query, List<WebResource> rows, List<WebResource> related})>(
-    (query: '', rows: const [], related: const []));
+  final _results = ValueNotifier<({String query, WebFilter filter, bool ready, List<WebResource> rows, List<WebResource> related})>(
+    (query: '', filter: WebFilter.all, ready: false, rows: const [], related: const []));
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: true, failed: false));
-  final _liveState = ValueNotifier<({bool busy, bool done})>((busy: false, done: false));
   final _selectedFilter = ValueNotifier(WebFilter.all);
   final _showWebPages = ValueNotifier(false);
   final _suggestionQuery = ValueNotifier<String?>('');
   late final _history = WebPdfRecents(widget.offlineService?.userId);
   final _recents = ValueNotifier<List<LibraryEntry>>(const []);
   bool get _active => mounted && (widget.offlineService?.active.value ?? true);
-  WebResourceIndex? _index, _merged;
+  WebResourceIndex? _index;
+  Set<String> _indexedUrls = const {};
   WebFilter get _filter => _selectedFilter.value;
   Timer? _debounce, _liveDebounce, _mergeDebounce;
   StreamSubscription<List<WebResource>>? _liveSubscription;
   String _query = '';
-  int _generation = 0, _rankRevision = 0, _mergeRevision = 0;
-  bool _rankPending = false, _mergePending = false;
+  int _generation = 0, _rankRevision = 0;
+  bool _liveStarted = false;
   final _liveRows = <String, WebResource>{};
-  final _tabCache = <WebFilter, _CachedWebTab>{};
+  Map<WebFilter, _RankedTab> _tabCache = const {};
 
   static const _tabs = [
     AppTabItem(value: WebFilter.all, label: 'All'),
@@ -92,6 +92,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final index = await _service.load();
       if (!mounted) return;
       _index = index;
+      _indexedUrls = index.resources.map((row) => row.url).toSet();
       _loadState.value = (loading: false, failed: false);
       _apply();
       _scheduleLive();
@@ -103,8 +104,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final updated = await _service.refresh();
       if (!mounted || updated == null) return;
       _index = updated;
-      _tabCache.clear();
-      _rebuildMerged();
+      _indexedUrls = updated.resources.map((row) => row.url).toSet();
+      _liveRows.removeWhere((url, _) => _indexedUrls.contains(url));
+      _apply();
     } catch (_) {
       // Keep cached results if refreshing fails.
     }
@@ -113,9 +115,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void _invalidateLive() {
     _generation++;
     _rankRevision++;
-    _mergeRevision++;
-    _rankPending = false;
-    _mergePending = false;
     _liveDebounce?.cancel();
     _mergeDebounce?.cancel();
     _mergeDebounce = null;
@@ -123,29 +122,27 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _liveSubscription = null;
     if (subscription != null) unawaited(subscription.cancel());
     _liveRows.clear();
-    _merged = null;
+    _tabCache = const {};
+    _liveStarted = false;
     _showWebPages.value = false;
-    _liveState.value = (busy: false, done: false);
   }
 
   void _change(String value) {
     _suggestionQuery.value = GlobalPdfSearch.normalize(value);
+    final query = value.trim();
+    if (query == _query) return;
     _debounce?.cancel();
     _invalidateLive();
-    _tabCache.clear();
-    _query = value.trim();
-    _publish(const []);
-    if (_query.isEmpty) {
-      _publish(const []);
-      return;
-    }
+    _query = query;
+    _publish(const [], ready: false);
+    if (_query.isEmpty) return;
     _debounce = Timer(const Duration(milliseconds: 220), _apply);
     _scheduleLive();
   }
 
   void _scheduleLive() {
     _liveDebounce?.cancel();
-    if (_query.isEmpty) return;
+    if (_query.isEmpty || _liveStarted) return;
     _liveDebounce = Timer(const Duration(milliseconds: 800), _findLive);
   }
 
@@ -158,120 +155,96 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final query = value.trim();
     if (query != _query) {
       _invalidateLive();
-      _tabCache.clear();
       _query = query;
-      _publish(const []);
+      _publish(const [], ready: false);
     }
-    _apply();
-    _findLive(force: true);
+    if (_tabCache.isEmpty) _apply();
+    _findLive();
   }
 
   void _changeFilter(WebFilter filter) {
     if (_filter == filter) return;
-    _debounce?.cancel();
-    final snapshot = _results.value;
-    if (_query.isNotEmpty && snapshot.query == _query) {
-      _tabCache[_filter] = _CachedWebTab(
-        rows: snapshot.rows, related: snapshot.related,
-        liveRows: Map.of(_liveRows), merged: _merged,
-        done: _liveState.value.done && _mergeDebounce == null && !_rankPending && !_mergePending,
-        at: DateTime.now());
-    }
-    _invalidateLive();
     _selectedFilter.value = filter;
-    if (_query.isEmpty) return;
+    _showWebPages.value = false;
     final cached = _tabCache[filter];
-    if (cached != null && DateTime.now().difference(cached.at) < const Duration(minutes: 5)) {
-      _liveRows.addAll(cached.liveRows);
-      _merged = cached.merged;
-      _publish(cached.rows, related: cached.related);
-      _liveState.value = (busy: false, done: cached.done);
-      if (cached.done) return;
-      _rebuildMerged();
-    } else {
-      _tabCache.remove(filter);
-      _publish(const []);
-      _apply();
-    }
-    _scheduleLive();
+    _publish(cached?.matches ?? const [], related: cached?.related ?? const [],
+      ready: cached != null);
+    // The current query owns the discovery stream. Tabs only read cached ranks.
   }
 
-  void _findLive({bool force = false}) {
-    if (!mounted || _index == null || _query.isEmpty ||
-        _liveState.value.busy || (_liveState.value.done && !force)) return;
+  void _findLive() {
+    if (!_active || _index == null || _query.isEmpty || _liveStarted) return;
+    final effective = WebSearchQuery.parse(_query).discoveryQuery;
+    if (effective.isEmpty) return;
+    _liveStarted = true;
     final generation = _generation;
-    _liveState.value = (busy: true, done: false);
     void finish() {
       if (!mounted || generation != _generation) return;
       _liveSubscription = null;
-      _liveState.value = (busy: false, done: true);
+      if (_mergeDebounce != null) {
+        _mergeDebounce?.cancel();
+        _mergeDebounce = null;
+        _apply();
+      }
     }
-    final effective = WebSearchQuery.parse(_query).queryFor(_filter);
-    _liveSubscription = _service.liveSearchBatches(effective, _filter).listen((batch) {
-      if (!mounted || generation != _generation) return;
+    _liveSubscription = _service.liveSearchBatches(effective, WebFilter.all).listen((batch) {
+      if (!_active || generation != _generation) return;
       var changed = false;
       for (final row in batch) {
-        if (_liveRows.containsKey(row.url)) continue;
+        if (_indexedUrls.contains(row.url) || _liveRows.containsKey(row.url)) continue;
+        if (_liveRows.length >= 1500) break;
         _liveRows[row.url] = row;
         changed = true;
       }
       if (!changed) return;
-      _mergeDebounce ??= Timer(const Duration(milliseconds: 70), () {
+      _mergeDebounce ??= Timer(const Duration(milliseconds: 250), () {
         _mergeDebounce = null;
-        _rebuildMerged();
+        _apply();
       });
     }, onError: (Object _) => finish(), onDone: finish);
   }
 
-  Future<void> _rebuildMerged() async {
-    if (!mounted) return;
-    final base = _index;
-    if (base == null) return;
-    final revision = ++_mergeRevision;
-    _mergePending = true;
-    if (_liveRows.isEmpty) {
-      _merged = null;
-      _mergePending = false;
-      _apply();
-      return;
-    }
-    final rows = {for (final row in _liveRows.values) row.url: row,
-      for (final row in base.resources) row.url: row}.values.toList();
-    final next = rows.length > 250 ? await compute(_makeIndex, rows) : _makeIndex(rows);
-    if (!mounted || revision != _mergeRevision) return;
-    _merged = next;
-    _mergePending = false;
-    _apply();
-  }
-
   Future<void> _apply() async {
-    if (!mounted) return;
+    if (!_active) return;
     final revision = ++_rankRevision;
-    final index = _merged ?? _index;
+    final index = _index;
     final query = _query;
-    if (index == null || query.isEmpty) { _rankPending = false; _publish(const []); return; }
-    _rankPending = true;
-    final request = (index: index, query: query, filter: _filter, preference: widget.preference);
-    final rows = index.resources.length > 250 ? await compute(_rank, request) : _rank(request);
-    if (!mounted || revision != _rankRevision) return;
-    _rankPending = false;
+    if (index == null || query.isEmpty) { _publish(const [], ready: false); return; }
+    final request = (index: index, extra: _liveRows.values.toList(growable: false),
+      query: query, preference: widget.preference);
+    final rows = index.resources.length + request.extra.length > 250
+      ? await compute(_rankAll, request) : _rankAll(request);
+    if (!_active || revision != _rankRevision) return;
+    _tabCache = rows;
+    final selected = rows[_filter]!;
     final history = widget.searchHistory;
-    if (_active && history != null) {
+    if (history != null) {
       final key = GlobalPdfSearch.normalize(query);
-      for (final row in rows.matches) {
+      for (final row in selected.matches) {
         if (GlobalPdfSearch.normalize(row.title) != key) continue;
         unawaited(history.remember(row.title, _suggestionKind(row)));
         break;
       }
     }
-    _publish(rows.matches, related: rows.related);
+    _publish(selected.matches, related: selected.related);
   }
 
-  void _publish(List<WebResource> rows, {List<WebResource> related = const []}) {
+  void _publish(List<WebResource> rows, {List<WebResource> related = const [], bool ready = true}) {
     final previous = _results.value;
-    if (previous.query == _query && listEquals(previous.rows, rows) &&
-        listEquals(previous.related, related)) return;
-    _results.value = (query: _query, rows: rows, related: related);
+    if (previous.query == _query && previous.filter == _filter && previous.ready == ready &&
+        _sameRows(previous.rows, rows) && _sameRows(previous.related, related)) return;
+    _results.value = (query: _query, filter: _filter, ready: ready, rows: rows, related: related);
+  }
+
+  bool _sameRows(List<WebResource> a, List<WebResource> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i], y = b[i];
+      if (x.url != y.url || x.title != y.title || x.publisher != y.publisher ||
+          x.type != y.type || x.format != y.format || x.official != y.official ||
+          x.sourceUrl != y.sourceUrl || x.tags != y.tags) return false;
+    }
+    return true;
   }
 
   SearchSuggestionKind _suggestionKind(WebResource row) => row.type == 'pyq'
@@ -400,13 +373,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _mergeDebounce?.cancel();
     _generation++;
     _rankRevision++;
-    _mergeRevision++;
     final subscription = _liveSubscription;
     if (subscription != null) unawaited(subscription.cancel());
     _controller.dispose();
     _results.dispose();
     _loadState.dispose();
-    _liveState.dispose();
     _selectedFilter.dispose();
     _showWebPages.dispose();
     _recents.dispose();
@@ -478,44 +449,21 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
   ]);
 
-  Widget _status({required bool empty}) => ValueListenableBuilder(
-    valueListenable: _liveState,
-    builder: (context, state, _) {
-      if (empty) {
-        return Column(mainAxisSize: MainAxisSize.min, children: [
-          if (state.busy) const CircularProgressIndicator()
-          else ...[
-            Text(state.done ? 'No matching resources found on supported sites.' : 'No local results yet.',
-              textAlign: TextAlign.center),
-            TextButton.icon(onPressed: () => _findLive(force: true),
-              icon: const Icon(Icons.travel_explore), label: const Text('Search websites')),
-          ],
-        ]);
-      }
-      if (state.busy) return const Padding(
-        padding: EdgeInsets.only(top: 6), child: LinearProgressIndicator(minHeight: 2));
-      if (state.done) return const SizedBox.shrink();
-      return Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-        onPressed: () => _findLive(force: true),
-        icon: const Icon(Icons.travel_explore, size: 18),
-        label: const Text('Search websites for more'),
-        style: TextButton.styleFrom(visualDensity: VisualDensity.compact)));
-    });
-
   Widget _resultBody() => ValueListenableBuilder(
     valueListenable: _results,
     builder: (context, snapshot, _) {
       if (snapshot.query.isEmpty) return _intro();
+      if (!snapshot.ready) return const SizedBox.shrink();
       final allRows = snapshot.rows;
       final related = snapshot.related;
-      if (allRows.isEmpty && related.isEmpty) return Center(child: Padding(
-        padding: UiSpacing.page, child: _status(empty: true)));
+      if (allRows.isEmpty && related.isEmpty) return const Center(child: Padding(
+        padding: UiSpacing.page, child: Text('No matching resources found.', textAlign: TextAlign.center)));
+      final pdfs = allRows.where((row) => row.isPdf).toList(growable: false);
+      final pages = allRows.where((row) => !row.isPdf).toList(growable: false);
+      final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
       return ValueListenableBuilder<bool>(
         valueListenable: _showWebPages,
         builder: (context, expanded, _) {
-          final pdfs = allRows.where((row) => row.isPdf).toList();
-          final pages = allRows.where((row) => !row.isPdf).toList();
-          final hasAlternatives = (pdfs.isNotEmpty || related.isNotEmpty) && pages.isNotEmpty;
           final primary = hasAlternatives ? pdfs : allRows;
           final entries = <Object>[
             ...primary,
@@ -524,45 +472,46 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           ];
           final positions = <String, int>{
             for (var i = 0; i < entries.length; i++)
-              if (entries[i] is WebResource) (entries[i] as WebResource).url: i+1,
+              if (entries[i] is WebResource) (entries[i] as WebResource).url: i + 1,
           };
-          return Align(alignment: Alignment.topCenter,
-            child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: Card(
-                margin: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  key: const PageStorageKey('web-resource-results'),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: entries.length + 2,
-                  findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
-                  itemBuilder: (context, i) {
-                    if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${allRows.length} matching ${allRows.length == 1 ? 'resource' : 'resources'}',
-                          style: Theme.of(context).textTheme.bodySmall),
-                        _status(empty: false),
-                      ]));
-                    if (i == entries.length + 1) return Padding(padding: const EdgeInsets.all(12),
-                      child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.',
-                        style: Theme.of(context).textTheme.bodySmall));
-                    final entry = entries[i-1];
-                    if (entry is WebResource) return _row(entry);
-                    if (entry == 'web-pages') return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: TextButton.icon(
-                        onPressed: () => _showWebPages.value = !expanded,
-                        icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
-                        label: Text(expanded ? 'Hide web pages' : 'Show ${pages.length} web pages'),
-                      ));
-                    return Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-                      child: Text('Related PDFs', style: Theme.of(context).textTheme.titleSmall));
-                  },
-                ),
-              ),
-            ),
+          final theme = Theme.of(context);
+          return CustomScrollView(
+            key: PageStorageKey('web-resource-results-${snapshot.filter.name}'),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            cacheExtent: 240,
+            slivers: [
+              SliverPadding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                sliver: DecoratedSliver(
+                  decoration: BoxDecoration(
+                    color: theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(16)),
+                  sliver: SliverList(delegate: SliverChildBuilderDelegate(
+                    (context, i) {
+                      if (i == 0) return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: Text('${allRows.length} matching ${allRows.length == 1 ? 'resource' : 'resources'}',
+                          style: theme.textTheme.bodySmall));
+                      if (i == entries.length + 1) return Padding(padding: const EdgeInsets.all(12),
+                        child: Text('External resources may change or become unavailable. Third-party question papers are not independently authenticated.',
+                          style: theme.textTheme.bodySmall));
+                      final entry = entries[i - 1];
+                      if (entry is WebResource) return Material(key: ValueKey(entry.url),
+                        type: MaterialType.transparency, child: _row(entry));
+                      if (entry == 'web-pages') return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: TextButton.icon(
+                          onPressed: () => _showWebPages.value = !expanded,
+                          icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                          label: Text(expanded ? 'Hide web pages' : 'Show ${pages.length} web pages'),
+                        ));
+                      return Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                        child: Text('Related PDFs', style: theme.textTheme.titleSmall));
+                    },
+                    childCount: entries.length + 2,
+                    addAutomaticKeepAlives: false,
+                    findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
+                  )),
+                )),
+            ],
           );
         },
       );
@@ -592,22 +541,20 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   );
 }
 
-WebResourceIndex _makeIndex(List<WebResource> rows) => WebResourceIndex(rows);
+typedef _RankedTab = ({List<WebResource> matches, List<WebResource> related});
 
-({List<WebResource> matches, List<WebResource> related}) _rank(
-    ({WebResourceIndex index, String query, WebFilter filter, String preference}) request) {
-  final matches = request.index.search(request.query, request.filter, preference: request.preference);
-  final related = request.index.relatedPdfs(request.query, request.filter,
-    preference: request.preference, matches: matches);
-  return (matches: matches, related: related);
+Map<WebFilter, _RankedTab> _rankAll(
+    ({WebResourceIndex index, List<WebResource> extra, String query, String preference}) request) {
+  final index = request.extra.isEmpty ? request.index :
+    WebResourceIndex([...request.index.resources, ...request.extra]);
+  return {
+    for (final filter in WebFilter.values)
+      filter: _rankTab(index, request.query, filter, request.preference),
+  };
 }
 
-class _CachedWebTab {
-  const _CachedWebTab({required this.rows, required this.related, required this.liveRows,
-    required this.merged, required this.done, required this.at});
-  final List<WebResource> rows, related;
-  final Map<String, WebResource> liveRows;
-  final WebResourceIndex? merged;
-  final bool done;
-  final DateTime at;
+_RankedTab _rankTab(WebResourceIndex index, String query, WebFilter filter, String preference) {
+  final matches = index.search(query, filter, preference: preference);
+  final related = index.relatedPdfs(query, filter, preference: preference, matches: matches);
+  return (matches: matches, related: related);
 }

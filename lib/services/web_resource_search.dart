@@ -82,7 +82,7 @@ String normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\boperating systems?\b'), 'os')
   .replaceAll(RegExp(r'\bcomputer organization\s*(?:and|&)\s*architecture\b'), 'coa')
   .replaceAll(RegExp(r'\bcomputer organisation\s*(?:and|&)\s*architecture\b'), 'coa')
-  .replaceAll(RegExp(r'\binternet of things\b'), 'iot')
+  .replaceAll(RegExp(r'\binternet\s+of\s+things\b|\bi\s*\.\s*o\s*\.\s*t\b'), 'iot')
   .replaceAll(RegExp(r'\bdatabase management systems?\b'), 'dbms')
   .replaceAll(RegExp(r'[_-]+'), ' ')
   .replaceAll(RegExp(r'\b(pd|pdfs)\b'), 'pdf')
@@ -153,9 +153,10 @@ int _distance(String a, String b) {
 
 class _IndexedResource {
   _IndexedResource(this.resource) : title = _tokens(resource.title),
-    words = _tokens([resource.title, resource.publisher, resource.tags, resource.type, resource.format].join(' '));
+    words = _tokens([resource.title, resource.publisher, resource.tags, resource.type, resource.format].join(' ')),
+    subjectWords = _tokens(resource.title + ' ' + (Uri.tryParse(resource.url)?.path ?? ''));
   final WebResource resource;
-  final Set<String> title, words;
+  final Set<String> title, words, subjectWords;
 }
 
 class WebResourceIndex {
@@ -273,6 +274,9 @@ class WebResourceIndex {
     if (authors.isNotEmpty && !WebSearchQuery.isCategory(filter) && !terms.any(_categories.contains)) terms.add('book');
     final official = terms.remove('official') || filter == WebFilter.official;
     final preferred = _tokens(preference);
+    final subjectTerms = WebSearchQuery.topicsOf(terms);
+    final requestedCategories = terms.intersection(_categories);
+    final requiredContext = terms.where((term) => _domains.contains(term) || _year(term) || _semester(term)).toList();
     final results = <({WebResource resource, double score})>[];
     for (final row in _index) {
       final resource = row.resource;
@@ -284,16 +288,14 @@ class WebResourceIndex {
       if ([WebFilter.pyq, WebFilter.syllabus, WebFilter.notes, WebFilter.book].contains(filter) &&
           resource.type != filter.name) continue;
       final referenceBook = bookIntent && resource.type == 'book';
-      final subjectTerms = WebSearchQuery.topicsOf(terms);
       final topicalBook = referenceBook && subjectTerms.isNotEmpty;
       // With only a semester, do not claim unrelated textbooks match it.
       // General subject references can ignore institution/semester, but still
       // need a real topical or author match.
-      if (terms.any((term) => (_domains.contains(term) || _year(term) || _semester(term)) &&
-          !row.words.contains(term) &&
+      if (requiredContext.any((term) => !row.words.contains(term) &&
           !(topicalBook && (_domains.contains(term) || _semester(term))) &&
           !(referenceBook && term == 'gate' && terms.any(_branches.contains) && !terms.any(_semester)))) continue;
-      if (terms.any(_categories.contains) && !terms.where(_categories.contains).contains(resource.type)) continue;
+      if (requestedCategories.isNotEmpty && !requestedCategories.contains(resource.type)) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
       final commonFirstYear = resource.publisher == 'NotesNav' &&
@@ -304,7 +306,10 @@ class WebResourceIndex {
       final sameGateBranchSyllabus = terms.contains('gate') && terms.contains('aptitude') &&
           resource.type == 'syllabus' && terms.any(_branches.contains) &&
           terms.where(_branches.contains).every(row.words.contains);
-      if (subjectTerms.isNotEmpty && !subjectTerms.any(row.words.contains) && !sameGateBranchSyllabus) continue;
+      // A source's branch-wide tags (e.g. IoT) cannot turn a DBMS paper into an IoT paper.
+      final topicalWords = resource.type == 'pyq' || resource.type == 'notes' ? row.subjectWords : row.words;
+      if (subjectTerms.isNotEmpty && !subjectTerms.any((term) => topicalWords.contains(term) ||
+          (RegExp(r'^\d{5,}$').hasMatch(term) && row.words.contains(term))) && !sameGateBranchSyllabus) continue;
       if (referenceBook && subjectTerms.isEmpty && terms.any(_semester) &&
           !terms.where(_semester).every(row.words.contains)) continue;
       final requiredTerms = topicalBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;

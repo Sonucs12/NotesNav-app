@@ -182,7 +182,10 @@ class _LiveWebLookup {
     ranked.sort((a,b) => b.score.compareTo(a.score));
     final hosts = <String, List<_LiveSource>>{};
     for (final row in ranked) {
-      hosts.putIfAbsent(row.source.uri.host, () => []).add(row.source);
+      final host = row.source.uri.host;
+      if (!hosts.containsKey(host) && hosts.length >= 6) continue;
+      final group = hosts.putIfAbsent(host, () => []);
+      if (group.length < 2) group.add(row.source);
     }
     final controller = StreamController<List<WebResource>>();
     var cancelled = false;
@@ -232,7 +235,7 @@ class _LiveWebLookup {
             queue.addAll(candidates.take(24).map((item) => (row: item.row, depth: depth)));
           }
           enqueue(first, 1);
-          var budget = 24;
+          var budget = 12;
           while (queue.isNotEmpty && budget > 0 && !cancelled) {
             final next = queue.removeAt(0);
             if (!visited.add(next.row.url)) continue;

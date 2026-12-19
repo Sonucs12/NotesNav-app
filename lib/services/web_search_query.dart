@@ -40,4 +40,11 @@ class WebSearchQuery {
   }
 
   String queryFor(WebFilter filter) => termsFor(filter).join(' ');
+
+  // Discover across categories once, while respecting explicit institution and topic.
+  String get discoveryQuery {
+    final base = terms.difference(_categories);
+    final meaningful = base.difference({'pdf', 'official'});
+    return (meaningful.isEmpty ? terms : base).join(' ');
+  }
 }

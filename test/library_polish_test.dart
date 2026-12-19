@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
@@ -33,12 +34,13 @@ void main() {
   });
 
   testWidgets('recent options pin and unpin without adding a pin icon to the row', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final store = LibraryStore(null);
-    await store.save(const [
-      LibraryEntry(id: 'a', parent: '', name: 'A.pdf', uri: 'content://test/a', opened: 1),
-      LibraryEntry(id: 'b', parent: '', name: 'B.pdf', uri: 'content://test/b', opened: 2),
-    ]);
+    // Seed the mock store directly; no real asynchronous I/O before pumping.
+    SharedPreferences.setMockInitialValues({
+      LibraryStore(null).key: jsonEncode(const [
+        LibraryEntry(id: 'a', parent: '', name: 'A.pdf', uri: 'content://test/a', opened: 1),
+        LibraryEntry(id: 'b', parent: '', name: 'B.pdf', uri: 'content://test/b', opened: 2),
+      ].map((e) => e.toJson()).toList()),
+    });
     final service = OfflinePdfService(checkNetwork: () async => true);
     await tester.pumpWidget(MaterialApp(home: LibraryScreen(service: service, offline: OfflineScreen(
       items: const <OfflineNoteMeta>[], reload: () async => [], onOpenOffline: (_) async => [],
@@ -103,11 +105,12 @@ void main() {
   });
 
   testWidgets('selection keeps leading icon and text fixed, with trailing checkboxes and bottom actions', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await LibraryStore(null).save(const [
-      LibraryEntry(id:'f', parent:'', name:'Folder'),
-      LibraryEntry(id:'p', parent:'', name:'Notes.pdf', uri:'content://test/pdf', size:1024, opened:1),
-    ]);
+    SharedPreferences.setMockInitialValues({
+      LibraryStore(null).key: jsonEncode(const [
+        LibraryEntry(id:'f', parent:'', name:'Folder'),
+        LibraryEntry(id:'p', parent:'', name:'Notes.pdf', uri:'content://test/pdf', size:1024, opened:1),
+      ].map((e) => e.toJson()).toList()),
+    });
     final service = OfflinePdfService(checkNetwork: () async => true);
     await tester.pumpWidget(MaterialApp(home: LibraryScreen(service: service, offline: OfflineScreen(
       items: const <OfflineNoteMeta>[], reload: () async => [], onOpenOffline: (_) async => [],

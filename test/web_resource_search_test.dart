@@ -221,8 +221,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
     await tester.pumpAndSettle();
-    expect(service.queries[WebFilter.pyq], contains('pyq'));
-    expect(service.queries[WebFilter.pyq], isNot(contains('syllabus')));
+    expect(service.calls[WebFilter.pyq], isNull);
+    expect(service.queries[WebFilter.all], isNot(contains('syllabus')));
+    expect(service.calls.values.fold<int>(0, (a, b) => a + b), 1);
     expect(find.text('BEU CSE 5th semester question paper collection'), findsOneWidget);
     tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.all);
     await tester.pump();
@@ -231,6 +232,44 @@ void main() {
     expect(service.calls[WebFilter.all], 1);
     expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
     expect(tester.widget<TextField>(find.byType(TextField)).controller?.text, query);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('IoT search cannot match unrelated DBMS papers through collection tags', () {
+    const dbms = WebResource(title: 'Database Management Systems question paper',
+      url: 'https://example.edu/dbms.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'pyq', format: 'pdf',
+      tags: 'beu cse iot semester5');
+    const iot = WebResource(title: 'Internet of Things question paper',
+      url: 'https://example.edu/iot.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'pyq', format: 'pdf',
+      tags: 'beu cse semester5');
+    final combined = WebResourceIndex([dbms, iot]);
+    expect(combined.search('iot beu', WebFilter.pyq), [iot]);
+    expect(combined.search('beu Internet of Things', WebFilter.pyq), [iot]);
+  });
+
+  testWidgets('large result lists build only visible rows and do not refetch on tab switch', (tester) async {
+    final pages = [
+      for (var i = 0; i < 145; i++) WebResource(title: 'IoT question paper page ${i.toString().padLeft(3, '0')}',
+        url: 'https://example.edu/iot/$i', sourceUrl: 'https://example.edu/',
+        publisher: 'Example', official: false, type: 'pyq', format: 'page', tags: 'beu iot'),
+    ];
+    final service = _CountingTabService(WebResourceIndex(pages));
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(initialQuery: 'iot beu',
+      service: service, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(find.text('145 matching resources'), findsOneWidget);
+    expect(find.text('IoT question paper page 000'), findsOneWidget);
+    expect(find.text('IoT question paper page 144'), findsNothing);
+    final tabs = find.byType(AppSegmentedTabs<WebFilter>);
+    tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.pyq);
+    await tester.pumpAndSettle();
+    expect(service.calls.values.fold<int>(0, (a, b) => a + b), 1);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('Search websites'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -264,7 +303,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'no such resource 2099');
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
-    expect(find.text('No local results yet.'), findsOneWidget);
+    expect(find.text('No matching resources found.'), findsOneWidget);
+    expect(find.text('Search websites'), findsNothing);
     expect(service.loads, 1);
     expect(service.refreshes, 1);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -287,7 +327,7 @@ void main() {
     unawaited(service.controller.close());
     await tester.pumpAndSettle();
     expect(find.text('5 matching resources'), findsOneWidget);
-    expect(find.byType(Card), findsOneWidget);
+    expect(find.byType(DecoratedSliver), findsOneWidget);
     expect(tester.widget<AppSearchField>(find.byType(AppSearchField)), same(field));
     await tester.pumpWidget(const SizedBox.shrink());
   });

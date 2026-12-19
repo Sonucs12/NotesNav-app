@@ -47,6 +47,11 @@ class LibraryStore {
     final next = previous.then((_) => action());
     final tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     _writes[key] = tail;
+    // Keep only in-flight writes. A completed Future must not survive into
+    // another lifecycle/test zone or retain the previous operation's state.
+    tail.then<void>((_) {
+      if (identical(_writes[key], tail)) _writes.remove(key);
+    });
     return next;
   }
 
