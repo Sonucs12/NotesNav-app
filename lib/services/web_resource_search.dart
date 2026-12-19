@@ -38,7 +38,7 @@ class WebResource {
     final host = Uri.tryParse(url)?.host ?? '';
     if (host == 'jeffe.cs.illinois.edu') {
       return path == '/teaching/algorithms/' ||
-        path == '/teaching/algorithms/book.pdf';
+        path == '/teaching/algorithms/book/algorithms-jeffe.pdf';
     }
     if (RegExp(r'^(?:final|all|download|view|open|index|pdf|home|chapter|lecture)(?:\s+(?:final|all|download|view|open|index|pdf|home|chapter|lecture|\d+))*$').hasMatch(titleText.trim())) return false;
     return true;

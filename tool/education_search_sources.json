@@ -1085,13 +1085,13 @@
     ]
   },
   {
-    "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/",
+    "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/book/Algorithms-JeffE.pdf",
     "publisher": "University of Illinois",
     "official": false,
     "type": "book",
     "tags": "cse algorithms daa dsa automata theory",
     "paths": [
-      "/teaching/algorithms/book.pdf"
+      "/teaching/algorithms/book/Algorithms-JeffE.pdf"
     ],
     "title": "Algorithms — Jeff Erickson"
   },

@@ -520,6 +520,36 @@
       "type": "book",
       "format": "pdf",
       "tags": "dsa algorithms competitive programming cpp laaksonen verifiedbook"
+    },
+    {
+      "title": "Algorithms — Jeff Erickson",
+      "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/book/Algorithms-JeffE.pdf",
+      "sourceUrl": "https://jeffe.cs.illinois.edu/teaching/algorithms/",
+      "publisher": "University of Illinois / Author website",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "dsa algorithms daa data structures erickson verifiedbook"
+    },
+    {
+      "title": "Data Structures and Algorithms Made Easy — Narasimha Karumanchi",
+      "url": "https://library.kluniversity.in/cgi-bin/koha/opac-ISBDdetail.pl?biblionumber=781673",
+      "sourceUrl": "https://library.kluniversity.in/cgi-bin/koha/opac-ISBDdetail.pl?biblionumber=781673",
+      "publisher": "CareerMonk / KLEF Central Library",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa algorithms data structures cpp karumanchi verifiedbook"
+    },
+    {
+      "title": "Textbook of Engineering Chemistry — R. Gopalan, D. Venkappayya & Sulochana Nagarajan",
+      "url": "https://www.schandpublishing.com/books/tech-professional/core-engineering/textbook-engineering-chemistry/9789325969018/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/core-engineering/textbook-engineering-chemistry/9789325969018/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering chemistry schand isbn9789325969018 verifiedbook"
     }
   ]
 }

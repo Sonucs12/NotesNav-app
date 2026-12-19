@@ -567,7 +567,7 @@ def main():
         if "verifiedbook" in row["tags"].split():
             return True
         if u.urlsplit(row["url"]).hostname == "jeffe.cs.illinois.edu":
-            return path in ("/teaching/algorithms/", "/teaching/algorithms/book.pdf")
+            return path in ("/teaching/algorithms/", "/teaching/algorithms/book/algorithms-jeffe.pdf")
         return not re.fullmatch(r"(?:final|all|download|view|open|index|pdf|home|chapter|lecture)(?:\s+(?:final|all|download|view|open|index|pdf|home|chapter|lecture|\d+))*", title.strip())
     rows = sorted((row for row in existing.values() if indexable(row)), key=lambda row: (
         "verifiedbook" not in row["tags"].split(), row["format"] != "pdf", not row["official"], row["title"], row["url"]))[:MAX_ITEMS]
