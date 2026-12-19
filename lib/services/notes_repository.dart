@@ -369,43 +369,37 @@ class NotesRepository {
     String? uploaderId, {
     bool refresh = false,
   }) async {
-    if (uploaderId == null || uploaderId.isEmpty) {
-      return SellerPaymentInfo.defaults;
-    }
+    if (uploaderId == null || uploaderId.isEmpty) return SellerPaymentInfo.defaults;
     try {
       return await _cache.fetch<SellerPaymentInfo>(
-      key: 'seller-payment:$uploaderId',
-      ttl: _sellerTtl,
-      forceRefresh: refresh,
-      fetcher: () async {
-        final doc = await _db.collection('users').doc(uploaderId).get();
+        key: 'seller-payment:$uploaderId',
+        ttl: _sellerTtl,
+        forceRefresh: refresh,
+        fetcher: () async {
+          final doc = await _db.collection('users').doc(uploaderId).get();
           if (!doc.exists) return SellerPaymentInfo.defaults;
           final data = doc.data() ?? const {};
           final socials = data['socials'];
-          final socialWa = socials is Map
-              ? (socials['whatsapp'] as String?)?.trim()
-              : null;
+          final socialWa = socials is Map ? (socials['whatsapp'] as String?)?.trim() : null;
           final rawWa = (socialWa != null && socialWa.isNotEmpty)
-              ? socialWa
-              : (data['whatsapp'] as String?)?.trim();
+              ? socialWa : (data['whatsapp'] as String?)?.trim();
           return SellerPaymentInfo(
             upiId: (data['upiId'] as String?)?.trim().isNotEmpty == true
-                ? (data['upiId'] as String).trim()
-                : SellerPaymentInfo.defaults.upiId,
+                ? (data['upiId'] as String).trim() : SellerPaymentInfo.defaults.upiId,
             whatsapp: (rawWa != null && rawWa.isNotEmpty)
-                ? rawWa
-                : SellerPaymentInfo.defaults.whatsapp,
+                ? rawWa : SellerPaymentInfo.defaults.whatsapp,
             email: (data['email'] as String?)?.trim().isNotEmpty == true
-                ? (data['email'] as String).trim()
-                : SellerPaymentInfo.defaults.email,
+                ? (data['email'] as String).trim() : SellerPaymentInfo.defaults.email,
             supportQrUrl: (data['supportQrUrl'] as String?)?.trim(),
           );
-      },
-      encode: (info) => info.toJson(),
-      decode: (raw) => raw is Map<String, dynamic>
-          ? SellerPaymentInfo.fromJson(raw)
-          : SellerPaymentInfo.defaults,
-    );
+        },
+        encode: (info) => info.toJson(),
+        decode: (raw) => raw is Map<String, dynamic>
+            ? SellerPaymentInfo.fromJson(raw) : SellerPaymentInfo.defaults,
+      );
+    } catch (_) {
+      return SellerPaymentInfo.defaults;
+    }
   }
 
   Future<List<QuizMetadata>> getQuizzes({bool refresh = false}) =>
