@@ -105,6 +105,7 @@ class IndexAdminScreen extends StatefulWidget {
 
 class _IndexAdminScreenState extends State<IndexAdminScreen> {
   Map<String, dynamic>? _report;
+  int _activeCooldowns = 0;
   final _device = ValueNotifier<_DeviceSnapshot>(const _DeviceSnapshot({}, []));
   final _loading = ValueNotifier<bool>(true);
   bool _denied = false, _error = false;
@@ -134,9 +135,13 @@ class _IndexAdminScreenState extends State<IndexAdminScreen> {
 
   void _applyReport(Map<String, dynamic>? report) {
     final denied = report == null;
-    if (_sameJson(_report, report) && _denied == denied && !_error) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final active = _rows(report?['hosts']).where((row) =>
+      (row['blockedUntil'] as num? ?? 0) * 1000 > now).length;
+    if (_sameJson(_report, report) && _activeCooldowns == active && _denied == denied && !_error) return;
     setState(() {
       _report = report;
+      _activeCooldowns = active;
       _denied = denied;
       _error = false;
     });
@@ -455,7 +460,7 @@ class _FormatBreakdown extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           child: SizedBox(height: 8, child: total == 0
             ? ColoredBox(color: colors.outlineVariant)
-            : Row(children: [
+            : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (final item in values)
                   if (item.$2 > 0) Expanded(flex: item.$2, child: ColoredBox(color: item.$3)),
               ])),
@@ -506,16 +511,21 @@ class _ReviewListState extends State<_ReviewList> {
   bool get _resources => widget.rows.isNotEmpty && widget.rows.first.containsKey('format');
   bool get _searchable => _resources || (widget.rows.isNotEmpty && widget.rows.first.containsKey('host'));
 
-  void _filter() {
+  void _filter({String? format}) {
+    final selected = format ?? _format;
     final query = _query.text.trim().toLowerCase();
     final next = <int>[
       for (var i = 0; i < widget.rows.length; i++)
-        if ((_format == 'all' || widget.rows[i]['format'] == _format) &&
+        if ((selected == 'all' || widget.rows[i]['format'] == selected) &&
           (query.isEmpty || _searchText[i].contains(query))) i,
     ];
-    if (listEquals(next, _visible)) return;
-    setState(() => _visible = next);
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final changed = !listEquals(next, _visible);
+    if (!changed && selected == _format) return;
+    setState(() {
+      _format = selected;
+      if (changed) _visible = next;
+    });
+    if (changed && _scroll.hasClients) _scroll.jumpTo(0);
   }
 
   @override
@@ -538,10 +548,10 @@ class _ReviewListState extends State<_ReviewList> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: TextField(
                 controller: _query,
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search resources or hosts'),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search records'),
                 onChanged: (_) {
                   _debounce?.cancel();
-                  _debounce = Timer(const Duration(milliseconds: 180), _filter);
+                  _debounce = Timer(const Duration(milliseconds: 180), () => _filter());
                 },
               ),
             ),
@@ -554,8 +564,7 @@ class _ReviewListState extends State<_ReviewList> {
                     onSelected: (_) {
                       if (_format == entry.$1) return;
                       _debounce?.cancel();
-                      setState(() => _format = entry.$1);
-                      _filter();
+                      _filter(format: entry.$1);
                     }),
               ])),
             ),
@@ -570,7 +579,7 @@ class _ReviewListState extends State<_ReviewList> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
               itemCount: _visible.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              separatorBuilder: (context, index) => const SizedBox(height: 6),
               itemBuilder: (context, i) {
                 final index = _visible[i];
                 return Card(
