@@ -167,7 +167,10 @@ void main() {
       greaterThan(tester.getCenter(find.text('1')).dx));
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w700);
     expect(tester.widget<Text>(find.text('Subheading')).style?.fontWeight, FontWeight.w600);
-    expect(tester.widget<Text>(find.text('Intelligence')).style?.fontWeight, FontWeight.w500);
+    expect(tester.widget<Text>(find.text('Intelligence')).style?.fontWeight, FontWeight.w400);
+    for (final title in ['Unit 1', 'Subheading', 'Intelligence']) {
+      expect(tester.widget<Text>(find.text(title)).style?.letterSpacing, 0);
+    }
     await tester.tap(find.byTooltip('Collapse heading').first);
     await tester.pumpAndSettle();
     expect(find.text('Subheading'), findsNothing);
