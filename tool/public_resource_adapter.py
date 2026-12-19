@@ -227,6 +227,11 @@ def refresh(config, candidates, existing, fetcher):
         print(repo["repository"], len(rows or {}), "public GitHub PDFs", flush=True)
     approved = [row for entry in config.get("submissions", [])[:200]
                 if (row := approved_submission(entry))]
+    # Withdraw revoked image contributions; do not retain access after permission is removed.
+    approved_images = {row["url"] for row in approved if row["format"] == "image"}
+    for url, row in list(existing.items()):
+        if row.get("format") == "image" and "approvedimage" in row.get("tags", "").split() and url not in approved_images:
+            existing.pop(url, None)
     # Check reviewed images at most once per crawl interval; keep metadata only.
     image_attempts = 0
     for row in approved:

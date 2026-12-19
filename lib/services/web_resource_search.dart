@@ -611,6 +611,7 @@ class WebResourceIndex {
         if (score != 0) return score;
       }
       if (a.resource.isPdf != b.resource.isPdf) return a.resource.isPdf ? -1 : 1;
+      if (a.resource.isImage != b.resource.isImage) return a.resource.isImage ? -1 : 1;
       final score = b.score.compareTo(a.score);
       if (score != 0) return score;
       final title = a.resource.title.compareTo(b.resource.title);
