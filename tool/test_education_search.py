@@ -46,8 +46,9 @@ class CrawlerTest(unittest.TestCase):
                 assert url == "https://example.edu/files/full.pdf" and limit == 7
                 return b"%PDF-1.7", "application/pdf"
         result = crawl(source, F(), {})
-        self.assertEqual(list(result), ["https://example.edu/files/full.pdf"])
-        row = next(iter(result.values()))
+        self.assertEqual(set(result), {source["url"], "https://example.edu/files/full.pdf"})
+        self.assertEqual(result[source["url"]]["format"], "page")
+        row = result["https://example.edu/files/full.pdf"]
         self.assertEqual(row["title"], source["title"])
         self.assertEqual(row["sourceUrl"], source["url"])
         self.assertIn("verifiedpdf", row["tags"].split())

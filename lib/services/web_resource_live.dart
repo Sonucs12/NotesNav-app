@@ -11,6 +11,7 @@ class _LiveSource {
       generalNotes = json['generalNotes'] == true,
       pageOnly = json['pageOnly'] == true,
       resolvePdf = json['resolvePdf'] == true,
+      fullBookPaths = (json['resolveBook'] as List?)?.cast<String>() ?? const <String>[],
       scheduledOnly = json['archiveOnly'] == true || json['collegePapers'] != null,
       title = json['title'] as String? ?? '',
       sourceUrl = json['sourceUrl'] as String? ?? json['url'] as String,
@@ -19,7 +20,7 @@ class _LiveSource {
   final String publisher, type, tags, title, sourceUrl;
   final bool official, study, generalNotes, pageOnly, scheduledOnly, resolvePdf;
   final Map<String, String> branches;
-  final List<String> paths;
+  final List<String> paths, fullBookPaths;
 
   bool allows(Uri link, {bool pdfProbe = false}) => WebResource.validUrl(link.toString()) &&
       link.host == uri.host && (!link.hasQuery || (pdfProbe && _safePdfQuery(link))) &&
@@ -40,6 +41,7 @@ bool _safePdfQuery(Uri uri) {
 }
 bool _pdfEndpoint(_LiveSource source, Uri uri, String label) {
   if (source.pageOnly || !source.allows(uri, pdfProbe: true) ||
+      (source.resolvePdf && source.fullBookPaths.isNotEmpty && !source.fullBookPaths.contains(uri.path)) ||
       _restrictedPdf.hasMatch(uri.pathSegments.join('/') + ' ' + label)) return false;
   return uri.path.toLowerCase().endsWith('.pdf') ||
       RegExp(r'\b(?:pdf|download)\b', caseSensitive: false).hasMatch(label) ||
@@ -126,7 +128,8 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
       uri = input.page.resolve(href).removeFragment();
       if (uri.path.toLowerCase().endsWith('/viewer.html')) {
         final files = uri.queryParametersAll['file'];
-        if (files == null || files.length != 1 || !source.allows(uri.replace(query: ''), pdfProbe: true)) continue;
+        if (files == null || files.length != 1 || !WebResource.validUrl(uri.toString()) ||
+            uri.host != source.uri.host) continue;
         uri = uri.resolve(files.single).removeFragment();
       }
     } on FormatException { continue; }
@@ -413,6 +416,7 @@ class _LiveWebLookup {
       final seen = <Uri>{};
       for (var i = 0; i < 4; i++) {
         if (!seen.add(uri) || !source.allows(uri, pdfProbe: true) || !robots.allows(uri) ||
+            (source.resolvePdf && source.fullBookPaths.isNotEmpty && !source.fullBookPaths.contains(uri.path)) ||
             _restrictedPdf.hasMatch(uri.pathSegments.join('/'))) return null;
         await _pace(uri.host, robots);
         final client = http.Client();
