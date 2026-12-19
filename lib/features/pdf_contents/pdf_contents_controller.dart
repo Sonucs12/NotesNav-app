@@ -8,6 +8,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pdf_heading_detector.dart';
+import 'pdf_font_weight.dart';
 
 class PdfContentsEntry {
   const PdfContentsEntry({required this.title, required this.page, required this.depth,
@@ -165,9 +166,13 @@ class PdfContentsController {
             if (heights.isEmpty) continue;
             heights.sort();
             lines.add((text: line, height: heights[heights.length ~/ 2],
-              left: left!, right: right!, top: top!, bottom: bottom!));
+              left: left!, right: right!, top: top!, bottom: bottom!, boldFraction: null));
           }
-          if (lines.isNotEmpty) batch.add((page: i + 1, height: page.height, lines: lines));
+          if (lines.isNotEmpty) {
+            final weighted = await addPdfFontWeights(doc, i, lines);
+            if (!active()) return;
+            batch.add((page: i + 1, height: page.height, lines: weighted));
+          }
         } catch (_) { failed++; }
         scanned = i+1;
         if (scanned % 4 == 0 || scanned == total) {
@@ -206,7 +211,7 @@ class PdfContentsController {
     }
   }
 
-  static String _key(String scope) => 'notesnav_pdf_contents_v3:$scope';
+  static String _key(String scope) => 'notesnav_pdf_contents_v4:$scope';
   static Future<List<PdfContentsEntry>?> _readCache(String scope, String id, int pages) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key(scope));

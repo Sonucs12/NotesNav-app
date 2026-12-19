@@ -4,8 +4,9 @@ import 'package:notesnav_app/features/pdf_contents/pdf_heading_detector.dart';
 import 'package:notesnav_app/features/pdf_contents/pdf_contents_controller.dart';
 import 'package:notesnav_app/features/pdf_contents/pdf_contents_sheet.dart';
 
-PdfHeadingLine line(String text, double height, double top) =>
-  (text: text, height: height, left: 30.0, top: top, right: 300.0, bottom: top-height);
+PdfHeadingLine line(String text, double height, double top, {double? bold}) =>
+  (text: text, height: height, left: 30.0, top: top, right: 300.0, bottom: top-height,
+    boldFraction: bold);
 
 void main() {
   test('detects unit and numbered subheading without ordinary paragraphs', () {
@@ -84,6 +85,24 @@ void main() {
       ])],
     ));
     expect(result.single.depth, 2);
+  });
+
+  test('actual bold weight takes priority over size and inline emphasis', () {
+    final result = detectPdfHeadings([
+      (page: 2, height: 800.0, lines: [
+        line('UNIT 1', 20, 740, bold: 1),
+        line('Overview', 18, 700, bold: 1),
+        line('In simple words', 10, 660, bold: .95),
+        line('Large ordinary fragment', 14, 620, bold: 0),
+        line('Partly Bold Fragment', 15, 580, bold: .4),
+        line('S1 = 1 + 1 + 3 = 5', 20, 540, bold: 1),
+        line('This is an entirely bold sentence describing the subject.', 10, 500, bold: 1),
+        line('Another ordinary paragraph describing the subject and its features.', 10, 460, bold: 0),
+        line('A further ordinary paragraph explaining the contents of this unit.', 10, 430, bold: 0),
+      ]),
+    ]);
+    expect(result.map((e) => e.title), ['UNIT 1', 'Overview', 'In simple words']);
+    expect(result.map((e) => e.depth), [0, 1, 2]);
   });
 
   test('empty scanned page produces no guessed headings', () {

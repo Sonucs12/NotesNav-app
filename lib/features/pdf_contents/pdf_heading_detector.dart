@@ -1,6 +1,6 @@
 /// Plain data transferred to the background isolate, not native PDF handles.
 typedef PdfHeadingLine = ({String text, double height, double left, double top,
-  double right, double bottom});
+  double right, double bottom, double? boldFraction});
 typedef PdfHeadingPage = ({int page, double height, List<PdfHeadingLine> lines});
 typedef DetectedPdfHeading = ({String title, int page, int depth,
   double left, double top, double right, double bottom});
@@ -45,8 +45,8 @@ bool _looksLikeTitle(String text) {
   return capitalized * 3 >= significant.length * 2;
 }
 
-/// Bounds estimate font size, not font weight. Require text and layout evidence
-/// together; prefer missing an ambiguous heading over indexing an equation.
+/// Prefer measured font weight. Use layout heuristics only when typography
+/// is unavailable or the document uses bold for ordinary body text.
 List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages, {
   bool inSection = false,
   int? previousDepth,
@@ -59,6 +59,10 @@ List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages, {
       !_looksLikeMath(line.text) && !_excluded.hasMatch(line.text.trim()))
       .map((line) => line.height).toList();
     final typical = _median(prose.length >= 2 ? prose : lines.map((line) => line.height).toList());
+    final weightedBody = lines.where((line) => line.text.trim().length >= 45 &&
+      line.boldFraction != null && !_looksLikeMath(line.text)).toList();
+    final boldBody = weightedBody.length >= 2 &&
+      weightedBody.where((line) => line.boldFraction! >= .8).length * 2 >= weightedBody.length;
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
       final text = line.text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -84,13 +88,22 @@ List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages, {
         if (RegExp(r'[.!?;]$').hasMatch(text) || _sentence.hasMatch(phrase)) continue;
         if (line.top > page.height * .96 || line.bottom < page.height * .035) continue;
       }
-      final recognized = isSection ||
+      final layoutHeading =
         (subnumber && (titleLike || isCommon || ratio >= 1.18) &&
           (ratio >= 1.08 || separated)) ||
         (isCommon && (separated || ratio >= 1.08)) ||
         (titleLike && ratio >= 1.15 && separated) ||
         (titleLike && ratio >= 1.35) ||
         (ratio >= 1.28 && isolated && phrase.split(' ').length <= 8);
+      final weight = line.boldFraction;
+      final boldHeading = weight != null && weight >= .8 &&
+        phrase.split(' ').length <= 12 &&
+        (before > typical * .25 || ratio >= 1.1 || subnumber);
+      // Mixed inline emphasis is not a heading. Explicit unit markers remain
+      // valid; very prominent regular-font titles may still be headings.
+      final recognized = isSection || (weight == null || boldBody
+        ? layoutHeading
+        : boldHeading || (weight <= .1 && titleLike && ratio >= 1.65 && isolated));
       if (!recognized) continue;
       if (isSection) inSection = true;
       final candidateDepth = isSection ? 0 : subnumber
