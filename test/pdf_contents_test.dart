@@ -43,7 +43,7 @@ void main() {
     expect(result.map((e) => e.title), [
       'UNIT 1', 'Basic Linear Algebra', 'Characteristic equation',
     ]);
-    expect(result.map((e) => e.depth), [0, 1, 1]);
+    expect(result.map((e) => e.depth), [0, 1, 2]);
   });
 
   test('overlapping glyph bounds do not count as heading spacing', () {
@@ -55,6 +55,35 @@ void main() {
       ]),
     ]);
     expect(result, isEmpty);
+  });
+
+  test('detects only three levels and skips deeply numbered headings', () {
+    final result = detectPdfHeadings([
+      (page: 1, height: 800.0, lines: [
+        line('UNIT 1', 22, 740),
+        line('1.1 Search Techniques', 18, 700),
+        line('1.1.1 Heuristic Search', 15, 660),
+        line('1.1.1.1 Detailed Example', 18, 620),
+        line('This is a long ordinary paragraph describing how search algorithms work.', 10, 580),
+        line('Another ordinary paragraph containing a sentence about the topic.', 10, 550),
+      ]),
+    ]);
+    expect(result.map((e) => e.title), [
+      'UNIT 1', '1.1 Search Techniques', '1.1.1 Heuristic Search',
+    ]);
+    expect(result.map((e) => e.depth), [0, 1, 2]);
+  });
+
+  test('preserves hierarchy between background batches', () {
+    final result = detectPdfHeadingBatch((
+      inSection: true, previousDepth: 1,
+      pages: [(page: 5, height: 800.0, lines: [
+        line('Heuristic Search', 15, 700),
+        line('This is a long ordinary paragraph describing how search algorithms work.', 10, 660),
+        line('Another ordinary paragraph containing a sentence about the topic.', 10, 630),
+      ])],
+    ));
+    expect(result.single.depth, 2);
   });
 
   test('empty scanned page produces no guessed headings', () {

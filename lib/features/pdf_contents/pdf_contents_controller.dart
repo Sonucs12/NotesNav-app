@@ -172,7 +172,9 @@ class PdfContentsController {
         scanned = i+1;
         if (scanned % 4 == 0 || scanned == total) {
           if (!active()) return;
-          final found = batch.isEmpty ? <DetectedPdfHeading>[] : await compute(detectPdfHeadings, List<PdfHeadingPage>.of(batch));
+          final found = batch.isEmpty ? <DetectedPdfHeading>[] : await compute(
+            detectPdfHeadingBatch, (pages: List<PdfHeadingPage>.of(batch),
+              inSection: inSection, previousDepth: entries.isEmpty ? null : entries.last.depth));
           batch.clear();
           if (!active()) return;
           for (final item in found) {
@@ -183,8 +185,7 @@ class PdfContentsController {
                 item.page - recent.page <= 1) continue;
             final section = isPdfSectionHeading(item.title);
             if (section) inSection = true;
-            final depth = inSection && !section && item.depth == 0 ? 1 : item.depth;
-            entries.add(PdfContentsEntry(title: item.title, page: item.page, depth: depth,
+            entries.add(PdfContentsEntry(title: item.title, page: item.page, depth: item.depth,
               rect: PdfRect(item.left,item.top,item.right,item.bottom)));
           }
           state.value = PdfContentsState(entries: List.unmodifiable(entries), scanned: scanned,
@@ -205,7 +206,7 @@ class PdfContentsController {
     }
   }
 
-  static String _key(String scope) => 'notesnav_pdf_contents_v2:$scope';
+  static String _key(String scope) => 'notesnav_pdf_contents_v3:$scope';
   static Future<List<PdfContentsEntry>?> _readCache(String scope, String id, int pages) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key(scope));
@@ -215,7 +216,7 @@ class PdfContentsController {
     if (rows == null || rows.length > 2000) return null;
     final entries = rows.map((row) => PdfContentsEntry.fromJson(row as Map)).toList();
     return entries.every((entry) => entry.page > 0 && entry.page <= pages &&
-      entry.depth >= 0 && entry.depth <= 24) ? List.unmodifiable(entries) : null;
+      entry.depth >= 0 && entry.depth <= 2) ? List.unmodifiable(entries) : null;
   }
 
   static Future<void> _writeCache(String scope, String id, List<PdfContentsEntry> entries,

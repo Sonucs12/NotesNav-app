@@ -47,9 +47,11 @@ bool _looksLikeTitle(String text) {
 
 /// Bounds estimate font size, not font weight. Require text and layout evidence
 /// together; prefer missing an ambiguous heading over indexing an equation.
-List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages) {
+List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages, {
+  bool inSection = false,
+  int? previousDepth,
+}) {
   final results = <DetectedPdfHeading>[];
-  var inSection = false;
   for (final page in pages) {
     final lines = page.lines.where((line) => line.height > 0 && line.height.isFinite).toList();
     if (lines.isEmpty) continue;
@@ -64,6 +66,9 @@ List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages) {
       if (!RegExp(r'[A-Za-z\u0900-\u097F]').hasMatch(text) || _excluded.hasMatch(text)) continue;
       final isSection = isPdfSectionHeading(text);
       final number = _numbered.firstMatch(text);
+      final numberDepth = number?.group(1)?.split('.').length ?? 0;
+      // Do not promote fourth-level (or deeper) numbered headings.
+      if (numberDepth > 3) continue;
       final phrase = number?.group(2) ?? text;
       if (_looksLikeMath(phrase)) continue;
       final ratio = typical > 0 ? line.height / typical : 1.0;
@@ -88,12 +93,24 @@ List<DetectedPdfHeading> detectPdfHeadings(List<PdfHeadingPage> pages) {
         (ratio >= 1.28 && isolated && phrase.split(' ').length <= 8);
       if (!recognized) continue;
       if (isSection) inSection = true;
-      final depth = isSection ? 0 : subnumber
-          ? (number!.group(1)!.split('.').length - 1).clamp(1, 5).toInt()
-          : inSection ? 1 : ratio >= 1.55 && !isCommon ? 0 : 1;
+      final candidateDepth = isSection ? 0 : subnumber
+          ? numberDepth - 1
+          : inSection
+            ? (ratio >= 1.7 ? 1 : 2)
+            : (ratio >= 1.55 ? 0 : ratio >= 1.25 ? 1 : 2);
+      // A detected child must have a parent; never skip a hierarchy level.
+      final depth = previousDepth == null ? 0
+          : candidateDepth.clamp(0, previousDepth + 1).toInt();
+      previousDepth = depth;
       results.add((title: text, page: page.page, depth: depth,
         left: line.left, top: line.top, right: line.right, bottom: line.bottom));
     }
   }
   return results;
 }
+
+// Preserve heading context when scanning the next background batch.
+typedef PdfHeadingBatch = ({List<PdfHeadingPage> pages, bool inSection, int? previousDepth});
+
+List<DetectedPdfHeading> detectPdfHeadingBatch(PdfHeadingBatch batch) =>
+  detectPdfHeadings(batch.pages, inSection: batch.inSection, previousDepth: batch.previousDepth);
