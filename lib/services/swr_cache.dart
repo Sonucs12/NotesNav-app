@@ -213,7 +213,7 @@ class SwrCache {
           }
           final missing = claims.keys.where((key) => !reused.containsKey(key)).toList();
           final fetched = <String, T>{
-            if (missing.isNotEmpty) ...await fetcher(missing),
+            if (missing.isNotEmpty) ...(await fetcher(missing)),
             for (final entry in reused.entries) entry.key: entry.value.value,
           };
           for (final e in claims.entries) {

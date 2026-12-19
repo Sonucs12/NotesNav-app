@@ -176,7 +176,7 @@ void main() {
       onOpenNote: (_) {}, onToggleOffline: (_) {},
     )));
     await tester.enterText(find.byType(TextField), 'AI');
-    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pump(const Duration(milliseconds: 701));
     updates.add([note('AI Unit 1')]);
     await tester.pumpAndSettle();
     expect(find.text('AI Unit 1'), findsOneWidget);
@@ -228,7 +228,7 @@ void main() {
       onOpenNote: (note) => opened = note, onToggleOffline: (_) {},
     )));
     await tester.enterText(find.byType(TextField), 'AI');
-    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pump(const Duration(milliseconds: 701));
     await tester.pumpAndSettle();
     expect(find.text('BEU · 5th Sem · 4 branches'), findsOneWidget);
     expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsNothing);
@@ -282,7 +282,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(opacity(), 1);
     await tester.enterText(find.byType(TextField), 'AI');
-    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pump(const Duration(milliseconds: 701));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Clear'));
     await tester.pump();
@@ -302,7 +302,7 @@ void main() {
     expect(find.text('Type a subject name or PDF title.'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).autofocus, isFalse);
     await tester.enterText(find.byType(TextField), 'AI');
-    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pump(const Duration(milliseconds: 701));
     await tester.pumpAndSettle();
     expect(find.text('Search beyond your semester'), findsNothing);
     await tester.tap(find.byTooltip('Clear'));
@@ -329,7 +329,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(field, 'Data Mining');
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump(const Duration(milliseconds: 499));
+    await tester.pump(const Duration(milliseconds: 699));
     expect(queries, isEmpty);
     await tester.pump(const Duration(milliseconds: 2));
     await tester.pumpAndSettle();
@@ -337,7 +337,7 @@ void main() {
     await tester.enterText(field, 'OS');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.byTooltip('Clear'));
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
     expect(queries, ['data mining']);
     await tester.pumpWidget(const SizedBox());
@@ -358,7 +358,7 @@ void main() {
       onOpenNote: (_) {}, onToggleOffline: (_) {},
     )));
     await tester.enterText(find.byType(TextField), 'AI');
-    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pump(const Duration(milliseconds: 701));
     await tester.pumpAndSettle();
     expect(tester.widgetList<NoteTile>(find.byType(NoteTile)).map((tile) => tile.note.id),
       ['a1','a2','b1','b2']);
@@ -380,7 +380,7 @@ void main() {
     )));
     expect(calls, 0);
     await tester.enterText(find.byType(TextField), 'OS');
-    await tester.pump(const Duration(milliseconds: 499));
+    await tester.pump(const Duration(milliseconds: 699));
     expect(calls, 0);
     await tester.pump(const Duration(milliseconds: 2));
     await tester.pumpAndSettle();

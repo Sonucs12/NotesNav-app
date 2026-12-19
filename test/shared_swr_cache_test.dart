@@ -38,6 +38,26 @@ void main() {
     expect(reads, 4);
   });
 
+  test('only changed subject versions fetch documents again', () async {
+    var now = DateTime(2026, 12, 20);
+    final cache = SwrCache(now: () => now);
+    final versions = {'a': '1', 'b': '1'};
+    final calls = <List<String>>[];
+    Future<Map<String, String>> fetch() => cache.fetchMany<String>(
+      keys: ['a', 'b'], ttl: const Duration(minutes: 30),
+      versions: () async => Map.of(versions),
+      fetcher: (keys) async {
+        calls.add(keys);
+        return {for (final key in keys) key: versions[key]!};
+      },
+      encode: (v) => v, decode: (v) => v as String);
+    expect(await fetch(), {'a': '1', 'b': '1'});
+    now = now.add(const Duration(minutes: 31));
+    versions['b'] = '2';
+    expect(await fetch(), {'a': '1', 'b': '2'});
+    expect(calls, [['a', 'b'], ['b']]);
+  });
+
   test('version endpoint failure keeps ordinary TTL refresh behavior', () async {
     var now = DateTime(2026, 12, 20);
     var reads = 0;
