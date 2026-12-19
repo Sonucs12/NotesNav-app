@@ -793,8 +793,9 @@ class WebResourceService {
   Future<WebResourceIndex> _read() async {
     final seed = await rootBundle.loadString(_asset);
     final base = await compute(decodeWebIndex, seed);
-    final catalog = _bookCatalog ??= await compute(decodeWebIndex,
+    final WebResourceIndex catalog = _bookCatalog ?? await compute(decodeWebIndex,
       await rootBundle.loadString('assets/education_search/books.json'));
+    _bookCatalog = catalog;
     final bundled = await compute(_mergePublicResources, [...base.resources, ...catalog.resources]);
     try {
       final prefs = await SharedPreferences.getInstance();
