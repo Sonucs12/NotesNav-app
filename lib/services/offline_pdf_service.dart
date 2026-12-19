@@ -110,9 +110,42 @@ class OfflinePdfService {
   final _cancelledDownloads = <String>{};
   static const _foreground = MethodChannel('notesnav/pdf_downloads');
 
-  void _updateForeground() {
+  static Timer? _notificationTimer;
+
+  // One native notification publisher for all PDF lists and account services.
+  static void _updateForeground({bool immediate = false}) {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
-    unawaited(_foreground.invokeMethod<void>('setActive', _ownedTransfers.length)
+    if (immediate) {
+      _notificationTimer?.cancel();
+      _notificationTimer = null;
+      _publishForeground();
+    } else {
+      _notificationTimer ??= Timer(const Duration(seconds: 1), () {
+        _notificationTimer = null;
+        _publishForeground();
+      });
+    }
+  }
+
+  static void _publishForeground() {
+    final rows = <Map<String, Object?>>[];
+    for (final entry in _transfers.entries) {
+      final owner = _downloadOwners[entry.key];
+      if (owner == null || !owner.active.value) continue;
+      for (final note in owner.activeDownloads.value) {
+        if (note.id != entry.key) continue;
+        final transfer = entry.value;
+        rows.add({
+          'id': '${owner.sessionTag}:${note.id}',
+          'title': note.title,
+          'received': transfer.received,
+          'total': transfer.total,
+          'phase': transfer.phase.name,
+        });
+        break;
+      }
+    }
+    unawaited(_foreground.invokeMethod<void>('setDownloads', rows)
       .catchError((Object _) {}));
   }
   static final _transfers = <String, PdfTransfer>{};
@@ -160,7 +193,7 @@ class OfflinePdfService {
     }
     _ownedTransfers.clear();
     _downloadOwners.removeWhere((_, owner) => identical(owner, this));
-    _updateForeground();
+    _updateForeground(immediate: true);
     activeDownloads.value = const [];
     savedIds.value = const {};
     for (final client in _clients.toList()) {
@@ -440,12 +473,13 @@ class OfflinePdfService {
       onChanged: () {
         if (active.value && identical(_transfers[note.id], transfer)) {
           _setProgress(note.id, transfer.progress);
+          _updateForeground();
         }
       },
     );
     _ownedTransfers[note.id] = transfer;
     _transfers[note.id] = transfer;
-    _updateForeground();
+    _updateForeground(immediate: true);
     _setProgress(note.id, null);
     File? partial;
     try {
@@ -466,10 +500,10 @@ class OfflinePdfService {
     } finally {
       try { if (partial != null && await partial.exists()) await partial.delete(); } catch (_) {}
       _ownedTransfers.remove(note.id);
-      if (active.value) _updateForeground();
       if (identical(_transfers[note.id], transfer)) {
         _transfers.remove(note.id);
       }
+      if (active.value) _updateForeground(immediate: true);
     }
   }
 

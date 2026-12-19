@@ -1,6 +1,8 @@
 package com.example.notesnav_app
 
+import android.Manifest
 import android.app.DownloadManager
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -77,13 +79,11 @@ class MainActivity : FlutterActivity() {
         NotesNavShare.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads")
             .setMethodCallHandler { call, result ->
-                if (call.method != "setActive") { result.notImplemented(); return@setMethodCallHandler }
+                if (call.method != "setDownloads") { result.notImplemented(); return@setMethodCallHandler }
                 try {
-                    val count = (call.arguments as? Number)?.toInt() ?: 0
-                    val intent = Intent(this, PdfDownloadService::class.java).putExtra("count", count)
-                    if (count <= 0) stopService(intent)
-                    else if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent)
-                    else startService(intent)
+                    val rows = call.arguments as? List<*> ?: emptyList<Any>()
+                    PdfDownloadService.update(this, rows)
+                    if (rows.isNotEmpty()) requestDownloadNotificationPermission()
                     result.success(null)
                 } catch (e: Exception) { result.error("pdf_downloads", "Foreground download unavailable", null) }
             }
@@ -115,7 +115,7 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads").setMethodCallHandler(null)
-        stopService(Intent(this, PdfDownloadService::class.java))
+        PdfDownloadService.update(this, emptyList<Any>())
         verificationChannel?.setMethodCallHandler(null)
         verificationChannel = null
         verificationLinks.clear()
@@ -134,6 +134,15 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         studioFiles?.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private fun requestDownloadNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33 || !hasWindowFocus() ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val preferences = getSharedPreferences("notesnav_notification_settings", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("download_permission_requested", false)) return
+        preferences.edit().putBoolean("download_permission_requested", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4952)
     }
 
     private fun downloads() = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
