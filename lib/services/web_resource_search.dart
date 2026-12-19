@@ -193,20 +193,163 @@ class _IndexedResource {
   final Set<String> title, words, subjectWords;
 }
 
+class _PrefixNode {
+  final children = <int, _PrefixNode>{};
+  String? word;
+}
+
+class _PrefixTrie {
+  final root = _PrefixNode();
+
+  void add(String word) {
+    var node = root;
+    for (final unit in word.codeUnits) {
+      node = node.children.putIfAbsent(unit, _PrefixNode.new);
+    }
+    node.word = word;
+  }
+
+  void remove(String word) {
+    var node = root;
+    final path = <_PrefixNode>[root];
+    for (final unit in word.codeUnits) {
+      final child = node.children[unit];
+      if (child == null) return;
+      node = child;
+      path.add(node);
+    }
+    node.word = null;
+    for (var i = word.length; i > 0; i--) {
+      if (path[i].word != null || path[i].children.isNotEmpty) break;
+      path[i - 1].children.remove(word.codeUnitAt(i - 1));
+    }
+  }
+
+  List<String> complete(String prefix) {
+    var node = root;
+    for (final unit in prefix.codeUnits) {
+      final child = node.children[unit];
+      if (child == null) return const [];
+      node = child;
+    }
+    final out = <String>[];
+    final pending = <_PrefixNode>[node];
+    while (pending.isNotEmpty && out.length < 128) {
+      final current = pending.removeLast();
+      if (current.word != null) out.add(current.word!);
+      pending.addAll(current.children.values);
+    }
+    return out;
+  }
+}
+
 class WebResourceIndex {
-  WebResourceIndex(List<WebResource> resources)
-    : resources = List.unmodifiable(resources), _index = resources.map(_IndexedResource.new).toList() {
-    for (final row in _index) {
-      for (final word in row.words) {
-        _frequency.update(word, (n) => n + 1, ifAbsent: () => 1);
+  WebResourceIndex(List<WebResource> resources) {
+    for (final resource in resources) { _upsert(resource); }
+  }
+
+  final _index = <String, _IndexedResource>{};
+  final _postings = <String, Set<String>>{};
+  final _frequency = <String, int>{};
+  final _byLength = <int, Set<String>>{};
+  final _trie = _PrefixTrie();
+  final _corrections = <String, String>{};
+  final _queryCache = <(String, WebFilter, String), List<WebResource>>{};
+  List<WebResource>? _snapshot;
+  int _totalTerms = 0;
+
+  List<WebResource> get resources => _snapshot ??=
+    List<WebResource>.unmodifiable(_index.values.map((row) => row.resource));
+
+  void _unlink(_IndexedResource row) {
+    _totalTerms -= row.words.length;
+    for (final word in row.words) {
+      final ids = _postings[word]!;
+      ids.remove(row.resource.url);
+      if (ids.isEmpty) {
+        _postings.remove(word);
+        _frequency.remove(word);
+        _byLength[word.length]?.remove(word);
+        _trie.remove(word);
+      } else {
+        _frequency[word] = ids.length;
       }
     }
   }
 
-  final List<WebResource> resources;
-  final List<_IndexedResource> _index;
-  final _frequency = <String, int>{};
-  final _corrections = <String, String>{};
+  void _upsert(WebResource resource) {
+    final old = _index[resource.url];
+    if (old != null) _unlink(old);
+    final row = _IndexedResource(resource);
+    _index[resource.url] = row;
+    _totalTerms += row.words.length;
+    for (final word in row.words) {
+      final ids = _postings.putIfAbsent(word, () {
+        _trie.add(word);
+        (_byLength[word.length] ??= <String>{}).add(word);
+        return <String>{};
+      });
+      ids.add(resource.url);
+      _frequency[word] = ids.length;
+    }
+  }
+
+  void applyChanges({Iterable<WebResource> upserts = const [],
+    Iterable<String> removals = const []}) {
+    var changed = false;
+    for (final url in removals) {
+      final old = _index.remove(url);
+      if (old != null) { _unlink(old); changed = true; }
+    }
+    for (final resource in upserts) {
+      if (_index[resource.url]?.resource.sameMetadata(resource) == true) continue;
+      _upsert(resource);
+      changed = true;
+    }
+    if (changed) {
+      _snapshot = null;
+      _queryCache.clear();
+      _corrections.clear();
+    }
+  }
+
+  Iterable<_IndexedResource> _candidates(Set<String> terms) {
+    if (terms.isEmpty) return _index.values;
+    final ids = <String>{};
+    for (final term in terms) {
+      ids.addAll(_postings[term] ?? const <String>{});
+    }
+    return ids.map((id) => _index[id]!);
+  }
+
+  List<String> completeQuery(String query, {int limit = 5}) {
+    final match = RegExp(r'[a-zA-Z0-9]{2,32}$').firstMatch(query);
+    if (match == null || (match.start > 0 &&
+        RegExp(r'[a-zA-Z0-9]').hasMatch(query[match.start - 1]))) return const [];
+    final prefix = match.group(0)!.toLowerCase();
+    final context = _tokens(query.substring(0, match.start));
+    final words = _trie.complete(prefix).where((w) => w != prefix &&
+      !RegExp(r'^\d+$').hasMatch(w)).toList();
+    int score(String word) {
+      final ids = _postings[word]!;
+      var related = 0;
+      for (final term in context) {
+        final other = _postings[term];
+        if (other == null) continue;
+        final smaller = ids.length <= other.length ? ids : other;
+        final larger = identical(smaller, ids) ? other : ids;
+        related += smaller.where(larger.contains).length;
+      }
+      return related * 4 + ids.length;
+    }
+    final scores = {for (final word in words) word: score(word)};
+    words.sort((a,b) {
+      final byScore = scores[b]!.compareTo(scores[a]!);
+      return byScore != 0 ? byScore : a.compareTo(b);
+    });
+    return words.take(limit).map((word) =>
+      query.substring(0, match.start) + word).toList(growable: false);
+  }
 
   String _correct(String term) {
     if (_frequency.containsKey(term) || _bookAuthors.contains(term) || _domains.contains(term) || _categories.contains(term) ||
@@ -216,9 +359,12 @@ class WebResourceIndex {
     if (_corrections.length >= 256) _corrections.clear();
     return _corrections.putIfAbsent(term, () {
       var best = term, distance = term.length >= 8 ? 3 : 2, tied = false;
-      for (final word in _frequency.keys) {
-        if (word.length < 5 || (word.length-term.length).abs() > distance ||
-            RegExp(r'\d').hasMatch(word)) continue;
+      final words = [
+        for (var n = math.max(5, term.length - distance); n <= term.length + distance; n++)
+          ...?_byLength[n],
+      ];
+      for (final word in words) {
+        if ((word.length-term.length).abs() > distance || RegExp(r'\d').hasMatch(word)) continue;
         final next = _distance(term, word);
         if (next < distance) { best = word; distance = next; tied = false; }
         else if (next == distance && best != term && word != best) { tied = true; }
@@ -310,6 +456,16 @@ class WebResourceIndex {
   }
 
   List<WebResource> search(String query, WebFilter filter, {String preference = ''}) {
+    final key = (query, filter, preference);
+    final cached = _queryCache.remove(key);
+    if (cached != null) { _queryCache[key] = cached; return cached; }
+    final result = List<WebResource>.unmodifiable(_search(query, filter, preference: preference));
+    _queryCache[key] = result;
+    if (_queryCache.length > 64) _queryCache.remove(_queryCache.keys.first);
+    return result;
+  }
+
+  List<WebResource> _search(String query, WebFilter filter, {required String preference}) {
     final terms = _queryTerms(query, filter);
     if (terms.isEmpty) return const [];
     final pdf = terms.remove('pdf') || filter == WebFilter.pdf;
@@ -322,7 +478,9 @@ class WebResourceIndex {
     final requestedCategories = terms.intersection(_categories);
     final requiredContext = terms.where((term) => _domains.contains(term) || _year(term) || _semester(term)).toList();
     final results = <({WebResource resource, double score})>[];
-    for (final row in _index) {
+    final avgLength = _index.isEmpty ? 1.0 : _totalTerms / _index.length;
+    final weights = {for (final term in terms) term: _weight(term)};
+    for (final row in _candidates(terms)) {
       final resource = row.resource;
       final authorMatch = authors.isNotEmpty && authors.every(row.words.contains);
       // On All/Books an exact author catalogue is useful even if no free PDF exists.
@@ -364,7 +522,15 @@ class WebResourceIndex {
       final requiredTerms = generalReference ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
       if (requiredTerms.isNotEmpty && (matched.isEmpty || matched.where(requiredTerms.contains).length * 2 < requiredTerms.length)) continue;
       var score = matched.fold<double>(0, (sum, term) => sum +
-          _weight(term) * (row.title.contains(term) ? 3 : 1.5));
+          weights[term]! * (row.title.contains(term) ? 3 : 1.5));
+      // BM25-style length normalization, using the metadata's binary terms.
+      final lengthNorm = 1.2 * (.25 + .75 * row.words.length / math.max(1.0, avgLength));
+      for (final term in matched) {
+        final df = _frequency[term] ?? 0;
+        final idf = math.log(1 + (_index.length - df + .5) / (df + .5));
+        final tf = row.title.contains(term) ? 2.0 : 1.0;
+        score += .35 * idf * tf * 2.2 / (tf + lengthNorm);
+      }
       score += terms.isEmpty ? 0.0 : 6 * matched.length / terms.length;
       if (resource.isPdf) score += 1.2;
       if (resource.official) score += 1;
@@ -382,7 +548,9 @@ class WebResourceIndex {
       }
       if (a.resource.isPdf != b.resource.isPdf) return a.resource.isPdf ? -1 : 1;
       final score = b.score.compareTo(a.score);
-      return score != 0 ? score : a.resource.title.compareTo(b.resource.title);
+      if (score != 0) return score;
+      final title = a.resource.title.compareTo(b.resource.title);
+      return title != 0 ? title : a.resource.url.compareTo(b.resource.url);
     });
     final pdfSources = {for (final row in results) if (row.resource.isPdf) row.resource.sourceUrl};
     final seen = <String>{};

@@ -58,6 +58,27 @@ void main() {
     expect(reloaded.resources.any((row) => row.url == page.url), isTrue);
   });
 
+  test('postings and trie update and invalidate cached searches by URL', () {
+    const row = WebResource(title: 'Quantum computing notes',
+      url: 'https://example.edu/q.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'notes', format: 'pdf', tags: 'quantum');
+    const updated = WebResource(title: 'Robotics notes',
+      url: 'https://example.edu/q.pdf', sourceUrl: 'https://example.edu/',
+      publisher: 'Example', official: false, type: 'notes', format: 'pdf', tags: 'robotics');
+    final engine = WebResourceIndex([row]);
+    expect(engine.completeQuery('quan'), contains('quantum'));
+    final first = engine.search('quantum', WebFilter.all);
+    expect(first.single.url, row.url);
+    expect(identical(first, engine.search('quantum', WebFilter.all)), isTrue);
+    engine.applyChanges(upserts: [updated]);
+    expect(engine.completeQuery('quan'), isEmpty);
+    expect(engine.search('quantum', WebFilter.all), isEmpty);
+    expect(engine.search('robotics', WebFilter.all).single.title, updated.title);
+    engine.applyChanges(removals: [row.url]);
+    expect(engine.search('robotics', WebFilter.all), isEmpty);
+    expect(engine.resources, isEmpty);
+  });
+
   test('saved public PDFs are reused when the app reloads the index', () async {
     SharedPreferences.setMockInitialValues({
       'public_education_discovered_v1': '[{"title":"Saved CSE paper","url":"https://example.edu/saved-paper.pdf","sourceUrl":"https://example.edu/","publisher":"Example","official":false,"type":"pyq","format":"pdf","tags":"cse"}]',
