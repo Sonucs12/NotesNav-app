@@ -591,11 +591,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   Widget _suggestions() => SearchSuggestions(history: widget.searchHistory,
     query: _suggestionQuery, onSelect: _selectSuggestion, completions: _completions,
-    verticalPadding: 8);
+    verticalPadding: 8, compactHistory: true);
 
   Widget _intro(WebFilter filter) => ListView(
     key: PageStorageKey('web-search-intro-${filter.name}'),
-    padding: const EdgeInsets.symmetric(vertical: 12),
+    padding: const EdgeInsets.only(top: 4, bottom: 12),
     children: [
       _suggestions(),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Column(

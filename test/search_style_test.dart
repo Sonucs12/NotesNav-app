@@ -55,6 +55,10 @@ void main() {
     final outer = tester.state<ScrollableState>(
       find.descendant(of: intro, matching: find.byType(Scrollable)).first);
     final heading = find.text('Recent searches');
+    final header = find.ancestor(of: heading, matching: find.byType(Row)).first;
+    expect(tester.getSize(header).height, lessThanOrEqualTo(36));
+    expect(tester.getTopLeft(header).dy - tester.getTopLeft(suggestions).dy, closeTo(2, .01));
+    expect(tester.widget<ListView>(intro).padding, const EdgeInsets.only(top: 4, bottom: 12));
     final start = tester.getTopLeft(heading).dy;
     inner.position.jumpTo(inner.position.maxScrollExtent);
     await tester.pump();

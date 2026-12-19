@@ -9,8 +9,9 @@ import 'list_row_style.dart';
 /// Only this small panel listens to local history changes.
 class SearchSuggestions extends StatelessWidget {
   const SearchSuggestions({required this.history, required this.query, required this.onSelect,
-    this.completions, this.verticalPadding = 0});
+    this.completions, this.verticalPadding = 0, this.compactHistory = false});
   final double verticalPadding;
+  final bool compactHistory;
   final GlobalSearchHistory? history;
   final ValueListenable<List<String>>? completions;
   final ValueListenable<String?> query;
@@ -33,14 +34,21 @@ class SearchSuggestions extends StatelessWidget {
                   SearchSuggestion(word, SearchSuggestionKind.subject, -1),
           ].take(5).toList();
           if (matches.isEmpty) return const SizedBox.shrink();
+          final compact = compactHistory && text.isEmpty;
           return RepaintBoundary(child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: Padding(padding: EdgeInsets.symmetric(horizontal: 12, vertical: verticalPadding),
+            child: Padding(padding: EdgeInsets.fromLTRB(12,
+              compact ? 2 : verticalPadding, 12, compact ? 4 : verticalPadding),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   Expanded(child: Text(text.isEmpty ? 'Recent searches' : 'Suggestions',
                     style: Theme.of(context).textTheme.titleSmall)),
                   if (text.isEmpty && history != null) TextButton(onPressed: () => unawaited(history!.clear()),
+                    style: compact ? TextButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ) : null,
                     child: const Text('Clear all')),
                 ]),
                 ConstrainedBox(constraints: BoxConstraints(
