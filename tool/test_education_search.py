@@ -71,6 +71,51 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(found[source["url"]]["title"], "DBMS notes")
         self.assertTrue(all(r["format"] == "page" for r in found.values()))
 
+    def test_public_drive_normalization_and_download_validation(self):
+        import public_resource_adapter as a
+        link = a.drive_link("https://drive.google.com/file/d/abcDEF123456/view?usp=sharing&resourcekey=xyzKEY1234")
+        self.assertEqual(link, "https://drive.google.com/uc?export=download&id=abcDEF123456&resourcekey=xyzKEY1234")
+        self.assertIsNone(a.drive_link("https://drive.google.com/drive/folders/abcDEF123456"))
+        self.assertIsNone(a.drive_link("https://other.edu/file/d/abcDEF123456/view"))
+        self.assertIsNone(a.drive_link("https://drive.google.com/file/d/abcDEF123456/view?token=secret"))
+        source = {"publisher":"Example","type":"notes","tags":"generalnotes python","generalNotes":True}
+        row = a.candidate(source, "https://example.edu/notes", link, "Python notes")
+        self.assertEqual(row["url"], link)
+        self.assertIsNone(a.candidate(source, "https://example.edu/notes", link, "Premium PDF"))
+        class F:
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                assert limit == 7 and extra_headers == {"Range":"bytes=0-7"}
+                return b"%PDF-1.7", "application/pdf"
+        self.assertTrue(a.verify_drive(row, F()))
+        class Html(F):
+            def request(self, *args, **kwargs): return b"<html>", "text/html"
+        self.assertFalse(a.verify_drive(row, Html()))
+        class Denied(F):
+            def permitted(self, url): return False
+            def request(self, *args, **kwargs): raise AssertionError("must not request")
+        self.assertFalse(a.verify_drive(row, Denied()))
+
+    def test_github_public_pdf_tree_and_submissions(self):
+        import public_resource_adapter as a
+        config = {"repository":"author/notes","publisher":"GitHub · Author",
+                  "prefixes":["DBMS/"],"tags":"student notes"}
+        meta = {"private":False,"full_name":"author/notes","default_branch":"main"}
+        tree = {"tree":[{"type":"blob","mode":"100644","size":10000,"path":"DBMS/Unit 1.pdf"},
+                        {"type":"blob","mode":"100644","size":10000,"path":"DBMS/paid.pdf"},
+                        {"type":"blob","mode":"100644","size":10000,"path":"Other/file.pdf"},
+                        {"type":"blob","mode":"100644","size":10000,"path":"DBMS/notes.txt"}]}
+        rows = a.github_rows(config, meta, tree)
+        self.assertEqual(list(rows), ["https://raw.githubusercontent.com/author/notes/main/DBMS/Unit%201.pdf"])
+        self.assertEqual(next(iter(rows.values()))["title"], "DBMS — Unit 1")
+        self.assertEqual(a.github_rows(config, dict(meta, private=True), tree), {})
+        self.assertEqual(a.github_rows(config, meta, dict(tree,truncated=True)), {})
+        post = dict(approved=True, permission=True, type="notes", title="DBMS notes",
+                    publisher="Student", url="https://www.linkedin.com/posts/example", sourceUrl="https://www.linkedin.com/posts/example")
+        self.assertIsNone(a.approved_submission(post))
+        self.assertEqual(a.approved_submission(dict(post,linkedinLinkAuthorized=True))["format"], "page")
+        self.assertIsNone(a.approved_submission(dict(post,approved=False)))
+
     def test_scope(self):
         src = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"]}
         self.assertTrue(allowed(src, "https://example.edu/pdf/a.pdf"))

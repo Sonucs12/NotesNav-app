@@ -1,0 +1,15 @@
+{
+  "github": [
+    {
+      "repository": "Junnyyy/open-notes",
+      "publisher": "GitHub · Open Notes",
+      "prefixes": [
+        "Algorithms & Data Stuctures [COSC 3320]/",
+        "Intro to Networks [COSC 4377]/",
+        "Software Design [COSC 4353]/"
+      ],
+      "tags": "student notes"
+    }
+  ],
+  "submissions": []
+}

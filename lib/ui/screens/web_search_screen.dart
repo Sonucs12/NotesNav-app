@@ -548,7 +548,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             color: resource.isPdf ? colors.error : colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
             Text(resource.title, style: materialListTitleStyle(context)),
-            Text(resource.publisher, style: theme.textTheme.bodySmall),
+            Text(resource.sourceLabel, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text(resource.isPdf ? 'PDF' : 'Web page', style: theme.textTheme.labelSmall),
               Text(resource.official ? 'Official source' : resource.generalNotes ? 'General subject notes' : 'Third-party source',

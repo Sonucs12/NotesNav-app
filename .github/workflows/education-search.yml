@@ -8,6 +8,8 @@ on:
     paths:
       - 'tool/crawl_education_search.py'
       - 'tool/crawl_policy.py'
+      - 'tool/public_resource_adapter.py'
+      - 'tool/public_resource_sources.json'
       - 'tool/alpha_result_adapter.py'
       - 'tool/test_education_search.py'
       - 'tool/education_search_sources.json'

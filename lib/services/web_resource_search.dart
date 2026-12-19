@@ -26,6 +26,13 @@ class WebResource {
   final String? checkedAt;
   bool get isPdf => format == 'pdf';
   bool get generalNotes => type == 'notes' && tags.split(' ').contains('generalnotes');
+  String get sourceLabel {
+    final host = Uri.tryParse(url)?.host;
+    if (host == 'drive.google.com' || host == 'drive.usercontent.google.com') {
+      return publisher == 'Google Drive' ? publisher : '$publisher · Google Drive';
+    }
+    return publisher;
+  }
 
   static bool validUrl(String value) {
     final uri = Uri.tryParse(value);

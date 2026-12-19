@@ -13,11 +13,13 @@ import urllib.request as req
 import urllib.robotparser as robots
 import alpha_result_adapter
 import crawl_policy as policy
+import public_resource_adapter as public_resources
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
 SOURCES = ROOT / "tool/education_search_sources.json"
 STATE = ROOT / "tool/education_crawl_state.json"
+PUBLIC_SOURCES = ROOT / "tool/public_resource_sources.json"
 AGENT = "NotesNavResourceIndex/1.0 (+https://github.com/Sonucs12/NotesNav-app)"
 MAX_ITEMS = 6000
 MAX_PAGE = 2 * 1024 * 1024
@@ -130,7 +132,7 @@ class Fetcher:
     def request_page(self, url, limit):
         return self.request(url, limit, conditional=True)
 
-    def request(self, url, limit, conditional=False):
+    def request(self, url, limit, conditional=False, extra_headers=None):
         if time.monotonic() > self.deadline:
             raise TimeoutError("crawl budget exhausted")
         host = u.urlsplit(url).hostname
@@ -144,6 +146,8 @@ class Fetcher:
         headers = {"User-Agent": AGENT, "Accept-Encoding": "identity"}
         if conditional:
             headers.update(policy.page_headers(self.state, url))
+        if extra_headers:
+            headers.update(extra_headers)
         try:
             with self.opener.open(req.Request(url, headers=headers), timeout=12) as response:
                 body = response.read(limit + 1)
@@ -160,7 +164,7 @@ class Fetcher:
             if exc.code in (403, 429):
                 self.blocked.add(host)
                 policy.block(self.state, host, exc.code, exc.headers.get("Retry-After"), time.time())
-            if exc.code not in (404, 410):
+            if exc.code not in (301, 302, 303, 307, 308, 404, 410):
                 self.errors += 1
             raise
         except OSError:
@@ -255,7 +259,7 @@ def resource(source, url, parent, title, fmt):
                 tags=tags, checkedAt=dt.date.today().isoformat())
 
 
-def crawl(source, fetcher, existing):
+def crawl(source, fetcher, existing, drive_candidates=None):
     root = source["url"]
     # Revisit oldest listing pages first; already known PDFs need no requests.
     queue = collections.deque([(root, source.get("sourceUrl", root), source.get("title", ""))])
@@ -321,6 +325,10 @@ def crawl(source, fetcher, existing):
             fresh = []
             for href, label in parser.links[:10000]:
                 link = canonical(url, href)
+                if drive_candidates is not None and link and len(drive_candidates) < 100:
+                    row = public_resources.candidate(source, url, link, label, hint)
+                    if row:
+                        drive_candidates.append(row)
                 if not allowed(source, link) or link in visited or u.urlsplit(link).query:
                     continue
                 if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):
@@ -479,10 +487,11 @@ def main():
             groups[u.urlsplit(source["url"]).hostname].append(source)
     # Separate bounded catalogue refresh. No per-user API requests.
     import_open_textbooks(existing, time.monotonic() + 150, state)
-    deadline = time.monotonic() + 420
+    deadline = time.monotonic() + 360
 
     def crawl_host(sources):
         local = dict(existing)
+        candidates = []
         fetcher = Fetcher(deadline, state)
         sources.sort(key=lambda source: state['sources'].get(policy.source_key(source), {}).get('lastCrawled', 0))
         for source in sources:
@@ -504,7 +513,7 @@ def main():
                             local.pop(url)
                     found.update(papers)
             else:
-                found = crawl(source, fetcher, local)
+                found = crawl(source, fetcher, local, candidates)
             local.update(found)
             def stable(row):
                 return {k: v for k, v in row.items() if k != 'checkedAt'}
@@ -518,15 +527,19 @@ def main():
                     not (source.get("title") and source["url"].lower().endswith(".pdf") and source["url"] in local)),
                 incomplete=fetcher.incomplete)
             print(source["publisher"], len(found), "new or refreshed links", flush=True)
-        return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local)
+        return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local), candidates
 
     # Parallelize hosts, never simultaneous crawling within a host.
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(crawl_host, groups.values()))
-    for updates, removed in results:
+    candidates = []
+    for updates, removed, discovered in results:
         for url in removed:
             existing.pop(url, None)
         existing.update(updates)
+        candidates.extend(discovered)
+    public_resources.refresh(json.loads(PUBLIC_SOURCES.read_text(encoding='utf-8')),
+        candidates, existing, Fetcher(time.monotonic() + 60, state))
     rows = sorted(existing.values(), key=lambda row: (
         row["format"] != "pdf", not row["official"], row["title"], row["url"]))[:MAX_ITEMS]
     # Compact JSON saves bandwidth and permits substantially more documents.
