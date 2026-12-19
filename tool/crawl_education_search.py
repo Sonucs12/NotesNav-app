@@ -15,6 +15,7 @@ import alpha_result_adapter
 import crawl_policy as policy
 import public_resource_adapter as public_resources
 import college_paper_adapter as college_papers
+import direct_pdf_discovery as direct_pdf
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
@@ -283,6 +284,9 @@ def crawl(source, fetcher, existing, drive_candidates=None):
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
     if source.get("generalNotes"):
         budget = min(budget, 8)
+    # Separate small probe budget: ordinary direct links and page crawling remain fast.
+    probes = 6
+    probed = set()
 
     def save_pdf(url, parent, hint):
         if not fetcher.permitted(url):
@@ -319,12 +323,33 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                 if source.get("title"):
                     found[url] = resource(source, url, url, source["title"], "page")
                 continue
-            if source.get("archiveOnly"):
+            if source.get("archiveOnly") and not source.get("resolveBook"):
                 if source.get("title"):
                     found[url] = resource(source, url, url, source["title"], "page")
                 continue
             parser = Links()
             parser.feed(text)
+            if source.get("resolveBook"):
+                # A reviewed single-book page may expose multiple editions or samples.
+                # Only the configured full-book download paths are eligible.
+                for href, label in parser.links:
+                    target = direct_pdf.candidate(url, href, label, canonical,
+                        lambda link: allowed(source, link) and u.urlsplit(link).path in source["resolveBook"])
+                    if not target or probes <= 0 or target in probed:
+                        continue
+                    probes -= 1
+                    probed.add(target)
+                    status, final = direct_pdf.verify(target, fetcher, canonical,
+                        lambda link: allowed(source, link) and u.urlsplit(link).path in source["resolveBook"])
+                    if status == "pdf":
+                        row = resource(source, final, root, source["title"], "pdf")
+                        row["tags"] += " verifiedpdf" if "verifiedpdf" not in row["tags"].split() else ""
+                        found[final] = row
+                    elif status in ("gone", "not_pdf"):
+                        old = existing.get(target, {})
+                        if "verifiedpdf" in old.get("tags", "").split() and old.get("sourceUrl") == root:
+                            existing.pop(target, None)
+                continue
             if source.get("study"):
                 for href, label, semester, subject in parser.study_links:
                     row = study_resource(source, url, href, label, semester, subject)
@@ -341,6 +366,23 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                     row = public_resources.candidate(source, url, link, label, hint)
                     if row:
                         drive_candidates.append(row)
+                if not source.get("pageOnly") and probes > 0:
+                    target = direct_pdf.candidate(url, href, label, canonical,
+                        lambda candidate: allowed(source, candidate))
+                    # Existing .pdf paths remain on the normal discovery path.
+                    if target and (target != link or not u.urlsplit(target).path.lower().endswith(".pdf") or u.urlsplit(target).query) and target not in probed:
+                        probed.add(target)
+                        old = existing.get(target, {})
+                        if "verifiedpdf" in old.get("tags", "").split():
+                            continue
+                        probes -= 1
+                        status, final = direct_pdf.verify(target, fetcher, canonical,
+                            lambda candidate: allowed(source, candidate))
+                        if status == "pdf":
+                            row = resource(source, final, url, title_for(final, label if label and not re.fullmatch(r"(?:download|view|open|pdf|click here)(?: pdf)?", label, re.I) else hint or source.get("title", "")), "pdf")
+                            row["tags"] += " verifiedpdf"
+                            found[final] = row
+                            continue
                 if not allowed(source, link) or link in visited or u.urlsplit(link).query:
                     continue
                 if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):
@@ -555,7 +597,10 @@ def main():
     # Keep publisher/author catalogue entries even when the crawl reaches its cap.
     for name in ("books.json", "competitive.json"):
         catalog = json.loads((INDEX.parent / name).read_text(encoding="utf-8"))["resources"]
-        existing.update({row["url"]: row for row in catalog})
+        for row in catalog:
+            previous = existing.get(row["url"])
+            if not previous or "verifiedpdf" not in previous.get("tags", "").split():
+                existing[row["url"]] = row
     def indexable(row):
         if row["type"] != "book":
             return True

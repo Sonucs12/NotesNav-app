@@ -760,6 +760,56 @@
       "official": true,
       "type": "book",
       "format": "page"
+    },
+    {
+      "title": "Think Data Structures — Allen B. Downey",
+      "url": "https://greenteapress.com/thinkdast/thinkdast.pdf",
+      "sourceUrl": "https://greenteapress.com/wp/think-data-structures/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "dsa data structures algorithms java downey verifiedbook verifiedpdf"
+    },
+    {
+      "title": "Open Data Structures — Pat Morin",
+      "url": "https://www.aupress.ca/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf",
+      "sourceUrl": "https://www.aupress.ca/books/120226-open-data-structures/",
+      "publisher": "Athabasca University Press",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "dsa data structures algorithms java cpp morin verifiedbook verifiedpdf"
+    },
+    {
+      "title": "Think DSP — Allen B. Downey",
+      "url": "https://greenteapress.com/thinkdsp/thinkdsp.pdf",
+      "sourceUrl": "https://greenteapress.com/wp/think-dsp/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "digital signal processing dsp python ece downey verifiedbook verifiedpdf"
+    },
+    {
+      "title": "Eloquent JavaScript, 3rd edition — Marijn Haverbeke",
+      "url": "https://eloquentjavascript.net/3rd_edition/Eloquent_JavaScript.pdf",
+      "sourceUrl": "https://eloquentjavascript.net/3rd_edition/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "javascript js web programming haverbeke verifiedbook verifiedpdf"
+    },
+    {
+      "title": "Beej's Guide to C Programming",
+      "url": "https://beej.us/guide/bgc/pdf/bgc_a4_c_1.pdf",
+      "sourceUrl": "https://www.beej.us/guide/bgc/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "c programming beej verifiedbook verifiedpdf"
     }
   ]
 }

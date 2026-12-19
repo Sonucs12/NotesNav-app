@@ -610,16 +610,20 @@ class WebResourceIndex {
     final pdfSources = {for (final row in results) if (row.resource.isPdf) row.resource.sourceUrl};
     final seen = <String>{};
     final seenBooks = <String>{};
+    String bookKey(WebResource resource) {
+      final isbn = RegExp(r'\b(?:isbn)?(97[89]\d{10})\b').firstMatch(resource.tags);
+      return isbn == null ? normalizeWebQuery(resource.title) : isbn.group(1)!;
+    }
+    final directBooks = {for (final row in results)
+      if (row.resource.type == 'book' && row.resource.isPdf) bookKey(row.resource)};
     return results.where((row) {
       final resource = row.resource;
       if (!resource.isPdf && pdfSources.contains(resource.url)) return false;
       if (!seen.add(resource.identity)) return false;
       if (resource.type != 'book') return true;
-      final isbn = RegExp(r'\b(?:isbn)?(97[89]\d{10})\b').firstMatch(resource.tags);
-      final bookKey = isbn == null
-          ? normalizeWebQuery(resource.title)
-          : isbn.group(1)!;
-      return seenBooks.add(bookKey);
+      final key = bookKey(resource);
+      if (!resource.isPdf && directBooks.contains(key)) return false;
+      return seenBooks.add(key);
     })
       .map((row) => row.resource).toList(growable: false);
   }

@@ -7,6 +7,8 @@ on:
     branches: [main]
     paths:
       - 'tool/crawl_education_search.py'
+      - 'tool/direct_pdf_discovery.py'
+      - 'assets/education_search/books.json'
       - 'tool/crawl_policy.py'
       - 'tool/public_resource_adapter.py'
       - 'tool/college_paper_adapter.py'

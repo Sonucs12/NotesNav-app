@@ -3,6 +3,52 @@ import unittest
 from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
+    def test_direct_pdf_probe_and_redirect_scope(self):
+        import direct_pdf_discovery as discovery
+        import urllib.error
+        source = {"url":"https://example.edu/start", "paths":["/download", "/files"]}
+        permit = lambda url: allowed(source, url)
+        start = source["url"]
+        url = discovery.candidate(start, "/download?id=123", "Download PDF", canonical, permit)
+        self.assertEqual(url, "https://example.edu/download?id=123")
+        self.assertIsNone(discovery.candidate(start, "/download?token=abc", "PDF", canonical, permit))
+        self.assertIsNone(discovery.candidate(start, "/download?id=123", "Premium PDF", canonical, permit))
+        self.assertEqual(discovery.candidate(start, "/viewer.html?file=%2Ffiles%2Fbook.pdf",
+            "View PDF", canonical, permit), "https://example.edu/files/book.pdf")
+        class F:
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                assert limit == 7 and extra_headers == {"Range":"bytes=0-7"}
+                if "/download" in url:
+                    raise urllib.error.HTTPError(url, 302, "Redirect", {"Location":"/files/book.pdf"}, None)
+                return b"%PDF-1.7", "application/pdf"
+        self.assertEqual(discovery.verify(url, F(), canonical, permit), ("pdf", "https://example.edu/files/book.pdf"))
+        class Html(F):
+            def request(self, *a, **kw): return b"<html>", "text/html"
+        self.assertEqual(discovery.verify(url, Html(), canonical, permit), ("not_pdf", None))
+        class Outside(F):
+            def request(self, url, *a, **kw):
+                if "/download" not in url: raise AssertionError("outside scope")
+                raise urllib.error.HTTPError(url, 302, "Redirect", {"Location":"https://other.edu/a.pdf"}, None)
+        self.assertEqual(discovery.verify(url, Outside(), canonical, permit), ("unknown", None))
+
+    def test_crawl_resolves_public_extensionless_pdf(self):
+        source = {"url":"https://example.edu/start", "paths":["/start","/download"],
+                  "publisher":"Example", "official":True, "type":"pyq", "tags":"cse"}
+        class F:
+            deadline = time.monotonic() + 10
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                if url == source["url"]:
+                    return b'<a href="/download?id=42">CSE 2025 PDF</a>', "text/html"
+                assert extra_headers == {"Range":"bytes=0-7"} and limit == 7
+                return b"%PDF-1.7", "application/pdf"
+        result = crawl(source, F(), {})
+        row = result["https://example.edu/download?id=42"]
+        self.assertEqual(row["format"], "pdf")
+        self.assertIn("verifiedpdf", row["tags"].split())
+
+
     def test_adaptive_schedule_and_persistent_host_backoff(self):
         import crawl_policy as p
         import tempfile
