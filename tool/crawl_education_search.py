@@ -374,7 +374,12 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                         probed.add(target)
                         old = existing.get(target, {})
                         if "verifiedpdf" in old.get("tags", "").split():
-                            continue
+                            try:
+                                checked = dt.date.fromisoformat(old.get("checkedAt", ""))
+                                if (dt.date.today() - checked).days < 15:
+                                    continue
+                            except ValueError:
+                                pass
                         probes -= 1
                         status, final = direct_pdf.verify(target, fetcher, canonical,
                             lambda candidate: allowed(source, candidate))
@@ -383,6 +388,9 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                             row["tags"] += " verifiedpdf"
                             found[final] = row
                             continue
+                        if status in ("gone", "not_pdf") and "verifiedpdf" in old.get("tags", "").split():
+                            existing.pop(target, None)
+                            found.pop(target, None)
                 if not allowed(source, link) or link in visited or u.urlsplit(link).query:
                     continue
                 if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):

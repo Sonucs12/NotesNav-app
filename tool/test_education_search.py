@@ -32,6 +32,26 @@ class CrawlerTest(unittest.TestCase):
                 raise urllib.error.HTTPError(url, 302, "Redirect", {"Location":"https://other.edu/a.pdf"}, None)
         self.assertEqual(discovery.verify(url, Outside(), canonical, permit), ("unknown", None))
 
+    def test_single_book_resolution_never_labels_a_sample_as_the_book(self):
+        source = {"url":"https://example.edu/book", "paths":["/book","/files"],
+                  "publisher":"Author", "official":False,"type":"book","tags":"verifiedbook",
+                  "title":"Open Engineering Textbook","resolveBook":["/files/full.pdf"],"archiveOnly":True}
+        class F:
+            deadline = time.monotonic() + 10
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                if url == source["url"]:
+                    return (b'<a href="/files/sample.pdf">Sample chapter</a>'
+                            b'<a href="/files/full.pdf">Download PDF</a>', "text/html")
+                assert url == "https://example.edu/files/full.pdf" and limit == 7
+                return b"%PDF-1.7", "application/pdf"
+        result = crawl(source, F(), {})
+        self.assertEqual(list(result), ["https://example.edu/files/full.pdf"])
+        row = next(iter(result.values()))
+        self.assertEqual(row["title"], source["title"])
+        self.assertEqual(row["sourceUrl"], source["url"])
+        self.assertIn("verifiedpdf", row["tags"].split())
+
     def test_crawl_resolves_public_extensionless_pdf(self):
         source = {"url":"https://example.edu/start", "paths":["/start","/download"],
                   "publisher":"Example", "official":True, "type":"pyq", "tags":"cse"}

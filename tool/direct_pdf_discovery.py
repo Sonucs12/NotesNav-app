@@ -15,7 +15,8 @@ def safe_url(url):
                 or not p.hostname or not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", p.hostname)
                 or not re.search(r"[a-z]", p.hostname.split(".")[-1])
                 or p.hostname.endswith((".local", ".internal", ".localhost", ".test"))
-                or DENIED.search(u.unquote(p.path))):
+                or DENIED.search(u.unquote(p.path))
+                or any(part in (".", "..") for part in u.unquote(p.path).split("/"))):
             return False
         q = u.parse_qs(p.query, keep_blank_values=True)
         return all(k in KEYS and len(v) == 1 and re.fullmatch(r"[A-Za-z0-9_. -]{1,150}", v[0])
