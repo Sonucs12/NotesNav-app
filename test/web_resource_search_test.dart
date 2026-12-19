@@ -84,6 +84,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('web restores query, result counts and selected category without another fetch', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final history = GlobalSearchHistory(userId: 'alice', web: true);
+    final first = _LocalService(index);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      service: first, searchHistory: history, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'GATE 2027 CSE syllabus');
+    await tester.pump(const Duration(milliseconds: 501));
+    await tester.pumpAndSettle();
+    final tabs = find.byType(AppSegmentedTabs<WebFilter>);
+    tester.widget<AppSegmentedTabs<WebFilter>>(tabs).onChanged(WebFilter.syllabus);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    final counts = tester.widget<AppSegmentedTabs<WebFilter>>(tabs).items.map((i) => i.count).toList();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    final reopened = GlobalSearchHistory(userId: 'alice', web: true);
+    final second = _LocalService(index);
+    await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
+      service: second, searchHistory: reopened, onOpenPdf: (_) {})));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'GATE 2027 CSE syllabus');
+    expect(tester.widget<AppSegmentedTabs<WebFilter>>(tabs).selected, WebFilter.syllabus);
+    expect(tester.widget<AppSegmentedTabs<WebFilter>>(tabs).items.map((i) => i.count).toList(), counts);
+    expect(second.loads, 0);
+    expect(second.refreshes, 0);
+    expect(reopened.entries.value.first.title, 'GATE 2027 CSE syllabus');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await reopened.retire();
+    expect(await GlobalSearchHistory(userId: 'alice', web: true).readSession(), isNull);
+  });
+
   test('bundled index can be decoded', () async {
     final bundled = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
     expect(bundled.resources, isNotEmpty);

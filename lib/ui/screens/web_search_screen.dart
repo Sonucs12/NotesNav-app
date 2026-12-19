@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/note_models.dart';
 import '../../services/web_resource_search.dart';
 import '../../services/web_pdf_recents.dart';
+import '../../services/web_search_session.dart';
+import '../../services/pdf_transfer.dart';
 import '../../services/global_search_history.dart';
 import '../../services/global_pdf_search.dart';
 import '../widgets/search_suggestions.dart';
@@ -54,12 +56,18 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _tabCounts = ValueNotifier<Map<WebFilter, int>>(const {});
   final _showWebPages = {for (final filter in WebFilter.values) filter: ValueNotifier(false)};
   final _pages = PageController();
+  final _offsets = <WebFilter, double>{};
+  final _scrolls = <WebFilter, ScrollController>{};
+  int _rankedAt = 0;
+  bool _restored = false;
+  Timer? _sessionSave;
   final _storage = PageStorageBucket();
   bool _animateIntro = true;
   final _suggestionQuery = ValueNotifier<String?>('');
   late final _history = WebPdfRecents(widget.offlineService?.userId);
   final _recents = ValueNotifier<List<LibraryEntry>>(const []);
-  bool get _active => mounted && (widget.offlineService?.active.value ?? true);
+  bool get _active => mounted && (widget.offlineService?.active.value ?? true) &&
+      (widget.searchHistory?.active ?? true);
   WebResourceIndex? _index;
   Set<String> _indexedUrls = const {};
   WebFilter get _filter => _selectedFilter.value;
@@ -91,10 +99,86 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _suggestionQuery.value = _query.isEmpty ? '' : null;
     final history = widget.searchHistory;
     if (history != null) unawaited(history.load());
-    if (_query.isNotEmpty) _startSearch();
+    if (_query.isNotEmpty) {
+      _restored = true;
+      _startSearch();
+    } else if (history != null) {
+      unawaited(_restoreSession());
+    } else {
+      _restored = true;
+    }
     if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
     final offline = widget.offlineService;
     if (offline != null) unawaited(offline.listOfflineNotes().then<void>((_) {}).catchError((Object _) {}));
+  }
+
+  Future<void> _restoreSession() async {
+    final history = widget.searchHistory;
+    final generation = _generation;
+    WebSearchSession? saved;
+    try { saved = WebSearchSession.decode(await history?.readSession()); } catch (_) {}
+    if (!_active || generation != _generation || _query.isNotEmpty) return;
+    _restored = true;
+    if (saved == null || saved.query.isEmpty || saved.preference != widget.preference) return;
+    _query = saved.query;
+    _controller.value = TextEditingValue(text: _query,
+      selection: TextSelection.collapsed(offset: _query.length));
+    _animateIntro = false;
+    _suggestionQuery.value = null;
+    _rankedAt = saved.rankedAt;
+    _offsets.addAll(saved.offsets);
+    for (final filter in WebFilter.values) {
+      final row = saved.tabs[filter];
+      _showWebPages[filter]!.value = saved.expanded.contains(filter);
+      _results[filter]!.value = _TabSnapshot(query: _query, ready: saved.ready,
+        rows: row?.matches ?? const [], related: row?.related ?? const []);
+    }
+    if (saved.ready) {
+      _tabCounts.value = {for (final e in saved.tabs.entries)
+        e.key: e.value.matches.length + e.value.related.length};
+    }
+    _selectedFilter.value = saved.filter;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_active && generation == _generation && _pages.hasClients) {
+        _pages.jumpToPage(_tabs.indexWhere((tab) => tab.value == saved!.filter));
+      }
+    });
+    if (!saved.ready || !saved.fresh) _startSearch(remember: false);
+  }
+
+  void _saveSession({bool immediate = false}) {
+    final history = widget.searchHistory;
+    if (!_active || !_restored || history == null) return;
+    _sessionSave?.cancel();
+    void save() {
+      if (!_active) return;
+      if (_query.isEmpty) {
+        unawaited(history.saveSession(null));
+        return;
+      }
+      if (_query.length > 256) {
+        unawaited(history.saveSession(null));
+        return;
+      }
+      final session = WebSearchSession(query: _query, preference: widget.preference,
+        filter: _filter, rankedAt: _rankedAt,
+        tabs: {for (final e in _results.entries)
+          if (e.value.value.ready && e.value.value.query == _query)
+            e.key: (matches: e.value.value.rows, related: e.value.value.related)},
+        expanded: {for (final e in _showWebPages.entries) if (e.value.value) e.key},
+        offsets: Map.of(_offsets));
+      unawaited(history.saveSession(session.encode()));
+    }
+    if (immediate) {
+      save();
+    } else {
+      _sessionSave = Timer(const Duration(milliseconds: 200), save);
+    }
+  }
+
+  ScrollController _scrollFor(WebFilter filter, String query) {
+    return _scrolls.putIfAbsent(filter, () => ScrollController(
+      initialScrollOffset: _offsets[filter] ?? 0, keepScrollOffset: false));
   }
 
   Future<void> _load() async {
@@ -107,7 +191,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _index = index;
       _indexedUrls = index.resources.map((row) => row.url).toSet();
       _loadState.value = (loading: false, failed: false);
-      if (_debounce?.isActive != true) _startSearch();
+      if (_debounce?.isActive != true) _startSearch(remember: false);
     } catch (_) {
       if (_active) _loadState.value = (loading: false, failed: true);
       return;
@@ -136,6 +220,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (subscription != null) unawaited(subscription.cancel());
     _liveRows.clear();
     _liveStarted = false;
+    _rankedAt = 0;
+    _offsets.clear();
+    final oldScrolls = _scrolls.values.toList();
+    _scrolls.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final controller in oldScrolls) { controller.dispose(); }
+    });
     if (_tabCounts.value.isNotEmpty) _tabCounts.value = const {};
     for (final expanded in _showWebPages.values) { expanded.value = false; }
   }
@@ -153,23 +244,27 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _debounce?.cancel();
     _invalidateLive();
     _query = query;
+    _restored = true;
     if (query.isNotEmpty) _animateIntro = false;
     for (final notifier in _results.values) {
       final old = notifier.value;
-      if (old.ready || old.query.isEmpty != query.isEmpty) {
+      if (old.ready || old.query != query) {
         notifier.value = _TabSnapshot(query: query);
       }
     }
+    _saveSession(immediate: true);
     if (query.isEmpty) return;
     if (immediate) {
       _startSearch();
     } else {
-      _debounce = Timer(const Duration(milliseconds: 500), _startSearch);
+      _debounce = Timer(const Duration(milliseconds: 500), () => _startSearch());
     }
   }
 
-  void _startSearch() {
+  void _startSearch({bool remember = true}) {
     if (!_active || _query.isEmpty) return;
+    final history = widget.searchHistory;
+    if (remember && history != null) unawaited(history.rememberQuery(_query));
     if (_index == null) {
       unawaited(_load());
       return;
@@ -179,7 +274,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   void _submit(String value) {
     final history = widget.searchHistory;
-    if (_active && history != null) unawaited(history.remember(value, SearchSuggestionKind.subject));
+    if (_active && history != null) unawaited(history.rememberQuery(value));
     if (value.trim() != _query) _change(value);
     _suggestionQuery.value = value.trim().isEmpty ? '' : null;
   }
@@ -191,7 +286,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   void _pageChanged(int index) {
     final next = _tabs[index].value;
-    if (_filter != next) _selectedFilter.value = next;
+    if (_filter != next) {
+      _selectedFilter.value = next;
+      _saveSession(immediate: true);
+    }
   }
 
   void _findLive() {
@@ -237,16 +335,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final rows = index.resources.length + request.extra.length > 250
       ? await compute(_rankAll, request) : _rankAll(request);
     if (!_active || revision != _rankRevision) return;
-    final selected = rows[_filter]!;
-    final history = widget.searchHistory;
-    if (history != null) {
-      final key = GlobalPdfSearch.normalize(query);
-      for (final row in selected.matches) {
-        if (GlobalPdfSearch.normalize(row.title) != key) continue;
-        unawaited(history.remember(row.title, _suggestionKind(row)));
-        break;
-      }
-    }
     for (final entry in rows.entries) {
       final notifier = _results[entry.key]!;
       final old = notifier.value;
@@ -259,6 +347,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final counts = {for (final entry in rows.entries)
       entry.key: entry.value.matches.length + entry.value.related.length};
     if (!mapEquals(_tabCounts.value, counts)) _tabCounts.value = counts;
+    _rankedAt = DateTime.now().millisecondsSinceEpoch;
+    _saveSession();
     if (!_liveStarted && _debounce?.isActive != true &&
         index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)) _findLive();
   }
@@ -274,9 +364,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     return true;
   }
 
-  SearchSuggestionKind _suggestionKind(WebResource row) => row.type == 'pyq'
-    ? SearchSuggestionKind.pyq : row.type == 'notes' ? SearchSuggestionKind.notes : SearchSuggestionKind.subject;
-
   void _selectSuggestion(SearchSuggestion item, {bool fillOnly = false}) {
     if (!_active) return;
     _controller.value = TextEditingValue(text: item.title,
@@ -285,7 +372,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       _change(item.title);
     } else {
       final history = widget.searchHistory;
-      if (history != null) unawaited(history.remember(item.title, item.kind));
+      if (history != null) unawaited(history.rememberQuery(item.title));
       FocusManager.instance.primaryFocus?.unfocus();
       _change(item.title, immediate: true);
       _suggestionQuery.value = null;
@@ -295,7 +382,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void _example(String query) {
     _controller.value = TextEditingValue(text: query, selection: TextSelection.collapsed(offset: query.length));
     final history = widget.searchHistory;
-    if (history != null) unawaited(history.remember(query, SearchSuggestionKind.subject));
+    if (history != null) unawaited(history.rememberQuery(query));
     _change(query, immediate: true);
     _suggestionQuery.value = null;
   }
@@ -333,8 +420,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   Future<void> _rememberOpened(PdfNote note) async {
     if (!_active) return;
-    final searchHistory = widget.searchHistory;
-    if (searchHistory != null) unawaited(searchHistory.rememberOpened(note));
     try {
       final size = await widget.offlineService?.cachedPdfSize(note) ?? 0;
       if (!_active) return;
@@ -344,6 +429,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   }
 
   Future<void> _recentOptions(LibraryEntry entry) async {
+    final note = WebPdfRecents.noteFor(entry);
+    final service = widget.offlineService;
+    final saved = service?.savedIds.value.contains(note.id) == true;
+    final downloading = OfflinePdfService.isDownloading(note.id);
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
       ListView(shrinkWrap: true, primary: true, padding: const EdgeInsets.fromLTRB(12,0,12,16),
         children: [
@@ -352,6 +441,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           for (final (key, label, icon) in [
             ('open', 'Open PDF', Icons.open_in_new),
             ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
+            if (downloading) ('pause', OfflinePdfService.downloadPhase(note.id) == PdfTransferPhase.paused
+              ? 'Resume download' : 'Pause download', Icons.pause_circle_outline)
+            else if (saved) ('saved', 'Saved in Offline Library', Icons.check_circle_outline)
+            else if (widget.onDownload != null && service != null)
+              ('save', 'Save to library', Icons.download_outlined),
             ('source', 'Open original PDF link', Icons.link),
             ('info', 'File information', Icons.info_outline),
             ('remove', 'Remove from recent files', Icons.delete_outline),
@@ -360,7 +454,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         ]));
     if (!_active) return;
     switch (action) {
-      case 'open': _openPdf(WebPdfRecents.noteFor(entry)); break;
+      case 'open': _openPdf(note); break;
+      case 'save': widget.onDownload?.call(note); break;
+      case 'pause': OfflinePdfService.toggleDownloadPause(note.id); break;
+      case 'saved': break;
       case 'pin':
         final rows = await _history.togglePin(entry.id, () => _active);
         if (_active) _publishRecents(rows);
@@ -399,6 +496,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 
   @override
   void dispose() {
+    _sessionSave?.cancel();
+    _saveSession(immediate: true);
     _debounce?.cancel();
     _mergeDebounce?.cancel();
     _generation++;
@@ -407,6 +506,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (subscription != null) unawaited(subscription.cancel());
     _controller.dispose();
     _pages.dispose();
+    for (final controller in _scrolls.values) { controller.dispose(); }
     for (final notifier in _results.values) { notifier.dispose(); }
     _loadState.dispose();
     _selectedFilter.dispose();
@@ -503,7 +603,16 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
               if (entries[i] is WebResource) (entries[i] as WebResource).url: i + 1,
           };
           final theme = Theme.of(context);
-          return CustomScrollView(
+          return NotificationListener<ScrollEndNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0 && notification.metrics.axis == Axis.vertical &&
+                  snapshot.query == _query) {
+                _offsets[filter] = notification.metrics.pixels.clamp(0.0, double.infinity).toDouble();
+                _saveSession();
+              }
+              return false;
+            }, child: CustomScrollView(
+            controller: _scrollFor(filter, snapshot.query), primary: false,
             key: PageStorageKey('web-resource-results-${filter.name}-${snapshot.query}'),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             cacheExtent: 240,
@@ -524,7 +633,10 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                       if (entry == 'web-pages') return Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: TextButton.icon(
-                          onPressed: () => _showWebPages[filter]!.value = !expanded,
+                          onPressed: () {
+                            _showWebPages[filter]!.value = !expanded;
+                            _saveSession(immediate: true);
+                          },
                           icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
                           label: Text(expanded ? 'Hide web pages' : 'Show ${pages.length} web pages'),
                         ));
@@ -537,7 +649,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                   )),
                 )),
             ],
-          );
+          ));
         },
       );
     });

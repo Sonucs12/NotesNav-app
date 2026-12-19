@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/utils/account_scope.dart';
-import '../models/note_models.dart';
 import 'global_pdf_search.dart';
 
 enum SearchSuggestionKind { subject, notes, pyq }
@@ -25,13 +24,16 @@ class SearchSuggestion {
 /// entitlement, document ID or result list. Writes are serialized by account.
 class GlobalSearchHistory {
   GlobalSearchHistory({String? userId, this.web = false})
-      : _key = '${web ? 'web' : 'global'}-search-history:v1:${accountStorageScope(userId)}';
+      : _key = '${web ? 'web' : 'global'}-search-history:v2:${accountStorageScope(userId)}';
 
   final bool web;
 
   static const limit = 30;
   static final _tails = <String, Future<void>>{};
   final String _key;
+  String get _legacyKey => _key.replaceFirst(':v2:', ':v1:');
+  String get _sessionKey => '$_key:session';
+  bool get active => !_retired;
   final _entries = ValueNotifier<List<SearchSuggestion>>(const []);
   ValueListenable<List<SearchSuggestion>> get entries => _entries;
   bool _loaded = false, _retired = false;
@@ -50,6 +52,9 @@ class GlobalSearchHistory {
   Future<void> _load() async {
     if (_loaded || _retired) return;
     final prefs = await SharedPreferences.getInstance();
+    if (_retired) return;
+    // Legacy history mixed opened PDF titles and real queries.
+    await prefs.remove(_legacyKey);
     if (_retired) return;
     final raw = prefs.getString(_key);
     final next = <SearchSuggestion>[];
@@ -98,39 +103,33 @@ class GlobalSearchHistory {
       await _load();
       if (_retired) return;
       final old = _entries.value;
-      final existing = old.where((e) => e.key == key).firstOrNull;
-      // Never downgrade a known PDF title to a generic subject suggestion.
-      final type = kind == SearchSuggestionKind.subject && existing != null ? existing.kind : kind;
-      final display = kind == SearchSuggestionKind.subject && existing != null &&
-          existing.kind != SearchSuggestionKind.subject ? existing.title : title;
-      if (old.isNotEmpty && old.first.key == key && old.first.kind == type &&
-          old.first.title == display) return;
+      if (old.isNotEmpty && old.first.key == key && old.first.title == title) return;
       await _save([
-        SearchSuggestion(display, type, DateTime.now().millisecondsSinceEpoch),
+        SearchSuggestion(title, SearchSuggestionKind.subject, DateTime.now().millisecondsSinceEpoch),
         ...old.where((e) => e.key != key).take(limit - 1),
       ]);
     });
   }
 
-  Future<void> rememberOpened(PdfNote note) =>
-      remember(note.title, note.isPyq ? SearchSuggestionKind.pyq : SearchSuggestionKind.notes);
+  Future<void> rememberQuery(String query) => remember(query, SearchSuggestionKind.subject);
 
-  /// A debounce pause is not intent. Only a canonical exact match is learned.
-  Future<void> rememberExactMatch(String query, List<SearchPdfResult> results) {
-    final key = GlobalPdfSearch.normalize(query);
-    for (final result in results) {
-      if (GlobalPdfSearch.normalize(result.note.title) == key) {
-        return rememberOpened(result.note);
-      }
-    }
-    for (final result in results) {
-      final subject = result.subject.isNotEmpty ? result.subject : (result.note.subjectName ?? '');
-      if (subject.isNotEmpty && GlobalPdfSearch.normalize(subject) == key) {
-        return remember(subject, SearchSuggestionKind.subject);
-      }
-    }
-    return Future<void>.value();
+  Future<String?> readSession() async {
+    await (_tails[_key] ?? Future<void>.value());
+    if (_retired) return null;
+    final prefs = await SharedPreferences.getInstance();
+    return _retired ? null : prefs.getString(_sessionKey);
   }
+
+  Future<void> saveSession(String? encoded) => _enqueue(() async {
+    if (_retired) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (_retired) return;
+    if (encoded == null) {
+      await prefs.remove(_sessionKey);
+    } else {
+      await prefs.setString(_sessionKey, encoded);
+    }
+  });
 
   Future<void> remove(SearchSuggestion item) => _enqueue(() async {
     await _load();
@@ -151,6 +150,8 @@ class GlobalSearchHistory {
     return _enqueue(() async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_key);
+      await prefs.remove(_legacyKey);
+      await prefs.remove(_sessionKey);
     });
   }
 }

@@ -15,24 +15,14 @@ import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
-  test('history learns only exact names and opened PDFs, persists and isolates accounts', () async {
+  test('history stores only typed queries, persists and isolates accounts', () async {
     final history = GlobalSearchHistory(userId: 'alice');
-    final results = [SearchPdfResult.fromJson({
-      'id': 'note', 'title': 'Artificial Intelligence Unit 2',
-      'subjectName': 'Artificial Intelligence',
-      'driveUrl': 'https://example.invalid/not-in-history.pdf',
-    })];
-    await history.rememberExactMatch('Artificial Intell', results);
-    expect(history.entries.value, isEmpty);
-    await history.rememberExactMatch(' ARTIFICIAL  INTELLIGENCE ', results);
-    expect(history.entries.value.single.title, 'Artificial Intelligence');
-    expect(history.entries.value.single.kind, SearchSuggestionKind.subject);
-    await history.rememberOpened(results.single.note);
-    await history.rememberExactMatch('artificial intelligence unit 2', results);
+    await history.rememberQuery('Artificial Intell');
+    await history.rememberQuery(' ARTIFICIAL  INTELLIGENCE ');
     expect(history.entries.value.map((e) => e.title), [
-      'Artificial Intelligence Unit 2', 'Artificial Intelligence',
+      'ARTIFICIAL  INTELLIGENCE', 'Artificial Intell',
     ]);
-    expect(history.entries.value.first.kind, SearchSuggestionKind.notes);
+    expect(history.entries.value.first.kind, SearchSuggestionKind.subject);
     final reopened = GlobalSearchHistory(userId: 'alice');
     await reopened.load();
     expect(reopened.entries.value.map((e) => e.title), history.entries.value.map((e) => e.title));
@@ -49,7 +39,7 @@ void main() {
     await history.remove(history.entries.value.first);
     expect(history.entries.value.first.title, 'Topic 33');
     await history.retire();
-    await history.rememberOpened(results.single.note);
+    await history.rememberQuery('ignored after logout');
     final afterLogout = GlobalSearchHistory(userId: 'alice');
     await afterLogout.load();
     expect(afterLogout.entries.value, isEmpty);
@@ -82,6 +72,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.widgetWithText(NoteTile, 'Data Mining Unit 1'), findsOneWidget);
     expect(queries, ['data mining']);
+    await tester.tap(find.widgetWithText(NoteTile, 'Data Mining Unit 1'));
+    await tester.pumpAndSettle();
+    expect(history.entries.value.first.title, 'Data Mining');
+    expect(history.entries.value.any((e) => e.title == 'Data Mining Unit 1'), isFalse);
     await tester.tap(find.byTooltip('Clear'));
     await tester.pumpAndSettle();
     expect(find.text('Recent searches'), findsOneWidget);

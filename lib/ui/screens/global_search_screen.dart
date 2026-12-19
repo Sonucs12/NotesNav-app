@@ -47,7 +47,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   void _selectSuggestion(SearchSuggestion suggestion, {bool fillOnly = false}) {
     final history = widget.history;
-    if (!fillOnly && history != null) unawaited(history.remember(suggestion.title, suggestion.kind));
+    if (!fillOnly && history != null) unawaited(history.rememberQuery(suggestion.title));
     _fieldController.value = TextEditingValue(text: suggestion.title,
       selection: TextSelection.collapsed(offset: suggestion.title.length));
     if (!fillOnly) FocusManager.instance.primaryFocus?.unfocus();
@@ -95,6 +95,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   void _submit(String value) {
     final query = GlobalPdfSearch.normalize(value);
+    final history = widget.history;
+    if (history != null) unawaited(history.rememberQuery(value));
     if (query != _query) _change(value);
     // Submitting does not bypass the typing debounce. Only an explicit
     // retry of a failed request starts immediately.
@@ -107,6 +109,8 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Future<void> _fetch(String query, int epoch) async {
     if (!mounted || epoch != _epoch) return;
+    final history = widget.history;
+    if (history != null) unawaited(history.rememberQuery(_fieldController.text));
     void onMiss() {
       if (mounted && epoch == _epoch) setState(() => _loading = true);
     }
@@ -117,8 +121,6 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     }
     void apply(List<SearchPdfResult> results) {
       if (!mounted || epoch != _epoch) return;
-      final history = widget.history;
-      if (history != null) unawaited(history.rememberExactMatch(query, results));
       final ordered = orderStudyPdfs(results, keyOf: (r) => PdfOrderKey(
         title: r.note.title, subjectName: r.subject.isEmpty ? r.note.subjectName : r.subject,
         subjectId: r.note.subjectId, semester: r.semester.isEmpty ? r.note.semesterName ?? r.note.semesterId : r.semester,

@@ -766,9 +766,7 @@ class _HomeScreenState extends State<HomeScreen> {
               purchasedIds: _purchasedIds,
               offlineIds: _offlineIds,
               onOpenNote: (note) {
-                if (active()) _openNote(note, onOpened: () {
-                  if (active()) unawaited(history.rememberOpened(note));
-                });
+                if (active()) _openNote(note);
               },
               onToggleOffline: (note) {
                 if (active()) unawaited(_toggleOffline(note));
