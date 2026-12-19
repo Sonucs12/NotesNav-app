@@ -28,6 +28,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
   late final _controller = TextEditingController(text: widget.value);
   String? _undo;
   late bool _empty = widget.value.trim().isEmpty;
+  late bool _large = widget.value.length > 24000;
 
   @override
   void didUpdateWidget(covariant StudioJsonPanel oldWidget) {
@@ -36,6 +37,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
       _controller.value = TextEditingValue(text: widget.value,
         selection: TextSelection.collapsed(offset: widget.value.length));
       _empty = widget.value.trim().isEmpty;
+      _large = widget.value.length > 24000;
       _undo = null;
     }
   }
@@ -45,7 +47,10 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
 
   void _typed(String value) {
     final empty = value.trim().isEmpty;
-    if (empty != _empty) setState(() => _empty = empty);
+    final large = value.length > 24000;
+    if (empty != _empty || large != _large) {
+      setState(() { _empty = empty; _large = large; });
+    }
     widget.onChanged(value);
   }
 
@@ -56,6 +61,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
       _controller.value = TextEditingValue(text: value,
         selection: TextSelection.collapsed(offset: value.length));
       _empty = value.trim().isEmpty;
+      _large = value.length > 24000;
     });
     widget.onChanged(value);
   }
@@ -83,7 +89,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
     super.build(context);
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    return DecoratedBox(
+    return RepaintBoundary(child: DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
@@ -123,7 +129,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
                     _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
                     _tool('Format JSON', Icons.format_align_left, _format),
                     _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
-                    if (_controller.text.length > 24000)
+                    if (_large)
                       _tool('Edit raw JSON', Icons.open_in_full, widget.onExpand),
                     _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
                     if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
@@ -131,7 +137,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               ]),
             )),
             const Divider(height: 1),
-            SizedBox(height: 300, child: _controller.text.length > 24000
+            SizedBox(height: 300, child: _large
               ? StudioJsonPreview(value: _controller.text)
               : StudioCodeField(
               controller: _controller, readOnly: widget.busy, onChanged: _typed,
@@ -145,6 +151,6 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
           ],
         ],
       )),
-    );
+    ));
   }
 }

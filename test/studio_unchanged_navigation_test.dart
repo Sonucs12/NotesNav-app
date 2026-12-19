@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/pdf_studio_screen.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_generation_card.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_json_panel.dart';
+import 'package:notesnav_app/features/pdf_studio/widgets/studio_code_field.dart';
 import 'package:notesnav_app/features/pdf_studio/services/pdf_engine_bridge.dart';
 import 'package:notesnav_app/features/pdf_studio/services/studio_files.dart';
 import 'package:notesnav_app/features/pdf_studio/services/studio_storage.dart';
@@ -50,6 +53,31 @@ class _Storage implements StudioStorage {
 }
 
 void main() {
+  testWidgets('JSON validation updates status without rebuilding the editor or page', (tester) async {
+    final engine = _Engine();
+    final storage = _Storage();
+    await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(storage: storage, engine: engine)));
+    await tester.pumpAndSettle();
+    await tester.dragUntilVisible(find.byType(StudioJsonPanel),
+      find.byType(ListView).first, const Offset(0, -250));
+    await tester.pumpAndSettle();
+    final panel = tester.widget<StudioJsonPanel>(find.byType(StudioJsonPanel));
+    final page = tester.widget<Scaffold>(find.byType(Scaffold));
+    final editor = find.descendant(of: find.byType(StudioCodeField), matching: find.byType(TextField));
+    await tester.enterText(editor, '{"sections":[]}');
+    await tester.pump();
+    expect(tester.widget<StudioJsonPanel>(find.byType(StudioJsonPanel)), same(panel));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)), same(page));
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pump(const Duration(milliseconds: 510));
+    await tester.pumpAndSettle();
+    expect(tester.widget<StudioJsonPanel>(find.byType(StudioJsonPanel)), same(panel));
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)), same(page));
+    expect(tester.widget<StudioGenerationCard>(find.byType(StudioGenerationCard)).valid, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('returning without editing reuses validation and cancelling image picker keeps draft',
       (tester) async {
     final engine = _Engine();

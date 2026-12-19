@@ -52,6 +52,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   bool _loading = true, _busy = false, _generating = false;
   Timer? _saveTimer, _validationTimer, _jsonRefreshTimer;
   Map<String, dynamic>? _validation;
+  final _statusRevision = ValueNotifier<int>(0);
+  void _publishStatus() {
+    if (mounted) _statusRevision.value++;
+  }
   final _validationCache = <StudioMode, ({String json, Map<String, dynamic> result})>{};
   Future<void>? _validationTask;
   final _pageScroll = ScrollController();
@@ -123,6 +127,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     _pageScroll.dispose();
+    _statusRevision.dispose();
     _engine.dispose();
     super.dispose();
   }
@@ -167,11 +172,13 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           : 'Ready: JSON validated';
       if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
       _validationCache[mode] = (json: json, result: {...result, 'readyLabel': label});
-      setState(() => _validation = _cachedValidation);
+      _validation = _cachedValidation;
+      _publishStatus();
     } catch (e) {
       if (!mounted || epoch != _validationEpoch || mode != _mode || json != _draft.json) return;
-      setState(() => _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
-        : e is FormatException ? e.message : 'Could not validate JSON. Edit the content to retry.');
+      _error = e is PlatformException ? e.message ?? 'PDF engine unavailable.'
+        : e is FormatException ? e.message : 'Could not validate JSON. Edit the content to retry.';
+      _publishStatus();
     }
   }
 
@@ -195,13 +202,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _validationEpoch++;
     _jsonRefreshTimer?.cancel();
     if (mounted && (emptyChanged || wasCurrent || _validation != null || _cachedValidation != null || _error != null)) {
-      setState(() { _validation = _cachedValidation; _error = null; });
+      _validation = _cachedValidation;
+      _error = null;
+      _publishStatus();
     }
     _jsonRefreshTimer = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) {
-        setState(() {});
-        _scheduleValidation();
-      }
+      if (mounted) _scheduleValidation();
     });
   }
 
@@ -365,7 +371,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (!mounted) return;
       final label = _validationCache[mode]?.result['readyLabel'] ?? 'Ready: JSON validated';
       _validationCache[mode] = (json: draft.json, result: {...data, 'readyLabel': label});
-      setState(() => _validation = _cachedValidation);
+      _validation = _cachedValidation;
+      _publishStatus();
       if (data['ok'] != true) return;
       final file = File('${result.directory.path}/output.pdf');
       if (!await file.exists() || await file.length() != data['size']) {
@@ -417,7 +424,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       _draft.form[key] = value;
       if (wasCurrent) { _outputSnapshot = null; _currentOutputs.remove(_mode); }
       _persist();
-      if (wasCurrent && mounted) setState(() {});
+      if (wasCurrent) _publishStatus();
     },
   );
 
@@ -461,7 +468,6 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final output = _output;
     return Scaffold(
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
         IconButton(tooltip: 'Saved PDFs', onPressed: _busy || _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
@@ -527,7 +533,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             onExpand: _editor,
           ),
           const SizedBox(height: 8),
-          _issues(),
+          RepaintBoundary(child: ValueListenableBuilder<int>(
+            valueListenable: _statusRevision, builder: (_, __, ___) => _issues())),
           const SizedBox(height: 12),
           AppSelectGroup(children: [
             AppActionRow(icon: Icons.image_outlined, title: 'Figures & Diagrams',
@@ -536,14 +543,18 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           const SizedBox(height: 16),
         ]))),
       bottomNavigationBar: _loading ? null : SafeArea(
-        child: Padding(padding: const EdgeInsets.all(12), child: StudioGenerationCard(
-          output: output, stale: _stale, busy: _busy, generating: _generating,
-          progress: _engine.progress,
-          hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
-          invalid: _cachedValidation?['ok'] == false,
-          onGenerate: _generate,
-          onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
-        )),
+        child: Padding(padding: const EdgeInsets.all(12),
+          child: RepaintBoundary(child: ValueListenableBuilder<int>(
+            valueListenable: _statusRevision,
+            builder: (_, __, ___) => StudioGenerationCard(
+              output: _output, stale: _stale, busy: _busy, generating: _generating,
+              progress: _engine.progress,
+              hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
+              invalid: _cachedValidation?['ok'] == false,
+              onGenerate: _generate,
+              onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
+            ),
+          ))),
       ),
     );
   }
