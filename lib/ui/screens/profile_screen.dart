@@ -12,6 +12,7 @@ import '../widgets/profile_edit_sheet.dart';
 import '../widgets/section_card.dart';
 import '../widgets/ui_spacing.dart';
 import '../../features/index_admin/index_admin_screen.dart';
+import '../../features/index_admin/index_admin_cache.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
@@ -42,7 +43,11 @@ class ProfileScreen extends StatelessWidget {
         // A provider logout failure must not block Firebase session cleanup.
       }
     }
+    final uid = auth.currentUser?.uid;
     await auth.signOut();
+    if (uid != null) {
+      try { await IndexAdminCache.clear(uid); } catch (_) {}
+    }
     onAuthChanged();
     if (context.mounted) showMessage(context, 'Signed out.');
   }

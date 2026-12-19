@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/web_resource_search.dart';
+import 'index_admin_cache.dart';
 import '../../ui/widgets/app_action_row.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/page_body.dart';
@@ -22,10 +24,31 @@ class IndexAdminService {
     final uri = access ? _endpoint.replace(queryParameters: {'access': '1'}) : _endpoint;
     final response = await http.get(uri, headers: {'Authorization': 'Bearer $token'})
         .timeout(const Duration(seconds: 15));
-    if (FirebaseAuth.instance.currentUser?.uid != user.uid ||
-        response.statusCode == 401 || response.statusCode == 403) return null;
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return null;
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      await IndexAdminCache.rememberAccess(user.uid, false);
+      return null;
+    }
     if (response.statusCode != 200) throw StateError('Report unavailable');
-    return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    final data = Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+    if (access && data['admin'] != true || !access && data['version'] != 1) {
+      throw StateError('Invalid report');
+    }
+    await IndexAdminCache.rememberAccess(user.uid, true);
+    if (!access) await IndexAdminCache.rememberReport(user.uid, data);
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) {
+      await IndexAdminCache.clear(user.uid);
+      return null;
+    }
+    return data;
+  }
+
+  static Future<bool> hasAccess(User user) async {
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return false;
+    final cached = await IndexAdminCache.access(user.uid);
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return false;
+    if (cached != null) return cached;
+    return (await request(user, access: true))?['admin'] == true;
   }
 
   static Future<Map<String, int>> deviceCooldowns() async {
@@ -55,7 +78,7 @@ class _IndexAdminShortcutState extends State<IndexAdminShortcut> {
 
   Future<bool> _check() async {
     try {
-      return (await IndexAdminService.request(widget.user, access: true))?['admin'] == true;
+      return await IndexAdminService.hasAccess(widget.user);
     } catch (_) { return false; }
   }
 
@@ -80,35 +103,85 @@ class IndexAdminScreen extends StatefulWidget {
 }
 
 class _IndexAdminScreenState extends State<IndexAdminScreen> {
-  late Future<({Map<String, dynamic>? report, Map<String, int> device, List<WebResource> local})> _data = _load();
+  Map<String, dynamic>? _report;
+  Map<String, int> _device = {};
+  List<WebResource> _local = [];
+  bool _loading = true, _denied = false, _error = false;
+  StreamSubscription<User?>? _auth;
+  bool get _sameUser => FirebaseAuth.instance.currentUser?.uid == widget.user.uid;
 
-  Future<({Map<String, dynamic>? report, Map<String, int> device, List<WebResource> local})> _load() async {
-    final report = await IndexAdminService.request(widget.user);
-    final device = report == null ? <String,int>{} : await IndexAdminService.deviceCooldowns();
-    final local = report == null ? <WebResource>[] : await WebResourceService.instance.cachedLiveResources();
-    return (report: report, device: device, local: local);
+  @override
+  void initState() {
+    super.initState();
+    _auth = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user?.uid != widget.user.uid && mounted) {
+        setState(() { _report = null; _denied = true; _loading = false; });
+      }
+    });
+    unawaited(_load());
   }
 
-  void _refresh() => setState(() => _data = _load());
+  @override
+  void dispose() {
+    _auth?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool force = false}) async {
+    if (!mounted || !_sameUser) return;
+    try {
+      final cached = await IndexAdminCache.report(widget.user.uid);
+      if (!mounted || !_sameUser) return;
+      // Device-only statistics can load in parallel with the remote request.
+      final localFuture = Future.wait<Object>([
+        IndexAdminService.deviceCooldowns(),
+        WebResourceService.instance.cachedLiveResources(),
+      ]);
+      if (cached != null) {
+        setState(() { _report = cached.report; _denied = false; _error = false; });
+      }
+      final local = await localFuture;
+      if (!mounted || !_sameUser) return;
+      setState(() {
+        _device = local[0] as Map<String, int>;
+        _local = local[1] as List<WebResource>;
+      });
+      if (!force && cached?.fresh == true) return;
+      final report = await IndexAdminService.request(widget.user);
+      if (!mounted || !_sameUser) return;
+      setState(() {
+        _report = report;
+        _denied = report == null;
+        _error = false;
+      });
+    } catch (_) {
+      if (!mounted || !_sameUser) return;
+      if (_report != null) {
+        showMessage(context, 'Could not refresh report. Showing saved data.', error: true);
+      } else {
+        setState(() => _error = true);
+      }
+    } finally {
+      if (mounted && _sameUser) setState(() => _loading = false);
+    }
+  }
+
+  void _refresh() {
+    if (_loading || !_sameUser) return;
+    setState(() { _loading = true; _error = false; });
+    unawaited(_load(force: true));
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Search index monitor'), actions: [
-      IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh report'),
+      IconButton(onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh report'),
     ]),
-    body: FutureBuilder(
-      future: _data,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) return Center(child: TextButton(
-          onPressed: _refresh, child: const Text('Report unavailable. Retry')));
-        final data = snapshot.data;
-        if (data == null || data.report == null) return const Center(child: Text('Admin access required.'));
-        return _ReportBody(report: data.report!, device: data.device, local: data.local);
-      },
-    ),
+    body: !_sameUser || _denied ? const Center(child: Text('Admin access required.')) :
+      _report != null ? _ReportBody(report: _report!, device: _device, local: _local) :
+      _loading ? const Center(child: CircularProgressIndicator()) :
+      Center(child: TextButton(onPressed: _refresh,
+        child: Text(_error ? 'Report unavailable. Retry' : 'Refresh report'))),
   );
 }
 
