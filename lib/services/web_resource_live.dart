@@ -10,21 +10,42 @@ class _LiveSource {
       study = json['study'] == true,
       generalNotes = json['generalNotes'] == true,
       pageOnly = json['pageOnly'] == true,
+      resolvePdf = json['resolvePdf'] == true,
       scheduledOnly = json['archiveOnly'] == true || json['collegePapers'] != null,
       title = json['title'] as String? ?? '',
       sourceUrl = json['sourceUrl'] as String? ?? json['url'] as String,
       branches = (json['branches'] as Map?)?.map((k,v) => MapEntry(k.toString(), v.toString())) ?? const <String,String>{};
   final Uri uri;
   final String publisher, type, tags, title, sourceUrl;
-  final bool official, study, generalNotes, pageOnly, scheduledOnly;
+  final bool official, study, generalNotes, pageOnly, scheduledOnly, resolvePdf;
   final Map<String, String> branches;
   final List<String> paths;
 
-  bool allows(Uri link) => WebResource.validUrl(link.toString()) &&
-      link.host == uri.host && !link.hasQuery &&
+  bool allows(Uri link, {bool pdfProbe = false}) => WebResource.validUrl(link.toString()) &&
+      link.host == uri.host && (!link.hasQuery || (pdfProbe && _safePdfQuery(link))) &&
       !(pageOnly && link.path.toLowerCase().endsWith('.pdf')) &&
       !(generalNotes && RegExp(r'(?:^|/)(?:login|sign-in|signup|register|checkout|payment|purchase|buy|premium|paid|shop|admin|account|cart|download)(?:[./_-]|$)', caseSensitive: false).hasMatch(link.path)) &&
       paths.any((p) => link.path == p || link.path.startsWith(p.endsWith('/') ? p : '$p/'));
+}
+
+final _restrictedPdf = RegExp(r'(?:^|[\W_])(?:login|sign-in|signin|signup|register|checkout|payment|purchase|buy|premium|paid|private|restricted|locked|admin|account|cart|sample|preview|excerpt|errata)(?:$|[\W_])|₹', caseSensitive: false);
+bool _safePdfQuery(Uri uri) {
+  const keys = {'id','file','filename','document','doc','download','format','type','page','v'};
+  try {
+    return !uri.hasQuery || (uri.queryParametersAll.isNotEmpty && uri.queryParametersAll.length <= 6 &&
+      uri.queryParametersAll.entries.every((entry) => keys.contains(entry.key.toLowerCase()) &&
+        entry.value.length == 1 && entry.value.every((v) => v.length <= 200 &&
+          !RegExp(r'[:/\\]|\.\.').hasMatch(v))));
+  } on FormatException { return false; }
+}
+bool _pdfEndpoint(_LiveSource source, Uri uri, String label) {
+  if (source.pageOnly || !source.allows(uri, pdfProbe: true) ||
+      _restrictedPdf.hasMatch(uri.pathSegments.join('/') + ' ' + label)) return false;
+  return uri.path.toLowerCase().endsWith('.pdf') ||
+      RegExp(r'\b(?:pdf|download)\b', caseSensitive: false).hasMatch(label) ||
+      RegExp(r'(?:^|/)(?:download|pdf)(?:[./_-]|$)', caseSensitive: false).hasMatch(uri.path) ||
+      uri.queryParameters.entries.any((entry) => {'download','format','type'}.contains(entry.key.toLowerCase()) &&
+        {'pdf','1','download'}.contains(entry.value.toLowerCase()));
 }
 
 class _RobotsRules {
@@ -96,22 +117,29 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     found[url] = WebResource(title: source.title, url: url, sourceUrl: source.sourceUrl,
       publisher: source.publisher, official: false, type: 'notes', format: 'page', tags: source.tags);
   }
-  for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data]').take(6000)) {
-    final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'];
+  for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data], button[data-href], button[data-url]').take(6000)) {
+    final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'] ??
+        node.attributes['data-href'] ?? node.attributes['data-url'];
     if (href == null) continue;
     final Uri uri;
     try { uri = input.page.resolve(href).removeFragment(); } on FormatException { continue; }
-    if (!source.allows(uri) || !input.robots.allows(uri) || uri == input.page) continue;
+    final label = [node.text, node.attributes['title'] ?? '', node.attributes['aria-label'] ?? '',
+      if (node.attributes.containsKey('download')) 'Download',
+      if (node.attributes['type'] == 'application/pdf') 'PDF'].join(' ').trim().replaceAll(RegExp(r'\s+'), ' ');
     final path = uri.path.toLowerCase();
     final pdf = path.endsWith('.pdf');
+    final candidate = (!pdf || uri.hasQuery || source.resolvePdf) && _pdfEndpoint(source, uri, label);
+    if ((!source.allows(uri) && !candidate) || !input.robots.allows(uri) || uri == input.page ||
+        (pdf && _restrictedPdf.hasMatch(label + ' ' + uri.pathSegments.join('/')))) continue;
+    if (source.resolvePdf && pdf && !candidate) continue;
     final name = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
-    if (!pdf && name.contains('.') && !path.endsWith('.html') && !path.endsWith('.htm') &&
+    if (!pdf && !candidate && name.contains('.') && !path.endsWith('.html') && !path.endsWith('.htm') &&
         !(source.pageOnly && path.endsWith('.php'))) continue;
     final filename = name.replaceFirst(RegExp(r'\.(pdf|html?)$', caseSensitive: false), '')
         .replaceAll(RegExp(r'[_-]+'), ' ');
-    final label = node.text.trim().replaceAll(RegExp(r'\s+'), ' ');
     final generic = label.isEmpty || RegExp(r'^(download|view|open|pdf|click here)( pdf)?$', caseSensitive: false).hasMatch(label);
-    var title = (pdf && generic && input.hint.isNotEmpty
+    var title = (candidate && source.resolvePdf && source.title.isNotEmpty ? source.title :
+        (pdf || candidate) && generic && input.hint.isNotEmpty
         ? input.hint : pdf && generic && pageTitle.isNotEmpty && input.page != source.uri
         ? '$pageTitle $filename' : '$label $filename').trim();
     final ownTerms = _tokens('$title ${uri.path}');
@@ -145,8 +173,8 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     final url = uri.toString();
     found[url] = WebResource(title: title.length > 300 ? title.substring(0, 300) : title,
       url: url, sourceUrl: input.page.toString(), publisher: source.publisher,
-      official: source.official, type: source.type, format: pdf ? 'pdf' : 'page',
-      tags: tags);
+      official: source.official, type: source.type, format: pdf && !candidate ? 'pdf' : 'page',
+      tags: candidate ? tags + ' pdfcandidate' : tags);
     if (found.length >= 1500) break;
   }
   return found.values.where((row) => row.indexable).toList();
@@ -314,13 +342,15 @@ class _LiveWebLookup {
     return result;
   }
 
-  Future<({int status, String text, String type})> _get(http.Client client, Uri uri) async {
+  Future<({int status, String text, String type, String location, bool pdf})> _get(http.Client client, Uri uri, {bool probe = false}) async {
     final blocked = _blockedUntil[uri.host];
     if (blocked != null && DateTime.now().isBefore(blocked)) {
-      return (status: 429, text: '', type: '');
+      return (status: 429, text: '', type: '', location: '', pdf: false);
     }
     final request = http.Request('GET', uri)..followRedirects = false;
     request.headers['User-Agent'] = _liveAgent;
+    request.headers['Accept-Encoding'] = 'identity';
+    if (probe) request.headers['Range'] = 'bytes=0-7';
     final response = await client.send(request).timeout(const Duration(seconds: 5));
     if (response.statusCode == 429 || response.statusCode == 403) {
       final now = DateTime.now();
@@ -333,7 +363,22 @@ class _LiveWebLookup {
       _blockedUntil[uri.host] = now.add(Duration(seconds: math.max(minimum, seconds)));
       unawaited(_saveCooldowns());
     }
-    if (response.statusCode != 200) return (status: response.statusCode, text: '', type: '');
+    final type = response.headers['content-type'] ?? '';
+    final location = response.headers['location'] ?? '';
+    if (response.statusCode != 200 && !(probe && response.statusCode == 206)) {
+      return (status: response.statusCode, text: '', type: type, location: location, pdf: false);
+    }
+    final mime = type.split(';').first.trim().toLowerCase();
+    if (probe || mime == 'application/pdf') {
+      final prefix = <int>[];
+      await for (final chunk in response.stream.timeout(const Duration(seconds: 4))) {
+        prefix.addAll(chunk.take(8-prefix.length));
+        if (prefix.length >= 8) break;
+      }
+      final valid = prefix.length >= 5 && String.fromCharCodes(prefix.take(5)) == '%PDF-' &&
+        {'application/pdf','application/octet-stream','binary/octet-stream'}.contains(mime);
+      return (status: response.statusCode, text: '', type: type, location: location, pdf: valid);
+    }
     const cap = 2 * 1024 * 1024;
     if ((response.contentLength ?? 0) > cap) throw const FormatException('Page too large');
     final bytes = <int>[];
@@ -342,7 +387,37 @@ class _LiveWebLookup {
       bytes.addAll(chunk);
     }
     return (status: 200, text: utf8.decode(bytes, allowMalformed: true),
-      type: response.headers['content-type'] ?? '');
+      type: type, location: location, pdf: false);
+  }
+
+  Future<void> _pace(String host, _RobotsRules robots) async {
+    final now = DateTime.now();
+    final next = _nextRequest[host] ?? now;
+    final start = next.isAfter(now) ? next : now;
+    _nextRequest[host] = start.add(Duration(milliseconds: (robots.delay*1000).ceil()));
+    final delay = start.difference(now);
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+  }
+
+  Future<Uri?> _resolvePdf(_LiveSource source, Uri initial, _RobotsRules robots) async {
+    try {
+      var uri = initial;
+      final seen = <Uri>{};
+      for (var i = 0; i < 4; i++) {
+        if (!seen.add(uri) || !source.allows(uri, pdfProbe: true) || !robots.allows(uri) ||
+            _restrictedPdf.hasMatch(uri.pathSegments.join('/'))) return null;
+        await _pace(uri.host, robots);
+        final client = http.Client();
+        final ({int status, String text, String type, String location, bool pdf}) response;
+        try {
+          response = await _get(client, uri, probe: true);
+        } finally { client.close(); }
+        if (response.pdf) return uri;
+        if (![301,302,303,307,308].contains(response.status) || response.location.isEmpty) return null;
+        uri = uri.resolve(response.location).removeFragment();
+      }
+      return null;
+    } catch (_) { return null; }
   }
 
   Future<List<WebResource>> _fetch(_LiveSource source, Uri uri, {required String hint, required String tags}) async {
@@ -361,18 +436,42 @@ class _LiveWebLookup {
           _rules[host] = (at: DateTime.now(), rules: robots);
         }
         if (!source.allows(uri) || !robots.allows(uri) || robots.delay > 2) return <WebResource>[];
-        final now = DateTime.now();
-        final next = _nextRequest[host] ?? now;
-        final start = next.isAfter(now) ? next : now;
-        _nextRequest[host] = start.add(Duration(milliseconds: (robots.delay*1000).ceil()));
-        final delay = start.difference(now);
-        if (delay > Duration.zero) await Future<void>.delayed(delay);
+        await _pace(host, robots);
         final page = await _get(client, uri);
+        if (page.pdf && !source.pageOnly) {
+          final title = hint.isNotEmpty ? hint : source.title;
+          if (title.isEmpty) return <WebResource>[];
+          return [WebResource(title: title, url: uri.toString(), sourceUrl: source.sourceUrl,
+            publisher: source.publisher, official: source.official, type: source.type,
+            format: 'pdf', tags: source.tags + ' verifiedpdf', checkedAt: DateTime.now().toUtc().toIso8601String())];
+        }
         if (page.status != 200 || !page.type.toLowerCase().contains('html')) return <WebResource>[];
         final rows = await compute(_extractLiveLinks,
           (source: source, page: uri, body: page.text, robots: robots, hint: hint, tags: tags));
         final stamp = DateTime.now().toUtc().toIso8601String();
-        return rows.map((row) => row.withCheckedAt(stamp)).toList(growable: false);
+        final result = <WebResource>[];
+        var remaining = 2;
+        for (final row in rows) {
+          if (!row.tags.split(' ').contains('pdfcandidate')) {
+            result.add(row.withCheckedAt(stamp));
+            continue;
+          }
+          final candidate = Uri.parse(row.url);
+          final target = remaining-- > 0 ? await _resolvePdf(source, candidate, robots)
+              .timeout(const Duration(seconds: 5), onTimeout: () => null) : null;
+          if (target != null) {
+            final resolved = WebResource(title: row.title, url: target.toString(), sourceUrl: row.sourceUrl,
+              publisher: row.publisher, official: row.official, type: row.type, format: 'pdf',
+              tags: row.tags.replaceAll('pdfcandidate', '').trim() + ' verifiedpdf', checkedAt: stamp);
+            if (resolved.indexable) result.add(resolved);
+          } else if (!candidate.hasQuery && source.allows(candidate) &&
+              !candidate.path.toLowerCase().endsWith('.pdf')) {
+            result.add(WebResource(title: row.title, url: row.url, sourceUrl: row.sourceUrl,
+              publisher: row.publisher, official: row.official, type: row.type, format: 'page',
+              tags: row.tags.replaceAll('pdfcandidate', '').trim(), checkedAt: stamp));
+          }
+        }
+        return result;
       })().timeout(const Duration(seconds: 15));
     } catch (_) {
       return const [];

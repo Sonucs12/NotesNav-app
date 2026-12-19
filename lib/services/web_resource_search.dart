@@ -608,6 +608,8 @@ class WebResourceIndex {
       return title != 0 ? title : a.resource.url.compareTo(b.resource.url);
     });
     final pdfSources = {for (final row in results) if (row.resource.isPdf) row.resource.sourceUrl};
+    final pdfBookTitles = {for (final row in results) if (row.resource.isPdf && row.resource.type == 'book')
+      normalizeWebQuery(row.resource.title)};
     final seen = <String>{};
     final seenBooks = <String>{};
     String bookKey(WebResource resource) {
@@ -618,7 +620,8 @@ class WebResourceIndex {
       if (row.resource.type == 'book' && row.resource.isPdf) bookKey(row.resource)};
     return results.where((row) {
       final resource = row.resource;
-      if (!resource.isPdf && pdfSources.contains(resource.url)) return false;
+      if (!resource.isPdf && (pdfSources.contains(resource.url) ||
+          (resource.type == 'book' && pdfBookTitles.contains(normalizeWebQuery(resource.title))))) return false;
       if (!seen.add(resource.identity)) return false;
       if (resource.type != 'book') return true;
       final key = bookKey(resource);
