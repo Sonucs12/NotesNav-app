@@ -15,6 +15,7 @@ import alpha_result_adapter
 import crawl_policy as policy
 import public_resource_adapter as public_resources
 import college_paper_adapter as college_papers
+import direct_pdf
 import direct_pdf_discovery as direct_pdf
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -79,11 +80,14 @@ class Links(html.parser.HTMLParser):
             self.heading_parts = []
         if tag == "a":
             self.href = attrs.get("href")
-            self.parts = [attrs.get("title") or ""]
-        elif tag in ("iframe", "embed", "object"):
-            href = attrs.get("src") or attrs.get("data")
+            self.parts = [attrs.get("title") or attrs.get("aria-label") or ""]
+            if "download" in attrs:
+                self.parts.append("Download")
+        elif tag in ("iframe", "embed", "object", "button"):
+            href = attrs.get("src") or attrs.get("data") or attrs.get("data-href") or attrs.get("data-url")
             if href:
-                self.links.append((href, attrs.get("title") or ""))
+                self.links.append((href, attrs.get("title") or attrs.get("aria-label") or
+                    ("PDF" if attrs.get("type") == "application/pdf" else "")))
         elif tag == "title":
             self.in_title = True
 
@@ -281,6 +285,8 @@ def crawl(source, fetcher, existing, drive_candidates=None):
     queue.extend((item["url"], item["sourceUrl"], item["title"]) for item in old_pages)
     queued = {row[0] for row in queue}
     visited, found = set(), {}
+    probed = set()
+    probe_budget = 8
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
     if source.get("generalNotes"):
         budget = min(budget, 8)
@@ -312,7 +318,10 @@ def crawl(source, fetcher, existing, drive_candidates=None):
         try:
             body, content_type = getattr(fetcher, "request_page", fetcher.request)(url, MAX_PAGE)
             if content_type.split(";", 1)[0].strip().lower() == "application/pdf":
-                found[url] = resource(source, url, parent, title_for(url, hint), "pdf")
+                if body.startswith(b"%PDF-") and not source.get("pageOnly"):
+                    row = resource(source, url, parent, title_for(url, hint), "pdf")
+                    row["tags"] += " verifiedpdf"
+                    found[url] = row
                 continue
             if len(body) > MAX_PAGE or "html" not in content_type.lower():
                 continue
@@ -391,12 +400,36 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                         if status in ("gone", "not_pdf") and "verifiedpdf" in old.get("tags", "").split():
                             existing.pop(target, None)
                             found.pop(target, None)
-                if not allowed(source, link) or link in visited or u.urlsplit(link).query:
+                if not allowed(source, link) or link in visited:
                     continue
                 if source.get("branches") and re.search(r"/sem-/?$", u.urlsplit(link).path):
                     continue
                 suffix = pathlib.PurePosixPath(u.urlsplit(link).path).suffix.lower()
+                needs_probe = (suffix != ".pdf" or u.urlsplit(link).query or source.get("resolvePdf"))
+                if (needs_probe and probe_budget > 0 and link not in probed and
+                        direct_pdf.candidate(source, link, label, allowed)):
+                    probed.add(link)
+                    prior_pdf = existing.get(link)
+                    if (prior_pdf and prior_pdf.get("format") == "pdf" and
+                            "verifiedpdf" in prior_pdf.get("tags", "").split() and
+                            prior_pdf.get("checkedAt", "") >= (dt.date.today()-dt.timedelta(days=30)).isoformat()):
+                        continue
+                    probe_budget -= 1
+                    resolved = direct_pdf.resolve(source, link, fetcher, allowed, canonical)
+                    if resolved:
+                        generic = not label or re.fullmatch(r"(?:download|view|open|pdf|click here)(?: pdf)?", label, re.I)
+                        title = source.get("title") if source.get("resolvePdf") and source.get("title") else (
+                            hint if generic and hint else title_for(resolved, label))
+                        if title:
+                            row = resource(source, resolved, url, title, "pdf")
+                            row["tags"] += " verifiedpdf"
+                            found[resolved] = row
+                        continue
+                if u.urlsplit(link).query or (source.get("resolvePdf") and suffix == ".pdf"):
+                    continue
                 if suffix == ".pdf":
+                    if direct_pdf.RESTRICTED.search(label) or direct_pdf.RESTRICTED.search(u.unquote(u.urlsplit(link).path)):
+                        continue
                     generic = not label or label.lower() in {"download", "pdf", "view", "open", "click here", "download pdf"}
                     save_pdf(link, url, hint if generic and hint and url != root else label)
                 elif (suffix in ("", ".html", ".htm") or

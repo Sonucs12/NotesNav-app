@@ -227,6 +227,38 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(row["format"], "pdf")
         self.assertNotIn("checkedAt", row)
 
+    def test_direct_endpoint_checks_signature_and_scoped_redirect(self):
+        import direct_pdf
+        import urllib.error
+        source = {"url":"https://example.edu/start", "paths":["/start","/download","/pdf"],
+                  "publisher":"Example","official":True,"type":"pyq","tags":"cse"}
+        class F:
+            deadline = time.monotonic() + 10
+            def permitted(self, url): return True
+            def request(self, url, limit, extra_headers=None):
+                if url == source["url"]:
+                    return (b'<a href="/download?id=42">CSE paper PDF</a>'
+                            b'<a href="/download?id=43">HTML PDF</a>'
+                            b'<a href="/download?id=44&amp;token=secret">Secret PDF</a>'
+                            b'<a href="/download?id=45">Premium PDF</a>'
+                            b'<a href="/download?id=46">Other PDF</a>', "text/html")
+                assert extra_headers == {"Range":"bytes=0-7"}
+                if url.endswith("id=42"):
+                    raise urllib.error.HTTPError(url,302,"Redirect",{"Location":"/pdf/paper.pdf"},None)
+                if url.endswith("id=43"): return b"<html>", "text/html"
+                if url.endswith("id=46"):
+                    raise urllib.error.HTTPError(url,302,"Redirect",{"Location":"https://other.edu/pdf/a.pdf"},None)
+                if url.endswith("paper.pdf"): return b"%PDF-1.7", "application/octet-stream"
+                raise AssertionError(url)
+        result = crawl(source, F(), {})
+        row = result["https://example.edu/pdf/paper.pdf"]
+        self.assertEqual(row["format"], "pdf")
+        self.assertIn("verifiedpdf", row["tags"])
+        self.assertEqual(row["sourceUrl"], source["url"])
+        self.assertEqual(len(result), 1)
+        self.assertFalse(direct_pdf.candidate(source, "https://example.edu/download?token=secret", "PDF", allowed))
+        self.assertFalse(direct_pdf.candidate(dict(source,pageOnly=True), "https://example.edu/pdf/a.pdf", "PDF", allowed))
+
     def test_many_pdfs_do_not_consume_page_budget(self):
         source = {"url": "https://example.edu/start", "paths": ["/start", "/pdf", "/paper"],
                   "publisher": "Example", "official": False, "type": "pyq", "tags": "cse"}

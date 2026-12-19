@@ -1014,12 +1014,15 @@
   {
     "url": "https://greenteapress.com/wp/think-java-2e/",
     "publisher": "Green Tea Press",
-    "official": false,
+    "official": true,
     "type": "book",
-    "tags": "java programming oop",
+    "tags": "java programming oop downey mayfield verifiedbook",
     "paths": [
-      "/wp/think-java-2e/"
-    ]
+      "/wp/think-java-2e/",
+      "/thinkjava6/thinkjava2.pdf"
+    ],
+    "title": "Think Java, 2nd edition — Allen B. Downey & Chris Mayfield",
+    "resolvePdf": true
   },
   {
     "url": "https://greenteapress.com/wp/think-python-2e/",
@@ -1035,12 +1038,15 @@
   {
     "url": "https://greenteapress.com/wp/think-data-structures/",
     "publisher": "Green Tea Press",
-    "official": false,
+    "official": true,
     "type": "book",
-    "tags": "data structures algorithms dsa",
+    "tags": "dsa data structures algorithms java downey verifiedbook",
     "paths": [
-      "/wp/think-data-structures/"
-    ]
+      "/wp/think-data-structures/",
+      "/thinkdast/thinkdast.pdf"
+    ],
+    "title": "Think Data Structures — Allen B. Downey",
+    "resolvePdf": true
   },
   {
     "url": "https://open.umn.edu/opentextbooks",
@@ -1076,13 +1082,15 @@
   {
     "url": "https://engineeringstatics.org/preface.html",
     "publisher": "Engineering Statics",
-    "official": false,
+    "official": true,
     "type": "book",
-    "tags": "civil mechanical engineering mechanics statics",
+    "tags": "engineering mechanics statics civil mechanical verifiedbook",
     "paths": [
       "/preface.html",
-      "/pdf/"
-    ]
+      "/pdf/statics.pdf"
+    ],
+    "title": "Engineering Statics",
+    "resolvePdf": true
   },
   {
     "url": "https://jeffe.cs.illinois.edu/teaching/algorithms/book/Algorithms-JeffE.pdf",
@@ -1119,13 +1127,15 @@
   {
     "url": "https://www.aupress.ca/books/120226-open-data-structures/",
     "publisher": "Athabasca University Press",
-    "official": false,
+    "official": true,
     "type": "book",
-    "tags": "cse data structures algorithms",
+    "tags": "dsa data structures algorithms java cpp morin verifiedbook",
     "paths": [
       "/books/120226-open-data-structures/",
-      "/app/uploads/"
-    ]
+      "/app/uploads/120226_99Z_Morin_2013-Open_Data_Structures.pdf"
+    ],
+    "title": "Open Data Structures — Pat Morin",
+    "resolvePdf": true
   },
   {
     "url": "https://pressbooks.bccampus.ca/thermo1/",

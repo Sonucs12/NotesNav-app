@@ -810,6 +810,26 @@
       "type": "book",
       "format": "pdf",
       "tags": "c programming beej verifiedbook verifiedpdf"
+    },
+    {
+      "title": "Engineering Statics",
+      "url": "https://engineeringstatics.org/pdf/statics.pdf",
+      "sourceUrl": "https://engineeringstatics.org/preface.html",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "engineering mechanics statics civil mechanical verifiedbook"
+    },
+    {
+      "title": "Think Java, 2nd edition — Allen B. Downey & Chris Mayfield",
+      "url": "https://greenteapress.com/thinkjava6/thinkjava2.pdf",
+      "sourceUrl": "https://greenteapress.com/wp/think-java-2e/",
+      "publisher": "Green Tea Press",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "java programming oop downey mayfield verifiedbook"
     }
   ]
 }
