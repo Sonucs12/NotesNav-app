@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/web_resource_search.dart';
+import 'package:notesnav_app/services/web_search_worker.dart';
 import 'package:notesnav_app/services/global_search_history.dart';
 import 'package:notesnav_app/services/web_search_session.dart';
 import 'package:notesnav_app/ui/widgets/search_suggestions.dart';
@@ -56,6 +57,20 @@ void main() {
     expect(reloaded.resources.where((row) => row.url == old.url).single.title,
       'Updated syllabus');
     expect(reloaded.resources.any((row) => row.url == page.url), isTrue);
+  });
+
+  test('worker reuses the index and applies changed and removed resources', () async {
+    final worker = WebSearchWorker();
+    addTearDown(worker.dispose);
+    const resource = WebResource(title: 'Quantum notes', url: 'https://example.edu/q.pdf',
+      sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,
+      type: 'notes', format: 'pdf', tags: 'quantum');
+    final first = await worker.rank(index, {resource.url: resource}, 'quantum', '');
+    expect(first.tabs[WebFilter.all]!.matches.single.url, resource.url);
+    final second = await worker.rank(index, {resource.url: resource}, 'quan', '');
+    expect(second.suggestions, contains('quantum'));
+    final third = await worker.rank(index, {}, 'quantum', '');
+    expect(third.tabs[WebFilter.all]!.matches, isEmpty);
   });
 
   test('postings and trie update and invalidate cached searches by URL', () {
@@ -416,12 +431,12 @@ void main() {
     expect(service.refreshes, 0);
     final field = find.byType(TextField);
     await tester.enterText(field, 'G');
-    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.enterText(field, 'GATE');
     await tester.pump();
     expect(find.byType(SkeletonSectionList), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(service.calls, isEmpty);
     expect(service.loads, 0);
     await tester.pump(const Duration(milliseconds: 60));

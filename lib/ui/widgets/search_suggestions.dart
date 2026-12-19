@@ -8,20 +8,29 @@ import 'list_row_style.dart';
 
 /// Only this small panel listens to local history changes.
 class SearchSuggestions extends StatelessWidget {
-  const SearchSuggestions({required this.history, required this.query, required this.onSelect});
-  final GlobalSearchHistory history;
+  const SearchSuggestions({required this.history, required this.query, required this.onSelect,
+    this.completions});
+  final GlobalSearchHistory? history;
+  final ValueListenable<List<String>>? completions;
   final ValueListenable<String?> query;
   final void Function(SearchSuggestion, {bool fillOnly}) onSelect;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<String?>(
     valueListenable: query,
-    builder: (_, text, __) => text == null ? const SizedBox.shrink() :
-      ValueListenableBuilder<List<SearchSuggestion>>(
-        valueListenable: history.entries,
-        builder: (context, entries, _) {
-          final matches = entries.where((e) => text.isEmpty ||
+    builder: (context, text, _) {
+      if (text == null) return const SizedBox.shrink();
+      Widget withHistory(List<SearchSuggestion> entries) {
+        Widget panel(List<String> words) {
+          final historyMatches = entries.where((e) => text.isEmpty ||
             (e.key != text && e.key.contains(text))).take(5).toList();
+          final seen = historyMatches.map((e) => e.key).toSet();
+          final matches = [...historyMatches,
+            if (text.isNotEmpty)
+              for (final word in words)
+                if (seen.add(SearchSuggestion(word, SearchSuggestionKind.subject, -1).key))
+                  SearchSuggestion(word, SearchSuggestionKind.subject, -1),
+          ].take(5).toList();
           if (matches.isEmpty) return const SizedBox.shrink();
           return RepaintBoundary(child: Center(child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
@@ -30,7 +39,7 @@ class SearchSuggestions extends StatelessWidget {
                 Row(children: [
                   Expanded(child: Text(text.isEmpty ? 'Recent searches' : 'Suggestions',
                     style: Theme.of(context).textTheme.titleSmall)),
-                  if (text.isEmpty) TextButton(onPressed: () => unawaited(history.clear()),
+                  if (text.isEmpty && history != null) TextButton(onPressed: () => unawaited(history!.clear()),
                     child: const Text('Clear all')),
                 ]),
                 ConstrainedBox(constraints: BoxConstraints(
@@ -46,7 +55,7 @@ class SearchSuggestions extends StatelessWidget {
                         contentPadding: const EdgeInsets.only(left: 4),
                         horizontalTitleGap: 10,
                         leading: switch (item.kind) {
-                          SearchSuggestionKind.subject => const Icon(Icons.history, size: 22),
+                          SearchSuggestionKind.subject => Icon(item.lastUsed == -1 ? Icons.search : Icons.history, size: 22),
                           SearchSuggestionKind.notes => const NoteTypeIcon.notes(size: 28),
                           SearchSuggestionKind.pyq => const NoteTypeIcon.pyq(size: 28),
                         },
@@ -56,8 +65,9 @@ class SearchSuggestions extends StatelessWidget {
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(tooltip: 'Use search text', icon: const Icon(Icons.north_west, size: 18),
                             onPressed: () => onSelect(item, fillOnly: true)),
-                          IconButton(tooltip: 'Remove suggestion', icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => unawaited(history.remove(item))),
+                          if (item.lastUsed != -1 && history != null)
+                            IconButton(tooltip: 'Remove suggestion', icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => unawaited(history!.remove(item))),
                         ]),
                       );
                     },
@@ -66,7 +76,14 @@ class SearchSuggestions extends StatelessWidget {
               ]),
             ),
           )));
-        },
-      ),
+        }
+        final source = completions;
+        return source == null ? panel(const []) : ValueListenableBuilder<List<String>>(
+          valueListenable: source, builder: (_, words, __) => panel(words));
+      }
+      final saved = history;
+      return saved == null ? withHistory(const []) : ValueListenableBuilder<List<SearchSuggestion>>(
+        valueListenable: saved.entries, builder: (_, entries, __) => withHistory(entries));
+    },
   );
 }

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../services/web_resource_search.dart';
+import '../../services/web_search_worker.dart';
 import '../../services/web_pdf_recents.dart';
 import '../../services/web_search_session.dart';
 import '../../services/global_search_history.dart';
@@ -51,6 +52,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     rotatingHints: const ['Books: R.S. Khurmi', 'Notes: BEU CSE 3rd sem',
       'PYQs: BEU AI 2026', 'Syllabus: GATE 2027 CSE', 'Notes: SBTE Python'],
     controller: _controller, onChanged: _change, onSubmitted: _submit);
+  final _rankWorker = WebSearchWorker();
+  final _completions = ValueNotifier<List<String>>(const []);
   final _results = {for (final filter in WebFilter.values) filter: ValueNotifier<_TabSnapshot>(const _TabSnapshot())};
   final _loadState = ValueNotifier<({bool loading, bool failed})>((loading: false, failed: false));
   bool _loadingIndex = false;
@@ -222,6 +225,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   void _invalidateLive() {
     _generation++;
     _rankRevision++;
+    _completions.value = const [];
     _mergeDebounce?.cancel();
     _mergeDebounce = null;
     final subscription = _liveSubscription;
@@ -266,7 +270,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (immediate) {
       _startSearch();
     } else {
-      _debounce = Timer(const Duration(milliseconds: 500), () => _startSearch());
+      _debounce = Timer(const Duration(milliseconds: 250), () => _startSearch());
     }
   }
 
@@ -347,11 +351,20 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final index = _index;
     final query = _query;
     if (index == null || query.isEmpty) return;
-    final request = (index: index, extra: _liveRows.values.toList(growable: false),
-      query: query, preference: widget.preference);
-    final rows = index.resources.length + request.extra.length > 250
-      ? await compute(_rankAll, request) : _rankAll(request);
+    WebRankResult ranked;
+    try {
+      ranked = await _rankWorker.rank(index, Map.of(_liveRows), query, widget.preference);
+    } catch (_) {
+      if (_active && revision == _rankRevision) {
+        _loadState.value = (loading: false, failed: true);
+      }
+      return;
+    }
     if (!_active || revision != _rankRevision) return;
+    final rows = ranked.tabs;
+    if (!listEquals(_completions.value, ranked.suggestions)) {
+      _completions.value = ranked.suggestions;
+    }
     for (final entry in rows.entries) {
       final notifier = _results[entry.key]!;
       final old = notifier.value;
@@ -367,8 +380,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _rankedAt = DateTime.now().millisecondsSinceEpoch;
     _saveSession();
     if (!_liveStarted && _debounce?.isActive != true) {
-      unawaited(_findLive(insufficient:
-        index.needsLive(query, WebFilter.all, ranked: rows[WebFilter.all]!.matches)));
+      unawaited(_findLive(insufficient: ranked.insufficient));
     }
   }
 
@@ -528,6 +540,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _tabCounts.dispose();
     for (final notifier in _showWebPages.values) { notifier.dispose(); }
     _recents.dispose();
+    _rankWorker.dispose();
+    _completions.dispose();
     _suggestionQuery.dispose();
     super.dispose();
   }
@@ -574,9 +588,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     );
   }
 
-  Widget _suggestions() => widget.searchHistory == null ? const SizedBox.shrink() :
-    SearchSuggestions(history: widget.searchHistory!, query: _suggestionQuery,
-      onSelect: _selectSuggestion);
+  Widget _suggestions() => SearchSuggestions(history: widget.searchHistory,
+    query: _suggestionQuery, onSelect: _selectSuggestion, completions: _completions);
 
   Widget _intro(WebFilter filter) => ListView(
     key: PageStorageKey('web-search-intro-${filter.name}'),
@@ -720,28 +733,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
 }
 
 String _encodeSession(WebSearchSession session) => session.encode();
-
-typedef _RankedTab = ({List<WebResource> matches, List<WebResource> related});
-
-Map<WebFilter, _RankedTab> _rankAll(
-    ({WebResourceIndex index, List<WebResource> extra, String query, String preference}) request) {
-  final combined = <String, WebResource>{for (final row in request.index.resources) row.url: row};
-  for (final row in request.extra) {
-    final old = combined[row.url];
-    combined[row.url] = old == null ? row : WebResource.newer(old, row);
-  }
-  final index = request.extra.isEmpty ? request.index : WebResourceIndex(combined.values.toList());
-  return {
-    for (final filter in WebFilter.values)
-      filter: _rankTab(index, request.query, filter, request.preference),
-  };
-}
-
-_RankedTab _rankTab(WebResourceIndex index, String query, WebFilter filter, String preference) {
-  final matches = index.search(query, filter, preference: preference);
-  final related = index.relatedPdfs(query, filter, preference: preference, matches: matches);
-  return (matches: matches, related: related);
-}
 
 class _TabSnapshot {
   const _TabSnapshot({this.query = '', this.ready = false, this.rows = const [], this.related = const []});
