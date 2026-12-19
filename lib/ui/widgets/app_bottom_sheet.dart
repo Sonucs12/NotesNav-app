@@ -263,17 +263,19 @@ class SheetHeading extends StatelessWidget {
 // Shared layout for action menus and file information.
 class AppSheetMenu extends StatelessWidget {
   const AppSheetMenu({super.key, required this.title, this.icon,
-    required this.children, this.maxLines = 2});
+    required this.children, this.maxLines = 2,
+    this.headingGap = UiSpacing.sheetHeadingGap});
   final String title;
   final IconData? icon;
   final List<Widget> children;
   final int? maxLines;
+  final double headingGap;
 
   @override
   Widget build(BuildContext context) => ListView(
     primary: true, shrinkWrap: true, padding: UiSpacing.sheetActions,
     children: [
-      Padding(padding: UiSpacing.sheetActionHeading,
+      Padding(padding: UiSpacing.sheetActionHeading.copyWith(bottom: headingGap),
         child: SheetHeading(title: title, icon: icon, maxLines: maxLines)),
       ...children,
     ],
@@ -311,12 +313,11 @@ class AppSheetActionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: UiSpacing.sheetMenuInset),
-      minLeadingWidth: 24, horizontalTitleGap: 10,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       minTileHeight: UiSpacing.sheetActionHeight, minVerticalPadding: 2,
-      visualDensity: VisualDensity.standard,
-      leading: SizedBox(width: 24, child: Icon(icon, size: 21,
-        color: destructive ? colors.error : iconColor ?? colors.onSurfaceVariant)),
+      visualDensity: VisualDensity.compact,
+      leading: Icon(icon, size: 21,
+        color: destructive ? colors.error : iconColor ?? colors.onSurfaceVariant),
       title: Text(title, style: materialListTitleStyle(context)),
       trailing: trailing,
       onTap: onTap,

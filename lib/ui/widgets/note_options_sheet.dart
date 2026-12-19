@@ -58,7 +58,7 @@ Future<void> showNoteDetailsSheet({
         (label: 'Access', value: isUnlocked ? 'Premium PDF · Unlocked' : 'Premium PDF · ₹${note.price}'),
     ];
     return AppSheetMenu(title: note.title, icon: Icons.picture_as_pdf_outlined,
-      children: [
+      headingGap: 12, children: [
         for (final field in fields)
           AppSheetDetailRow(label: field.label, value: field.value),
         if (isUnlocked && OfflinePdfService.isDownloading(note.id))
