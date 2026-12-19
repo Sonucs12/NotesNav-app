@@ -1091,8 +1091,9 @@
     "type": "book",
     "tags": "cse algorithms daa dsa automata theory",
     "paths": [
-      "/teaching/algorithms/"
-    ]
+      "/teaching/algorithms/book.pdf"
+    ],
+    "title": "Algorithms — Jeff Erickson"
   },
   {
     "url": "https://discrete.openmathbooks.org/dmoi4.html",

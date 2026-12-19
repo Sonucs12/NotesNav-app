@@ -9,7 +9,7 @@
       "official": true,
       "type": "book",
       "format": "page",
-      "tags": "dsa algorithms data structures daa clrs cormen leiser son rivest stein isbn9780262046305 verifiedbook"
+      "tags": "dsa algorithms data structures daa clrs cormen leiserson rivest stein isbn9780262046305 verifiedbook"
     },
     {
       "title": "Think Data Structures — Allen B. Downey",
@@ -360,6 +360,166 @@
       "type": "book",
       "format": "page",
       "tags": "dart programming flutter verifiedbook"
+    },
+    {
+      "title": "A Textbook of Engineering Mathematics — N.P. Bali",
+      "url": "https://www.overdrive.com/media/4248418/a-textbook-of-engineering-mathematics",
+      "sourceUrl": "https://www.overdrive.com/media/4248418/a-textbook-of-engineering-mathematics",
+      "publisher": "Laxmi Publications / OverDrive",
+      "official": false,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics 1 2 3 npbali calculus verifiedbook"
+    },
+    {
+      "title": "Data Structures and Algorithm Analysis in C++ — Mark Allen Weiss",
+      "url": "https://www.pearson.com/en-us/subject-catalog/p/data-structures-and-algorithm-analysis-in-c/P200000003459/9780132847377",
+      "sourceUrl": "https://www.pearson.com/en-us/subject-catalog/p/data-structures-and-algorithm-analysis-in-c/P200000003459/9780132847377",
+      "publisher": "Pearson",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "dsa algorithms data structures cpp weiss isbn9780132847377 verifiedbook"
+    },
+    {
+      "title": "Flutter Apprentice",
+      "url": "https://assets.koenig.kodeco.com/books/flutter-apprentice",
+      "sourceUrl": "https://assets.koenig.kodeco.com/books/flutter-apprentice",
+      "publisher": "Kodeco",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "flutter dart mobile android ios programming verifiedbook"
+    },
+    {
+      "title": "Flutter for Beginners",
+      "url": "https://www.packtpub.com/en-in/product/flutter-for-beginners-9781805803652",
+      "sourceUrl": "https://www.packtpub.com/en-in/product/flutter-for-beginners-9781805803652",
+      "publisher": "Packt",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "flutter dart mobile programming isbn9781805803652 verifiedbook"
+    },
+    {
+      "title": "Flutter Cookbook",
+      "url": "https://www.packtpub.com/en-In/product/flutter-cookbook-9781838823382",
+      "sourceUrl": "https://www.packtpub.com/en-In/product/flutter-cookbook-9781838823382",
+      "publisher": "Packt",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "flutter dart mobile programming isbn9781838823382 verifiedbook"
+    },
+    {
+      "title": "Let Us C, 22nd edition — Yashavant Kanetkar",
+      "url": "https://in.bpbonline.com/products/let-us-c-22nd-edition",
+      "sourceUrl": "https://in.bpbonline.com/products/let-us-c-22nd-edition",
+      "publisher": "BPB Publications",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "c programming kanetkar verifiedbook"
+    },
+    {
+      "title": "Let Us C++ — Yashavant Kanetkar",
+      "url": "https://in.bpbonline.com/products/let-us-c-plus-plus-3rd-edition-yashavant-kanetkar-book-ebook",
+      "sourceUrl": "https://in.bpbonline.com/products/let-us-c-plus-plus-3rd-edition-yashavant-kanetkar-book-ebook",
+      "publisher": "BPB Publications",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "cpp programming oop kanetkar verifiedbook"
+    },
+    {
+      "title": "Let Us C# — Yashavant Kanetkar & Asang Dani",
+      "url": "https://in.bpbonline.com/products/let-us-c-by-yashavant-kanetkar-asang-dani",
+      "sourceUrl": "https://in.bpbonline.com/products/let-us-c-by-yashavant-kanetkar-asang-dani",
+      "publisher": "BPB Publications",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "csharp dotnet programming kanetkar verifiedbook"
+    },
+    {
+      "title": "Beej's Guide to C Programming",
+      "url": "https://www.beej.us/guide/bgc/",
+      "sourceUrl": "https://www.beej.us/guide/bgc/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "c programming beej verifiedbook"
+    },
+    {
+      "title": "Eloquent JavaScript, 3rd edition — Marijn Haverbeke",
+      "url": "https://eloquentjavascript.net/3rd_edition/",
+      "sourceUrl": "https://eloquentjavascript.net/3rd_edition/",
+      "publisher": "Author website",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "javascript js web programming haverbeke verifiedbook"
+    },
+    {
+      "title": "Structure and Interpretation of Computer Programs, JavaScript edition",
+      "url": "https://mitpress.mit.edu/9780262543231/structure-and-interpretation-of-computer-programs/",
+      "sourceUrl": "https://mitpress.mit.edu/9780262543231/structure-and-interpretation-of-computer-programs/",
+      "publisher": "MIT Press",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "javascript programming sicp abelson sussman isbn9780262543231 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Electrical Technology, Volume I — B.L. Theraja & A.K. Theraja",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-i-basic-electrical-engineering/9789355018267/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-i-basic-electrical-engineering/9789355018267/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "electrical engineering bee bltheraja aktheraja 1 schand isbn9789355018267 verifiedbook"
+    },
+    {
+      "title": "A Textbook of Electrical Technology, Volume II — B.L. Theraja & A.K. Theraja",
+      "url": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-ii-ac-dc-machines/9789355018250/",
+      "sourceUrl": "https://www.schandpublishing.com/books/tech-professional/electrical-engineering-electronics/a-textbook-electrical-technology-volume-ii-ac-dc-machines/9789355018250/",
+      "publisher": "S. Chand",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "electrical machines engineering bltheraja aktheraja 2 schand isbn9789355018250 verifiedbook"
+    },
+    {
+      "title": "Calculus, Volume 1",
+      "url": "https://openstax.org/books/calculus-volume-1/pages/1-introduction",
+      "sourceUrl": "https://openstax.org/books/calculus-volume-1/pages/1-introduction",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering mathematics 1 calculus verifiedbook"
+    },
+    {
+      "title": "University Physics, Volume 3",
+      "url": "https://openstax.org/books/university-physics-volume-3/pages/a-units",
+      "sourceUrl": "https://openstax.org/books/university-physics-volume-3/pages/a-units",
+      "publisher": "OpenStax",
+      "official": true,
+      "type": "book",
+      "format": "page",
+      "tags": "engineering physics 3 optics modern physics verifiedbook"
+    },
+    {
+      "title": "Competitive Programmer's Handbook — Antti Laaksonen",
+      "url": "https://www.cses.fi/book/book.pdf",
+      "sourceUrl": "https://www.cses.fi/book/index.php",
+      "publisher": "CSES",
+      "official": true,
+      "type": "book",
+      "format": "pdf",
+      "tags": "dsa algorithms competitive programming cpp laaksonen verifiedbook"
     }
   ]
 }

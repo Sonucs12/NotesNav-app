@@ -417,7 +417,7 @@ def catalog_book_rows(record):
     publishers = [clean(str(c.get("name") or "")) for c in record.get("publishers", []) if isinstance(c, dict)]
     # Use real metadata only; no guessed university semester or affiliation.
     display = clean(title + (" — " + ", ".join(a for a in authors[:3] if a) if any(authors) else ""))
-    tags = clean(" ".join([title, *authors, *subjects, str(record.get("isbn13") or ""), str(record.get("isbn10") or "")]))
+    tags = clean(" ".join([title, *authors, *subjects, str(record.get("isbn13") or ""), str(record.get("isbn10") or "")])) + " verifiedbook"
     row = dict(title=display, sourceUrl=page, publisher=(publishers[0] if publishers and publishers[0] else "Open Textbook Library"),
         official=False, type="book", tags=tags)
     rows = [dict(row, url=page, format="page")]
@@ -564,6 +564,8 @@ def main():
             return False
         if re.search(r"(?:^|/)(?:exams?|homework|hw|midterms?|finals?|solutions?|slides?|assignments?)(?:[/._-]|$)", path):
             return False
+        if "verifiedbook" in row["tags"].split():
+            return True
         if u.urlsplit(row["url"]).hostname == "jeffe.cs.illinois.edu":
             return path in ("/teaching/algorithms/", "/teaching/algorithms/book.pdf")
         return not re.fullmatch(r"(?:final|all|download|view|open|index|pdf|home|chapter|lecture)(?:\s+(?:final|all|download|view|open|index|pdf|home|chapter|lecture|\d+))*", title.strip())

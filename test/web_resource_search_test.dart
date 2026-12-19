@@ -302,6 +302,7 @@ void main() {
     expect(search.search('beu dsa 3rd sem notes', WebFilter.book), [book]);
     expect(search.search('cormen book', WebFilter.book), [book]);
     expect(search.resources, [book]);
+    expect(search.search('eng math 1', WebFilter.book), isEmpty);
   });
 
   test('author-specific textbook queries do not return unrelated PDFs', () {
