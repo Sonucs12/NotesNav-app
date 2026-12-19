@@ -54,6 +54,8 @@ def block(state, host, status, header, now):
 
 def interval(source, changed, unchanged):
     kind = source["type"]
+    if kind == "notes" and source.get("generalNotes"):
+        return min(7, 3 + unchanged) * DAY if not changed else 3 * DAY
     if kind in ("pyq", "notes"):
         return DAY
     if kind == "syllabus":

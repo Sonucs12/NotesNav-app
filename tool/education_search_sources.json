@@ -1,5 +1,330 @@
 [
   {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/notes/Python_Complete_Notes.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "Python programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes python programming",
+    "paths": [
+      "/notes/Python_Complete_Notes.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/notes/Java_Complete_Notes.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "Java programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes java programming oops",
+    "paths": [
+      "/notes/Java_Complete_Notes.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/notes/HTML_Complete_Notes.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "HTML notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes html web development",
+    "paths": [
+      "/notes/HTML_Complete_Notes.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/notes/DSA_CompleteNotes.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "Data Structures and Algorithms notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes dsa data structures algorithms",
+    "paths": [
+      "/notes/DSA_CompleteNotes.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/YouTube/The%20Ultimate%20C%20Handbook.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "C programming handbook",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes c programming",
+    "paths": [
+      "/YouTube/The%20Ultimate%20C%20Handbook.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/cheatsheets/JavaScript%20Cheatsheet.pdf",
+    "publisher": "CodeWithHarry",
+    "title": "JavaScript cheatsheet",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes javascript web development",
+    "paths": [
+      "/cheatsheets/JavaScript%20Cheatsheet.pdf"
+    ],
+    "generalNotes": true,
+    "sourceUrl": "https://www.codewithharry.com/notes"
+  },
+  {
+    "url": "https://www.codewithharry.com/notes",
+    "publisher": "CodeWithHarry",
+    "title": "Programming notes and cheatsheets",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes python c java dsa html css javascript android sql mysql mongodb git",
+    "paths": [
+      "/notes"
+    ],
+    "generalNotes": true,
+    "catalogOnly": true
+  },
+  {
+    "url": "https://www.apnacollege.in/notes",
+    "publisher": "Apna College",
+    "title": "Free programming and computer science notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes computer networks dbms oops os java python dsa sql html css docker git",
+    "paths": [
+      "/notes"
+    ],
+    "generalNotes": true,
+    "catalogOnly": true
+  },
+  {
+    "url": "https://dsa.apnacollege.in/studymaterial/python-crash-course",
+    "publisher": "Apna College",
+    "title": "Python crash course study material",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes python programming",
+    "paths": [
+      "/studymaterial/python-crash-course"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Operating-System/notes-operating-system.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Operating System notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes os operating system",
+    "paths": [
+      "/Operating-System"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Data-Structure/notes-data-structure.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Data Structures notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes dsa data structures algorithms",
+    "paths": [
+      "/Data-Structure"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/DBMS/notes-dbms.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Database Management System notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes dbms database sql",
+    "paths": [
+      "/DBMS"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Software-Engineering/notes-software-engineering.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Software Engineering notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes software engineering sdlc",
+    "paths": [
+      "/Software-Engineering"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Computer-Network/notes-computer-network.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Computer Networks notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes computer networks networking",
+    "paths": [
+      "/Computer-Network"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/C/c-notes.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "C Programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes c programming",
+    "paths": [
+      "/C"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/CPP/notes-cpp.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "C++ Programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes cpp programming oops",
+    "paths": [
+      "/CPP"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Computer-Organization/notes-coa.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Computer Organization and Architecture notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes coa computer organization architecture",
+    "paths": [
+      "/Computer-Organization"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Python-Programming/notes-python.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Python Programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes python programming",
+    "paths": [
+      "/Python-Programming"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/SQL/notes-sql.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "SQL notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes sql database",
+    "paths": [
+      "/SQL"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/HTML/notes-html.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "HTML notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes html web development",
+    "paths": [
+      "/HTML"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/CSS/notes-css.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "CSS notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes css web development",
+    "paths": [
+      "/CSS"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/JavaScript/notes-javascript.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "JavaScript notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes javascript programming",
+    "paths": [
+      "/JavaScript"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/Java/notes-java.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Java Programming notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes java programming oops",
+    "paths": [
+      "/Java"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/TOC/notes-toc.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Theory of Computation notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes toc theory computation automata",
+    "paths": [
+      "/TOC"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
+    "url": "https://csegyan.com/CD/notes-cd.php",
+    "publisher": "CS Engineering Gyan",
+    "title": "Compiler Design notes",
+    "type": "notes",
+    "official": false,
+    "tags": "generalnotes compiler design",
+    "paths": [
+      "/CD"
+    ],
+    "generalNotes": true,
+    "pageOnly": true
+  },
+  {
     "url": "https://gate2027.iitm.ac.in/exam_papers_and_syllabus",
     "publisher": "GATE 2027 · IIT Madras",
     "official": true,

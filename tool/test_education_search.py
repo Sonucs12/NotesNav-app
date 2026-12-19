@@ -50,6 +50,27 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(request.get_header("If-modified-since"), "Yesterday")
         self.assertEqual(p.page_headers(state, source["url"])["If-None-Match"], '"abc"')
 
+    def test_general_notes_only_public_pages_and_seed_pdfs(self):
+        source = {"url": "https://example.edu/cs/notes.php", "paths": ["/cs"],
+                  "publisher": "Example", "official": False, "type": "notes",
+                  "tags": "generalnotes dbms", "title": "DBMS notes", "generalNotes": True,
+                  "pageOnly": True}
+        class Fetcher:
+            deadline = time.monotonic() + 10
+            def permitted(self, url): return True
+            def request(self, url, limit):
+                if url == source["url"]:
+                    return (b'<a href="/cs/normalization.php">Normalization</a>'
+                            b'<a href="/cs/buy.php">Paid notes</a>'
+                            b'<a href="/cs/locked.pdf">PDF</a>', "text/html")
+                if url.endswith("normalization.php"):
+                    return b'<title>Normalization</title>', "text/html"
+                raise AssertionError(url)
+        found = crawl(source, Fetcher(), {})
+        self.assertEqual(set(found), {source["url"], "https://example.edu/cs/normalization.php"})
+        self.assertEqual(found[source["url"]]["title"], "DBMS notes")
+        self.assertTrue(all(r["format"] == "page" for r in found.values()))
+
     def test_scope(self):
         src = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"]}
         self.assertTrue(allowed(src, "https://example.edu/pdf/a.pdf"))

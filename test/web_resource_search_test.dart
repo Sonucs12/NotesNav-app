@@ -136,6 +136,21 @@ void main() {
     expect(WebSearchSession.decode('invalid'), isNull);
   });
 
+  test('general subject notes can match a university query without claiming affiliation', () {
+    const dbms = WebResource(title: 'Database Management System notes',
+      url: 'https://example.edu/dbms.pdf', sourceUrl: 'https://example.edu/notes',
+      publisher: 'Example', official: false, type: 'notes', format: 'pdf', tags: 'generalnotes dbms');
+    const os = WebResource(title: 'Operating System notes',
+      url: 'https://example.edu/os.php', sourceUrl: 'https://example.edu/notes',
+      publisher: 'Example', official: false, type: 'notes', format: 'page', tags: 'generalnotes os');
+    final combined = WebResourceIndex([dbms, os]);
+    expect(combined.search('BEU CSE 5th sem DBMS notes', WebFilter.notes), [dbms]);
+    expect(combined.search('BEU CSE 5th sem notes', WebFilter.notes), isEmpty);
+    expect(combined.search('BEU DBMS official notes', WebFilter.notes), isEmpty);
+    expect(combined.search('BEU DBMS PYQ', WebFilter.pyq), isEmpty);
+    expect(dbms.generalNotes, isTrue);
+  });
+
   test('bundled index can be decoded', () async {
     final bundled = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
     expect(bundled.resources, isNotEmpty);

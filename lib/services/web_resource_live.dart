@@ -8,15 +8,21 @@ class _LiveSource {
       official = json['official'] == true, type = json['type'] as String,
       tags = json['tags'] as String, paths = (json['paths'] as List).cast<String>(),
       study = json['study'] == true,
+      generalNotes = json['generalNotes'] == true,
+      pageOnly = json['pageOnly'] == true,
+      title = json['title'] as String? ?? '',
+      sourceUrl = json['sourceUrl'] as String? ?? json['url'] as String,
       branches = (json['branches'] as Map?)?.map((k,v) => MapEntry(k.toString(), v.toString())) ?? const <String,String>{};
   final Uri uri;
-  final String publisher, type, tags;
-  final bool official, study;
+  final String publisher, type, tags, title, sourceUrl;
+  final bool official, study, generalNotes, pageOnly;
   final Map<String, String> branches;
   final List<String> paths;
 
   bool allows(Uri link) => WebResource.validUrl(link.toString()) &&
       link.host == uri.host && !link.hasQuery &&
+      !(pageOnly && link.path.toLowerCase().endsWith('.pdf')) &&
+      !(generalNotes && RegExp(r'(?:^|/)(?:login|sign-in|signup|register|checkout|payment|purchase|buy|premium|paid|shop|admin|account|cart|download)(?:[./_-]|$)', caseSensitive: false).hasMatch(link.path)) &&
       paths.any((p) => link.path == p || link.path.startsWith(p.endsWith('/') ? p : '$p/'));
 }
 
@@ -84,6 +90,11 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
   final document = html.parse(input.body);
   final found = <String, WebResource>{};
   final pageTitle = document.querySelector('title')?.text.trim() ?? '';
+  if (source.generalNotes && source.title.isNotEmpty && input.page == source.uri) {
+    final url = input.page.toString();
+    found[url] = WebResource(title: source.title, url: url, sourceUrl: source.sourceUrl,
+      publisher: source.publisher, official: false, type: 'notes', format: 'page', tags: source.tags);
+  }
   for (final node in document.querySelectorAll('a[href], iframe[src], embed[src], object[data]').take(6000)) {
     final href = node.attributes['href'] ?? node.attributes['src'] ?? node.attributes['data'];
     if (href == null) continue;
@@ -93,7 +104,8 @@ List<WebResource> _extractLiveLinks(({_LiveSource source, Uri page, String body,
     final path = uri.path.toLowerCase();
     final pdf = path.endsWith('.pdf');
     final name = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
-    if (!pdf && name.contains('.') && !path.endsWith('.html') && !path.endsWith('.htm')) continue;
+    if (!pdf && name.contains('.') && !path.endsWith('.html') && !path.endsWith('.htm') &&
+        !(source.pageOnly && path.endsWith('.php'))) continue;
     final filename = name.replaceFirst(RegExp(r'\.(pdf|html?)$', caseSensitive: false), '')
         .replaceAll(RegExp(r'[_-]+'), ' ');
     final label = node.text.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -192,8 +204,10 @@ class _LiveWebLookup {
       final topics = WebSearchQuery.topicsOf(terms);
       final reference = source.type == 'book' &&
           (terms.contains('book') || filter == WebFilter.book);
+      final topicalNotes = source.generalNotes && topics.isNotEmpty && topics.any(words.contains);
+      if (source.generalNotes && !topicalNotes) continue;
       if (terms.any((term) => _domains.contains(term) && !words.contains(term)) &&
-          !(reference && (topics.isNotEmpty ||
+          !topicalNotes && !(reference && (topics.isNotEmpty ||
             (terms.contains('gate') && terms.any(_branches.contains) && !terms.any(_semester))))) continue;
       if (terms.any((term) => _categories.contains(term) && term != source.type &&
           !(source.study && term == 'pyq'))) continue;
@@ -243,6 +257,9 @@ class _LiveWebLookup {
             }
             continue;
           }
+          // Direct public PDF seeds are indexed by the scheduled crawler.
+          // Never download entire PDFs merely to search for them.
+          if (source.uri.path.toLowerCase().endsWith('.pdf')) continue;
           final first = await _cached(source, source.uri);
           if (first.isNotEmpty && !controller.isClosed && !cancelled) controller.add(first);
           final visited = <String>{source.uri.toString()};
@@ -266,7 +283,7 @@ class _LiveWebLookup {
             queue.addAll(candidates.take(24).map((item) => (row: item.row, depth: depth)));
           }
           enqueue(first, 1);
-          var budget = 12;
+          var budget = source.generalNotes ? 4 : 12;
           while (queue.isNotEmpty && budget > 0 && !cancelled) {
             final next = queue.removeAt(0);
             if (!visited.add(next.row.url)) continue;

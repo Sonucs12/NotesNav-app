@@ -43,6 +43,12 @@ def allowed(source, url):
     if not url:
         return False
     a, b = u.urlsplit(source["url"]), u.urlsplit(url)
+    if source.get("generalNotes") and re.search(
+            r"(?:^|/)(?:login|sign-in|signup|register|checkout|payment|purchase|buy|premium|paid|shop|admin|account|cart|download)(?:[./_-]|$)",
+            b.path, re.I):
+        return False
+    if source.get("pageOnly") and b.path.lower().endswith(".pdf"):
+        return False
     return a.hostname == b.hostname and any(
         b.path == p or b.path.startswith(p.rstrip("/") + "/") for p in source["paths"]
     )
@@ -252,7 +258,7 @@ def resource(source, url, parent, title, fmt):
 def crawl(source, fetcher, existing):
     root = source["url"]
     # Revisit oldest listing pages first; already known PDFs need no requests.
-    queue = collections.deque([(root, root, "")])
+    queue = collections.deque([(root, source.get("sourceUrl", root), source.get("title", ""))])
     old_pages = [item for item in existing.values()
                  if item["format"] == "page" and item["url"] != root
                  and item["type"] == source["type"] and allowed(source, item["url"])]
@@ -270,6 +276,8 @@ def crawl(source, fetcher, existing):
     queued = {row[0] for row in queue}
     visited, found = set(), {}
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
+    if source.get("generalNotes"):
+        budget = min(budget, 8)
 
     def save_pdf(url, parent, hint):
         if not fetcher.permitted(url):
@@ -277,7 +285,7 @@ def crawl(source, fetcher, existing):
         prior = existing.get(url)
         if prior and prior["format"] == "pdf":
             return
-        row = resource(source, url, parent, title_for(url, hint), "pdf")
+        row = resource(source, url, parent, hint if url == root and source.get("title") else title_for(url, hint), "pdf")
         row.pop("checkedAt", None)
         found[url] = row
 
@@ -307,9 +315,9 @@ def crawl(source, fetcher, existing):
                     if row:
                         found[row["url"]] = row
                 continue
-            if url != root:
-                found[url] = resource(source, url, parent,
-                    title_for(url, hint or "".join(parser.title)), "page")
+            if url != root or source.get("title"):
+                title = source["title"] if url == root and source.get("title") else title_for(url, hint or "".join(parser.title))
+                found[url] = resource(source, url, parent, title, "page")
             fresh = []
             for href, label in parser.links[:10000]:
                 link = canonical(url, href)
@@ -321,12 +329,13 @@ def crawl(source, fetcher, existing):
                 if suffix == ".pdf":
                     generic = not label or label.lower() in {"download", "pdf", "view", "open", "click here", "download pdf"}
                     save_pdf(link, url, hint if generic and hint and url != root else label)
-                elif suffix in ("", ".html", ".htm") and link not in queued and page_due(link):
+                elif (suffix in ("", ".html", ".htm") or
+                      (source.get("pageOnly") and suffix == ".php")) and link not in queued and page_due(link):
                     queued.add(link)
                     title = title_for(link, label)
                     fresh.append((link, url, title))
                     # Keep the frontier across runs, without claiming it was fetched.
-                    if link not in existing and link not in found:
+                    if link not in existing and link not in found and not source.get("generalNotes"):
                         row = resource(source, link, url, title, "page")
                         row.pop("checkedAt", None)
                         found[link] = row
@@ -505,7 +514,8 @@ def main():
                 if url in before and stable(before[url]) == stable(row) and before[url].get('checkedAt'):
                     local[url] = before[url]
             policy.finish_source(state, source, time.time(), changed=changed,
-                failed=fetcher.errors > errors or fetcher.successes == successes,
+                failed=fetcher.errors > errors or (fetcher.successes == successes and not found and
+                    not (source.get("title") and source["url"].lower().endswith(".pdf") and source["url"] in local)),
                 incomplete=fetcher.incomplete)
             print(source["publisher"], len(found), "new or refreshed links", flush=True)
         return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local)

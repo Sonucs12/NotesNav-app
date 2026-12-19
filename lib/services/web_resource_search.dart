@@ -25,6 +25,7 @@ class WebResource {
   final bool official;
   final String? checkedAt;
   bool get isPdf => format == 'pdf';
+  bool get generalNotes => type == 'notes' && tags.split(' ').contains('generalnotes');
 
   static bool validUrl(String value) {
     final uri = Uri.tryParse(value);
@@ -300,36 +301,42 @@ class WebResourceIndex {
           resource.type != filter.name) continue;
       final referenceBook = bookIntent && resource.type == 'book';
       final topicalBook = referenceBook && subjectTerms.isNotEmpty;
+      final topicalNotes = resource.generalNotes && subjectTerms.isNotEmpty && !official;
+      final generalReference = topicalBook || topicalNotes;
       // With only a semester, do not claim unrelated textbooks match it.
       // General subject references can ignore institution/semester, but still
       // need a real topical or author match.
       if (requiredContext.any((term) => !row.words.contains(term) &&
-          !(topicalBook && (_domains.contains(term) || _semester(term))) &&
+          !(generalReference && (_domains.contains(term) || _semester(term))) &&
           !(referenceBook && term == 'gate' && terms.any(_branches.contains) && !terms.any(_semester)))) continue;
       if (requestedCategories.isNotEmpty && !requestedCategories.contains(resource.type)) continue;
       final sharedAptitude = terms.contains('gate') && terms.contains('aptitude') &&
           row.words.contains('gate') && row.words.contains('aptitude');
       final commonFirstYear = resource.publisher == 'NotesNav' &&
           row.words.contains('firstyear') && (terms.contains('semester1') || terms.contains('semester2'));
-      if (!topicalBook && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
+      if (!generalReference && !sharedAptitude && !commonFirstYear && terms.any((term) => _branches.contains(term) &&
           !row.words.contains(term))) continue;
       final matched = terms.where(row.words.contains).toList();
       final sameGateBranchSyllabus = terms.contains('gate') && terms.contains('aptitude') &&
           resource.type == 'syllabus' && terms.any(_branches.contains) &&
           terms.where(_branches.contains).every(row.words.contains);
       // A source's branch-wide tags (e.g. IoT) cannot turn a DBMS paper into an IoT paper.
-      final topicalWords = resource.type == 'pyq' || resource.type == 'notes' ? row.subjectWords : row.words;
+      final topicalWords = resource.generalNotes && resource.url.endsWith('/notes') ? row.words :
+        resource.type == 'pyq' || resource.type == 'notes' ? row.subjectWords : row.words;
+      if (resource.generalNotes && requiredContext.isNotEmpty && subjectTerms.isEmpty) continue;
+      if (topicalNotes && !subjectTerms.every((term) => topicalWords.contains(term) || row.words.contains(term))) continue;
       if (subjectTerms.isNotEmpty && !subjectTerms.any((term) => topicalWords.contains(term) ||
           (RegExp(r'^\d{5,}$').hasMatch(term) && row.words.contains(term))) && !sameGateBranchSyllabus) continue;
       if (referenceBook && subjectTerms.isEmpty && terms.any(_semester) &&
           !terms.where(_semester).every(row.words.contains)) continue;
-      final requiredTerms = topicalBook ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
+      final requiredTerms = generalReference ? terms.where((t) => !_domains.contains(t) && !_branches.contains(t) && !_semester(t)).toSet() : terms;
       if (requiredTerms.isNotEmpty && (matched.isEmpty || matched.where(requiredTerms.contains).length * 2 < requiredTerms.length)) continue;
       var score = matched.fold<double>(0, (sum, term) => sum +
           _weight(term) * (row.title.contains(term) ? 3 : 1.5));
       score += terms.isEmpty ? 0.0 : 6 * matched.length / terms.length;
       if (resource.isPdf) score += 1.2;
       if (resource.official) score += 1;
+      if (topicalNotes && requiredContext.any((term) => !row.words.contains(term))) score -= 8;
       for (final term in preferred) {
         if ((_domains.contains(term) || _branches.contains(term) || _semester(term)) &&
             row.words.contains(term)) score += 0.6;
