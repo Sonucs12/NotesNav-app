@@ -129,7 +129,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
             tooltip: finishing ? 'Saving PDF…' : paused ? 'Resume download'
                 : waiting ? 'Waiting for internet · pause download'
                 : 'Pause download',
-            icon: SizedBox.square(
+            icon: RepaintBoundary(child: SizedBox.square(
               dimension: 22,
               child: Stack(
                 alignment: Alignment.center,
@@ -149,7 +149,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
                   ),
                 ],
               ),
-            ),
+            )),
           );
         }
         if (widget.hideWhenIdle && !widget.isSavedOffline) return const SizedBox.shrink();

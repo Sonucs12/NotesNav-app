@@ -54,11 +54,14 @@ class OfflineScreenState extends State<OfflineScreen> {
   late List<OfflineNoteMeta> _items = widget.items;
   bool _working = false;
   bool _refreshPending = false;
+  late List<PdfNote> _downloads = widget.service?.activeDownloads.value ?? const [];
+  final _finishing = <String, PdfNote>{};
 
   @override
   void initState() {
     super.initState();
     widget.service?.savedRevision.addListener(_savedChanged);
+    _downloads = widget.service?.activeDownloads.value ?? const [];
     widget.service?.activeDownloads.addListener(_downloadsChanged);
     _refresh(recoverMetadata: true);
   }
@@ -71,7 +74,28 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   void _downloadsChanged() {
-    if (mounted) setState(() {});
+    final service = widget.service;
+    if (!mounted || service == null) return;
+    final next = service.activeDownloads.value;
+    final activeIds = next.map((note) => note.id).toSet();
+    final saved = _items.map((item) => item.id).toSet();
+    // Keep a successfully completed row in place while its saved metadata loads.
+    for (final note in _downloads) {
+      if (!activeIds.contains(note.id) && !saved.contains(note.id) &&
+          service.savedIds.value.contains(note.id)) {
+        _finishing[note.id] = note;
+      }
+    }
+    _finishing.removeWhere((id, _) => saved.contains(id) ||
+      activeIds.contains(id) || !service.savedIds.value.contains(id) || !service.active.value);
+    setState(() => _downloads = next);
+  }
+
+  void _replaceItems(List<OfflineNoteMeta> items) {
+    _items = items;
+    for (final item in items) {
+      _finishing.remove(item.id);
+    }
   }
 
   void _savedChanged() {
@@ -82,7 +106,7 @@ class OfflineScreenState extends State<OfflineScreen> {
   Future<void> _refresh({bool recoverMetadata = false}) async {
     try {
       final items = await (recoverMetadata ? widget.reload() : widget.service?.listOfflineNotes() ?? widget.reload());
-      if (mounted && !_working) setState(() => _items = items);
+      if (mounted && !_working) setState(() => _replaceItems(items));
     } catch (_) {}
   }
 
@@ -91,7 +115,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     _working = true;
     try {
       final items = await action();
-      if (mounted && !identical(items, _items)) setState(() => _items = items);
+      if (mounted && !identical(items, _items)) setState(() => _replaceItems(items));
     } catch (_) {
       // Keep the existing offline list if metadata recovery fails.
     } finally {
@@ -141,7 +165,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     final entries = [
       for (final item in _items) _OfflineLibraryEntry(saved: item),
       if (widget.service?.active.value == true)
-        for (final note in widget.service!.activeDownloads.value)
+        for (final note in [..._downloads, ..._finishing.values])
           if (!saved.contains(note.id)) _OfflineLibraryEntry(downloading: note),
     ];
     for (final item in entries) {

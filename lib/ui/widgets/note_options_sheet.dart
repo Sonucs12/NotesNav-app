@@ -24,6 +24,7 @@ Future<void> showNoteOptionsSheet({
         Padding(padding: UiSpacing.sheetActionHeading,
           child: SheetHeading(title: note.title, icon: Icons.description_outlined, maxLines: 2)),
         AppSheetActionRow(icon: isUnlocked ? Icons.picture_as_pdf_outlined : Icons.lock_outline,
+          iconColor: isUnlocked ? null : Colors.amber.shade700,
           title: isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})',
           onTap: () { Navigator.pop(ctx); onOpen(); }),
         if (isUnlocked)

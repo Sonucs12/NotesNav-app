@@ -3,8 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/app_select.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
+import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  test('shared dialog and segmented controls use the same theme-aware border', () {
+    for (final brightness in Brightness.values) {
+      final theme = appTheme(brightness);
+      final expected = UiSpacing.controlBorder(theme.colorScheme);
+      expect((theme.dialogTheme.shape as RoundedRectangleBorder).side, expected);
+      expect(theme.segmentedButtonTheme.style?.side?.resolve({}), expected);
+      expect(expected.width, 1);
+    }
+  });
+
   testWidgets('count text is centered in the shared badge', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSegmentedTabs<String>(
       items: const [
