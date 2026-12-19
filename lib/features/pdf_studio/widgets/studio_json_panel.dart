@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show compute;
 import '../../../ui/widgets/messages.dart';
+import '../../../ui/widgets/ui_spacing.dart';
 import 'studio_code_field.dart';
 import 'studio_json_preview.dart';
 import '../screens/json_editor_screen.dart' show prettyJson;
@@ -83,9 +84,10 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.fromBorderSide(UiSpacing.controlBorder(colors)),
       ),
       child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch, children: [

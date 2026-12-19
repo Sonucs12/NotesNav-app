@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:notesnav_app/ui/widgets/app_icons.dart';
+import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/json_editor_screen.dart';
@@ -17,6 +18,28 @@ import 'package:notesnav_app/features/pdf_studio/widgets/studio_code_field.dart'
 import 'package:notesnav_app/features/pdf_studio/widgets/studio_json_preview.dart';
 
 void main() {
+  testWidgets('JSON paste and editor panel paint shared border above content', (tester) async {
+    for (final brightness in Brightness.values) {
+      for (final value in ['', '{}']) {
+        final theme = ThemeData(brightness: brightness);
+        await tester.pumpWidget(MaterialApp(theme: theme, home: Scaffold(body:
+          StudioJsonPanel(key: ValueKey(value), value: value, busy: false, onChanged: (_) {},
+            onPaste: () {}, onImport: () {}, onSample: () {}, onPrompt: () {},
+            onBlocks: () {}, onExpand: () {}),
+        )));
+        final panel = find.byType(StudioJsonPanel);
+        final border = tester.widget<DecoratedBox>(find.descendant(of: panel,
+          matching: find.byWidgetPredicate((widget) => widget is DecoratedBox &&
+            widget.position == DecorationPosition.foreground &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).border != null)).first);
+        final colors = Theme.of(tester.element(panel)).colorScheme;
+        expect((border.decoration as BoxDecoration).border,
+          Border.fromBorderSide(UiSpacing.controlBorder(colors)));
+      }
+    }
+  });
+
   test('large JSON preview bounds long lines without changing source', () {
     final source = 'header\n${List.filled(10000, 'x').join()}\nfooter';
     final lines = studioPreviewLines(source);
