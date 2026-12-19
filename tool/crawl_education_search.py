@@ -14,6 +14,7 @@ import urllib.robotparser as robots
 import alpha_result_adapter
 import crawl_policy as policy
 import public_resource_adapter as public_resources
+import college_paper_adapter as college_papers
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 INDEX = ROOT / "assets/education_search/index.json"
@@ -311,8 +312,18 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                 continue
             if len(body) > MAX_PAGE or "html" not in content_type.lower():
                 continue
+            text = body.decode("utf-8", "replace")
+            if source.get("collegePapers"):
+                found.update(college_papers.extract(source, text, canonical, allowed, resource))
+                if source.get("title"):
+                    found[url] = resource(source, url, url, source["title"], "page")
+                continue
+            if source.get("archiveOnly"):
+                if source.get("title"):
+                    found[url] = resource(source, url, url, source["title"], "page")
+                continue
             parser = Links()
-            parser.feed(body.decode("utf-8", "replace"))
+            parser.feed(text)
             if source.get("study"):
                 for href, label, semester, subject in parser.study_links:
                     row = study_resource(source, url, href, label, semester, subject)

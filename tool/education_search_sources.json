@@ -1,5 +1,103 @@
 [
   {
+    "url": "https://sbte.bihar.gov.in/question-answer-key",
+    "publisher": "SBTE Bihar",
+    "official": true,
+    "type": "pyq",
+    "title": "SBTE official previous year question papers and answer keys",
+    "tags": "sbte diploma polytechnic",
+    "paths": [
+      "/question-answer-key"
+    ],
+    "archiveOnly": true
+  },
+  {
+    "url": "https://beu-bih.ac.in/examination/question-bank",
+    "publisher": "Bihar Engineering University",
+    "official": true,
+    "type": "pyq",
+    "title": "BEU official question bank",
+    "tags": "beu btech",
+    "paths": [
+      "/examination/question-bank"
+    ],
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.lnjpitchapra.ac.in/department/computer-engineering/question-bank/",
+    "publisher": "LNJPIT Chhapra",
+    "official": true,
+    "type": "pyq",
+    "title": "LNJPIT CSE university question paper archive",
+    "tags": "btech cse collegearchive",
+    "paths": [
+      "/department/computer-engineering/question-bank/",
+      "/wp-content/uploads/"
+    ],
+    "collegePapers": "lnjpit"
+  },
+  {
+    "url": "https://gpkaimur.ac.in/pyq.php",
+    "publisher": "Government Polytechnic Kaimur",
+    "official": true,
+    "type": "pyq",
+    "title": "Government Polytechnic Kaimur diploma PYQ archive",
+    "tags": "sbte diploma polytechnic collegearchive",
+    "paths": [
+      "/pyq.php",
+      "/uploads/pyqs/"
+    ],
+    "collegePapers": "kaimur"
+  },
+  {
+    "url": "https://www.mitmuzaffarpur.org/department-of-electronics-communication-engineering/question-bank/",
+    "publisher": "MIT Muzaffarpur",
+    "official": true,
+    "type": "other",
+    "title": "MIT ECE question bank and AKU exam archive",
+    "tags": "aku btech ece question bank collegearchive",
+    "paths": [
+      "/department-of-electronics-communication-engineering/question-bank/"
+    ],
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.mitmuzaffarpur.org/department-of-mechanical-engineering/question-bank/",
+    "publisher": "MIT Muzaffarpur",
+    "official": true,
+    "type": "other",
+    "title": "MIT Mechanical Engineering question bank",
+    "tags": "mechanical btech question bank collegearchive",
+    "paths": [
+      "/department-of-mechanical-engineering/question-bank/"
+    ],
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.keck.ac.in/academic/syllabus",
+    "publisher": "Katihar Engineering College",
+    "official": true,
+    "type": "syllabus",
+    "title": "Katihar Engineering College curriculum archive",
+    "tags": "aku btech collegearchive",
+    "paths": [
+      "/academic/syllabus"
+    ],
+    "archiveOnly": true
+  },
+  {
+    "url": "https://www.mcemotihari.ac.in/academics/syllabus/",
+    "publisher": "Motihari College of Engineering",
+    "official": true,
+    "type": "syllabus",
+    "title": "Motihari College of Engineering BEU and AKU syllabus archive",
+    "tags": "beu aku btech collegearchive",
+    "paths": [
+      "/academics/syllabus/"
+    ],
+    "archiveOnly": true
+  },
+  {
     "url": "https://cwh-full-next-space.fra1.cdn.digitaloceanspaces.com/notes/Python_Complete_Notes.pdf",
     "publisher": "CodeWithHarry",
     "title": "Python programming notes",

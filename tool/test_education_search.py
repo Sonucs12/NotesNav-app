@@ -116,6 +116,25 @@ class CrawlerTest(unittest.TestCase):
         self.assertEqual(a.approved_submission(dict(post,linkedinLinkAuthorized=True))["format"], "page")
         self.assertIsNone(a.approved_submission(dict(post,approved=False)))
 
+    def test_college_paper_metadata(self):
+        import college_paper_adapter as a
+        from crawl_education_search import canonical, allowed, resource
+        source = {"url":"https://gpkaimur.ac.in/pyq.php", "publisher":"GP Kaimur",
+                  "official":True,"type":"pyq","tags":"sbte diploma",
+                  "paths":["/pyq.php","/uploads/pyqs/"],"collegePapers":"kaimur"}
+        text = '<tr><td>2024</td><td>Computer Science &amp; Engg.</td><td>Semester 4</td><td>Database management system</td><td><a href="/uploads/pyqs/dbms.pdf">View</a><a href="/uploads/pyqs/dbms.pdf">PDF</a></td></tr>'
+        rows = a.extract(source,text,canonical,allowed,resource)
+        self.assertEqual(len(rows),1)
+        row = next(iter(rows.values()))
+        self.assertIn("2024 Semester 4",row["title"])
+        self.assertIn("cse semester4 2024",row["tags"])
+        source.update(url="https://www.lnjpitchapra.ac.in/question-bank/",paths=["/wp-content/uploads/"],
+                      tags="btech cse",collegePapers="lnjpit")
+        text = '<p>BEU Question – 5th Semester – 2024</p><p><a href="/wp-content/uploads/2024/08/AI-2023.pdf">CSE_AI(105501)-2024</a></p><p><a href="/wp-content/uploads/2024/08/DBMS-2024.pdf">CSE_DBMS(105502)-2024</a></p>'
+        rows = a.extract(source,text,canonical,allowed,resource)
+        self.assertEqual(len(rows),1)
+        self.assertIn("beu semester5 2024",next(iter(rows.values()))["tags"])
+
     def test_scope(self):
         src = {"url": "https://example.edu/start", "paths": ["/start", "/pdf"]}
         self.assertTrue(allowed(src, "https://example.edu/pdf/a.pdf"))
