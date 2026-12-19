@@ -314,9 +314,9 @@ class _ReportBody extends StatelessWidget {
   }
 
   static void _openList(BuildContext context, String title, List<Map<String,dynamic>> rows,
-      Widget Function(BuildContext, Map<String,dynamic>) row) {
+      Widget Function(BuildContext, Map<String,dynamic>) row, {bool grouped = false}) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => _ReviewList(title: title, rows: rows, row: row)));
+      builder: (_) => _ReviewList(title: title, rows: rows, row: row, grouped: grouped)));
   }
 
   static Widget _hostRow(BuildContext context, Map<String,dynamic> row) {
@@ -397,7 +397,7 @@ class _DevicePanel extends StatelessWidget {
               'title': row.title, 'url': row.url, 'publisher': row.publisher, 'format': row.format,
               'indexedAt': (DateTime.tryParse(row.checkedAt ?? '')?.millisecondsSinceEpoch ?? 0) ~/ 1000,
             },
-          ], _ReportBody._resourceRow)),
+          ], _ReportBody._resourceRow, grouped: true)),
       ]),
       Text('Device discoveries and cooldowns are separate from the scheduled crawler.',
         style: Theme.of(context).textTheme.bodySmall),
@@ -489,7 +489,8 @@ class _MetricRow extends StatelessWidget {
 }
 
 class _ReviewList extends StatefulWidget {
-  const _ReviewList({required this.title, required this.rows, required this.row});
+  const _ReviewList({required this.title, required this.rows, required this.row, this.grouped = false});
+  final bool grouped;
   final String title;
   final List<Map<String,dynamic>> rows;
   final Widget Function(BuildContext, Map<String,dynamic>) row;
@@ -573,25 +574,41 @@ class _ReviewListState extends State<_ReviewList> {
             child: Align(alignment: Alignment.centerLeft,
               child: Text('${_visible.length} of ${widget.rows.length} records', style: theme.textTheme.bodySmall)),
           ),
-          Expanded(child: _visible.isEmpty ? const Center(child: Text('No matching records.')) :
-            ListView.separated(
-              controller: _scroll,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-              itemCount: _visible.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 6),
-              itemBuilder: (context, i) {
-                final index = _visible[i];
-                return Card(
-                  key: ValueKey(index),
-                  margin: EdgeInsets.zero,
+          Expanded(child: _visible.isEmpty
+            ? const Center(child: Text('No matching records.'))
+            : widget.grouped
+              ? Card(
+                  margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
                   clipBehavior: Clip.antiAlias,
-                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: widget.row(context, widget.rows[index])),
-                );
-              },
-            )),
+                  child: _buildList(),
+                )
+              : _buildList()),
         ]),
     );
   }
+
+  Widget _buildList() => ListView.separated(
+    controller: _scroll,
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    padding: widget.grouped
+      ? const EdgeInsets.symmetric(vertical: 4)
+      : const EdgeInsets.fromLTRB(12, 4, 12, 16),
+    itemCount: _visible.length,
+    separatorBuilder: (context, index) => SizedBox(height: widget.grouped ? 2 : 6),
+    itemBuilder: (context, i) {
+      final index = _visible[i];
+      final child = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: widget.row(context, widget.rows[index]),
+      );
+      if (widget.grouped) return KeyedSubtree(key: ValueKey(index), child: child);
+      return Card(
+        key: ValueKey(index),
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+    },
+  );
+
 }
