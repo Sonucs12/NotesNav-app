@@ -151,6 +151,18 @@ void main() {
     expect(dbms.generalNotes, isTrue);
   });
 
+  test('Drive link variants are one search result and display source attribution', () {
+    const first = WebResource(title: 'Python notes', url: 'https://drive.google.com/uc?export=download&id=abcDEF123456',
+      sourceUrl: 'https://example.edu/notes', publisher: 'Example', official: false,
+      type: 'notes', format: 'pdf', tags: 'generalnotes python');
+    const second = WebResource(title: 'Python notes', url: 'https://drive.google.com/uc?id=abcDEF123456&export=download',
+      sourceUrl: 'https://example.edu/other', publisher: 'Example', official: false,
+      type: 'notes', format: 'pdf', tags: 'generalnotes python');
+    expect(first.identity, second.identity);
+    expect(first.sourceLabel, 'Example · Google Drive');
+    expect(WebResourceIndex([first, second]).search('Python notes', WebFilter.notes), hasLength(1));
+  });
+
   test('bundled index can be decoded', () async {
     final bundled = decodeWebIndex(await rootBundle.loadString('assets/education_search/index.json'));
     expect(bundled.resources, isNotEmpty);

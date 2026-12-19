@@ -26,6 +26,16 @@ class WebResource {
   final String? checkedAt;
   bool get isPdf => format == 'pdf';
   bool get generalNotes => type == 'notes' && tags.split(' ').contains('generalnotes');
+  String get identity {
+    final uri = Uri.tryParse(url);
+    if (uri != null && {'drive.google.com','drive.usercontent.google.com'}.contains(uri.host)) {
+      final id = uri.queryParameters['id'] ??
+          RegExp(r'^/file/d/([A-Za-z0-9_-]+)/').firstMatch(uri.path)?.group(1);
+      if (id != null && RegExp(r'^[A-Za-z0-9_-]{8,200}$').hasMatch(id)) return 'drive:$id';
+    }
+    return url;
+  }
+
   String get sourceLabel {
     final host = Uri.tryParse(url)?.host;
     if (host == 'drive.google.com' || host == 'drive.usercontent.google.com') {
@@ -218,11 +228,11 @@ class WebResourceIndex {
   }) {
     final terms = _queryTerms(query, filter);
     if (terms.any(_bookAuthors.contains)) return const [];
-    final seen = matches.map((row) => row.url).toSet();
+    final seen = matches.map((row) => row.identity).toSet();
     final candidates = <WebResource>[];
     void add(List<WebResource> rows) {
       for (final row in rows) {
-        if (row.isPdf && seen.add(row.url)) candidates.add(row);
+        if (row.isPdf && seen.add(row.identity)) candidates.add(row);
       }
     }
     final years = terms.where(_year).toSet();
@@ -360,7 +370,9 @@ class WebResourceIndex {
       return score != 0 ? score : a.resource.title.compareTo(b.resource.title);
     });
     final pdfSources = {for (final row in results) if (row.resource.isPdf) row.resource.sourceUrl};
-    return results.where((row) => row.resource.isPdf || !pdfSources.contains(row.resource.url))
+    final seen = <String>{};
+    return results.where((row) => (row.resource.isPdf || !pdfSources.contains(row.resource.url)) &&
+        seen.add(row.resource.identity))
       .map((row) => row.resource).toList(growable: false);
   }
 }

@@ -208,25 +208,42 @@ def refresh(config, candidates, existing, fetcher):
     # Prioritize reviewed contributions. A public file may have been shared by several sources.
     known = {drive_identity(url): url for url in existing if drive_identity(url)}
     queue = {}
-    for row in [*approved, *candidates]:
+    # Retain the bounded frontier if the daily time budget or a cooldown
+    # prevents checking every discovered link.
+    pending = state.get("drivePending", [])
+    if not isinstance(pending, list):
+        pending = []
+    for row in [*approved, *candidates, *pending, *(
+            row for row in existing.values() if "verifieddrive" in row.get("tags", "").split())]:
         if row["format"] == "page":
             existing[row["url"]] = row
         elif (file_id := drive_identity(row["url"])):
             queue.setdefault(file_id, row)
-    for file_id, row in list(queue.items())[:30]:
-        if time.monotonic() >= fetcher.deadline:
+    def scheduled(item):
+        row = item[1]
+        source = {"url": row["url"], "type": row["type"], "generalNotes": True}
+        return state["sources"].get(policy.source_key(source), {}).get("lastCrawled", 0)
+    queue = dict(sorted(queue.items(), key=scheduled)[:300])
+    attempts = 0
+    for file_id, row in list(queue.items()):
+        if time.monotonic() >= fetcher.deadline or attempts >= 30:
             break
         old = known.get(file_id)
-        if old and existing[old].get("tags", "").find("verifieddrive") >= 0:
-            continue
         source = {"url": row["url"], "type": row["type"], "generalNotes": True}
         if not policy.due(state, source, now):
             continue
+        attempts += 1
         ok = verify_drive(row, fetcher)
+        changed = False
         if ok:
-            row = dict(row, tags=clean(row["tags"] + " verifieddrive"))
+            row = dict(row, tags=clean("verifieddrive " + row["tags"].replace("verifieddrive", "")))
+            changed = existing.get(row["url"]) != row
             if old and old != row["url"]:
                 existing.pop(old, None)
             existing[row["url"]] = row
-        policy.finish_source(state, source, time.time(), changed=ok, failed=not ok)
-    print("Public Drive candidates:", len(queue), flush=True)
+            queue.pop(file_id, None)
+        policy.finish_source(state, source, time.time(), changed=changed, failed=not ok)
+    # Only public link candidates and metadata, never PDF bytes.
+    state["drivePending"] = [row for file_id,row in queue.items()
+        if file_id not in known or "verifieddrive" not in existing.get(known[file_id], {}).get("tags", "").split()][:300]
+    print("Public Drive candidates:", len(queue), "checked:", attempts, flush=True)

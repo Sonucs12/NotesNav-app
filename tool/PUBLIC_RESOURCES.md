@@ -2,7 +2,7 @@
 
 The scheduled indexer imports public student-authored PDFs from explicitly reviewed GitHub repositories via the public Git trees API. It does not clone repositories or download their PDFs. Add reviewed repositories and permitted path prefixes to public_resource_sources.json. Check ownership, public access and license first. Author/source attribution stays in results; do not sell or rehost the files.
 
-Drive links are discovered from public general-notes pages when real links are visible in HTML. No search of private Drive folders. Only individual shared files are eligible. The crawler checks robots.txt, follows at most three approved-host redirects and reads at most eight bytes to confirm a PDF signature. No cookies, login or warning bypass. HTML-only links, access-denied files and download-warning pages are not added as verified downloadable PDFs. Resource keys on legitimate public links are retained.
+Drive links are discovered from public general-notes pages when real links are visible in HTML. No search of private Drive folders. Only individual shared files are eligible. The crawler checks robots.txt, follows at most three approved-host redirects and reads at most eight bytes to confirm a PDF signature. No cookies, login or warning bypass. HTML-only links, access-denied files and download-warning pages are not added as verified downloadable PDFs. Resource keys on legitimate public links are retained. A bounded pending queue survives scheduled runs, and previously validated links are periodically rechecked.
 
 ## Reviewed submissions
 

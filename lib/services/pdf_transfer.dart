@@ -209,12 +209,16 @@ class PdfTransfer {
         url.contains('drive.google.com')) {
       final html = await http.ByteStream(response.stream.timeout(const Duration(seconds: 20))).bytesToString();
       _checkAttempt(epoch);
-      final id = RegExp(r'[?&]id=([a-zA-Z0-9_-]+)').firstMatch(url)?.group(1);
-      if (id != null) {
+      final original = Uri.parse(url);
+      final id = original.queryParameters['id'];
+      final key = original.queryParameters['resourcekey'];
+      if (original.host == 'drive.google.com' && id != null &&
+          RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id)) {
         final confirm = RegExp(r'confirm=([0-9A-Za-z_-]+)').firstMatch(html)?.group(1) ?? 't';
         final uuid = RegExp(r'uuid=([0-9A-Za-z_-]+)').firstMatch(html)?.group(1);
         final uri = Uri.https('drive.usercontent.google.com', '/download', {
           'id': id, 'export': 'download', 'confirm': confirm,
+          if (key != null) 'resourcekey': key,
           if (uuid != null) 'uuid': uuid,
         });
         _checkAttempt(epoch);
