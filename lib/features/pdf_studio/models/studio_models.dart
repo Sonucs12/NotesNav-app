@@ -13,8 +13,14 @@ class StudioDraft {
       : form = form ?? {}, images = images ?? {},
         options = {...defaultOptions, ...?options}..remove('compress');
 
+  static const fontFamilies = ['Patrick Hand', 'Kalam', 'Carlito', 'helvetica'];
+  String get fontFamily {
+    final family = options['fontFamily'];
+    return fontFamilies.contains(family) ? family as String : 'Patrick Hand';
+  }
+
   static const defaultOptions = <String, dynamic>{
-    'fontFamily': 'Carlito', 'fontSize': 16, 'boxDefinition': true,
+    'fontFamily': 'Patrick Hand', 'fontSize': 16, 'boxDefinition': true,
     'boxExample': true, 'showAnswers': true, 'showExplanations': true,
     'showPromoPage': true, 'autoPlaceImages': true,
   };

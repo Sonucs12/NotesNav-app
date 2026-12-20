@@ -426,7 +426,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     if (mounted && pdf != null && _readerService.active.value) {
       _childOpen = true;
       try { await previewStudioPdf(context, pdf, offlineService: _readerService); }
-      finally { _childOpen = false; }
+      finally {
+        _childOpen = false;
+        if (mounted && _error == null) _scheduleValidation();
+      }
     }
   }
 

@@ -31,6 +31,7 @@ class PdfReaderScreen extends StatefulWidget {
     required this.offlineService,
     this.localFilePath,
     this.linkedDocument = false,
+    this.sheetPreview = false,
     this.localActions = const [],
     this.onOfflineChanged,
     this.onSaved,
@@ -41,6 +42,7 @@ class PdfReaderScreen extends StatefulWidget {
   final OfflinePdfService offlineService;
   final String? localFilePath;
   final bool linkedDocument;
+  final bool sheetPreview;
   final List<Widget Function(BuildContext)> localActions;
   final VoidCallback? onOfflineChanged;
   final ValueChanged<OfflineNoteMeta>? onSaved;
@@ -376,6 +378,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final colors = Theme.of(context).colorScheme;
 
     final header = AppBar(
+        leading: widget.sheetPreview ? CloseButton(onPressed: () => Navigator.of(context).maybePop()) : null,
         titleSpacing: 4,
         title: Tooltip(
           message: widget.note.title,

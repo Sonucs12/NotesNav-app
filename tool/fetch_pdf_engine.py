@@ -13,7 +13,8 @@ import zipfile
 BASE = "https://notesnav.vercel.app/mobile-pdf-engine/"
 FILES = ("index.html", "engine.js", "worker.js", "app-logo.png")
 OUT = Path("assets/pdf_engine")
-EXPECTED_REVISION = "e905cd20b7c8b7d2a23b751d96fc61e80265873e"
+EXPECTED_REVISION = "61b08366b0a9bc6b76f2faea914775934ae7d0c1"
+RELEASE_REVISION = "e905cd20b7c8b7d2a23b751d96fc61e80265873e"
 # This successful signed APK contains exactly the pinned engine revision.
 # Keep the source and its release-asset SHA-256 fixed. Never use latest.apk.
 RELEASE_APK = "https://github.com/Sonucs12/NotesNav-app/releases/download/build-85/NotesNav-armv7.apk"
@@ -90,16 +91,26 @@ def from_web():
     raw = download(BASE + "manifest.json", 20000, web=True)
     return raw, verify(raw, lambda name: download(BASE + name, MAX_ASSET, web=True))
 
+def from_cache():
+    raw = (OUT / "manifest.json").read_bytes()
+    return raw, verify(raw, lambda name: (OUT / name).read_bytes())
+
 def install():
-    # Use the known immutable release first. A mutable production deployment
-    # may only be used if it still serves the exact pinned engine.
+    # Reuse the verified bundle; old release assets cannot satisfy a new pin.
     try:
-        raw, payload = from_release()
-        source = "verified build-85 APK"
-    except Exception as error:
-        print("Pinned release unavailable:", error, flush=True)
-        raw, payload = from_web()
-        source = "matching web deployment"
+        raw, payload = from_cache()
+        source = "verified local cache"
+    except Exception:
+        if EXPECTED_REVISION == RELEASE_REVISION:
+            try:
+                raw, payload = from_release()
+                source = "verified release APK"
+            except Exception:
+                raw, payload = from_web()
+                source = "matching web deployment"
+        else:
+            raw, payload = from_web()
+            source = "matching web deployment"
     OUT.mkdir(parents=True, exist_ok=True)
     for name, data in payload.items():
         (OUT / name).write_bytes(data)
@@ -107,12 +118,12 @@ def install():
     print("Bundled PDF engine", EXPECTED_REVISION, "from", source)
 
 if __name__ == "__main__":
-    for attempt in range(3):
+    for attempt in range(12):
         try:
             install()
             break
         except Exception as error:
             print("Engine bundle not ready:", error, flush=True)
-            if attempt == 2:
+            if attempt == 11:
                 raise SystemExit("PDF engine missing or mismatched; keeping previous released APK intact")
-            time.sleep(10)
+            time.sleep(15)

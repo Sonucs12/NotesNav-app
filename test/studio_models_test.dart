@@ -16,6 +16,16 @@ void main() {
     expect(restored.options['boxDefinition'], true);
   });
 
+  test('Patrick Hand defaults and explicit font choices are preserved', () {
+    expect(StudioDraft().fontFamily, 'Patrick Hand');
+    expect(StudioDraft.fromJson({}).fontFamily, 'Patrick Hand');
+    for (final family in StudioDraft.fontFamilies) {
+      final draft = StudioDraft(options: {'fontFamily': family});
+      expect(StudioDraft.fromJson(draft.toJson()).fontFamily, family);
+    }
+    expect(StudioDraft(options: {'fontFamily': 'invalid'}).fontFamily, 'Patrick Hand');
+  });
+
   test('legacy compression overrides are discarded', () {
     final restored = StudioDraft.fromJson({'options': {'compress': false, 'fontSize': 14}});
     expect(restored.options.containsKey('compress'), isFalse);

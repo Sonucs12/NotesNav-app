@@ -32,10 +32,15 @@ Future<void> shareStudioPdf(BuildContext context, StudioPdf pdf) async {
   }
 }
 
-Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf, {OfflinePdfService? offlineService}) =>
-  Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => StudioPreviewScreen(
-    pdf: pdf, offlineService: offlineService ?? OfflinePdfService(),
-  )));
+Future<void> previewStudioPdf(BuildContext context, StudioPdf pdf, {OfflinePdfService? offlineService}) async {
+  final service = offlineService ?? OfflinePdfService();
+  if (!service.active.value) return;
+  await showAppBottomSheet<void>(context: context, maxWidth: 960,
+    builder: (ctx) => SizedBox(
+      height: MediaQuery.sizeOf(ctx).height * .85,
+      child: StudioPreviewScreen(pdf: pdf, offlineService: service),
+    ));
+}
 
 Future<void> showStudioPdfInfo(BuildContext context, StudioPdf pdf) =>
     showAppBottomSheet<void>(context: context, builder: (ctx) {
@@ -58,7 +63,7 @@ class StudioPreviewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PdfReaderScreen(
     note: PdfNote(id: 'studio-${pdf.id}', title: pdf.fileName),
-    offlineService: offlineService, localFilePath: pdf.path, linkedDocument: true,
+    offlineService: offlineService, localFilePath: pdf.path, linkedDocument: true, sheetPreview: true,
     localActions: [
       (ctx) => IconButton(tooltip: 'Download', icon: const Icon(AppIcons.download),
         onPressed: () => exportStudioPdf(ctx, pdf)),

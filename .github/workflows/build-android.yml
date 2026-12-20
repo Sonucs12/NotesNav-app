@@ -65,10 +65,22 @@ jobs:
         run: python3 -m unittest discover -s tool -p test_education_search.py
       - name: Test PDF engine bundling
         run: python3 tool/test_fetch_pdf_engine.py
+      - name: Restore pinned PDF engine
+        id: pdf_engine
+        uses: actions/cache/restore@v4
+        with:
+          path: assets/pdf_engine
+          key: pdf-engine-${{ hashFiles('tool/fetch_pdf_engine.py') }}
       - name: Bundle offline PDF engine
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tool/fetch_pdf_engine.py
+      - name: Cache verified PDF engine
+        if: steps.pdf_engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: assets/pdf_engine
+          key: pdf-engine-${{ hashFiles('tool/fetch_pdf_engine.py') }}
       - name: Resolve dependencies
         run: flutter pub get
       - name: Analyze Dart code
