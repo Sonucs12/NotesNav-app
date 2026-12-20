@@ -94,14 +94,7 @@ jobs:
             exit 1
           }
       - name: Test UI, PDF Studio and updater
-        run: |
-          if flutter test --reporter expanded > "$RUNNER_TEMP/flutter-tests.log" 2>&1; then
-            tail -n 3 "$RUNNER_TEMP/flutter-tests.log"
-          else
-            grep -m 3 -A 25 -E 'EXCEPTION CAUGHT|\[E\]|Error:' "$RUNNER_TEMP/flutter-tests.log" || true
-            tail -n 10 "$RUNNER_TEMP/flutter-tests.log"
-            exit 1
-          fi
+        run: flutter test
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:

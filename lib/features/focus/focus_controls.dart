@@ -145,7 +145,10 @@ class DurationDial extends StatelessWidget {
           }
           return Stack(alignment: Alignment.center, children: [
             Positioned.fill(child: Semantics(label: 'Study duration', value: '$value minutes',
-              onIncrease: () => change(value + 1), onDecrease: () => change(value - 1),
+              increasedValue: value < 240 ? '${value + 1} minutes' : null,
+              decreasedValue: value > 1 ? '${value - 1} minutes' : null,
+              onIncrease: value < 240 ? () => change(value + 1) : null,
+              onDecrease: value > 1 ? () => change(value - 1) : null,
               child: GestureDetector(behavior: HitTestBehavior.opaque,
                 onTapUp: (d) => pick(d.localPosition),
                 onPanStart: (d) => pick(d.localPosition),
