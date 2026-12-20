@@ -273,7 +273,27 @@ class _ReportBody extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall),
         _StatValue(label: 'Total indexed', value: '${latest['total'] ?? 0}', prominent: true),
         _FormatBreakdown(formats: formats),
-        _StatGroup(items: [
+        _StatGroup(onTap: (index) {
+          const keys = ['added', 'updated', 'removed'];
+          const labels = ['New', 'Updated', 'Removed'];
+          final key = keys[index];
+          final changes = report['changes'];
+          final count = latest[key] as int? ?? 0;
+          final rows = changes is Map ? _rows(changes[key]) : <Map<String,dynamic>>[];
+          if (changes is! Map && key == 'added') {
+            rows.addAll(recent.where((item) => item['indexedAt'] == latest['at']).take(count));
+          }
+          final title = '${labels[index]} resources ($count)';
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _ReviewList(
+            title: title, rows: rows,
+            notice: rows.length < count
+              ? rows.isEmpty ? 'This report only saved the count. Refresh after the next crawl.'
+                : 'Showing ${rows.length} of $count changes saved in this report.'
+              : null,
+            row: (context, row) => _resourceRow(context, {...row,
+              'indexedAt': latest['at'], 'change': key}),
+          )));
+        }, items: [
           ('New', '${latest['added'] ?? 0}'),
           ('Updated', '${latest['updated'] ?? 0}'),
           ('Removed', '${latest['removed'] ?? 0}'),
@@ -346,6 +366,15 @@ class _ReportBody extends StatelessWidget {
             Text('${row['publisher']} · ${'${row['format']}'.toUpperCase()}',
               maxLines: 1, overflow: TextOverflow.ellipsis),
             Text(_date(row['indexedAt']), style: Theme.of(context).textTheme.bodySmall),
+            if (row['change'] == 'removed')
+              const Text('Removed from index · last known link'),
+            if (row['change'] != null)
+              Text('${row['url']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (row['diff'] is Map)
+              for (final entry in (row['diff'] as Map).entries)
+                if (entry.value is List && entry.value.length == 2)
+                  Text('${entry.key} · ${entry.value[0] ?? "—"} → ${entry.value[1] ?? "—"}',
+                    style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -423,7 +452,8 @@ class _StatValue extends StatelessWidget {
 }
 
 class _StatGroup extends StatelessWidget {
-  const _StatGroup({required this.items});
+  const _StatGroup({required this.items, this.onTap});
+  final ValueChanged<int>? onTap;
   final List<(String, String)> items;
 
   @override
@@ -431,8 +461,14 @@ class _StatGroup extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 8,
     children: [
-      for (final item in items)
-        Expanded(child: _StatValue(label: item.$1, value: item.$2)),
+      for (var i = 0; i < items.length; i++)
+        Expanded(child: onTap == null
+          ? _StatValue(label: items[i].$1, value: items[i].$2)
+          : InkWell(onTap: () => onTap!(i), borderRadius: BorderRadius.circular(8),
+              child: Row(children: [
+                Expanded(child: _StatValue(label: items[i].$1, value: items[i].$2)),
+                const Icon(Icons.chevron_right, size: 16),
+              ]))),
     ],
   );
 }
@@ -489,7 +525,8 @@ class _MetricRow extends StatelessWidget {
 }
 
 class _ReviewList extends StatefulWidget {
-  const _ReviewList({required this.title, required this.rows, required this.row, this.grouped = false});
+  const _ReviewList({required this.title, required this.rows, required this.row, this.grouped = false, this.notice});
+  final String? notice;
   final bool grouped;
   final String title;
   final List<Map<String,dynamic>> rows;
@@ -506,7 +543,7 @@ class _ReviewListState extends State<_ReviewList> {
   String _format = 'all';
   late final _searchText = [
     for (final row in widget.rows)
-      '${row['title'] ?? ''} ${row['publisher'] ?? ''} ${row['host'] ?? ''} ${row['format'] ?? ''}'.toLowerCase(),
+      '${row['title'] ?? ''} ${row['publisher'] ?? ''} ${row['host'] ?? ''} ${row['format'] ?? ''} ${row['url'] ?? ''} ${row['diff'] ?? ''}'.toLowerCase(),
   ];
   late List<int> _visible = List<int>.generate(widget.rows.length, (i) => i);
   bool get _resources => widget.rows.isNotEmpty && widget.rows.first.containsKey('format');
@@ -542,8 +579,10 @@ class _ReviewListState extends State<_ReviewList> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      body: widget.rows.isEmpty ? const Center(child: Text('Nothing recorded.')) :
+      body: widget.rows.isEmpty ? Center(child: Padding(padding: const EdgeInsets.all(20),
+        child: Text(widget.notice ?? 'Nothing recorded.', textAlign: TextAlign.center))) :
         Column(children: [
+          if (widget.notice != null) Padding(padding: const EdgeInsets.all(12), child: Text(widget.notice!)),
           if (_searchable)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),

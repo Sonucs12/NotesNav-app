@@ -515,6 +515,29 @@
     ]
   },
   {
+    "url": "https://www.pyqdeck.in/subjects",
+    "publisher": "PYQDeck",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech pyqdeck pyq deck previous year question papers",
+    "paths": [
+      "/subjects",
+      "/sem1",
+      "/sem2",
+      "/sem3",
+      "/sem4",
+      "/sem5",
+      "/sem6",
+      "/sem7",
+      "/sem8",
+      "/pdf",
+      "/papers",
+      "/download",
+      "/files"
+    ],
+    "pyqDeck": true
+  },
+  {
     "url": "https://www.alpharesult.in/pyq/download",
     "publisher": "Alpha Result",
     "official": false,

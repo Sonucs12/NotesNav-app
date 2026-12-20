@@ -3,6 +3,64 @@ import unittest
 from crawl_education_search import Links, allowed, canonical, crawl, title_for, study_resource, resource
 
 class CrawlerTest(unittest.TestCase):
+    def test_pyqdeck_public_links_and_pdf_verification(self):
+        import json
+        import pathlib
+        sources = json.loads(pathlib.Path(__file__).with_name("education_search_sources.json").read_text(encoding="utf-8"))
+        source = next(s for s in sources if s.get("pyqDeck"))
+        base = "https://www.pyqdeck.in"
+        subject = "/sem5/sem5_artificial_intelligence"
+        paper = subject + "/2025"
+        pages = {
+            "/subjects": f'<a href="{subject}">Artificial Intelligence</a><a href="/login">Login</a>',
+            subject: f'<a href="{paper}">2025 28 questions</a><a href="{subject}?chapter=AI">Module</a>',
+            paper: '<a href="/files/ai.pdf">PDF</a><a href="/download/invalid">Download</a>'
+                   '<a href="https://other.org/paper.pdf">PDF</a><a href="/files/locked.pdf">PDF</a>',
+        }
+
+        class Fetch:
+            deadline = time.monotonic() + 30
+            def permitted(self, url):
+                return not url.endswith("locked.pdf")
+            def request(self, url, limit, extra_headers=None):
+                assert url.startswith(base + "/")
+                path = url[len(base):]
+                if path in pages:
+                    return pages[path].encode(), "text/html"
+                assert extra_headers["Range"] == "bytes=0-7"
+                if path == "/files/ai.pdf":
+                    return b"%PDF-1.7", "application/pdf"
+                assert path == "/download/invalid"
+                return b"<html>", "text/html"
+
+        found = crawl(source, Fetch(), {})
+        self.assertEqual(set(found), {base + subject, base + paper, base + "/files/ai.pdf"})
+        row = found[base + paper]
+        self.assertEqual(row["format"], "page")
+        self.assertIn("Artificial Intelligence", row["title"])
+        self.assertIn("2025", row["title"])
+        self.assertFalse(row["official"])
+        self.assertIn("semester5", row["tags"])
+        pdf = found[base + "/files/ai.pdf"]
+        self.assertEqual(pdf["sourceUrl"], base + paper)
+        self.assertEqual(pdf["format"], "pdf")
+        self.assertIn("verifiedpdf", pdf["tags"])
+
+    def test_latest_changes_preserve_removed_and_show_before_and_after(self):
+        from index_report import make_report
+        old = dict(url="https://example.edu/a", title="Old", format="page")
+        removed = dict(old, url="https://example.edu/b", title="Gone")
+        added = dict(old, url="https://example.edu/c", title="New")
+        changed = dict(old, title="Fixed", checkedAt="today")
+        report = make_report([old, removed], [changed, added], {}, {}, {}, 10, "scheduled", [])
+        details = report["changes"]
+        self.assertEqual(details["added"], [added])
+        self.assertEqual(details["removed"], [removed])
+        self.assertEqual(details["updated"][0]["diff"], {"title": ["Old", "Fixed"]})
+        self.assertNotIn("changes", report["history"][0])
+        repeat = make_report([changed, added], [changed, added], {}, {}, report, 11, "scheduled", [])
+        self.assertEqual(repeat["changes"], {"added": [], "updated": [], "removed": []})
+
     def test_approved_drive_folder_listing_and_download_permission(self):
         import drive_folder_adapter as d
         import public_resource_adapter as public

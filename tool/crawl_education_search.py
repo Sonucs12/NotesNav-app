@@ -269,9 +269,25 @@ def resource(source, url, parent, title, fmt):
     match = re.search(r"/S0?([1-8])/", path, re.I)
     if match:
         tags += " semester" + match[1]
+    if source.get("pyqDeck"):
+        match = re.match(r"/sem([1-8])/", u.urlsplit(parent).path)
+        if match:
+            tags += " semester" + match[1]
     return dict(title=clean(title), url=url, sourceUrl=parent, publisher=source["publisher"],
                 official=source["official"], type=source["type"], format=fmt,
                 tags=tags, checkedAt=dt.date.today().isoformat())
+
+
+def deck_title(url):
+    parts = u.urlsplit(url)
+    match = re.fullmatch(r"/sem([1-8])/(?:sem\1[_-])?([a-zA-Z0-9_-]+)(?:/(20\d{2}))?/?", parts.path)
+    if parts.query or not match:
+        return None
+    semester, slug, year = match.groups()
+    subject = re.sub(r"[_-]+", " ", slug).strip().title()
+    if not subject:
+        return None
+    return f"{subject} – BEU Semester {semester} PYQ" + (f" {year}" if year else "")
 
 
 def crawl(source, fetcher, existing, drive_candidates=None):
@@ -295,6 +311,8 @@ def crawl(source, fetcher, existing, drive_candidates=None):
     queued = {row[0] for row in queue}
     visited, found = set(), {}
     budget = min(PAGE_BUDGET, 20 if prior.get("unchanged", 0) >= 2 else 40) if prior else PAGE_BUDGET
+    if source.get("pyqDeck"):
+        budget = min(budget, 16)
     if source.get("generalNotes"):
         budget = min(budget, 8)
     # Separate small probe budget: ordinary direct links and page crawling remain fast.
@@ -345,6 +363,43 @@ def crawl(source, fetcher, existing, drive_candidates=None):
                 continue
             parser = Links()
             parser.feed(text)
+            if source.get("pyqDeck"):
+                # Only index public subject and year links. Ignore module filters,
+                # external searches, question text and answers.
+                title = deck_title(url)
+                if title:
+                    found[url] = resource(source, url, url, title, "page")
+                for href, label in parser.links[:2000]:
+                    link = canonical(url, href)
+                    if not allowed(source, link):
+                        continue
+                    name = deck_title(link)
+                    if name:
+                        if link in queued or not page_due(link) or not fetcher.permitted(link):
+                            continue
+                        queued.add(link)
+                        queue.append((link, link, name))
+                        if link not in existing:
+                            row = resource(source, link, link, name, "page")
+                            row.pop("checkedAt", None)
+                            found[link] = row
+                        continue
+                    if not title or not probes:
+                        continue
+                    permit = lambda target: allowed(source, target)
+                    target = direct_pdf.candidate(url, href, label, canonical, permit)
+                    if not target or target in probed:
+                        continue
+                    probes -= 1
+                    probed.add(target)
+                    status, final = direct_pdf.verify(target, fetcher, canonical, permit)
+                    if status == "pdf":
+                        row = resource(source, final, url, title, "pdf")
+                        row["tags"] += " verifiedpdf"
+                        found[final] = row
+                    elif status in ("gone", "not_pdf") and existing.get(target, {}).get("publisher") == source["publisher"]:
+                        existing.pop(target, None)
+                continue
             if source.get("resolveBook"):
                 found[root] = resource(source, root, root, source["title"], "page")
                 # A reviewed single-book page may expose multiple editions or samples.

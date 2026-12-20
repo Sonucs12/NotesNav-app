@@ -22,6 +22,23 @@ def make_report(before, after, state, browser, previous, now, kind, configured):
     def metadata(row):
         return {k: v for k, v in row.items() if k != "checkedAt"}
     updated = [r for url, r in new.items() if url in old and metadata(r) != metadata(old[url])]
+    # Store one run of details separately so history stays count-only.
+    changes = {}
+    for key, rows in (("added", added), ("updated", updated), ("removed", removed)):
+        changes[key] = []
+        remaining = 384 * 1024
+        for row in rows:
+            item = {k: row[k] for k in ("url", "title", "publisher", "format") if k in row}
+            if key == "updated":
+                prior = metadata(old[row["url"]])
+                current_row = metadata(row)
+                item["diff"] = {k: [prior.get(k), current_row.get(k)]
+                    for k in sorted(prior.keys() | current_row.keys())
+                    if prior.get(k) != current_row.get(k) or (k in prior) != (k in current_row)}
+            remaining -= len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 1
+            if remaining < 0:
+                break
+            changes[key].append(item)
     counts = collections.Counter(host(r.get("sourceUrl") or r["url"]) for r in after)
     deltas = collections.Counter(host(r.get("sourceUrl") or r["url"]) for r in added)
     source_hosts = collections.defaultdict(list)
@@ -43,10 +60,13 @@ def make_report(before, after, state, browser, previous, now, kind, configured):
     current = dict(at=now, kind=kind, total=len(after), added=len(added),
         updated=len(updated), removed=len(removed))
     recent = {r["url"]: r for r in previous.get("recent", []) if r["url"] in new}
+    for r in updated:
+        if r["url"] in recent:
+            recent[r["url"]] = dict(r, indexedAt=recent[r["url"]]["indexedAt"])
     for r in added:
         recent[r["url"]] = dict(r, indexedAt=now)
     recent = sorted(recent.values(), key=lambda r: (r.get("indexedAt", 0), r["url"]), reverse=True)
-    return dict(version=1, latest=current,
+    return dict(version=1, latest=current, changes=changes,
         history=[current, *previous.get("history", [])][:30],
         formats=dict(collections.Counter(r["format"] for r in after)),
         hosts=hosts, recent=recent[:500], recentLimit=500,
