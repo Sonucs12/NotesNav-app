@@ -1,4 +1,7 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+
+import '../../ui/widgets/ui_spacing.dart';
 
 import 'focus_insights.dart' show usageTime;
 import 'focus_tree.dart';
@@ -14,6 +17,7 @@ class GroveScreen extends StatefulWidget {
 }
 
 class _GroveScreenState extends State<GroveScreen> {
+  final panel = DraggableScrollableController();
   late final pages = PageController(initialPage: widget.state.value.plots - 1);
   late final plot = ValueNotifier<int>(widget.state.value.plots - 1);
   bool busy = false;
@@ -21,6 +25,7 @@ class _GroveScreenState extends State<GroveScreen> {
 
   @override
   void dispose() {
+    panel.dispose();
     pages.dispose();
     plot.dispose();
     super.dispose();
@@ -49,28 +54,33 @@ class _GroveScreenState extends State<GroveScreen> {
   void _move(int page) => pages.animateToPage(page,
     duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
 
+  void _snap(double extent) {
+    if (panel.isAttached) {
+      panel.animateTo(extent, duration: const Duration(milliseconds: 290),
+        curve: Curves.easeOutCubic);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My grove'), backgroundColor: const Color(0xff123443),
+    extendBodyBehindAppBar: true,
+    appBar: AppBar(title: const Text('My grove'), backgroundColor: Colors.transparent,
       foregroundColor: Colors.white, surfaceTintColor: Colors.transparent),
     body: ValueListenableBuilder<GroveState>(
       valueListenable: widget.state, builder: (context, grove, _) {
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         final trees = grove.trees;
-        final height = (MediaQuery.sizeOf(context).height * .38).clamp(220.0, 430.0).toDouble();
+        final insets = MediaQuery.paddingOf(context);
         Widget heading(String label) => Text(label, textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold));
-        return SingleChildScrollView(padding: EdgeInsets.zero, child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SizedBox(height: height, child: PageView.builder(
-              controller: pages, itemCount: grove.plots,
-              onPageChanged: (index) => plot.value = index,
-              itemBuilder: (_, index) => FocusTree(
-                key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
-                progress: 1, count: grove.inPlot(index), landscape: true,
-                health: grove.health, effect: index == plot.value ? effect : null),
-            )),
+          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700));
+        return LayoutBuilder(builder: (context, box) {
+          final h = box.maxHeight;
+          final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
+          final low = ((insets.bottom + 44) / h).clamp(.05, .26).toDouble();
+          final high = (1 - top / h).clamp(.55, 1.0).toDouble();
+          final initial = (high - .38).clamp(low + .09, high - .07).toDouble();
+          final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (grove.plots > 1)
               ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -79,11 +89,13 @@ class _GroveScreenState extends State<GroveScreen> {
                   Text('Plot ${index + 1} of ${grove.plots}'),
                   IconButton(tooltip: 'Next plot', onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
                     icon: const Icon(Icons.chevron_right)),
-                ]))
-            else const SizedBox(height: 18),
-            heading('${trees == 1 ? '1 tree' : '$trees trees'} · ${grove.status}'),
+                ])),
+            Text('${trees == 1 ? '1 tree' : '$trees trees'} · ${grove.status}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Text(grove.advice, textAlign: TextAlign.center),
+            Text(grove.advice, textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(height: 1.4, color: colors.onSurfaceVariant)),
             if (trees > 0) ...[
               const SizedBox(height: 18),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -106,9 +118,14 @@ class _GroveScreenState extends State<GroveScreen> {
               Text('${grove.points} points', textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: grove.points > 120 ? colors.error : colors.primary)),
-              const SizedBox(height: 6),
+              const SizedBox(height: 12),
+              ClipRRect(borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(value: (grove.points / 120).clamp(0.0, 1.0).toDouble(),
+                  minHeight: 6, color: grove.points > 120 ? colors.error : colors.primary,
+                  semanticsLabel: 'Daily social time score')),
+              const SizedBox(height: 10),
             ],
-            Text(grove.outlook, textAlign: TextAlign.center),
+            Text(grove.outlook, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
             if (grove.tracked) ...[
               const SizedBox(height: 16),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -141,11 +158,103 @@ class _GroveScreenState extends State<GroveScreen> {
             const SizedBox(height: 12),
             Text('Stored on this device. Clearing app data or uninstalling removes the grove.',
               textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
-          ],
-        ));
+            SizedBox(height: insets.bottom + 24),
+          ]);
+          return Stack(fit: StackFit.expand, children: [
+            AnimatedBuilder(animation: panel, builder: (_, __) {
+              final fraction = panel.isAttached ? panel.size : initial;
+              final zoom = ((initial - fraction) / (initial - low)).clamp(0.0, 1.0).toDouble();
+              final full = zoom > .998;
+              final visible = math.max(0.0, h * (1 - fraction) - top);
+              return ColoredBox(color: const Color(0xff123443), child: Stack(children: [
+                Positioned(left: 0, right: 0, top: top, height: visible,
+                  child: GestureDetector(
+                    onVerticalDragEnd: (drag) {
+                      if ((drag.primaryVelocity ?? 0) < 0 || full) {
+                        _snap(initial);
+                      } else {
+                        _snap(low);
+                      }
+                    },
+                    child: PageView.builder(
+                      controller: pages, itemCount: grove.plots,
+                      physics: full ? const NeverScrollableScrollPhysics() : null,
+                      onPageChanged: (index) => plot.value = index,
+                      itemBuilder: (_, index) {
+                        final width = box.maxWidth * (1 + zoom * 1.2);
+                        final art = SizedBox(width: width, height: visible,
+                          child: FocusTree(
+                            key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
+                            progress: 1, count: grove.inPlot(index), landscape: true,
+                            health: grove.health, effect: index == plot.value ? effect : null));
+                        if (full) return _Panorama(key: ValueKey((index, box.maxWidth)),
+                          offset: (width - box.maxWidth) / 2, child: art);
+                        return ClipRect(child: OverflowBox(minWidth: width, maxWidth: width, child: art));
+                      },
+                    ),
+                  )),
+                if (full && grove.plots > 1)
+                  Positioned(top: top, left: 0, right: 0,
+                    child: ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        IconButton.filledTonal(tooltip: 'Earlier trees',
+                          onPressed: index > 0 ? () => _move(index - 1) : null,
+                          icon: const Icon(Icons.chevron_left)),
+                        Text('Plot ${index + 1} of ${grove.plots}', style: const TextStyle(color: Colors.white)),
+                        IconButton.filledTonal(tooltip: 'Later trees',
+                          onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
+                          icon: const Icon(Icons.chevron_right)),
+                      ]))),
+              ]));
+            }),
+            DraggableScrollableSheet(
+              controller: panel, initialChildSize: initial, minChildSize: low,
+              maxChildSize: high, snap: true, snapSizes: [initial],
+              shouldCloseOnMinExtent: false,
+              builder: (_, scroll) => Material(color: theme.scaffoldBackgroundColor,
+                child: SingleChildScrollView(controller: scroll, physics: const ClampingScrollPhysics(),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    GestureDetector(key: const ValueKey('grove-handle'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _snap(panel.size < initial - .01 ? initial : low),
+                      child: SizedBox(height: 40, child: Center(child: Semantics(
+                        button: true, label: 'Toggle grove details',
+                        child: Container(width: 42, height: 5, decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6), color: colors.outline))),
+                      ))),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter + UiSpacing.rowInner),
+                      child: details),
+                  ]))),
+            ),
+          ]);
+        });
       },
     ),
+  );
+}
+
+class _Panorama extends StatefulWidget {
+  const _Panorama({super.key, required this.offset, required this.child});
+  final double offset;
+  final Widget child;
+
+  @override
+  State<_Panorama> createState() => _PanoramaState();
+}
+
+class _PanoramaState extends State<_Panorama> {
+  late final scroll = ScrollController(initialScrollOffset: widget.offset, keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    key: const ValueKey('grove-panorama'), controller: scroll,
+    scrollDirection: Axis.horizontal, child: widget.child,
   );
 }
 

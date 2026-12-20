@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:notesnav_app/ui/widgets/app_bottom_sheet.dart';
+import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 import 'package:flutter/material.dart';
 import 'package:notesnav_app/features/focus/focus_controls.dart';
 import 'package:flutter/services.dart';
@@ -68,6 +70,10 @@ void main() {
     await tester.tap(find.text('Instagram'));
     await tester.tap(find.byTooltip('Focus settings'));
     await tester.pumpAndSettle();
+    expect(find.byType(AppSheetMenu), findsOneWidget);
+    expect(find.byType(SheetHeading), findsOneWidget);
+    expect(find.byType(SettingsDetailRow), findsNWidgets(2));
+    expect(find.byType(SettingsSwitch), findsNWidgets(2));
     await tester.tap(find.text('Countdown notification'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Commitment mode'));
@@ -89,6 +95,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Emergency exit'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('vertical finger motion on the arc adjusts time instead of scrolling', (tester) async {
+    final minutes = ValueNotifier(25);
+    final scroll = ScrollController();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      controller: scroll, child: Column(children: [
+        DurationDial(minutes: minutes), const SizedBox(height: 1000),
+      ]),
+    ))));
+    final center = tester.getCenter(find.byKey(const ValueKey('duration-ring')));
+    final finger = await tester.startGesture(center + const Offset(-94, 34));
+    await finger.moveTo(center + const Offset(-100, 0));
+    await tester.pump();
+    await finger.moveTo(center + const Offset(-86, -50));
+    await tester.pump();
+    expect(minutes.value, inInclusiveRange(65, 69));
+    expect(scroll.offset, 0);
+    await finger.moveTo(center + const Offset(-100, 0));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(minutes.value, 41);
+    await tester.pumpWidget(const SizedBox());
+    scroll.dispose();
+    minutes.dispose();
   });
 
   testWidgets('local edits and timer ticks do not poll Android or rebuild the controls', (tester) async {

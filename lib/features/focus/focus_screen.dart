@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../ui/widgets/messages.dart';
+import '../../ui/widgets/app_bottom_sheet.dart';
+import '../../ui/widgets/settings_detail_row.dart';
+import '../../ui/widgets/ui_spacing.dart';
 import '../../ui/widgets/section_card.dart';
 import 'focus_controls.dart';
 import 'focus_insights.dart';
@@ -121,34 +124,48 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       )) ?? false;
 
   Future<void> _settings() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context, showDragHandle: true, useSafeArea: true, isScrollControlled: true,
-      builder: (sheet) => StatefulBuilder(builder: (context, refresh) {
-        final value = session!;
-        Future<void> update(String action, bool on) async {
-          await _run(action, on: on);
-          if (context.mounted && mounted) refresh(() {});
+    final current = session!;
+    final notifications = ValueNotifier(current.notifications);
+    final commitment = ValueNotifier(current.commitment);
+    String? choice;
+    try {
+      choice = await showAppBottomSheet<String>(context: context, builder: (sheet) {
+        Widget setting(String title, String subtitle, ValueNotifier<bool> listenable,
+            String action, {bool enabled = true}) {
+          Future<void> update(bool on) async {
+            await _run(action, on: on);
+            if (!sheet.mounted || !mounted) return;
+            listenable.value = action == 'notifications'
+                ? session!.notifications : session!.commitment;
+          }
+          return MergeSemantics(child: InkWell(
+            onTap: enabled ? () => update(!listenable.value) : null,
+            borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.sheetMenuInset),
+              child: SettingsDetailRow(title: title, subtitle: subtitle,
+                trailing: SettingsSwitch(valueListenable: listenable,
+                  onChanged: enabled ? update : null))),
+          ));
         }
-        return SafeArea(child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min, children: [
-            Text('Focus settings', style: Theme.of(context).textTheme.titleLarge),
-            SwitchListTile(title: const Text('Countdown notification'),
-              subtitle: const Text('Show remaining time and breaks in Android notifications.'),
-              value: value.notifications, onChanged: (on) => update('notifications', on)),
-            SwitchListTile(title: const Text('Commitment mode'),
-              subtitle: Text(!value.secure && !value.commitment
-                ? 'Set a screen lock on your phone to use this option.'
-                : 'For manual sessions. Confirm with your device lock to start or leave early. No breaks.'),
-              value: value.commitment,
-              onChanged: value.active || (!value.secure && !value.commitment) ? null
-                : (on) => update('commitment', on)),
-            if (value.locked)
-              ListTile(leading: const Icon(Icons.lock_open_outlined), title: const Text('Emergency exit'),
-                onTap: () => Navigator.pop(sheet, 'exit')),
-          ],
-        )));
-      }),
-    );
+        return AppSheetMenu(title: 'Focus settings', children: [
+          setting('Countdown notification',
+            'Show remaining time and breaks in Android notifications.',
+            notifications, 'notifications'),
+          const SizedBox(height: UiSpacing.cardGap),
+          setting('Commitment mode', !current.secure && !current.commitment
+            ? 'Set a screen lock on your phone to use this option.'
+            : 'Confirm with your device lock to start or leave early. Manual sessions only, with no breaks.',
+            commitment, 'commitment',
+            enabled: !current.active && (current.secure || current.commitment)),
+          if (current.locked)
+            AppSheetActionRow(icon: Icons.lock_open_outlined, title: 'Emergency exit',
+              onTap: () => Navigator.pop(sheet, 'exit')),
+        ]);
+      });
+    } finally {
+      notifications.dispose();
+      commitment.dispose();
+    }
     if (choice == 'exit' && mounted && session?.locked == true &&
         await _confirm('Leave early?', 'This tree will not be saved. Your planted trees will lose some leaves, but you can restore them.',
           'Continue') && mounted) {

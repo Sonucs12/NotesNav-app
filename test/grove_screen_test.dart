@@ -30,6 +30,31 @@ void main() {
     state.dispose();
   });
 
+  testWidgets('pull down the details, pan one plot, then swipe up to restore', (tester) async {
+    final state = ValueNotifier(GroveState({'trees': 3}));
+    await tester.pumpWidget(MaterialApp(home: GroveScreen(state: state, onCare: (_) async {})));
+    await tester.pumpAndSettle();
+    final view = find.byType(PageView);
+    final original = tester.getSize(view);
+    final handle = find.byKey(const ValueKey('grove-handle'));
+    await tester.drag(handle, const Offset(0, 410));
+    await tester.pumpAndSettle();
+    final wide = find.byKey(const ValueKey('grove-panorama'));
+    expect(wide, findsOneWidget);
+    expect(tester.getSize(view).height, greaterThan(original.height));
+    final horizontal = tester.widget<SingleChildScrollView>(wide).controller!;
+    final before = horizontal.offset;
+    await tester.drag(wide, const Offset(-110, 0));
+    await tester.pumpAndSettle();
+    expect(horizontal.offset, greaterThan(before));
+    await tester.fling(wide, const Offset(0, -125), 600);
+    await tester.pumpAndSettle();
+    expect(wide, findsNothing);
+    expect(tester.getSize(view).height, closeTo(original.height, 1));
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
   test('all earned trees are accessible across plots', () {
     for (final count in [0, 1, 8, 9, 10, 18, 19, 10000]) {
       final state = GroveState({'trees': count});

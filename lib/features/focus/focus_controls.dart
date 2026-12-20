@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'focus_icon.dart';
@@ -136,25 +137,15 @@ class DurationDial extends StatelessWidget {
       return Column(spacing: 6, children: [
         SizedBox.square(dimension: 232, child: LayoutBuilder(builder: (context, constraints) {
           final size = constraints.biggest;
-          void pick(Offset point) {
-            final delta = point - size.center(Offset.zero);
-            if (delta.distance < size.shortestSide * .31) return;
-            final angle = (delta.direction - _Dial.start) % (2 * math.pi);
-            if (angle > _Dial.sweep) return;
-            change(1 + (angle / _Dial.sweep * 239).round());
-          }
           return Stack(alignment: Alignment.center, children: [
             Positioned.fill(child: Semantics(label: 'Study duration', value: '$value minutes',
               increasedValue: value < 240 ? '${value + 1} minutes' : null,
               decreasedValue: value > 1 ? '${value - 1} minutes' : null,
               onIncrease: value < 240 ? () => change(value + 1) : null,
               onDecrease: value > 1 ? () => change(value - 1) : null,
-              child: GestureDetector(behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => pick(d.localPosition),
-                onPanStart: (d) => pick(d.localPosition),
-                onPanUpdate: (d) => pick(d.localPosition),
-                child: RepaintBoundary(child: CustomPaint(
-                  painter: _Dial(value, colors.primary, colors.surfaceContainerHighest)))))),
+              child: _DialInput(size: size, onChange: change,
+                child: CustomPaint(key: const ValueKey('duration-ring'),
+                  painter: _Dial(value, colors.primary, colors.surfaceContainerHighest, size))))),
             IgnorePointer(child: SizedBox(width: 132, child: FittedBox(fit: BoxFit.scaleDown,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.timer_outlined, color: colors.primary),
@@ -185,8 +176,68 @@ class DurationDial extends StatelessWidget {
     });
 }
 
+// Only the painted arc claims a gesture. The centre still scrolls the page.
+class _DialInput extends StatefulWidget {
+  const _DialInput({required this.size, required this.onChange, required this.child});
+  final Size size;
+  final ValueChanged<int> onChange;
+  final Widget child;
+
+  @override
+  State<_DialInput> createState() => _DialInputState();
+}
+
+class _DialInputState extends State<_DialInput> {
+  int? pointer;
+  double angle = 0, last = 0;
+
+  void _track(PointerEvent event) {
+    final vector = event.localPosition - widget.size.center(Offset.zero);
+    if (event is PointerDownEvent) {
+      if (pointer != null) return;
+      pointer = event.pointer;
+      angle = (vector.direction - _Dial.start) % (2 * math.pi);
+      if (angle > _Dial.sweep) {
+        angle = angle > (_Dial.sweep + 2 * math.pi) / 2 ? 0 : _Dial.sweep;
+      }
+    } else {
+      if (event.pointer != pointer || vector.distance < widget.size.shortestSide * .22) return;
+      final delta = vector.direction - last;
+      angle = (angle + math.atan2(math.sin(delta), math.cos(delta)))
+          .clamp(0.0, _Dial.sweep).toDouble();
+    }
+    last = vector.direction;
+    widget.onChange(1 + (angle * 239 / _Dial.sweep).round());
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer == pointer) pointer = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    behavior: HitTestBehavior.deferToChild,
+    gestures: {
+      EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+        () => EagerGestureRecognizer(), (_) {}),
+    },
+    child: Listener(onPointerDown: _track, onPointerMove: _track,
+      onPointerUp: _release, onPointerCancel: _release,
+      child: RepaintBoundary(child: widget.child)),
+  );
+}
+
 class _Dial extends CustomPainter {
-  const _Dial(this.minutes, this.accent, this.track);
+  const _Dial(this.minutes, this.accent, this.track, this.size);
+  final Size size;
+
+  @override
+  bool hitTest(Offset position) {
+    final v = position - size.center(Offset.zero);
+    final angle = (v.direction - start) % (2 * math.pi);
+    return (v.distance - (size.shortestSide / 2 - 16)).abs() <= 28 &&
+        (angle <= sweep + .16 || angle >= 2 * math.pi - .16);
+  }
   final int minutes;
   final Color accent, track;
   static const start = math.pi * .75;
