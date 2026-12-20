@@ -8,6 +8,8 @@ import 'focus_controls.dart';
 import 'focus_insights.dart';
 import 'focus_session.dart';
 import 'focus_tree.dart';
+import 'grove_screen.dart';
+import 'grove_state.dart';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
@@ -21,6 +23,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   FocusSession? session;
   final selected = <String>{};
   final minutes = ValueNotifier(25);
+  final grove = ValueNotifier(GroveState(const {}));
   Timer? boundary;
   bool busy = false, failed = false, foreground = true;
 
@@ -37,6 +40,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     StudyFocusScreen.visible = false;
     boundary?.cancel();
+    grove.dispose();
     minutes.dispose();
     super.dispose();
   }
@@ -69,6 +73,14 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       if (session != null && value.trees > session!.trees) {
         showMessage(context, value.trees == 1 ? 'Your first tree has grown!'
           : 'Session complete! Your grove has ${value.trees} trees.');
+      }
+      final previous = session;
+      grove.value = value.grove;
+      if ((action == 'water' || action == 'feed') && previous != null &&
+          previous.end == value.end && previous.pause == value.pause &&
+          previous.enabled == value.enabled && previous.trees == value.trees) {
+        session = value;
+        return;
       }
       if (session == null || value.active) {
         selected..clear()..addAll(value.selected);
@@ -138,7 +150,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       }),
     );
     if (choice == 'exit' && mounted && session?.locked == true &&
-        await _confirm('Leave early?', 'This tree will not be saved. Your existing grove stays safe.',
+        await _confirm('Leave early?', 'This tree will not be saved. Your planted trees will lose some leaves, but you can restore them.',
           'Continue') && mounted) {
       await _run('exit');
     }
@@ -226,12 +238,18 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (!value.active)
                 TextButton(onPressed: () => _run('cancelSchedule'), child: const Text('Remove schedule')),
             ]),
-          SectionCard(icon: Icons.forest_outlined, title: 'My grove · ${value.trees}', children: [
-            FocusTree(key: ValueKey(value.trees), count: value.trees,
-              progress: value.trees == 0 ? 0.0 : 1.0),
-            Text(value.trees == 0 ? 'Finish a focus timer to grow your first tree.'
-                : 'Each completed timer adds a tree. Your grove stays with you.'),
-          ]),
+          ValueListenableBuilder<GroveState>(valueListenable: grove, builder: (_, state, __) {
+            void open() => Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => GroveScreen(state: grove, onCare: (action) => _run(action))));
+            return SectionCard(icon: Icons.forest_outlined, title: 'My grove · ${state.trees}',
+              onHeaderTap: open, trailing: const Icon(Icons.chevron_right), children: [
+                InkWell(onTap: open, child: FocusTree(
+                  key: ValueKey((state.trees, state.health)), count: state.trees,
+                  progress: 1, health: state.health, height: 114)),
+                Text(state.trees == 0 ? state.advice : '${state.status} · ${state.health}% health'),
+                TextButton(onPressed: open, child: const Text('View and care for grove')),
+              ]);
+          }),
           FocusInsights(key: const ValueKey('insights'), session: value),
           if (value.enabled && !value.locked)
             TextButton(onPressed: () => _run('settings'), child: const Text('Manage accessibility access')),

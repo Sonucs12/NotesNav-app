@@ -1,12 +1,14 @@
 import 'package:flutter/services.dart';
 
+import 'grove_state.dart';
+
 class FocusSession {
   FocusSession(Map<Object?, Object?> data)
       : notifications = data['notifications'] != false,
         commitment = data['commitment'] == true,
         locked = data['locked'] == true,
         secure = data['secure'] == true,
-        trees = data['trees'] as int? ?? 0,
+        grove = GroveState(data),
         enabled = data['enabled'] == true,
         apps = Map<String, String>.from(data['apps'] as Map),
         selected = Set<String>.from(data['selected'] as List),
@@ -21,7 +23,8 @@ class FocusSession {
         attempts = data['attempts'] as int;
 
   final bool enabled, notifications, commitment, locked, secure;
-  final int trees;
+  final GroveState grove;
+  int get trees => grove.trees;
   final Map<String, String> apps;
   final Set<String> selected;
   final int studyMs, sessionMs;

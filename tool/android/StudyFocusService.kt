@@ -70,6 +70,7 @@ internal object FocusBridge {
                     session.accountUntil(now)
                     if (confirmed) when (call.method) {
                         "status" -> Unit
+                        "water", "feed" -> session.grove.care(call.method == "water")
                         "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         "notifications" -> session.notifications = call.argument<Boolean>("on") == true
                         "commitment" -> {

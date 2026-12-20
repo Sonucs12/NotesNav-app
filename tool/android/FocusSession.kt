@@ -23,6 +23,7 @@ internal class FocusSession(context: Context) {
     }
 
     private val prefs = context.getSharedPreferences("study_focus", Context.MODE_PRIVATE)
+    val grove = FocusGrove(prefs)
     val selected get() = prefs.getStringSet("apps", emptySet()).orEmpty()
     var notifications: Boolean
         get() = prefs.getBoolean("notifications", true)
@@ -78,6 +79,7 @@ internal class FocusSession(context: Context) {
     fun stop(now: Long, cancelDaily: Boolean = false) {
         val edit = prefs.edit().putLong("end", 0).putLong("pause", 0)
             .putLong("skipThrough", now).putLong("growing", 0).putBoolean("locked", false)
+        if (!cancelDaily && deadline(now) > now) grove.interrupt(edit)
         if (cancelDaily) edit.putInt("schedule", -1)
         edit.apply()
     }
@@ -113,10 +115,10 @@ internal class FocusSession(context: Context) {
         val last = prefs.getLong("checkpoint", now)
         val from = maxOf(last, midnight, pause)
         val edit = prefs.edit()
-        var trees = prefs.getInt("trees", 0)
+        var completed = 0
         val growing = prefs.getLong("growing", 0)
         if (growing in 1L..now) {
-            trees++
+            completed++
             edit.putLong("growing", 0)
         }
         var total = if (last >= midnight && last <= now) prefs.getLong("studyMs", 0) else 0L
@@ -124,18 +126,21 @@ internal class FocusSession(context: Context) {
             (minOf(now, end) - maxOf(from, start)).coerceAtLeast(0L)
         total += elapsed(manualEnd - duration * MINUTE, manualEnd)
         if (schedule >= 0) {
-            for (offset in -1..0) {
+            // Include elapsed scheduled timers even if the notification was disabled.
+            val saved = prefs.getLong("scheduleSaved", Long.MAX_VALUE)
+            val since = maxOf(last, saved, prefs.getLong("skipThrough", 0))
+            val days = ((now - since).coerceAtLeast(0L) / 86400000L + 2).coerceAtMost(36525L)
+            for (offset in -days.toInt()..0) {
                 val start = scheduledStart(now, offset)
                 if (start > prefs.getLong("skipThrough", 0)) {
                     val finish = start + dailyMinutes * MINUTE
                     total += elapsed(start, finish)
-                    if (start >= prefs.getLong("scheduleSaved", Long.MAX_VALUE) &&
-                        finish > last && finish <= now) trees++
+                    if (start >= saved && finish > last && finish <= now) completed++
                 }
             }
         }
-        edit.putLong("checkpoint", now).putLong("studyMs", total)
-            .putInt("trees", trees).apply()
+        grove.complete(edit, completed)
+        edit.putLong("checkpoint", now).putLong("studyMs", total).apply()
     }
 
     fun snapshot(now: Long, enabled: Boolean): Map<String, Any> {
@@ -144,9 +149,9 @@ internal class FocusSession(context: Context) {
             val today = scheduledStart(now, 0)
             if (today > now) today else scheduledStart(now, 1)
         }
-        return mapOf(
+        return grove.snapshot() + mapOf(
             "notifications" to notifications, "commitment" to commitment,
-            "locked" to locked(now), "trees" to prefs.getInt("trees", 0),
+            "locked" to locked(now),
             "enabled" to enabled, "apps" to apps, "selected" to selected.toList(),
             "dailyMinutes" to dailyMinutes, "duration" to duration, "schedule" to schedule, "end" to end,
             "pause" to pause.coerceAtMost(end), "next" to next,
