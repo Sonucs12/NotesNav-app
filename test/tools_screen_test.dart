@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/features/focus/focus_session.dart';
 import 'package:notesnav_app/ui/screens/tools_screen.dart';
 import 'package:notesnav_app/ui/widgets/profile_shortcuts.dart';
 import 'package:notesnav_app/ui/widgets/tool_illustration.dart';
@@ -31,10 +32,18 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('PDF Studio'), findsOneWidget);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(FocusSession.channel, (call) async => {
+      'enabled': false, 'apps': {'com.instagram.android': 'Instagram'},
+      'selected': <String>[], 'duration': 25, 'dailyMinutes': 25,
+      'schedule': -1, 'end': 0, 'pause': 0, 'next': 0, 'attempts': 0,
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(FocusSession.channel, null));
     await tester.ensureVisible(find.text('Focus Mode'));
     await tester.tap(find.text('Focus Mode'));
     await tester.pumpAndSettle();
     expect(find.text('Focus Mode'), findsOneWidget);
+    expect(find.text('Review access'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

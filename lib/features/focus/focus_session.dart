@@ -26,7 +26,7 @@ class FocusSession {
       int? minutes, int? schedule}) async {
     final data = await channel.invokeMapMethod<Object?, Object?>(action, {
       'selected': apps?.toList(), 'duration': minutes, 'schedule': schedule,
-    });
+    }).timeout(const Duration(seconds: 5));
     return FocusSession(data!);
   }
 }
