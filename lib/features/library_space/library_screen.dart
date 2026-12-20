@@ -6,14 +6,12 @@ import '../../core/utils/file_size.dart';
 import '../../services/offline_pdf_service.dart';
 import 'library_pdf_open.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
-import '../../ui/widgets/youtube_lecture_action.dart';
-import 'add_to_space.dart';
+import 'space_file_options.dart';
 import '../../ui/widgets/app_file_search_page.dart';
 import '../../ui/widgets/app_breadcrumbs.dart';
 import '../../ui/screens/offline_screen.dart';
 import '../../ui/widgets/app_segmented_tabs.dart';
 import '../../ui/widgets/app_select.dart';
-import '../../ui/widgets/app_form_field.dart';
 import '../../ui/widgets/list_row_style.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/note_tile.dart';
@@ -327,19 +325,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     if (result.options) { await _options(entry); } else { await _open(entry); }
   }
 
-  Future<String?> _name(String title,String initial) async {
-    var value=initial;
-    return showAppBottomSheet<String>(context:context,builder:(ctx)=>Padding(
-      padding:EdgeInsets.fromLTRB(16,0,16,16+MediaQuery.viewInsetsOf(ctx).bottom),
-      child:SingleChildScrollView(primary:true,child:Column(mainAxisSize:MainAxisSize.min,
-        crossAxisAlignment:CrossAxisAlignment.stretch,spacing:12,children:[
-        SheetHeading(title:title,icon:Icons.edit_outlined),
-        AppFormField(initialValue:initial,decoration:const InputDecoration(labelText:'Name'),
-          onChanged:(v)=>value=v,onFieldSubmitted:(_){if(value.trim().isNotEmpty)Navigator.pop(ctx,value.trim());}),
-        FilledButton(onPressed:(){if(value.trim().isEmpty){showMessage(ctx,'Enter a name.');return;}
-          Navigator.pop(ctx,value.trim());},child:const Text('Save')),
-      ]))));
-  }
+  Future<String?> _name(String title, String initial) => showSpaceNameSheet(context, title, initial);
   bool _duplicate(List<LibraryEntry> items,String parent,String name,{String? except}) =>
     items.any((e)=>e.parent==parent&&e.id!=except&&e.name.toLowerCase()==name.toLowerCase());
   Future<void> _newFolder()=>_run(()async{
@@ -452,48 +438,36 @@ class _LibrarySpaceState extends State<LibrarySpace> {
     }
   }
   Future<void> _options(LibraryEntry e, {bool recent = false}) async {
-    if(_busy)return;
-    final action=await showAppBottomSheet<String>(context:context,builder:(ctx)=>AppSheetMenu(
-      title: e.name, icon: e.folder ? Icons.folder_outlined : Icons.picture_as_pdf_outlined, children:[
-        for(final (key,label,icon) in [
-          ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
-          if(!e.folder) ('space', addToSpaceLabel, addToSpaceIcon),
-          if(e.isPdfReference && canShowYoutubeLectures(e.recentNote!)) ('youtube', youtubeLectureLabel, youtubeLectureIcon),
-          ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
-          if(e.folder)('pin',e.pinned?'Unpin folder':'Pin folder',Icons.push_pin_outlined),
-          if(recent && !e.folder)('recentPin', e.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
-          if(!e.folder && !e.isPdfReference)...[('share','Share PDF',Icons.share_outlined),('locate','Locate file',Icons.link)],
-          if(!e.folder) ('info','File information',Icons.info_outline),
-          ('remove','Remove from Library',Icons.delete_outline),
-        ])AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
-          leadingWidget: key == 'youtube' ? const YoutubeLogo() : null,
+    if (_busy || !_active) return;
+    if (!e.folder) {
+      await showSpaceFileOptions(context: context, service: widget.service, entry: e,
+        isActive: () => _active, recent: recent, onOpen: _open,
+        onChanged: () async {
+          if (!_active) return;
+          await _load();
+          if (_active) widget.onEntriesChanged?.call(List.unmodifiable(_entries));
+        });
+      return;
+    }
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      AppSheetMenu(title: e.name, icon: Icons.folder_outlined, children: [
+        for (final (key, label, icon) in [
+          ('open', 'Open folder', Icons.open_in_new),
+          ('rename', 'Rename', Icons.edit_outlined),
+          ('move', 'Move to folder', Icons.drive_file_move_outline),
+          ('pin', e.pinned ? 'Unpin folder' : 'Pin folder', Icons.push_pin_outlined),
+          ('remove', 'Remove from Library', Icons.delete_outline),
+        ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
           onTap: () => Navigator.pop(ctx, key)),
       ]));
-    if(!_active)return;
-    switch(action){
-      case 'open':await _open(e);break;
-      case 'space':await _run(() => addLibraryEntryToSpace(context, widget.service, e));break;
-      case 'youtube':await openYoutubeLectures(context, title: e.name, subject: e.recentNote?.subjectName, isPyq: e.recentNote?.isPyq ?? false);break;
-      case 'rename':await _rename(e);break;
-      case 'move':await _move([e]);break;
-      case 'copy':await _move([e],copy:true);break;
-      case 'locate':await _relink(e);break;
-      case 'remove':await _remove([e]);break;
-      case 'pin':await _run(()=>_save([for(final x in _entries)x.id==e.id?e.copy(pinned:!e.pinned):x]));break;
-      case 'recentPin':
-        await _run(() => _save([for (final x in _entries) x.id == e.id
-          ? x.copy(recentPinnedAt: x.recentPinnedAt > 0 ? 0 : DateTime.now().microsecondsSinceEpoch) : x],
-          clearSelection: false));
-        break;
-      case 'share':await _run(()async{await StudioFiles.channel.invokeMethod<void>('shareLinkedPdf',{'uri':e.uri});});break;
-      case 'info':await showAppBottomSheet<void>(context:context,builder:(ctx)=>AppSheetMenu(
-        title: 'File information', icon: Icons.info_outline, children: [
-          AppSheetDetailRow(label: 'Title', value: e.name),
-          AppSheetDetailRow(label: 'Size', value: e.size > 0 ? formatFileSize(e.size) : 'Unavailable'),
-          AppSheetDetailRow(label: 'Folder', value: _path(e.parent)),
-          AppSheetDetailRow(label: 'Storage', value: e.isPdfReference ? 'NotesNav PDF reference. No duplicate file is stored.' : 'Linked device PDF. No permanent copy is stored by NotesNav.'),
-        ]));break;
-      default:break;
+    if (!_active) return;
+    switch (action) {
+      case 'open': await _open(e); break;
+      case 'rename': await _rename(e); break;
+      case 'move': await _move([e]); break;
+      case 'remove': await _remove([e]); break;
+      case 'pin': await _run(() => _save([for (final x in _entries)
+        x.id == e.id ? e.copy(pinned: !e.pinned) : x])); break;
     }
   }
   Widget _row(LibraryEntry e, {bool search = false, VoidCallback? onOpen, VoidCallback? onOptions}){

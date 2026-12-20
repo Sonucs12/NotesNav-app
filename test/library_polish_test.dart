@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
 import 'package:notesnav_app/features/library_space/library_screen.dart';
 import 'package:notesnav_app/features/library_space/library_store.dart';
+import 'package:notesnav_app/features/library_space/space_file_options.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/offline_pdf_service.dart';
 import 'package:notesnav_app/ui/screens/offline_screen.dart';
@@ -69,6 +70,39 @@ void main() {
     expect(tester.getTopLeft(row('B.pdf')).dy, lessThan(tester.getTopLeft(row('A.pdf')).dy));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Space recent menu stays on the dashboard and unpins directly', (tester) async {
+    final store = LibraryStore('dashboard-menu-test');
+    const entry = LibraryEntry(id: 'p', parent: 'f', name: 'Pinned.pdf',
+      uri: 'content://example/p', recentPinnedAt: 20, opened: 1);
+    SharedPreferences.setMockInitialValues({
+      store.key: jsonEncode(const [
+        LibraryEntry(id: 'f', parent: '', name: 'College'), entry,
+      ].map((e) => e.toJson()).toList()),
+    });
+    final service = OfflinePdfService(userId: 'dashboard-menu-test');
+    var changes = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      LibraryRecentFilesCard(entries: const [entry], initiallyExpanded: true,
+        onOpen: (_) {}, onOptions: (item) => showSpaceFileOptions(
+          context: context, service: service, entry: item, recent: true,
+          isActive: () => true, onOpen: (_) async {},
+          onChanged: () async { changes++; }),
+      ),
+    ))));
+    await tester.tap(find.byTooltip('File options'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unpin'), findsOneWidget);
+    expect(find.byType(LibraryScreen), findsNothing);
+    expect(find.text('Rename'), findsOneWidget);
+    await tester.tap(find.text('Unpin'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryScreen), findsNothing);
+    expect(find.byType(LibraryRecentFilesCard), findsOneWidget);
+    expect((await store.load()).where((e) => e.id == 'p').single.recentPinnedAt, 0);
+    expect(changes, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('recent card animates its height in both directions without leaving a gap', (tester) async {

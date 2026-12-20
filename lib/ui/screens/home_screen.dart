@@ -48,6 +48,7 @@ import '../../features/pdf_studio/screens/generated_pdfs_screen.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/youtube_lecture_action.dart';
 import '../../features/library_space/add_to_space.dart';
+import '../../features/library_space/space_file_options.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -294,12 +295,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _recentOptions(LibraryEntry entry) async {
-    if (entry.isPdfReference || (entry.recentNote == null && !entry.id.startsWith('web-'))) {
-      _openOfflineLibrary(recentId: entry.id, recentOptions: true);
-      return;
-    }
     final service = _offline;
     bool active() => mounted && identical(service, _offline) && service.active.value;
+    if (entry.isPdfReference || (entry.recentNote == null && !entry.id.startsWith('web-'))) {
+      await showSpaceFileOptions(context: context, service: service, entry: entry,
+        isActive: active, recent: true, onOpen: _openRecentPdf, onChanged: _loadRecentFiles);
+      return;
+    }
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
       AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
         AppSheetActionRow(icon: Icons.open_in_new, title: 'Open PDF', onTap: () => Navigator.pop(ctx, 'open')),
