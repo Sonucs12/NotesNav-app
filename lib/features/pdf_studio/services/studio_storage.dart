@@ -98,12 +98,13 @@ class StudioStorage {
       await meta.rename(p.join(dir.path, 'entry.json'));
       final pdf = StudioPdf(id: id, mode: mode, fileName: safeName, path: file.path,
         pages: pages, size: size, json: savedDraft.json, createdAt: created, draft: savedDraft, documentTitle: title);
+      await _cacheSummary(dir, pdf);
       // Commit the complete new document before deleting replaced versions.
       final removed = <String>{};
       for (final old in matches) {
         try { await _deleteSaved(old); removed.add(old.id); } on FileSystemException { /* Keep any version that cannot be removed. */ }
       }
-      _savedCache = Future.value(List.unmodifiable([pdf, ...existing.where((e) => !removed.contains(e.id))]));
+      _savedCache = Future.value(List.unmodifiable([pdf.summary(), ...existing.where((e) => !removed.contains(e.id))]));
       return pdf;
     } catch (_) { await dir.delete(recursive: true); rethrow; }
   }
@@ -113,6 +114,42 @@ class StudioStorage {
     return _savedCache ??= _readSaved();
   }
 
+  Future<void> _cacheSummary(Directory dir, StudioPdf pdf) async {
+    try {
+      final temp = File(p.join(dir.path, 'summary.json.tmp'));
+      await temp.writeAsString(jsonEncode({
+        'mode': pdf.mode.name, 'fileName': pdf.fileName, 'pages': pdf.pages,
+        'createdAt': pdf.createdAt, 'documentTitle': pdf.documentTitle,
+        'subject': pdf.draft.form['subject'],
+      }));
+      await temp.rename(p.join(dir.path, 'summary.json'));
+    } on FileSystemException { /* A missing summary can be recreated from the original. */ }
+  }
+
+  Future<StudioPdf> _readEntry(Directory dir, {required bool summary}) async {
+    final raw = await File(p.join(dir.path, summary ? 'summary.json' : 'entry.json')).readAsString();
+    final meta = raw.length > 24000 ? await compute(_decodeEntry, raw) : _decodeEntry(raw);
+    final name = p.basename(meta['fileName'] as String);
+    if (!name.toLowerCase().endsWith('.pdf')) throw const FormatException('Invalid PDF name.');
+    final file = File(p.join(dir.path, name));
+    final mode = StudioMode.values.byName(meta['mode'] as String);
+    final draft = summary ? StudioDraft(form: {
+      if (meta['subject'] is String) 'subject': meta['subject'] as String,
+    }) : StudioDraft.fromJson(Map<String, dynamic>.from(meta['draft'] as Map));
+    final title = meta['documentTitle'] as String? ??
+      await compute(studioDocumentTitle, (mode: mode, json: draft.json));
+    return StudioPdf(id: p.basename(dir.path), mode: mode, fileName: name, path: file.path,
+      pages: meta['pages'] as int, size: await file.length(), createdAt: meta['createdAt'] as int,
+      json: draft.json, draft: draft, documentTitle: title, summaryOnly: summary);
+  }
+
+  Future<StudioPdf> loadForEdit(StudioPdf pdf) async {
+    if (!pdf.summaryOnly) return pdf;
+    if (!RegExp(r'^\d+-\d+$').hasMatch(pdf.id)) throw const FormatException('Invalid PDF ID.');
+    await _savedWrites;
+    return _readEntry(Directory(p.join((await root).path, 'saved', pdf.id)), summary: false);
+  }
+
   Future<List<StudioPdf>> _readSaved() async {
     final dir = Directory(p.join((await root).path, 'saved'));
     if (!await dir.exists()) return [];
@@ -120,21 +157,14 @@ class StudioStorage {
     await for (final entity in dir.list(followLinks: false)) {
       if (entity is! Directory) continue;
       try {
-        final raw = await File(p.join(entity.path, 'entry.json')).readAsString();
-        final meta = raw.length > 24000 ? await compute(_decodeEntry, raw) : _decodeEntry(raw);
-        final name = p.basename(meta['fileName'] as String);
-        final file = File(p.join(entity.path, name));
-        if (!await file.exists()) continue;
-        final draft = StudioDraft.fromJson(Map<String, dynamic>.from(meta['draft'] as Map));
-        final mode = StudioMode.values.byName(meta['mode'] as String);
-        final storedTitle = meta['documentTitle'] as String?;
-        final String title = storedTitle != null ? storedTitle : await compute<({StudioMode mode, String json}), String>(
-          studioDocumentTitle, (mode: mode, json: draft.json));
-        result.add(StudioPdf(id: p.basename(entity.path),
-          mode: mode, fileName: name, path: file.path,
-          pages: meta['pages'] as int, size: await file.length(),
-          createdAt: meta['createdAt'] as int, json: draft.json, draft: draft, documentTitle: title));
-      } catch (_) {}
+        result.add(await _readEntry(entity, summary: true));
+      } catch (_) {
+        try {
+          final original = await _readEntry(entity, summary: false);
+          await _cacheSummary(entity, original);
+          result.add(original.summary());
+        } catch (_) { /* Skip incomplete entries without hiding other PDFs. */ }
+      }
     }
     result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return List.unmodifiable(result);

@@ -124,6 +124,18 @@ class GlobalSearchHistory {
     return _retired ? null : prefs.getString(_sessionKey);
   }
 
+  Future<String?> readView() async {
+    await (_tails[_key] ?? Future<void>.value());
+    final prefs = await SharedPreferences.getInstance();
+    return _retired ? null : prefs.getString('$_sessionKey:view');
+  }
+
+  Future<void> saveView(String encoded) => _enqueue(() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_retired || prefs.getString('$_sessionKey:view') == encoded) return;
+    await prefs.setString('$_sessionKey:view', encoded);
+  });
+
   Future<void> saveSession(String? encoded) => saveSessionWith(() async => encoded);
 
   Future<void> saveSessionWith(Future<String?> Function() encode) => _enqueue(() async {
@@ -131,6 +143,8 @@ class GlobalSearchHistory {
     final encoded = await encode();
     if (_retired) return;
     final prefs = await SharedPreferences.getInstance();
+    if (_retired) return;
+    await prefs.remove('$_sessionKey:view');
     if (_retired) return;
     if (encoded == null) {
       await prefs.remove(_sessionKey);
@@ -161,6 +175,7 @@ class GlobalSearchHistory {
       await prefs.remove(_legacyKey);
       if (web) await prefs.remove(_oldWebHistoryKey);
       await prefs.remove(_sessionKey);
+      await prefs.remove('$_sessionKey:view');
     });
   }
 }

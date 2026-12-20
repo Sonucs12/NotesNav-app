@@ -64,7 +64,14 @@ class StudioDraft {
 class StudioPdf {
   const StudioPdf({required this.id, required this.mode, required this.fileName,
     required this.path, required this.pages, required this.size, required this.json,
-    required this.createdAt, required this.draft, this.documentTitle = ''});
+    required this.createdAt, required this.draft, this.documentTitle = '', this.summaryOnly = false});
+  final bool summaryOnly;
+
+  StudioPdf summary() => StudioPdf(id: id, mode: mode, fileName: fileName, path: path,
+    pages: pages, size: size, json: '', createdAt: createdAt, documentTitle: documentTitle,
+    summaryOnly: true, draft: StudioDraft(form: {
+      if (draft.form['subject'] != null) 'subject': draft.form['subject']!,
+    }));
   final String id, fileName, path, json, documentTitle;
   final StudioMode mode;
   final int pages, size, createdAt;

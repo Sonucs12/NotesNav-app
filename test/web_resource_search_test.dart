@@ -277,6 +277,14 @@ void main() {
     expect(decoded.tabs[WebFilter.all]!.matches.map((r) => r.url), rows.map((r) => r.url));
     expect(decoded.expanded, {WebFilter.syllabus});
     expect(decoded.offsets[WebFilter.syllabus], 120.5);
+    String view(String query) => WebSearchSession(query: query, preference: session.preference,
+      filter: WebFilter.all, rankedAt: session.rankedAt, tabs: const {}, expanded: const {},
+      offsets: const {WebFilter.all: 77}).encodeView();
+    final restored = WebSearchSession.decode(session.encode(), view: view(session.query))!;
+    expect(restored.offsets[WebFilter.all], 77);
+    expect(restored.filter, WebFilter.all);
+    expect(restored.ready, isTrue);
+    expect(WebSearchSession.decode(session.encode(), view: view('other'))!.filter, WebFilter.syllabus);
     expect(WebSearchSession.decode('invalid'), isNull);
   });
 

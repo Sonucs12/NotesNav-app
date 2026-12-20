@@ -20,6 +20,12 @@ class WebSearchSession {
       DateTime.now().millisecondsSinceEpoch - rankedAt < const Duration(hours: 24).inMilliseconds;
   bool get ready => tabs.length == WebFilter.values.length;
 
+  String encodeView() => jsonEncode({
+    'query': query, 'preference': preference, 'rankedAt': rankedAt, 'filter': filter.name,
+    'expanded': expanded.map((f) => f.name).toList(),
+    'offsets': {for (final entry in offsets.entries) entry.key.name: entry.value},
+  });
+
   String encode() {
     final resources = <String, Map<String, dynamic>>{};
     List<String> refs(List<WebResource> rows) {
@@ -44,12 +50,22 @@ class WebSearchSession {
     return jsonEncode({...data, 'rankedAt': 0, 'tabs': {}, 'resources': {}});
   }
 
-  static WebSearchSession? decode(String? raw) {
+  static WebSearchSession? decode(String? raw, {String? view}) {
     if (raw == null || raw.length > maxBytes) return null;
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       if (data['version'] != 2 || data['query'] is! String ||
           (data['query'] as String).length > 256 || data['preference'] is! String) return null;
+      if (view != null) {
+        try {
+          final state = jsonDecode(view);
+          if (state is Map && state['query'] == data['query'] &&
+              state['preference'] == data['preference'] && state['rankedAt'] == data['rankedAt'] &&
+              state['expanded'] is List && state['offsets'] is Map) {
+            for (final key in ['filter', 'expanded', 'offsets']) { data[key] = state[key]; }
+          }
+        } catch (_) { /* Keep the original session if the position is unreadable. */ }
+      }
       final resources = <String, WebResource>{};
       final rawResources = data['resources'] as Map;
       for (final value in rawResources.values.take(40000)) {

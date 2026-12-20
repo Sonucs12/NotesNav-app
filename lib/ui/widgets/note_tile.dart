@@ -95,13 +95,17 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
   void initState() {
     super.initState();
     _status = _snapshot();
-    OfflinePdfService.downloadProgress.addListener(_changed);
+    OfflinePdfService.listenToDownload(widget.noteId, _changed);
   }
 
   @override
   void didUpdateWidget(covariant PdfDownloadIconButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.noteId != widget.noteId) _status = _snapshot();
+    if (oldWidget.noteId != widget.noteId) {
+      OfflinePdfService.stopListeningToDownload(oldWidget.noteId, _changed);
+      OfflinePdfService.listenToDownload(widget.noteId, _changed);
+      _status = _snapshot();
+    }
   }
 
   void _changed() {
@@ -111,7 +115,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
 
   @override
   void dispose() {
-    OfflinePdfService.downloadProgress.removeListener(_changed);
+    OfflinePdfService.stopListeningToDownload(widget.noteId, _changed);
     super.dispose();
   }
 
@@ -239,7 +243,7 @@ class _PdfDownloadStatusState extends State<PdfDownloadStatus> {
   @override
   void initState() {
     super.initState();
-    OfflinePdfService.downloadProgress.addListener(_changed);
+    OfflinePdfService.listenToDownload(widget.noteId, _changed);
   }
   void _changed() {
     final next = _read();
@@ -248,11 +252,15 @@ class _PdfDownloadStatusState extends State<PdfDownloadStatus> {
   @override
   void didUpdateWidget(covariant PdfDownloadStatus oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.noteId != widget.noteId) _status = _read();
+    if (oldWidget.noteId != widget.noteId) {
+      OfflinePdfService.stopListeningToDownload(oldWidget.noteId, _changed);
+      OfflinePdfService.listenToDownload(widget.noteId, _changed);
+      _status = _read();
+    }
   }
   @override
   void dispose() {
-    OfflinePdfService.downloadProgress.removeListener(_changed);
+    OfflinePdfService.stopListeningToDownload(widget.noteId, _changed);
     super.dispose();
   }
   @override

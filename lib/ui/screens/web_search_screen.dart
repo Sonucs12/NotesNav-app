@@ -67,6 +67,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
   final _scrolls = <WebFilter, ScrollController>{};
   int _rankedAt = 0;
   bool _restored = false;
+  bool _resultsDirty = true;
   Timer? _sessionSave;
   final _storage = PageStorageBucket();
   bool _animateIntro = true;
@@ -124,7 +125,13 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final history = widget.searchHistory;
     final generation = _generation;
     WebSearchSession? saved;
-    try { saved = WebSearchSession.decode(await history?.readSession()); } catch (_) {}
+    try {
+      final raw = await history?.readSession();
+      final view = await history?.readView();
+      saved = raw != null && raw.length > 100000
+          ? await compute(_decodeSession, (raw, view))
+          : WebSearchSession.decode(raw, view: view);
+    } catch (_) {}
     if (!_active || generation != _generation || _query.isNotEmpty) return;
     _restored = true;
     if (saved == null || saved.query.isEmpty || saved.preference != widget.preference) return;
@@ -134,6 +141,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _animateIntro = false;
     _suggestionQuery.value = null;
     _rankedAt = saved.rankedAt;
+    _resultsDirty = false;
     _offsets.addAll(saved.offsets);
     for (final filter in WebFilter.values) {
       final row = saved.tabs[filter];
@@ -176,6 +184,11 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             e.key: (matches: e.value.value.rows, related: e.value.value.related)},
         expanded: {for (final e in _showWebPages.entries) if (e.value.value) e.key},
         offsets: Map.of(_offsets));
+      if (!_resultsDirty) {
+        unawaited(history.saveView(session.encodeView()));
+        return;
+      }
+      _resultsDirty = false;
       final size = session.tabs.values.fold<int>(0,
         (count, rows) => count + rows.matches.length + rows.related.length);
       unawaited(history.saveSessionWith(() async => size > 250
@@ -237,6 +250,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     // Keep discoveries available to later queries in this screen.
     _liveStarted = false;
     _rankedAt = 0;
+    _resultsDirty = true;
     _offsets.clear();
     final oldScrolls = _scrolls.values.toList();
     _scrolls.clear();
@@ -377,6 +391,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final counts = {for (final entry in rows.entries)
       entry.key: entry.value.matches.length + entry.value.related.length};
     if (!mapEquals(_tabCounts.value, counts)) _tabCounts.value = counts;
+    _resultsDirty = true;
     _rankedAt = DateTime.now().millisecondsSinceEpoch;
     _saveSession();
     if (!_liveStarted && _debounce?.isActive != true) {
@@ -772,6 +787,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     ])),
   );
 }
+
+WebSearchSession? _decodeSession((String, String?) input) =>
+    WebSearchSession.decode(input.$1, view: input.$2);
 
 String _encodeSession(WebSearchSession session) => session.encode();
 

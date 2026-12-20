@@ -9,6 +9,31 @@ import 'package:notesnav_app/services/premium_pdf_cipher.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('reuse the offline index and serialize metadata edits with deletion', () async {
+    final root = await Directory.systemTemp.createTemp('offline-index-');
+    addTearDown(() => root.delete(recursive: true));
+    final service = OfflinePdfService(userId: 'alice', documents: () async => root);
+    final dir = await Directory(p.join(root.path, 'offline_notes', service.scope)).create(recursive: true);
+    final rows = <OfflineNoteMeta>[];
+    for (final id in ['a', 'b']) {
+      final file = await File(p.join(dir.path, '$id.pdf')).writeAsString('%PDF');
+      rows.add(OfflineNoteMeta(id: id, title: id, isPremium: false,
+        filePath: file.path, sizeBytes: 4, savedAtIso: ''));
+    }
+    await File(p.join(dir.path, 'index.json')).writeAsString(jsonEncode(rows.map((e) => e.toJson()).toList()));
+    final first = await service.listOfflineNotes();
+    expect(first, hasLength(2));
+    expect(identical(first, await service.listOfflineNotes()), isTrue);
+    await Future.wait([
+      service.removeOfflineNote('a'),
+      service.updateOfflineMetadata(const {'b': PdfNote(id: 'b', title: 'b', subjectName: 'AI')}),
+    ]);
+    expect((await service.listOfflineNotes()).single.id, 'b');
+    await File(rows.last.filePath).delete();
+    expect(await service.getOfflineNote('b'), isNull);
+    expect(await service.listOfflineNotes(), isEmpty);
+  });
+
   test('premium metadata hides delivery links and network access uses verifier', () async {
     const note = PdfNote(id: 'p', title: 'Paid', isPremium: true,
       driveUrl: 'https://example.invalid/private', cloudinaryUrl: 'https://example.invalid/paid.pdf',

@@ -132,7 +132,17 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
         if (service != null) await addPdfToSpace(context, service, PdfNote(id: 'studio-' + pdf.id,
           title: pdf.fileName, subjectName: pdf.draft.form['subject']), size: pdf.size);
         break;
-      case 'edit': Navigator.pop(context, pdf); break;
+      case 'edit':
+        final route = ModalRoute.of(context);
+        try {
+          final item = await widget.storage.loadForEdit(pdf);
+          if (mounted && route?.isCurrent == true && widget.offlineService?.active.value != false) {
+            Navigator.pop(context, item);
+          }
+        } catch (error) {
+          if (mounted) showError(context, error, fallback: 'Could not load the saved draft.');
+        }
+        break;
       case 'download': await exportStudioPdf(context, pdf); break;
       case 'share': await shareStudioPdf(context, pdf); break;
       case 'delete': await _remove([pdf]); break;

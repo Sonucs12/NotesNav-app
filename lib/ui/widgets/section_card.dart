@@ -96,3 +96,33 @@ class SectionCardRows extends StatelessWidget {
     ],
   );
 }
+
+/// Reuse the card header and let the page viewport create rows on demand.
+class SliverSectionRows extends StatelessWidget {
+  const SliverSectionRows({super.key, required this.header, required this.itemCount,
+    required this.itemBuilder, this.empty});
+  final Widget header;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final Widget? empty;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DecoratedSliver(
+      decoration: ShapeDecoration(
+        color: theme.cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+        shape: theme.cardTheme.shape ?? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      sliver: SliverMainAxisGroup(slivers: [
+        SliverToBoxAdapter(child: header),
+        SliverPadding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+          sliver: empty != null ? SliverToBoxAdapter(child: empty) : SliverList.builder(
+            itemCount: itemCount,
+            itemBuilder: (context, index) => Material(type: MaterialType.transparency,
+              child: itemBuilder(context, index)),
+          )),
+      ]),
+    );
+  }
+}

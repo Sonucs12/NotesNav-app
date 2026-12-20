@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 
@@ -205,14 +206,12 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
     final selectedSubject =
         _subjects.where((s) => s.id == _subjectId).firstOrNull;
 
-    return PageBody(
+    return SliverPageBody(
       title: 'Quick Search',
-      children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: UiSpacing.courseResultsGap, children: [
-        if (_loadingHierarchy && _universities.isEmpty)
-          const SkeletonCourseForm()
-        else ...[
+      slivers: [
+        SliverToBoxAdapter(child: Padding(
+          padding: const EdgeInsets.only(bottom: UiSpacing.courseResultsGap),
+          child: _loadingHierarchy && _universities.isEmpty ? const SkeletonCourseForm() :
           AppSelectGroup(
             children: [
               AppSelectRow<String>(
@@ -253,9 +252,9 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
               ),
             ],
           ),
-        ],
+        )),
         if (_subjectId == null)
-          const SectionCard(
+          const SliverToBoxAdapter(child: SectionCard(
             icon: Icons.menu_book_outlined,
             title: 'Results',
             children: [
@@ -264,27 +263,14 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
                 'Select a subject to see its notes and PYQs.',
               ),
             ],
-          )
+          ))
         else
-          SectionCard(
-          icon: Icons.menu_book_outlined,
-          title: selectedSubject?.name ?? 'Results',
-          trailing: selectedSubject == null ? null : YoutubeSubjectButton(subject: selectedSubject.name),
-          children: [
-            AppSearchField(
-              hintText: 'Filter by title...',
-              initialText: _search.value,
-              onChanged: (v) => _search.value = v,
-            ),
-            SectionCardRows(children: [
-              _QuickResults(
-                notes: _notes, loading: _loadingNotes, kind: _kindFilter,
-                search: _search, buildTile: _buildTile,
-              ),
-            ]),
-          ],
-        ),
-        ]),
+          _QuickResults(
+            notes: _notes, loading: _loadingNotes, kind: _kindFilter,
+            subject: selectedSubject?.name, search: _search, buildTile: _buildTile,
+            field: AppSearchField(hintText: 'Filter by title...', initialText: _search.value,
+              onChanged: (v) => _search.value = v),
+          ),
       ],
     );
   }
@@ -313,7 +299,10 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
 
 class _QuickResults extends StatefulWidget {
   const _QuickResults({required this.notes, required this.loading,
-    required this.kind, required this.search, required this.buildTile});
+    required this.kind, required this.search, required this.buildTile,
+    required this.subject, required this.field});
+  final String? subject;
+  final Widget field;
   final List<PdfNote> notes;
   final bool loading;
   final ValueNotifier<String> kind;
@@ -342,7 +331,15 @@ class _QuickResultsState extends State<_QuickResults> {
     _filteredNotes = matching(_notes);
     _filteredPyqs = matching(_pyqs);
   }
-  void _searchChanged() => setState(_filter);
+  Timer? _delay;
+  void _searchChanged() {
+    _delay?.cancel();
+    if (widget.search.value.isEmpty) {
+      setState(_filter);
+    } else {
+      _delay = Timer(const Duration(milliseconds: 160), () => setState(_filter));
+    }
+  }
   @override
   void initState() {
     super.initState();
@@ -364,6 +361,7 @@ class _QuickResultsState extends State<_QuickResults> {
   }
   @override
   void dispose() {
+    _delay?.cancel();
     widget.search.removeListener(_searchChanged);
     super.dispose();
   }
@@ -373,26 +371,27 @@ class _QuickResultsState extends State<_QuickResults> {
     valueListenable: widget.kind,
     builder: (context, selected, _) {
       final list = selected == 'pyq' ? _filteredPyqs : _filteredNotes;
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: UiSpacing.cardGap, children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
-          child: NotesPyqTabs(selected: selected, notesCount: _notes.length, pyqsCount: _pyqs.length,
-            onChanged: (value) => widget.kind.value = value),
+      return SliverSectionRows(
+        header: SectionCard(
+          icon: Icons.menu_book_outlined,
+          title: widget.subject ?? 'Results',
+          trailing: widget.subject == null ? null : YoutubeSubjectButton(subject: widget.subject!),
+          children: [
+            widget.field,
+            NotesPyqTabs(selected: selected, notesCount: _filteredNotes.length,
+              pyqsCount: _filteredPyqs.length, onChanged: (value) => widget.kind.value = value),
+          ],
         ),
-        if (widget.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
-            child: SkeletonSectionList(),
-          )
-        else if (list.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
-            child: EmptyState(Icons.description_outlined, 'No PDFs found for this filter.'),
-          )
-        else
-          SectionCardRows(children: list.map(widget.buildTile).toList()),
-      ]);
+        empty: widget.loading ? const Padding(
+          padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+          child: SkeletonSectionList(),
+        ) : list.isEmpty ? const Padding(
+          padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter),
+          child: EmptyState(Icons.description_outlined, 'No PDFs found for this filter.'),
+        ) : null,
+        itemCount: list.length,
+        itemBuilder: (_, i) => widget.buildTile(list[i]),
+      );
     },
   );
 }

@@ -160,6 +160,7 @@ class OfflinePdfService {
   }
 
   void setEntitlements(Iterable<PdfNote> notes) {
+    _visibleIndex = null;
     _entitled = {for (final note in notes) ...[
       note.id, if (note.originalPdfId != null) note.originalPdfId!,
     ]};
@@ -184,6 +185,8 @@ class OfflinePdfService {
   Future<void> deactivate() async {
     if (!active.value) return;
     active.value = false;
+    _cachedIndex = null;
+    _visibleIndex = null;
     for (final entry in _ownedTransfers.entries) {
       entry.value.cancel();
       if (identical(_transfers[entry.key], entry.value)) {
@@ -202,9 +205,10 @@ class OfflinePdfService {
     downloadProgress.value = const {};
     try {
       await _previousCleanup;
+      await _indexTail;
       final root = await _temporary();
       final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
-      if (folder.existsSync()) folder.deleteSync(recursive: true);
+      if (await folder.exists()) await folder.delete(recursive: true);
     } catch (_) {}
   }
 
@@ -229,21 +233,23 @@ class OfflinePdfService {
     final root = await _temporary();
     requireActive();
     final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
-    folder.createSync(recursive: true);
-    pruneTemporary(folder);
+    await folder.create(recursive: true);
+    await pruneTemporary(folder);
+    requireActive();
     return folder;
   }
 
-  void pruneTemporary(Directory folder, {String? keep}) {
+  Future<void> pruneTemporary(Directory folder, {String? keep}) async {
     requireActive();
-    if (!folder.existsSync()) return;
+    if (!await folder.exists()) return;
     final now = DateTime.now();
     final files = <({File file, FileStat stat})>[];
-    for (final entity in folder.listSync(followLinks: false)) {
+    await for (final entity in folder.list(followLinks: false)) {
       if (entity is! File || !(entity.path.endsWith('.pdf') || entity.path.endsWith('.npdf'))) continue;
-      final stat = entity.statSync();
+      final stat = await entity.stat();
       if (entity.path != keep && now.difference(stat.modified) >= _tempLifetime) {
-        entity.deleteSync();
+        requireActive();
+        try { await entity.delete(); } on FileSystemException { continue; }
       } else {
         files.add((file: entity, stat: stat));
       }
@@ -253,7 +259,8 @@ class OfflinePdfService {
     for (final item in files) {
       if (total <= _tempLimit) break;
       if (item.file.path == keep) continue;
-      item.file.deleteSync();
+      requireActive();
+      try { await item.file.delete(); } on FileSystemException { continue; }
       total -= item.stat.size;
     }
   }
@@ -276,6 +283,54 @@ class OfflinePdfService {
   /// content length is known, or `null` while connecting / unknown length.
   static final ValueNotifier<Map<String, double?>> downloadProgress =
       ValueNotifier<Map<String, double?>>(const {});
+
+  // A transfer can change phase without changing its percentage.
+  static final _listeners = <String, Set<VoidCallback>>{};
+  static Set<String> _lastActive = {};
+  static void listenToDownload(String id, VoidCallback listener) {
+    if (_listeners.isEmpty) {
+      _lastActive = downloadProgress.value.keys.toSet();
+      downloadProgress.addListener(_dispatchDownloads);
+    }
+    (_listeners[id] ??= {}).add(listener);
+  }
+
+  static void stopListeningToDownload(String id, VoidCallback listener) {
+    final callbacks = _listeners[id];
+    if (callbacks == null) return;
+    callbacks.remove(listener);
+    if (callbacks.isEmpty) _listeners.remove(id);
+    if (_listeners.isEmpty) {
+      downloadProgress.removeListener(_dispatchDownloads);
+      _lastActive = {};
+    }
+  }
+
+  static String? _changedDownload;
+
+  static void _publishProgress(String id, Map<String, double?> next) {
+    final previous = _changedDownload;
+    _changedDownload = id;
+    try {
+      downloadProgress.value = next;
+    } finally {
+      _changedDownload = previous;
+    }
+  }
+
+  static void _dispatchDownloads() {
+    final changed = _changedDownload;
+    final active = downloadProgress.value.keys.toSet();
+    final affected = changed == null ? {..._lastActive, ...active} : {changed};
+    _lastActive = active;
+    for (final id in affected) {
+      final callbacks = _listeners[id];
+      if (callbacks == null) continue;
+      for (final listener in callbacks.toList()) {
+        if (callbacks.contains(listener)) listener();
+      }
+    }
+  }
 
   static PdfTransferPhase? downloadPhase(String noteId) => _transfers[noteId]?.phase;
   static ({int received, int? total}) downloadBytes(String noteId) {
@@ -307,14 +362,14 @@ class OfflinePdfService {
   static void _setProgress(String noteId, double? progress) {
     final next = Map<String, double?>.from(downloadProgress.value);
     next[noteId] = progress;
-    downloadProgress.value = next;
+    _publishProgress(noteId, next);
   }
 
   static void _clearProgress(String noteId) {
     if (!downloadProgress.value.containsKey(noteId)) return;
     final next = Map<String, double?>.from(downloadProgress.value);
     next.remove(noteId);
-    downloadProgress.value = next;
+    _publishProgress(noteId, next);
   }
 
   Future<Directory> _dir() async {
@@ -323,7 +378,8 @@ class OfflinePdfService {
     final root = await _documents();
     requireActive();
     final dir = Directory(p.join(root.path, _folderName, scope));
-    dir.createSync(recursive: true);
+    await dir.create(recursive: true);
+    requireActive();
     return dir;
   }
 
@@ -332,37 +388,75 @@ class OfflinePdfService {
     return File(p.join(dir.path, _indexName));
   }
 
-  List<OfflineNoteMeta> _readIndex(File file) {
-    if (!file.existsSync()) return [];
+  Future<void> _indexTail = Future.value();
+  List<OfflineNoteMeta>? _cachedIndex, _visibleIndex;
+  (String, int, DateTime, DateTime)? _stamp;
+
+  Future<T> _serial<T>(Future<T> Function() action) {
+    final task = _indexTail.then((_) => action());
+    _indexTail = task.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return task;
+  }
+
+  Future<(String, int, DateTime, DateTime)> _signature(File file) async {
+    final stat = await file.stat();
+    return (file.path, stat.size, stat.modified, (await file.parent.stat()).modified);
+  }
+
+  Future<List<OfflineNoteMeta>> _readIndex(File file, {bool verify = false}) async {
+    final stamp = await _signature(file);
+    requireActive();
+    if (!verify && _cachedIndex != null && stamp == _stamp) return _cachedIndex!;
+    final items = stamp.$2 <= 0 ? <OfflineNoteMeta>[] : await compute(_scanIndex, file.path);
+    requireActive();
+    _stamp = stamp;
+    _visibleIndex = null;
+    return _cachedIndex = List<OfflineNoteMeta>.unmodifiable(items);
+  }
+
+  Future<void> _writeIndex(File file, List<OfflineNoteMeta> items) async {
+    requireActive();
+    final temp = File('${file.path}.$sessionTag.tmp');
     try {
-      final raw = jsonDecode(file.readAsStringSync()) as List<dynamic>;
-      return raw.whereType<Map<String, dynamic>>()
-          .map(OfflineNoteMeta.fromJson)
-          .where((item) => p.isWithin(file.parent.path, item.filePath) &&
-              File(item.filePath).existsSync()).toList();
+      final raw = items.length > 100 ? await compute(_encodeIndex, items) : _encodeIndex(items);
+      await temp.writeAsString(raw, flush: true);
+      requireActive();
+      await temp.rename(file.path);
+      _stamp = await _signature(file);
+      requireActive();
+      _cachedIndex = List.unmodifiable(items);
+      _visibleIndex = null;
     } catch (_) {
-      return [];
+      _stamp = null;
+      if (await temp.exists()) await temp.delete();
+      rethrow;
     }
   }
 
-  void _writeIndex(File file, List<OfflineNoteMeta> items) {
-    requireActive();
-    file.writeAsStringSync(jsonEncode(items.map((e) => e.toJson()).toList()), flush: true);
-  }
-
-  Future<List<OfflineNoteMeta>> listOfflineNotes() async {
-    if (!active.value) return [];
-    final file = await _indexFile();
-    if (!active.value) return [];
-    final items = _readIndex(file).where(_allowed).toList();
-    _publishSavedIds(items);
-    return items;
-  }
+  Future<List<OfflineNoteMeta>> listOfflineNotes() => _serial(() async {
+    if (!active.value) return <OfflineNoteMeta>[];
+    try {
+      final all = await _readIndex(await _indexFile());
+      if (!active.value) return <OfflineNoteMeta>[];
+      final items = _visibleIndex ??= List<OfflineNoteMeta>.unmodifiable(all.where(_allowed));
+      _publishSavedIds(items);
+      return items;
+    } catch (_) {
+      if (!active.value) return <OfflineNoteMeta>[];
+      rethrow;
+    }
+  });
 
   Future<OfflineNoteMeta?> getOfflineNote(String noteId) async {
     final all = await listOfflineNotes();
     for (final item in all) {
-      if (item.id == noteId) return item;
+      if (item.id != noteId) continue;
+      if (!await File(item.filePath).exists()) {
+        _stamp = null;
+        await listOfflineNotes();
+        return null;
+      }
+      return active.value && _allowed(item) ? item : null;
     }
     return null;
   }
@@ -393,7 +487,8 @@ class OfflinePdfService {
     if (migrateLegacy) {
       final idx = await _indexFile();
       requireActive();
-      final indexed = _readIndex(idx).any((item) => item.id == noteId &&
+      final all = await _serial(() => _readIndex(idx, verify: true));
+      final indexed = all.any((item) => item.id == noteId &&
           p.equals(item.filePath, file.path) && _allowed(item));
       if (!indexed) throw const AppFailure('This saved PDF does not belong to this account.');
     } else {
@@ -496,7 +591,7 @@ class OfflinePdfService {
         if (outFile.existsSync()) outFile.deleteSync();
         partFile.renameSync(outFile.path);
       }
-      return _recordSaved(note, outFile, result.length);
+      return await _recordSaved(note, outFile, result.length);
     } finally {
       try { if (partial != null && await partial.exists()) await partial.delete(); } catch (_) {}
       _ownedTransfers.remove(note.id);
@@ -521,7 +616,7 @@ class OfflinePdfService {
     try {
       if (note.isPremium && premiumBytes != null) {
         await writePremiumFile(out, note.id, premiumBytes);
-        return _recordSaved(note, out, premiumBytes.length);
+        return await _recordSaved(note, out, premiumBytes.length);
       }
       if (!await cached.exists()) return null;
       int size;
@@ -542,43 +637,43 @@ class OfflinePdfService {
       await cached.copy(part.path);
       requireActive();
       part.renameSync(out.path);
-      return _recordSaved(note, out, size);
+      return await _recordSaved(note, out, size);
     } finally {
       if (await part.exists()) await part.delete();
     }
   }
 
-  OfflineNoteMeta _recordSaved(PdfNote note, File outFile, int size) {
+  Future<OfflineNoteMeta> _recordSaved(PdfNote note, File outFile, int size) => _serial(() async {
     requireActive();
     final idx = File(p.join(outFile.parent.path, _indexName));
-    final previous = _readIndex(idx);
+    final previous = await _readIndex(idx);
     final meta = OfflineNoteMeta(
       id: note.id, title: note.title, isPremium: note.isPremium,
       filePath: outFile.path, sizeBytes: size,
       savedAtIso: DateTime.now().toIso8601String(),
     ).withNote(note);
     final updated = [meta, ...previous.where((item) => item.id != note.id)];
-    _writeIndex(idx, updated);
+    await _writeIndex(idx, updated);
     _publishSavedIds(updated.where(_allowed).toList());
     savedRevision.value++;
     for (final item in previous.where((item) => item.id == note.id && item.filePath != outFile.path)) {
       try { File(item.filePath).deleteSync(); } catch (_) {}
     }
     return meta;
-  }
+  });
 
   /// Enrich only existing index records; never redownload or resurrect files.
-  Future<void> updateOfflineMetadata(Map<String, PdfNote> notes) async {
+  Future<void> updateOfflineMetadata(Map<String, PdfNote> notes) => _serial(() async {
     if (notes.isEmpty) return;
     final idx = await _indexFile();
     requireActive();
-    final existing = _readIndex(idx);
+    final existing = await _readIndex(idx);
     final updated = [
       for (final item in existing)
         notes.containsKey(item.id) ? item.withNote(notes[item.id]!) : item,
     ];
-    _writeIndex(idx, updated);
-  }
+    await _writeIndex(idx, updated);
+  });
 
   /// Count the actual saved PDF bytes for this account only, including
   /// encrypted files and any orphaned PDFs. Viewer cache is separate.
@@ -587,10 +682,12 @@ class OfflinePdfService {
     requireActive();
     var count = 0;
     var bytes = 0;
-    for (final entity in folder.listSync(followLinks: false)) {
+    await for (final entity in folder.list(followLinks: false)) {
       if (entity is File && (entity.path.endsWith('.pdf') || entity.path.endsWith('.npdf'))) {
+        final stat = await entity.stat();
+        if (stat.type == FileSystemEntityType.notFound) continue;
         count++;
-        bytes += entity.lengthSync();
+        bytes += stat.size;
       }
     }
     return (count: count, bytes: bytes);
@@ -598,30 +695,50 @@ class OfflinePdfService {
 
   /// Delete only this account's saved-download directory. Reject clearing
   /// during active downloads, so no in-flight save can recreate deleted files.
-  Future<void> clearOfflineNotes() async {
+  Future<void> clearOfflineNotes() => _serial(() async {
     final folder = await _dir();
     requireActive();
     if (downloadProgress.value.isNotEmpty) {
       throw const AppFailure('Finish active downloads before clearing storage.');
     }
-    folder.deleteSync(recursive: true);
+    await folder.delete(recursive: true);
+    _stamp = null;
+    _cachedIndex = null;
+    _visibleIndex = null;
     savedIds.value = const {};
     savedRevision.value++;
-  }
+  });
 
-  Future<void> removeOfflineNote(String noteId) async {
+  Future<void> removeOfflineNote(String noteId) => _serial(() async {
     final idx = await _indexFile();
     requireActive();
-    final existing = _readIndex(idx);
+    final existing = await _readIndex(idx);
     for (final item in existing) {
       if (item.id == noteId && _allowed(item)) {
         final file = File(item.filePath);
-        if (file.existsSync()) file.deleteSync();
+        if (await file.exists()) await file.delete();
       }
     }
     final remaining = existing.where((item) => item.id != noteId || !_allowed(item)).toList();
-    _writeIndex(idx, remaining);
+    await _writeIndex(idx, remaining);
     _publishSavedIds(remaining.where(_allowed).toList());
     savedRevision.value++;
+  });
+}
+
+String _encodeIndex(List<OfflineNoteMeta> items) =>
+    jsonEncode(items.map((e) => e.toJson()).toList());
+
+List<OfflineNoteMeta> _scanIndex(String path) {
+  final file = File(path);
+  try {
+    final raw = jsonDecode(file.readAsStringSync()) as List<dynamic>;
+    return raw.whereType<Map<String, dynamic>>().map(OfflineNoteMeta.fromJson)
+      .where((item) => p.isWithin(file.parent.path, item.filePath) &&
+        File(item.filePath).existsSync()).toList();
+  } on FormatException {
+    return [];
+  } on TypeError {
+    return [];
   }
 }

@@ -1,3 +1,4 @@
+import 'package:notesnav_app/services/offline_pdf_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/widgets/list_row_style.dart';
@@ -8,6 +9,24 @@ import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  test('download updates skip idle note rows and include completion', () {
+    var active = 0, idle = 0;
+    void countActive() { active++; }
+    void countIdle() { idle++; }
+    OfflinePdfService.listenToDownload('a', countActive);
+    OfflinePdfService.listenToDownload('b', countIdle);
+    addTearDown(() {
+      OfflinePdfService.stopListeningToDownload('a', countActive);
+      OfflinePdfService.stopListeningToDownload('b', countIdle);
+      OfflinePdfService.downloadProgress.value = const {};
+    });
+    OfflinePdfService.downloadProgress.value = const {'a': null};
+    OfflinePdfService.downloadProgress.value = const {'a': 0.5};
+    OfflinePdfService.downloadProgress.value = const {};
+    expect(active, 3);
+    expect(idle, 0);
+  });
+
   testWidgets('shared live download control uses the circular icon outside PDF lists too', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PdfDownloadIconButton(
       noteId: 'standalone', isSavedOffline: false, onPressed: () {},

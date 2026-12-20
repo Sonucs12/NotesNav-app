@@ -89,6 +89,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     try {
       final items = await (recoverMetadata ? widget.reload() : widget.service?.listOfflineNotes() ?? widget.reload());
       if (!mounted || id != _refreshId) return;
+      if (!_initialLoading && !_initialFailed && identical(_items, items)) return;
       if (_working) _refreshPending = true;
       setState(() {
         if (!_working) _items = items;
@@ -150,8 +151,12 @@ class OfflineScreenState extends State<OfflineScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  List<OfflineNoteMeta>? _groupedItems;
+  List<Widget> _cards = const [];
+
+  List<Widget> _savedCards() {
+    if (identical(_groupedItems, _items)) return _cards;
+    _groupedItems = _items;
     final groups = <(String, String), List<OfflineNoteMeta>>{};
     for (final item in _items) {
       if (item.id.startsWith('web-')) continue;
@@ -163,6 +168,35 @@ class OfflineScreenState extends State<OfflineScreen> {
           : name.toLowerCase().replaceAll(RegExp(r'\s+'), ' '), semester.toLowerCase());
       (groups[key] ??= []).add(item);
     }
+    return _cards = [
+        if (groups.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: UiSpacing.pageGap / 2,
+            children: [
+              for (final group in groups.entries)
+                _OfflineSubjectCard(
+                  key: ValueKey(group.key),
+                  subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
+                      ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
+                  semester: shortSemester(group.value.first.semesterName),
+                  items: group.value,
+                  onOpen: (item) => _run(() => widget.onOpenOffline(item)),
+                  onRemove: _confirmRemove, service: widget.service,
+                ),
+            ],
+          ),
+        if (_items.any((item) => item.id.startsWith('web-')))
+          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
+            icon: Icons.language,
+            items: _items.where((item) => item.id.startsWith('web-')).toList(),
+            onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
+            service: widget.service),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final downloads = widget.service?.active.value == true
       ? widget.service!.activeDownloads.value : const <PdfNote>[];
     return PageBody(
@@ -187,29 +221,7 @@ class OfflineScreenState extends State<OfflineScreen> {
                 'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
             ],
           ),
-        if (groups.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: UiSpacing.pageGap / 2,
-            children: [
-              for (final group in groups.entries)
-                _OfflineSubjectCard(
-                  key: ValueKey(group.key),
-                  subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
-                      ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
-                  semester: shortSemester(group.value.first.semesterName),
-                  items: group.value,
-                  onOpen: (item) => _run(() => widget.onOpenOffline(item)),
-                  onRemove: _confirmRemove, service: widget.service,
-                ),
-            ],
-          ),
-        if (_items.any((item) => item.id.startsWith('web-')))
-          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
-            icon: Icons.language,
-            items: _items.where((item) => item.id.startsWith('web-')).toList(),
-            onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
-            service: widget.service),
+        ..._savedCards(),
       ],
     );
   }
@@ -236,12 +248,18 @@ class _OfflineSubjectCard extends StatefulWidget {
 class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
   String _tab = 'notes';
 
+  List<OfflineNoteMeta>? _source;
+  late List<OfflineNoteMeta> ordered, notes, pyqs;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ordered = orderStudyPdfs(widget.items, keyOf: PdfOrderKey.fromOffline);
-    final notes = ordered.where((item) => item.isPyq != true).toList();
-    final pyqs = ordered.where((item) => item.isPyq == true).toList();
+    if (!identical(_source, widget.items)) {
+      _source = widget.items;
+      ordered = orderStudyPdfs(widget.items, keyOf: PdfOrderKey.fromOffline);
+      notes = ordered.where((item) => item.isPyq != true).toList();
+      pyqs = ordered.where((item) => item.isPyq == true).toList();
+    }
     final both = notes.isNotEmpty && pyqs.isNotEmpty;
     final visible = both ? (_tab == 'notes' ? notes : pyqs) : ordered;
     return SectionCard(

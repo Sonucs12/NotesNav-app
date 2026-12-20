@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 
@@ -56,7 +57,25 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   bool _courseNotFound = false;
   List<HierarchyItem> _subjects = const [];
   List<PdfNote> _items = const [];
-  String _search = '';
+  final _search = ValueNotifier('');
+  Timer? _delay;
+  void _filter(String value) {
+    _delay?.cancel();
+    final query = value.trim().toLowerCase();
+    if (query.isEmpty) {
+      _filterTabs.clear();
+      _search.value = '';
+    } else {
+      _delay = Timer(const Duration(milliseconds: 160), () => _search.value = query);
+    }
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
   final _preferredTabs = <String, String>{};
   final _filterTabs = <String, String>{};
   List<PdfNote>? _indexedItems;
@@ -134,7 +153,8 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         _courseNotFound = false;
         _subjects = const [];
         _items = const [];
-        _search = '';
+        _delay?.cancel();
+        _search.value = '';
       });
     }
 
@@ -224,9 +244,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final query = _search.trim().toLowerCase();
+  Widget _results(BuildContext context, String query) {
     final grouped = <({HierarchyItem subject, List<PdfNote> notes, List<PdfNote> pyqs})>[];
     _indexNotes();
     for (final s in _subjects) {
@@ -242,7 +260,6 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       }
     }
 
-    final hasCourse = widget.userEmail != null && _profileComplete;
     final results = <Widget>[
         if (widget.userEmail == null)
           SectionCard(
@@ -315,32 +332,30 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
             ),
         ],
     ];
-    return PageBody(
-      title: 'Course Material',
-      children: [
-        if (hasCourse)
-          AppSearchField(
-            key: ValueKey(_lastCourseKey),
-            hintText: 'Filter by subject or note title...',
-            onChanged: (v) => setState(() {
-              _search = v;
-              if (v.trim().isEmpty) _filterTabs.clear();
-            }),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: UiSpacing.courseResultsGap,
-            children: [
-              CourseSelectionRow(profile: widget.profile,
-                isSignedIn: widget.userEmail != null,
-                onLoginTap: widget.onOpenLogin, onChangeTap: _openCourseEditor),
-              results.first,
-            ],
-          ),
-          ...results.skip(1),
-      ],
-    );
+    return SliverMainAxisGroup(slivers: [
+      for (var i = 0; i < results.length; i++)
+        SliverPadding(key: results[i].key, padding: EdgeInsets.only(top: i == 0
+            ? UiSpacing.courseResultsGap : UiSpacing.pageGap),
+          sliver: results[i] is _SubjectCourseCard ? results[i] : SliverToBoxAdapter(child: results[i])),
+    ]);
   }
+
+  @override
+  Widget build(BuildContext context) => SliverPageBody(
+    title: 'Course Material',
+    slivers: [
+      if (widget.userEmail != null && _profileComplete)
+        SliverToBoxAdapter(child: Padding(
+          padding: const EdgeInsets.only(bottom: UiSpacing.pageGap),
+          child: AppSearchField(key: ValueKey(_lastCourseKey),
+            hintText: 'Filter by subject or note title...', onChanged: _filter))),
+      SliverToBoxAdapter(child: CourseSelectionRow(profile: widget.profile,
+        isSignedIn: widget.userEmail != null,
+        onLoginTap: widget.onOpenLogin, onChangeTap: _openCourseEditor)),
+      ValueListenableBuilder<String>(valueListenable: _search,
+        builder: (context, query, _) => _results(context, query)),
+    ],
+  );
 
   Widget _buildNoteRow(BuildContext context, PdfNote note) {
     final unlocked = _isUnlocked(note);
@@ -399,7 +414,10 @@ class _SubjectCourseCardState extends State<_SubjectCourseCard> {
     final preferred = _manualTab ?? widget.preferred;
     final tab = widget.notes.isEmpty ? 'pyq' : widget.pyqs.isEmpty ? 'notes' : preferred;
     final active = tab == 'pyq' ? widget.pyqs : widget.notes;
-    return SectionCard(
+    return SliverSectionRows(
+      itemCount: active.length,
+      itemBuilder: (_, i) => widget.buildRow(active[i]),
+      header: SectionCard(
       icon: Icons.book_outlined,
       title: widget.subjectName,
       trailing: YoutubeSubjectButton(subject: widget.subjectName),
@@ -414,16 +432,7 @@ class _SubjectCourseCardState extends State<_SubjectCourseCard> {
             setState(() => _manualTab = value);
           },
         ),
-        if (active.isEmpty)
-          EmptyState(
-            Icons.description_outlined,
-            tab == 'pyq'
-                ? 'No PYQs found for this subject.'
-                : 'No notes found for this subject.',
-          )
-        else
-          SectionCardRows(children: active.map(widget.buildRow).toList()),
       ],
-    );
+    ));
   }
 }

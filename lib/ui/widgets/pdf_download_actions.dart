@@ -26,12 +26,16 @@ class _PdfDownloadActionsState extends State<PdfDownloadActions> {
   @override
   void initState() {
     super.initState();
-    OfflinePdfService.downloadProgress.addListener(_changed);
+    OfflinePdfService.listenToDownload(widget.noteId, _changed);
   }
   @override
   void didUpdateWidget(covariant PdfDownloadActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.noteId != widget.noteId) _state = _read();
+    if (oldWidget.noteId != widget.noteId) {
+      OfflinePdfService.stopListeningToDownload(oldWidget.noteId, _changed);
+      OfflinePdfService.listenToDownload(widget.noteId, _changed);
+      _state = _read();
+    }
   }
   void _changed() {
     final next = _read();
@@ -39,7 +43,7 @@ class _PdfDownloadActionsState extends State<PdfDownloadActions> {
   }
   @override
   void dispose() {
-    OfflinePdfService.downloadProgress.removeListener(_changed);
+    OfflinePdfService.stopListeningToDownload(widget.noteId, _changed);
     super.dispose();
   }
   bool _current(OfflinePdfService owner, Object handle, String id) =>

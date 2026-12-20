@@ -12,19 +12,27 @@ class LazyTabStack extends StatefulWidget {
 }
 
 class _LazyTabStackState extends State<LazyTabStack> {
-  final Set<int> _visited = {};
+  final _visited = <int, Widget>{};
+
+  void _refresh(int index) {
+    if (index >= 0 && index < widget.children.length) {
+      _visited[index] = widget.children[index];
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    _visited.add(widget.index);
+    _refresh(widget.index);
   }
 
   @override
   void didUpdateWidget(covariant LazyTabStack oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _visited.removeWhere((index) => index >= widget.children.length);
-    _visited.add(widget.index);
+    _visited.removeWhere((index, _) => index >= widget.children.length);
+    // Deliver the inactive flag once, then leave the hidden subtree alone.
+    if (oldWidget.index != widget.index) _refresh(oldWidget.index);
+    _refresh(widget.index);
   }
 
   @override
@@ -35,7 +43,7 @@ class _LazyTabStackState extends State<LazyTabStack> {
       for (var i = 0; i < widget.children.length; i++)
         TickerMode(
           enabled: i == widget.index,
-          child: _visited.contains(i) ? widget.children[i] : const SizedBox.shrink(),
+          child: _visited[i] ?? const SizedBox.shrink(),
         ),
     ],
   );

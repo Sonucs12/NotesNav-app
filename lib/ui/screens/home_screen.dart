@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, mapEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, listEquals, mapEquals;
 import 'package:flutter/services.dart';
 
 import '../../controllers/settings_controller.dart';
@@ -347,6 +347,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final service = _offline;
     final items = await service.listOfflineNotes();
     if (!mounted || !identical(service, _offline)) return;
+    _applyOffline(items);
+  }
+
+  void _applyOffline(List<OfflineNoteMeta> items) {
+    if (identical(items, _offlineItems) || listEquals(items, _offlineItems)) return;
     setState(() {
       _offlineItems = items;
       _offlineIds = items.map((e) => e.id).toSet();
@@ -726,8 +731,9 @@ class _HomeScreenState extends State<HomeScreen> {
               }));
               if (!service.active.value) return <OfflineNoteMeta>[];
               if (resolved.isNotEmpty) await service.updateOfflineMetadata(resolved);
-              await _loadOffline();
-              return service.listOfflineNotes();
+              final current = await service.listOfflineNotes();
+              if (mounted && identical(service, _offline) && service.active.value) _applyOffline(current);
+              return current;
             },
             onOpenOffline: (item) async {
               final current = await service.getOfflineNote(item.id);
@@ -748,7 +754,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ));
               await _loadOffline();
-              return service.listOfflineNotes();
+              return service.active.value ? _offlineItems : const <OfflineNoteMeta>[];
             },
             onRemoveOffline: (item) async {
               try {
@@ -758,7 +764,7 @@ class _HomeScreenState extends State<HomeScreen> {
               } catch (e) {
                 if (mounted) showError(context, e, fallback: 'Could not remove the offline copy. Try again.');
               }
-              return service.listOfflineNotes();
+              return service.active.value ? _offlineItems : const <OfflineNoteMeta>[];
             },
           ),
           ),
@@ -1065,10 +1071,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       .toList(),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: LazyTabStack(index: _index, children: pages)),
+                Expanded(child: LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages)),
               ],
             )
-          : LazyTabStack(index: _index, children: pages),
+          : LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages),
       bottomNavigationBar: wide
           ? null
           : _ScrollableBottomNav(

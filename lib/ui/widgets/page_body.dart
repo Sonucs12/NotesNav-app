@@ -61,3 +61,26 @@ class PageBodyHeading extends StatelessWidget {
     return Row(spacing: 8, children: [Expanded(child: heading), trailing!]);
   }
 }
+
+/// Same page insets and scrolling as PageBody, with one viewport for long lists.
+class SliverPageBody extends StatelessWidget {
+  const SliverPageBody({super.key, required this.title, required this.slivers});
+  final String title;
+  final List<Widget> slivers;
+
+  @override
+  Widget build(BuildContext context) => Center(child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 664),
+    child: SmoothScroll(builder: (_, controller) => CustomScrollView(
+      controller: controller,
+      slivers: [
+        SliverPadding(padding: UiSpacing.page,
+          sliver: SliverToBoxAdapter(child: PageBodyHeading(title: title))),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          sliver: SliverMainAxisGroup(slivers: slivers),
+        ),
+      ],
+    )),
+  ));
+}

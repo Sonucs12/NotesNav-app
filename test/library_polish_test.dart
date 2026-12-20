@@ -36,8 +36,34 @@ class _CourseRepo implements NotesRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _LargeCourse extends _CourseRepo {
+  @override
+  Stream<List<PdfNote>> watchCourseNotesAndPyqs(String semId, List<String> subjectIds,
+      {bool Function()? isActive}) => Stream.value(List.generate(500, (i) =>
+        PdfNote(id: 'n$i', title: 'Lecture $i', subjectId: 'AI')));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('large courses build visible rows and filter the entire list', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CourseNotesScreen(
+      userEmail: 'test@example.org', repo: _LargeCourse(),
+      profile: const UserProfileData(university: 'BEU', branch: 'CSE', semester: '5'),
+      purchasedIds: const {}, offlineIds: const {}, onSaveProfile: (_) async {},
+      onOpenLogin: () {}, onOpenNote: (_) {}, onToggleOffline: (_) {},
+    ))));
+    await tester.pumpAndSettle();
+    NotesPyqTabs tabs() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs));
+    expect(tabs().notesCount, 500);
+    final rendered = find.byType(NoteTile, skipOffstage: false).evaluate().length;
+    expect(rendered, inInclusiveRange(1, 49));
+    await tester.enterText(find.byType(TextField).first, 'Lecture 499');
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(tabs().notesCount, 1);
+    expect(tester.widget<NoteTile>(find.byType(NoteTile)).note.id, 'n499');
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('course filters switch to matching results and restore the chosen tab', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: CourseNotesScreen(
@@ -50,6 +76,7 @@ void main() {
     NotesPyqTabs tabs() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs));
     expect(tabs().selected, 'notes');
     await tester.enterText(find.byType(TextField).first, '2025');
+    await tester.pump(const Duration(milliseconds: 180));
     await tester.pumpAndSettle();
     expect(tabs().selected, 'pyq');
     expect(tabs().notesCount, 0);
@@ -59,6 +86,7 @@ void main() {
     tabs().onChanged('pyq');
     await tester.pump();
     await tester.enterText(find.byType(TextField).first, 'Unit');
+    await tester.pump(const Duration(milliseconds: 180));
     await tester.pumpAndSettle();
     expect(tabs().selected, 'notes');
     await tester.enterText(find.byType(TextField).first, '');

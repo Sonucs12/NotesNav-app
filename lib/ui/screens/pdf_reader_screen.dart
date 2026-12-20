@@ -317,7 +317,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
         partFile.renameSync(cacheFile.path);
       }
       widget.offlineService.requireActive();
-      widget.offlineService.pruneTemporary(cacheDir, keep: cacheFile.path);
+      await widget.offlineService.pruneTemporary(cacheDir, keep: cacheFile.path);
 
       if (mounted) {
         setState(() {
