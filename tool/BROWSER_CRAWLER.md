@@ -9,3 +9,5 @@ One isolated browser session, one public host, bounded request/action/PDF valida
 The browser integration needs a real scheduled/manual run to establish whether SBTE exposes the recognized controls and downloadable PDF links. Zero results is a safe outcome, not evidence of comprehensive coverage.
 
 AbhishekInfo Classroom is an additional browser-only source at https://classroom.abhishekinfo.com/#subject. Its rendered layout has not yet been verified. The adapter accepts visible same-origin public links and bounded subject fragment routes, and indexes only PDFs that pass anonymous signature validation. It does not infer hidden endpoints or bypass login, third-party requests, or access restrictions.
+
+The supplied mobile screenshots show exact subject cards and unit Notes buttons with page offsets. The adapter can also follow those visible cards and observe bounded same-origin GET download requests from the Notes buttons. PDF page fragments are stripped for deduplication. The live site still requires a browser run to verify the controls; blob URLs, cross-origin downloads and restricted resources are not indexed.

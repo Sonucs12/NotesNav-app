@@ -2,7 +2,7 @@ import datetime as dt
 import json
 import unittest
 from weekly_browser_crawl import merge_index
-from classroom_browser_adapter import candidates
+from classroom_browser_adapter import candidates, pdf_name
 from sbte_browser_adapter import paper_rows, due_combo, combo_key, field_kind
 
 class BrowserCrawlerTests(unittest.TestCase):
@@ -62,3 +62,16 @@ class BrowserCrawlerTests(unittest.TestCase):
         self.assertEqual(list(rows), ["https://classroom.abhishekinfo.com/notes/os.pdf"])
         self.assertEqual(rows[next(iter(rows))]["sourceUrl"], source["url"])
         self.assertEqual(routes, ["https://classroom.abhishekinfo.com/#subject/os"])
+
+    def test_classroom_page_offsets_deduplicate_subject_pdf(self):
+        source = {"url":"https://classroom.abhishekinfo.com/#subject",
+                  "publisher":"AbhishekInfo Classroom"}
+        rows, _ = candidates(source, source["url"], [
+            {"href":"/notes/Artificial_Intelligence_Notes.pdf#page=2","label":"Notes · p.2"},
+            {"href":"/notes/Artificial_Intelligence_Notes.pdf#page=9","label":"Notes · p.9"},
+            {"href":"https://youtube.com/watch?v=a","label":"Find Lectures"},
+        ], "Artificial Intelligence")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(next(iter(rows.values()))["title"], "Artificial Intelligence Notes")
+        self.assertEqual(pdf_name("https://classroom.abhishekinfo.com/download", "Notes · p.2",
+                                  "Artificial Neural Networks"), "Artificial Neural Networks Notes")

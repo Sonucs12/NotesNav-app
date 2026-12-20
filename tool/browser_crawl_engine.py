@@ -22,6 +22,7 @@ class PublicBrowser:
         self.state = shared_state
         self.requests = self.actions = self.pdfs = 0
         self.stopped = False
+        self.capture_request = None
         self.context = browser.new_context(user_agent=AGENT, accept_downloads=False,
                                            service_workers="block")
         self.context.route("**/*", self.route)
@@ -60,6 +61,9 @@ class PublicBrowser:
             route.abort()
             return
         self.requests += 1
+        if self.capture_request is not None and self.capture_request(request):
+            route.abort()
+            return
         route.continue_()
 
     def response(self, response):
