@@ -150,3 +150,64 @@ class SkeletonCardBlock extends StatelessWidget {
     ));
   }
 }
+
+class SkeletonOfflineLibrary extends StatelessWidget {
+  const SkeletonOfflineLibrary({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading saved PDFs',
+    child: const _SkeletonPulse(child: Card(child: Padding(
+      padding: EdgeInsets.all(16),
+      child: Column(spacing: 12, children: [
+        Row(spacing: 12, children: [
+          SkeletonBox(width: 24, height: 24, radius: 12),
+          Expanded(child: SkeletonBox(height: 16)),
+          SkeletonBox(width: 56, height: 14),
+        ]),
+        SkeletonBox(height: 36, radius: 20),
+        SkeletonListTile(), SkeletonListTile(), SkeletonListTile(),
+      ]),
+    ))),
+  );
+}
+
+class SkeletonPdfStudio extends StatelessWidget {
+  const SkeletonPdfStudio({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Loading PDF Studio draft',
+    child: const _SkeletonPulse(child: SafeArea(top: false, child: Padding(
+      padding: EdgeInsets.all(12),
+      child: Column(spacing: 12, children: [
+        Expanded(child: SingleChildScrollView(
+          physics: NeverScrollableScrollPhysics(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+            Row(spacing: 6, children: [
+              Expanded(child: SkeletonBox(height: 44, radius: 22)),
+              Expanded(child: SkeletonBox(height: 44, radius: 22)),
+              Expanded(child: SkeletonBox(height: 44, radius: 22)),
+            ]),
+            Card(child: Padding(padding: EdgeInsets.all(16), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [
+                SkeletonBox(width: 148, height: 18),
+                SkeletonBox(height: 52), SkeletonBox(height: 52),
+                Row(spacing: 8, children: [
+                  Expanded(child: SkeletonBox(height: 52)),
+                  Expanded(child: SkeletonBox(height: 52)),
+                ]),
+                SkeletonBox(height: 104),
+              ],
+            ))),
+            Align(alignment: Alignment.centerLeft, child: SkeletonBox(width: 88, height: 16)),
+            SkeletonBox(height: 46), SkeletonBox(height: 46), SkeletonBox(height: 46),
+            SkeletonBox(height: 156, radius: 12),
+            SkeletonBox(height: 48),
+          ]),
+        )),
+        SkeletonBox(height: 48, radius: 24),
+      ]),
+    ))),
+  );
+}

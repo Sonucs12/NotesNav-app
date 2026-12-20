@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:notesnav_app/ui/screens/course_notes_screen.dart';
+import 'package:notesnav_app/services/notes_repository.dart';
+import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
+import 'package:notesnav_app/ui/widgets/skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
@@ -11,8 +16,97 @@ import 'package:notesnav_app/ui/screens/offline_screen.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _CourseRepo implements NotesRepository {
+  Future<List<HierarchyItem>> _items(String name) async => [HierarchyItem(id: name, name: name)];
+  @override
+  Future<List<HierarchyItem>> getUniversities({bool refresh = false}) => _items('BEU');
+  @override
+  Future<List<HierarchyItem>> getBranches(String id, {bool refresh = false}) => _items('CSE');
+  @override
+  Future<List<HierarchyItem>> getSemesters(String id, {bool refresh = false}) => _items('5');
+  @override
+  Future<List<HierarchyItem>> getSubjects(String id, {bool refresh = false}) => _items('AI');
+  @override
+  Stream<List<PdfNote>> watchCourseNotesAndPyqs(String semId, List<String> subjectIds,
+      {bool Function()? isActive}) => Stream.value(const [
+    PdfNote(id: 'a', title: 'Unit 1', subjectId: 'AI'),
+    PdfNote(id: 'b', title: 'Exam 2025', subjectId: 'AI', isPyq: true),
+  ]);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('course filters switch to matching results and restore the chosen tab', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: CourseNotesScreen(
+      userEmail: 'test@example.org', repo: _CourseRepo(),
+      profile: const UserProfileData(university: 'BEU', branch: 'CSE', semester: '5'),
+      purchasedIds: const {}, offlineIds: const {}, onSaveProfile: (_) async {},
+      onOpenLogin: () {}, onOpenNote: (_) {}, onToggleOffline: (_) {},
+    ))));
+    await tester.pumpAndSettle();
+    NotesPyqTabs tabs() => tester.widget<NotesPyqTabs>(find.byType(NotesPyqTabs));
+    expect(tabs().selected, 'notes');
+    await tester.enterText(find.byType(TextField).first, '2025');
+    await tester.pumpAndSettle();
+    expect(tabs().selected, 'pyq');
+    expect(tabs().notesCount, 0);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    expect(tabs().selected, 'notes');
+    tabs().onChanged('pyq');
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'Unit');
+    await tester.pumpAndSettle();
+    expect(tabs().selected, 'notes');
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    expect(tabs().selected, 'pyq');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('offline recovery shows skeleton before reporting empty', (tester) async {
+    final pending = Completer<List<OfflineNoteMeta>>();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      items: const [], reload: () => pending.future, onOpenOffline: (_) async => [],
+      onRemoveOffline: (_) async => [],
+    ))));
+    expect(find.byType(SkeletonOfflineLibrary), findsOneWidget);
+    expect(find.textContaining('No offline notes yet'), findsNothing);
+    pending.complete([]);
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonOfflineLibrary), findsNothing);
+    expect(find.textContaining('No offline notes yet'), findsOneWidget);
+  });
+
+  testWidgets('compact loading layouts and Space actions respect text scaling', (tester) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [320.0, 360.0, 412.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      for (final scale in [1.0, 1.5, 2.0]) {
+        Widget view(Widget child) => MaterialApp(home: Builder(builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: Scaffold(body: child))));
+        await tester.pumpWidget(view(const SkeletonPdfStudio()));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(view(const SkeletonOfflineLibrary()));
+        expect(tester.takeException(), isNull);
+        SharedPreferences.setMockInitialValues({
+          LibraryStore(null).key: jsonEncode([const LibraryEntry(id: 'f', parent: '', name: 'Folder').toJson()]),
+        });
+        await tester.pumpWidget(view(LibrarySpace(service: OfflinePdfService(checkNetwork: () async => true))));
+        await tester.pumpAndSettle();
+        await tester.longPress(find.text('Folder'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Delete'), findsOneWidget);
+        expect(find.byTooltip('Copy'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
 
   test('pinned recent PDFs survive storage and newer opens without affecting folder pinning', () async {
     SharedPreferences.setMockInitialValues({});
@@ -193,14 +287,14 @@ void main() {
     expect(tester.getTopLeft(title), before);
     expect(find.text('Share'), findsOneWidget);
     expect(find.text('Copy'), findsOneWidget);
-    expect(find.text('Remove'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
     expect(find.text('Move'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     final bar = find.byType(AppBar);
     await tester.tap(find.descendant(of:bar, matching:find.byType(Checkbox)));
     await tester.pumpAndSettle();
     expect(find.text('2/2'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byTooltip('Cancel selection'));
     await tester.pumpAndSettle();
     expect(find.text('1/2'), findsNothing);
     expect(find.byTooltip('Add to Library'), findsOneWidget);

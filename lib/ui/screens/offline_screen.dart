@@ -6,6 +6,7 @@ import '../../core/utils/file_size.dart';
 import '../../models/note_models.dart';
 import '../../core/utils/pdf_order.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/skeleton.dart';
 import '../widgets/app_file_search_page.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import '../widgets/page_body.dart';
@@ -55,6 +56,9 @@ class OfflineScreenState extends State<OfflineScreen> {
   late List<OfflineNoteMeta> _items = widget.items;
   bool _working = false;
   bool _refreshPending = false;
+  bool _initialLoading = true;
+  bool _initialFailed = false;
+  int _refreshId = 0;
 
   @override
   void initState() {
@@ -81,10 +85,21 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   Future<void> _refresh({bool recoverMetadata = false}) async {
+    final id = ++_refreshId;
     try {
       final items = await (recoverMetadata ? widget.reload() : widget.service?.listOfflineNotes() ?? widget.reload());
-      if (mounted && !_working) setState(() => _items = items);
-    } catch (_) {}
+      if (!mounted || id != _refreshId) return;
+      if (_working) _refreshPending = true;
+      setState(() {
+        if (!_working) _items = items;
+        _initialLoading = false;
+        _initialFailed = false;
+      });
+    } catch (_) {
+      if (mounted && id == _refreshId && _items.isEmpty) {
+        setState(() { _initialLoading = false; _initialFailed = true; });
+      }
+    }
   }
 
   Future<void> _run(Future<List<OfflineNoteMeta>> Function() action) async {
@@ -156,7 +171,14 @@ class OfflineScreenState extends State<OfflineScreen> {
       children: [
         if (downloads.isNotEmpty)
           ActivePdfDownloads(service: widget.service!, notes: downloads),
-        if (_items.isEmpty && downloads.isEmpty)
+        if (_items.isEmpty && downloads.isEmpty && _initialLoading)
+          const SkeletonOfflineLibrary()
+        else if (_items.isEmpty && downloads.isEmpty && _initialFailed)
+          TextButton(onPressed: () {
+            setState(() => _initialLoading = true);
+            _refresh(recoverMetadata: true);
+          }, child: const Text('Could not load saved PDFs. Retry'))
+        else if (_items.isEmpty && downloads.isEmpty)
           const SectionCard(
             icon: Icons.offline_pin_outlined,
             title: 'Saved in App',

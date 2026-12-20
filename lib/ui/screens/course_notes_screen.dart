@@ -57,6 +57,24 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   List<HierarchyItem> _subjects = const [];
   List<PdfNote> _items = const [];
   String _search = '';
+  final _preferredTabs = <String, String>{};
+  final _filterTabs = <String, String>{};
+  List<PdfNote>? _indexedItems;
+  final _bySubject = <String, ({List<PdfNote> notes, List<PdfNote> pyqs})>{};
+
+  void _indexNotes() {
+    if (identical(_indexedItems, _items)) return;
+    _indexedItems = _items;
+    _bySubject.clear();
+    for (final item in _items) {
+      final id = item.subjectId;
+      if (id == null) continue;
+      final group = _bySubject.putIfAbsent(id, () => (notes: <PdfNote>[], pyqs: <PdfNote>[]));
+      (item.isPyq ? group.pyqs : group.notes).add(item);
+    }
+    _bySubject.updateAll((_, group) =>
+      (notes: orderPdfNotes(group.notes), pyqs: orderPdfNotes(group.pyqs)));
+  }
   String _lastCourseKey = '';
   int _loadGeneration = 0;
 
@@ -95,6 +113,10 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   Future<void> _resolveAndLoad({bool keepVisible = false}) async {
     final generation = ++_loadGeneration;
     final profile = widget.profile;
+    if (!keepVisible) {
+      _preferredTabs.clear();
+      _filterTabs.clear();
+    }
     _lastCourseKey = _courseKey(widget.userEmail, profile);
     if (widget.userEmail == null || !_profileComplete) {
       setState(() {
@@ -206,19 +228,18 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   Widget build(BuildContext context) {
     final query = _search.trim().toLowerCase();
     final grouped = <({HierarchyItem subject, List<PdfNote> notes, List<PdfNote> pyqs})>[];
+    _indexNotes();
     for (final s in _subjects) {
-      final subjItems = _items.where((n) => n.subjectId == s.id).toList();
-      if (subjItems.isEmpty) continue;
-      final subjectMatch = query.isEmpty || s.name.toLowerCase().contains(query);
-      final filtered = subjectMatch
-          ? subjItems
-          : subjItems.where((n) => n.title.toLowerCase().contains(query)).toList();
-      if (filtered.isEmpty) continue;
-      grouped.add((
-        subject: s,
-        notes: orderPdfNotes(filtered.where((n) => !n.isPyq)),
-        pyqs: orderPdfNotes(filtered.where((n) => n.isPyq)),
-      ));
+      final group = _bySubject[s.id];
+      if (group == null) continue;
+      final all = query.isEmpty || s.name.toLowerCase().contains(query);
+      List<PdfNote> results(List<PdfNote> source) => all ? source :
+        source.where((n) => n.title.toLowerCase().contains(query)).toList();
+      final notes = results(group.notes);
+      final pyqs = results(group.pyqs);
+      if (notes.isNotEmpty || pyqs.isNotEmpty) {
+        grouped.add((subject: s, notes: notes, pyqs: pyqs));
+      }
     }
 
     final hasCourse = widget.userEmail != null && _profileComplete;
@@ -281,6 +302,12 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
               (group) => _SubjectCourseCard(
                 key: ValueKey(group.subject.id),
                 subjectName: group.subject.name,
+                preferred: _filterTabs[group.subject.id] ?? _preferredTabs[group.subject.id] ?? 'notes',
+                filtered: query.isNotEmpty,
+                onTab: (tab) {
+                  final tabs = query.isEmpty ? _preferredTabs : _filterTabs;
+                  tabs[group.subject.id] = tab;
+                },
                 notes: group.notes,
                 pyqs: group.pyqs,
                 buildRow: (n) => _buildNoteRow(context, n),
@@ -295,7 +322,10 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
           AppSearchField(
             key: ValueKey(_lastCourseKey),
             hintText: 'Filter by subject or note title...',
-            onChanged: (v) => setState(() => _search = v),
+            onChanged: (v) => setState(() {
+              _search = v;
+              if (v.trim().isEmpty) _filterTabs.clear();
+            }),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -338,12 +368,15 @@ class _SubjectCourseCard extends StatefulWidget {
   const _SubjectCourseCard({
     super.key,
     required this.subjectName,
+    required this.preferred, required this.filtered, required this.onTab,
     required this.notes,
     required this.pyqs,
     required this.buildRow,
   });
 
-  final String subjectName;
+  final String subjectName, preferred;
+  final bool filtered;
+  final ValueChanged<String> onTab;
   final List<PdfNote> notes;
   final List<PdfNote> pyqs;
   final Widget Function(PdfNote note) buildRow;
@@ -353,27 +386,38 @@ class _SubjectCourseCard extends StatefulWidget {
 }
 
 class _SubjectCourseCardState extends State<_SubjectCourseCard> {
-  late String _tab =
-      widget.notes.isNotEmpty || widget.pyqs.isEmpty ? 'notes' : 'pyq';
+  String? _manualTab;
+
+  @override
+  void didUpdateWidget(covariant _SubjectCourseCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.filtered != oldWidget.filtered) _manualTab = null;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final active = _tab == 'pyq' ? widget.pyqs : widget.notes;
+    final preferred = _manualTab ?? widget.preferred;
+    final tab = widget.notes.isEmpty ? 'pyq' : widget.pyqs.isEmpty ? 'notes' : preferred;
+    final active = tab == 'pyq' ? widget.pyqs : widget.notes;
     return SectionCard(
       icon: Icons.book_outlined,
       title: widget.subjectName,
       trailing: YoutubeSubjectButton(subject: widget.subjectName),
       children: [
         NotesPyqTabs(
-          selected: _tab,
+          selected: tab,
           notesCount: widget.notes.length,
           pyqsCount: widget.pyqs.length,
-          onChanged: (value) => setState(() => _tab = value),
+          onChanged: (value) {
+            if ((value == 'notes' ? widget.notes : widget.pyqs).isEmpty) return;
+            widget.onTab(value);
+            setState(() => _manualTab = value);
+          },
         ),
         if (active.isEmpty)
           EmptyState(
             Icons.description_outlined,
-            _tab == 'pyq'
+            tab == 'pyq'
                 ? 'No PYQs found for this subject.'
                 : 'No notes found for this subject.',
           )

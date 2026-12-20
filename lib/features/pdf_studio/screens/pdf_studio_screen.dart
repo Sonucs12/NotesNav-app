@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../../ui/widgets/app_scrollbar.dart';
+import '../../../ui/widgets/skeleton.dart';
 import 'package:flutter/foundation.dart' show compute, mapEquals;
 
 import '../../../ui/widgets/app_bottom_sheet.dart';
@@ -556,7 +557,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         IconButton(tooltip: 'PDF Settings', onPressed: _loading ? null :
           _openSettings, icon: const Icon(Icons.settings_outlined)),
       ]),
-      body: _loading ? const Center(child: CircularProgressIndicator()) : NotificationListener<ScrollNotification>(
+      body: _loading ? const SkeletonPdfStudio() : NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: AppScrollbar(
         controller: _pageScroll, child: ListView(

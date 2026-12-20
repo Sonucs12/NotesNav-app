@@ -71,6 +71,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   int _reloadNonce = 0;
   final _controlsVisible = ValueNotifier<bool>(false);
   Timer? _hideControls;
+  final _idleTime = Stopwatch();
+  static const _hideDelay = Duration(milliseconds: 1500);
   final _fullscreen = ValueNotifier(false);
   bool _activityScheduled = false;
   bool _reportedOpened = false;
@@ -90,14 +92,27 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void _showControls() {
     if (!mounted || _fullscreen.value) return;
     _controlsVisible.value = true;
-    _hideControls?.cancel();
-    _hideControls = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) _controlsVisible.value = false;
-    });
+    _idleTime..reset()..start();
+    if (_hideControls?.isActive != true) _hideControls = Timer(_hideDelay, _hideIfIdle);
+  }
+
+  void _hideIfIdle() {
+    if (!mounted || _fullscreen.value) return;
+    final remaining = _hideDelay - _idleTime.elapsed;
+    if (remaining > Duration.zero) {
+      _hideControls = Timer(remaining, _hideIfIdle);
+      return;
+    }
+    _idleTime.stop();
+    _controlsVisible.value = false;
   }
 
   void _viewerMoved() {
     if (_activityScheduled || _fullscreen.value || !mounted) return;
+    if (_controlsVisible.value) {
+      _idleTime.reset();
+      return;
+    }
     _activityScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _activityScheduled = false;
@@ -505,7 +520,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             return false;
                           },
                           onInteractionStart: (_) => _showControls(),
-                          onInteractionUpdate: (_) => _showControls(),
+                          onInteractionUpdate: (_) => _viewerMoved(),
                           onInteractionEnd: (_) => _showControls(),
                           viewerOverlayBuilder: (context, size, handleLinkTap) => [
                             Positioned.fill(
