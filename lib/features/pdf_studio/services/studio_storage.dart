@@ -26,8 +26,8 @@ class StudioStorage {
   }();
 
   Future<Map<StudioMode, StudioDraft>> loadDrafts() async {
-    final file = File(p.join((await root).path, 'drafts.json'));
     try {
+      final file = File(p.join((await root).path, 'drafts.json'));
       final raw = await file.readAsString();
       return raw.length > 24000 ? await compute(_decodeDrafts, raw) : _decodeDrafts(raw);
     } catch (_) { return {}; }
@@ -61,7 +61,7 @@ class StudioStorage {
 
   Future<StudioPdf> savePdf({required File source, required StudioMode mode,
       required StudioDraft draft, required String fileName, required int pages}) {
-    final snapshot = StudioDraft.fromJson(draft.toJson());
+    final snapshot = draft.snapshot();
     final task = _savedWrites.then((_) => _savePdf(source: source, mode: mode,
       draft: snapshot, fileName: fileName, pages: pages));
     _savedWrites = task.then<void>((_) {}, onError: (Object _) {});
@@ -88,7 +88,7 @@ class StudioStorage {
       final file = await source.copy(p.join(dir.path, safeName));
       final created = DateTime.now().millisecondsSinceEpoch;
       final size = await file.length();
-      final savedDraft = StudioDraft.fromJson(draft.toJson());
+      final savedDraft = draft;
       final metadata = <String, dynamic>{
         'mode': mode.name, 'fileName': safeName, 'pages': pages, 'size': size,
         'createdAt': created, 'draft': savedDraft.toJson(), 'documentTitle': title,

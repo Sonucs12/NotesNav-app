@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show mapEquals;
+
 enum StudioMode {
   notes('Notes', 'unit', 'Unit', 'syllabus', 'Syllabus / topics'),
   pyq('PYQs', 'year', 'Exam year / code', 'questions', 'Questions / paper'),
@@ -36,6 +38,14 @@ class StudioDraft {
   final Map<String, String> images;
   String? supportPath;
   final Map<String, dynamic> options;
+
+  StudioDraft snapshot() => StudioDraft(form: Map.of(form), json: json,
+    images: Map.of(images), supportPath: supportPath, options: options);
+
+  bool matches(StudioDraft other) =>
+    json == other.json && supportPath == other.supportPath &&
+    mapEquals(form, other.form) && mapEquals(options, other.options) &&
+    mapEquals(images, other.images);
 
   factory StudioDraft.fromJson(Map<String, dynamic> data) => StudioDraft(
     form: Map<String, String>.from(data['form'] as Map? ?? {}),

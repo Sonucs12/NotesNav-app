@@ -3,6 +3,28 @@ import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/screens/json_editor_screen.dart';
 
 void main() {
+  test('generation snapshots isolate edits and recognize restored content', () {
+    final draft = StudioDraft(json: '{}', form: {'subject': 'AI'}, images: {'one': '/one'});
+    final copy = draft.snapshot();
+    expect(copy.matches(draft), isTrue);
+    draft.images['one'] = '/two';
+    expect(copy.matches(draft), isFalse);
+    draft.images['one'] = '/one';
+    draft.supportPath = '/new';
+    expect(copy.matches(draft), isFalse);
+    draft.supportPath = null;
+    draft.options['fontSize'] = 20;
+    expect(copy.matches(draft), isFalse);
+    draft.options['fontSize'] = 16;
+    draft.form['subject'] = 'DBMS';
+    expect(copy.matches(draft), isFalse);
+    draft.form['subject'] = 'AI';
+    draft.json = '[]';
+    expect(copy.matches(draft), isFalse);
+    draft.json = '{}';
+    expect(copy.matches(draft), isTrue);
+  });
+
   test('draft preserves JSON, options, figures and details', () {
     final draft = StudioDraft(form: {'subject': 'OS'}, json: '{"meta":{}}',
       images: {'figure.svg': '/private/figure.svg'}, supportPath: '/private/support.png');

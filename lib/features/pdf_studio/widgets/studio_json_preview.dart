@@ -43,5 +43,14 @@ class _StudioJsonPreviewState extends State<StudioJsonPreview> {
 }
 
 /// A huge inline SVG/base64 string should never become a huge layout object.
-List<String> studioPreviewLines(String value) =>
-    value.split('\n').map((line) => line.length > 500 ? '${line.substring(0, 500)}…' : line).toList();
+List<String> studioPreviewLines(String value) {
+  final lines = <String>[];
+  int start = 0;
+  while (true) {
+    final newline = value.indexOf('\n', start);
+    final end = newline < 0 ? value.length : newline;
+    lines.add(end - start > 500 ? '${value.substring(start, start + 500)}…' : value.substring(start, end));
+    if (newline < 0) return lines;
+    start = newline + 1;
+  }
+}

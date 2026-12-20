@@ -84,6 +84,16 @@ class PdfEngineBridge {
     }
   }
 
+  Future<File> verifiedOutput(Directory directory, Object? size) async {
+    final file = File(p.join(directory.path, 'output.pdf'));
+    if (!await file.exists() || await file.length() != size) {
+      throw const FormatException('PDF output is incomplete.');
+    }
+    final header = await file.openRead(0, 4).first;
+    if (String.fromCharCodes(header) != '%PDF') throw const FormatException('Invalid PDF output.');
+    return file;
+  }
+
   Future<String?> pasteImage() => _channel.invokeMethod<String>('pasteImage');
 
   void dispose() {

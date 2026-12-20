@@ -19,7 +19,7 @@ import '../services/studio_clipboard.dart';
 class StudioImagesScreen extends StatefulWidget {
   const StudioImagesScreen({super.key, required this.draft, required this.mode,
     required this.storage, required this.engine, required this.onChanged,
-    this.embedded = false, this.enabled = true, this.onBusyChanged});
+    this.embedded = false, this.enabled = true, this.onBusyChanged, this.beforeAutoPlace});
   final StudioDraft draft;
   final StudioMode mode;
   final StudioStorage storage;
@@ -27,6 +27,7 @@ class StudioImagesScreen extends StatefulWidget {
   final VoidCallback onChanged;
   final bool embedded, enabled;
   final Future<void> Function(bool)? onBusyChanged;
+  final Future<void> Function()? beforeAutoPlace;
   @override
   State<StudioImagesScreen> createState() => _StudioImagesScreenState();
 }
@@ -187,6 +188,9 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
   }
 
   Future<void> _autoPlace() => _perform(() async {
+    // Only auto-placement needs the shared PDF engine.
+    await widget.beforeAutoPlace?.call();
+    if (!mounted) return;
     final result = await widget.engine.run(widget.mode, draft, 'autoPlace');
     try {
       final data = result.data;

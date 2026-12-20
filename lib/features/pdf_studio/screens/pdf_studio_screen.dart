@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import '../../../ui/widgets/app_scrollbar.dart';
@@ -29,9 +28,25 @@ import 'generated_pdfs_screen.dart';
 import 'json_editor_screen.dart';
 import 'studio_images_screen.dart';
 
-class PdfStudioScreen extends StatefulWidget {
-  const PdfStudioScreen({super.key, this.userId, this.storage, this.engine, this.offlineService});
+typedef _Validation = ({String json, Map<String, dynamic> result});
+
+/// Owned by the dashboard for the current account. No PDF bytes or viewer state.
+class StudioSession {
+  StudioSession(this.userId);
   final String? userId;
+  Future<Map<StudioMode, StudioDraft>>? _loading;
+  Map<StudioMode, StudioDraft>? _drafts;
+  final _validated = <StudioMode, _Validation>{};
+
+  void prepare() {
+    if (_drafts == null) _loading ??= StudioStorage(userId).loadDrafts();
+  }
+}
+
+class PdfStudioScreen extends StatefulWidget {
+  const PdfStudioScreen({super.key, this.userId, this.session, this.storage, this.engine, this.offlineService});
+  final String? userId;
+  final StudioSession? session;
   final StudioStorage? storage;
   final PdfEngineBridge? engine;
   final OfflinePdfService? offlineService;
@@ -45,7 +60,6 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   late final _readerService = widget.offlineService ?? OfflinePdfService(userId: widget.userId);
   final _sampleModes = <StudioMode>{};
   final _modeOutputs = <StudioMode, StudioPdf>{};
-  final _currentOutputs = <StudioMode>{};
   final _drafts = {for (final mode in StudioMode.values) mode: StudioDraft()};
   StudioMode _mode = StudioMode.notes;
   StudioDraft get _draft => _drafts[_mode]!;
@@ -56,33 +70,50 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   final _jsonRevision = ValueNotifier<int>(0);
   final _visualBusy = ValueNotifier<bool>(false);
   final _operationLock = ValueNotifier<bool>(false);
+  final _issuesState = ValueNotifier<(Map<String, dynamic>?, String?)>((null, null));
   void _publishStatus() {
-    if (mounted) _statusRevision.value++;
+    if (!mounted) return;
+    _issuesState.value = (_validation, _error);
+    if (!_generating) _statusRevision.value++;
   }
-  final _validationCache = <StudioMode, ({String json, Map<String, dynamic> result})>{};
+  final _validationCache = <StudioMode, _Validation>{};
+  Future<void>? _generationTask;
   Future<void>? _validationTask;
   final _pageScroll = ScrollController();
   bool _scrolling = false;
   bool _draftDirty = false;
-  StudioPdf? _output;
-  String? _outputSnapshot;
+  StudioPdf? get _output => _modeOutputs[_mode];
   String? _error;
   int _formRevision = 0;
   int _validationEpoch = 0;
   bool _childOpen = false;
 
-  bool get _stale => _output != null && _outputSnapshot == null;
+  bool get _stale => _output?.draft.matches(_draft) == false;
+  bool get _editingBlocked => _childOpen || (_busy && !_generating);
 
   @override
-  void initState() { super.initState(); unawaited(_load()); }
+  void initState() {
+    super.initState();
+    final session = widget.session;
+    if (session != null && session._drafts != null) {
+      _drafts.addAll(session._drafts!);
+      _validationCache.addAll(session._validated);
+      _validation = _cachedValidation;
+      _issuesState.value = (_validation, null);
+      _loading = false;
+      _scheduleValidation();
+    } else {
+      unawaited(_load());
+    }
+  }
 
   Future<void> _load() async {
-    final drafts = await _storage.loadDrafts();
+    final session = widget.session;
+    final drafts = await (session?._loading ?? _storage.loadDrafts());
     if (!mounted) return;
+    session?._loading = null;
     setState(() { _drafts.addAll(drafts); _loading = false; });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _scheduleValidation(delay: const Duration(milliseconds: 850));
-    });
+    _scheduleValidation(delay: const Duration(milliseconds: 850));
   }
 
   void _persist() {
@@ -101,8 +132,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   void _scheduleValidation({Duration delay = const Duration(milliseconds: 500)}) {
     _validationTimer?.cancel();
-    if (_draft.json.trim().isEmpty || _cachedValidation != null ||
-        _validationTask != null || _busy || _childOpen || _scrolling) return;
+    if (_busy || _childOpen || _scrolling || _validationTask != null ||
+        _cachedValidation != null || _draft.json.trim().isEmpty) return;
     final epoch = _validationEpoch;
     _validationTimer = Timer(delay, () {
       if (!mounted || _busy || _childOpen || _scrolling || epoch != _validationEpoch ||
@@ -116,11 +147,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     });
   }
 
-  void _changed({bool validate = true, bool invalidateOutput = true}) {
-    if (invalidateOutput) { _outputSnapshot = null; _currentOutputs.remove(_mode); }
+  void _changed({bool validate = true}) {
     _persist();
     if (validate) _validationEpoch++;
-    if (validate) _validation = _cachedValidation;
+    _validation = _cachedValidation;
     _error = null;
     _publishStatus();
     if (validate) _scheduleValidation();
@@ -130,7 +160,15 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   void dispose() {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
+    final session = widget.session;
+    if (!_loading && session != null) {
+      session._drafts = _drafts;
+      session._validated
+        ..clear()
+        ..addEntries(_validationCache.entries.where((e) => e.value.json == _drafts[e.key]!.json));
+    }
     _pageScroll.dispose();
+    _issuesState.dispose();
     _statusRevision.dispose();
     _jsonRevision.dispose();
     _visualBusy.dispose();
@@ -148,7 +186,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _generating = generate;
     _error = null;
     _operationLock.value = true;
-    if (!quiet) _visualBusy.value = true;
+    if (!quiet && !generate) _visualBusy.value = true;
+    if (generate) _statusRevision.value++;
     if (!quiet || hadError) _publishStatus();
     try {
       await _validationTask;
@@ -165,11 +204,11 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         _generating = false;
         _operationLock.value = false;
         if (!quiet) {
-          _visualBusy.value = false;
+          if (!generate) _visualBusy.value = false;
           _publishStatus();
         }
         if (generate) _engine.progress.value = null;
-        if (_error == null) _scheduleValidation();
+        if (_error == null || generate) _scheduleValidation();
       }
     }
   }
@@ -202,8 +241,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   void _replaceJson(String json) {
-    _jsonRefreshTimer?.cancel();
     if (_draft.json == json) return;
+    _jsonRefreshTimer?.cancel();
     _draft.json = json;
     _jsonRevision.value++;
     _changed();
@@ -214,14 +253,13 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   void _jsonTyped(String json) {
     if (_draft.json == json) return;
     final emptyChanged = _draft.json.trim().isEmpty != json.trim().isEmpty;
-    final wasCurrent = _output != null && _outputSnapshot != null;
+    final wasStale = !_generating && _stale;
     _draft.json = json;
-    if (wasCurrent) { _outputSnapshot = null; _currentOutputs.remove(_mode); }
     _persist();
     _validationTimer?.cancel();
     _validationEpoch++;
     _jsonRefreshTimer?.cancel();
-    if (mounted && (emptyChanged || wasCurrent || _validation != null || _cachedValidation != null || _error != null)) {
+    if (mounted && (emptyChanged || (!_generating && wasStale != _stale) || _validation != null || _cachedValidation != null || _error != null)) {
       _validation = _cachedValidation;
       _error = null;
       _publishStatus();
@@ -232,19 +270,31 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _paste() async {
-    if (_busy || _childOpen) return;
+    if (_editingBlocked) return;
     final mode = _mode;
     final draft = _draft;
+    final before = draft.json;
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (mounted && !_childOpen && !_busy && mode == _mode && identical(draft, _draft) && text != null) {
+    if (mounted && !_editingBlocked && draft.json == before && mode == _mode && identical(draft, _draft) && text != null) {
       _replaceJson(text);
     }
   }
 
-  Future<void> _import() => _run(() async {
-    final text = await importStudioJson();
-    if (mounted && text != null) _replaceJson(text);
-  });
+  Future<void> _import() async {
+    if (_editingBlocked) return;
+    _childOpen = true;
+    _validationTimer?.cancel();
+    final before = _draft.json;
+    try {
+      final text = await importStudioJson();
+      if (mounted && text != null && before == _draft.json) _replaceJson(text);
+    } catch (error) {
+      if (mounted) showError(context, error, fallback: 'Could not import JSON.');
+    } finally {
+      _childOpen = false;
+      if (mounted) _scheduleValidation();
+    }
+  }
 
   Future<void> _sample() => _run(() async {
     final mode = _mode;
@@ -256,8 +306,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         _draft.images.clear();
         _draft.supportPath = null;
         _formRevision++;
-        _output = null; _outputSnapshot = null;
-        _modeOutputs.remove(mode); _currentOutputs.remove(mode);
+        _modeOutputs.remove(mode);
       });
       _changed();
       return;
@@ -274,8 +323,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       _draft.supportPath = null;
       _sampleModes.add(mode);
       _formRevision++;
-      _output = null; _outputSnapshot = null;
-      _modeOutputs.remove(mode); _currentOutputs.remove(mode);
+      _modeOutputs.remove(mode);
     });
     _changed();
   });
@@ -306,7 +354,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _editor({bool blocks = false}) async {
-    if (_busy || _childOpen) return;
+    if (_editingBlocked) return;
     _validationTimer?.cancel();
     _childOpen = true;
     try {
@@ -319,7 +367,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _images() async {
-    if (_busy || _childOpen || !mounted) return;
+    if (_editingBlocked || !mounted) return;
     _validationTimer?.cancel();
     FocusManager.instance.primaryFocus?.unfocus();
     _childOpen = true;
@@ -331,7 +379,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => StudioImagesScreen(
           draft: draft, mode: _mode, storage: _storage, engine: _engine,
-          onBusyChanged: (busy) async { if (busy) await _validationTask; },
+          beforeAutoPlace: () async {
+            await _validationTask;
+            await _generationTask;
+          },
           onChanged: _persist,
         ),
       ));
@@ -351,7 +402,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   bool _onScroll(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) return false;
     if (notification is ScrollStartNotification || notification is ScrollUpdateNotification) {
       _scrolling = true;
       _validationTimer?.cancel();
@@ -370,60 +421,58 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       final item = await showAppBottomSheet<StudioPdf>(context: context,
         builder: (_) => GeneratedPdfsScreen(storage: _storage, offlineService: _readerService));
       if (mounted && item != null) {
-        setState(() { _mode = item.mode; _drafts[_mode] = StudioDraft.fromJson(item.draft.toJson());
-          _formRevision++; _output = item; _outputSnapshot = item.id;
-          _sampleModes.remove(_mode); _modeOutputs[_mode] = item; _currentOutputs.add(_mode); });
-        _changed(invalidateOutput: false);
+        setState(() { _mode = item.mode; _drafts[_mode] = item.draft.snapshot();
+          _formRevision++;
+          _sampleModes.remove(_mode); _modeOutputs[_mode] = item; });
+        _changed();
       }
       if (mounted && _modeOutputs.isNotEmpty) {
         final ids = (await _storage.list()).map((e) => e.id).toSet();
         if (!mounted) return;
         final removed = _modeOutputs.keys.where((m) => !ids.contains(_modeOutputs[m]!.id)).toList();
-        if (removed.isNotEmpty) setState(() {
-          for (final mode in removed) { _modeOutputs.remove(mode); _currentOutputs.remove(mode); }
-          _output = _modeOutputs[_mode];
-          _outputSnapshot = _currentOutputs.contains(_mode) ? _output?.id : null;
-        });
+        for (final mode in removed) { _modeOutputs.remove(mode); }
+        if (removed.contains(_mode)) _publishStatus();
       }
     } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
   }
 
   Future<void> _generate() async {
-    if (_busy || _childOpen) return;
-    StudioPdf? completed;
-    await _run(() async {
-    if (_cachedValidation?['ok'] != true) return;
+    if (_busy || _childOpen || _cachedValidation?['ok'] != true) return;
     final mode = _mode;
-    final draft = StudioDraft.fromJson(_draft.toJson());
-    final result = await _engine.run(mode, draft, 'generate');
-    try {
-      final data = result.data;
-      if (!mounted) return;
-      final label = _validationCache[mode]?.result['readyLabel'] ?? 'Ready: JSON validated';
-      _validationCache[mode] = (json: draft.json, result: {...data, 'readyLabel': label});
-      _validation = _cachedValidation;
-      _publishStatus();
-      if (data['ok'] != true) return;
-      final file = File('${result.directory.path}/output.pdf');
-      if (!await file.exists() || await file.length() != data['size']) {
-        throw const FormatException('PDF output is incomplete.');
-      }
-      final header = await file.openRead(0, 4).first;
-      if (String.fromCharCodes(header) != '%PDF') throw const FormatException('Invalid PDF output.');
-      _engine.progress.value = (step: 'Saving PDF...', fraction: .99);
-      final pdf = await _storage.savePdf(source: file, mode: mode, draft: draft,
-        fileName: data['fileName']?.toString() ?? 'NotesNav.pdf',
-        pages: (data['pages'] as num?)?.toInt() ?? 0);
-      if (!mounted) return;
-      _engine.progress.value = (step: 'PDF ready', fraction: 1);
-      completed = pdf;
-      _output = pdf; _outputSnapshot = pdf.id;
-      _modeOutputs[mode] = pdf; _currentOutputs.add(mode);
-      _publishStatus();
-    } finally { await result.directory.delete(recursive: true); }
+    final draft = _draft.snapshot();
+    StudioPdf? completed;
+    final task = _run(() async {
+      final result = await _engine.run(mode, draft, 'generate');
+      try {
+        final data = result.data;
+        if (!mounted) return;
+        if (data['ok'] != true) {
+          if (draft.matches(_draft)) {
+            _validation = data;
+          } else {
+            _error = 'The previous draft could not be generated.';
+          }
+          return;
+        }
+        final file = await _engine.verifiedOutput(result.directory, data['size']);
+        if (!mounted) return;
+        _engine.progress.value = (step: 'Saving PDF...', fraction: .99);
+        final pdf = await _storage.savePdf(source: file, mode: mode, draft: draft,
+          fileName: data['fileName']?.toString() ?? 'NotesNav.pdf',
+          pages: (data['pages'] as num?)?.toInt() ?? 0);
+        if (!mounted) return;
+        _engine.progress.value = (step: 'PDF ready', fraction: 1);
+        completed = pdf;
+        _modeOutputs[mode] = pdf;
+        if (draft.matches(_draft) && (data['warnings'] as List?)?.isNotEmpty == true) {
+          _validation = {...?_cachedValidation, 'warnings': data['warnings']};
+        }
+      } finally { await result.directory.delete(recursive: true); }
     }, generate: true);
+    _generationTask = task;
+    try { await task; } finally { _generationTask = null; }
     final pdf = completed;
-    if (mounted && pdf != null && _readerService.active.value) {
+    if (mounted && pdf != null && !_childOpen && !_stale && _readerService.active.value) {
       _childOpen = true;
       try { await previewStudioPdf(context, pdf, offlineService: _readerService); }
       finally {
@@ -434,7 +483,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   }
 
   Future<void> _openSettings() async {
-    if (_childOpen || _busy) return;
+    if (_editingBlocked) return;
     _validationTimer?.cancel();
     _childOpen = true;
     final before = Map<String, dynamic>.of(_draft.options);
@@ -454,11 +503,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     maxLines: lines,
     decoration: InputDecoration(labelText: label, alignLabelWithHint: lines > 1),
     onChanged: (value) {
-      final wasCurrent = _output != null && _outputSnapshot != null;
+      final wasStale = !_generating && _stale;
       _draft.form[key] = value;
-      if (wasCurrent) { _outputSnapshot = null; _currentOutputs.remove(_mode); }
       _persist();
-      if (wasCurrent) _publishStatus();
+      if (!_generating && wasStale != _stale) _publishStatus();
     },
   );
 
@@ -524,9 +572,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               if (_busy || _childOpen || _mode == value) return;
               _validationTimer?.cancel();
               _validationEpoch++;
-              setState(() { _mode = value; _output = _modeOutputs[value];
-                _outputSnapshot = _currentOutputs.contains(value) ? _output?.id : null;
-                _formRevision++; _validation = _cachedValidation; _error = null; });
+              setState(() { _mode = value; _formRevision++; _validation = _cachedValidation; _error = null; });
+              _issuesState.value = (_validation, _error);
               _scheduleValidation();
             }))),
           const SizedBox(height: 12),
@@ -577,8 +624,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             onExpand: _editor,
           )),
           const SizedBox(height: 8),
-          RepaintBoundary(child: ValueListenableBuilder<int>(
-            valueListenable: _statusRevision, builder: (_, __, ___) => _issues())),
+          RepaintBoundary(child: ListenableBuilder(
+            listenable: _issuesState, builder: (_, __) => _issues())),
           const SizedBox(height: 12),
           RepaintBoundary(child: AppSelectGroup(children: [
             AppActionRow(icon: Icons.image_outlined, title: 'Figures & Diagrams',
@@ -594,7 +641,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             child: ValueListenableBuilder<int>(
             valueListenable: _statusRevision,
             builder: (_, __, ___) => StudioGenerationCard(
-              output: _output, stale: _stale, busy: _visualBusy.value, generating: _generating,
+              output: _output, stale: _stale, busy: _visualBusy.value || _generating, generating: _generating,
               progress: _engine.progress,
               hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
               invalid: _cachedValidation?['ok'] == false,

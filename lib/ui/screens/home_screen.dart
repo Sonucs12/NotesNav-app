@@ -371,6 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
       unawaited(ProfilePhotoCache.instance.clear());
     }
     if (changed) {
+      _studioSession = null;
       final cleanup = _offline.deactivate();
       _offline = OfflinePdfService(userId: user?.uid, previousCleanup: cleanup);
     }
@@ -907,9 +908,24 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally { _openingTools = false; }
   }
 
-  void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => PdfStudioScreen(userId: _user?.uid, offlineService: _offline),
-  ));
+  StudioSession? _studioSession;
+  bool _openingStudio = false;
+
+  Future<void> _openStudio() async {
+    if (_openingStudio) return;
+    _openingStudio = true;
+    final service = _offline;
+    final session = _studioSession ??= StudioSession(service.userId);
+    try {
+      session.prepare();
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => PdfStudioScreen(userId: service.userId,
+          offlineService: service, session: session),
+      ));
+    } finally {
+      _openingStudio = false;
+    }
+  }
 
   String? _dashboardName, _dashboardUniversity;
   DashboardScreen? _dashboard;

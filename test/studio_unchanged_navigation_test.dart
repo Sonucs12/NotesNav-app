@@ -24,7 +24,11 @@ class _Temp implements Directory {
 
 class _Engine implements PdfEngineBridge {
   int validations = 0, prompts = 0;
-  Completer<void>? promptGate;
+  Completer<void>? promptGate, generateGate;
+  StudioDraft? generated;
+  int generations = 0;
+  @override
+  Future<File> verifiedOutput(Directory directory, Object? size) async => File('test-output.pdf');
   StudioDraft? promptDraft;
   @override
   final progress = ValueNotifier<EngineProgress?>(null);
@@ -32,6 +36,12 @@ class _Engine implements PdfEngineBridge {
   Future<({Map<String, dynamic> data, Directory directory})> run(
       StudioMode mode, StudioDraft draft, String op, {bool mcp = false}) async {
     if (op == 'validate') validations++;
+    if (op == 'generate') {
+      generations++;
+      generated = draft;
+      await generateGate?.future;
+      return (data: {'ok': true, 'size': 42, 'pages': 1, 'fileName': 'Draft.pdf'}, directory: _Temp());
+    }
     if (op == 'prompt') {
       prompts++;
       promptDraft = draft;
@@ -50,6 +60,15 @@ class _Engine implements PdfEngineBridge {
 
 class _Storage implements StudioStorage {
   int loads = 0, saves = 0;
+  StudioPdf? saved;
+  @override
+  Future<StudioPdf> savePdf({required File source, required StudioMode mode,
+      required StudioDraft draft, required String fileName, required int pages}) async {
+    final pdf = StudioPdf(id: '1', mode: mode, fileName: fileName, path: source.path,
+      pages: pages, size: 42, json: draft.json, createdAt: 1, draft: draft);
+    saved = pdf;
+    return pdf;
+  }
   @override
   Future<Map<StudioMode, StudioDraft>> loadDrafts() async {
     loads++;
@@ -64,6 +83,81 @@ class _Storage implements StudioStorage {
 }
 
 void main() {
+  testWidgets('editing during generation keeps progress local and saves the original snapshot', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final engine = _Engine()..generateGate = Completer<void>();
+    final storage = _Storage();
+    await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(storage: storage, engine: engine)));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    final panel = find.byType(StudioJsonPanel);
+    final editor = find.descendant(of: find.byType(StudioCodeField), matching: find.byType(TextField));
+    final fields = find.byType(AppFormField);
+    final first = tester.widget<AppFormField>(fields.first);
+    final original = tester.widget<StudioJsonPanel>(panel);
+    final page = tester.widget<Scaffold>(find.byType(Scaffold));
+    await tester.tap(find.text('Generate PDF'));
+    await tester.pump();
+    final card = tester.widget<StudioGenerationCard>(find.byType(StudioGenerationCard));
+    expect(card.generating, isTrue);
+    expect(engine.generations, 1);
+    engine.progress.value = (step: 'Rendering', fraction: .5);
+    await tester.pump();
+    expect(find.text('50%'), findsOneWidget);
+    expect(tester.widget<AppFormField>(fields.first), same(first));
+    expect(tester.widget<StudioJsonPanel>(panel), same(original));
+    expect(tester.widget<TextField>(editor).readOnly, isFalse);
+    expect(tester.widget<Scaffold>(find.byType(Scaffold)), same(page));
+    await tester.enterText(find.descendant(of: fields.first, matching: find.byType(TextFormField)), 'Changed');
+    await tester.enterText(editor, '{"sections":[]}');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.widget<StudioGenerationCard>(find.byType(StudioGenerationCard)), same(card));
+    expect(engine.validations, 1);
+    expect(engine.generated!.json, original.value);
+    expect(engine.generated!.form, isEmpty);
+    await tester.tap(find.text('Figures & Diagrams'));
+    await tester.pumpAndSettle();
+    expect(find.text('Upload images'), findsOneWidget);
+    engine.generateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(storage.saved!.json, original.value);
+    expect(find.text('Upload images'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Regenerate'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Regenerate')).onPressed, isNotNull);
+    expect(tester.widget<TextField>(editor).controller!.text, '{"sections":[]}');
+    expect(engine.validations, 2);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('reopening the same session restores the validated draft immediately', (tester) async {
+    final storage = _Storage();
+    final session = StudioSession('student');
+    final engine = _Engine();
+    await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(session: session, storage: storage, engine: engine)));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(engine.validations, 1);
+    await tester.pumpWidget(const SizedBox());
+    final next = _Engine();
+    await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(session: session, storage: storage, engine: next)));
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(tester.widget<StudioGenerationCard>(find.byType(StudioGenerationCard)).valid, isTrue);
+    await tester.pump(const Duration(seconds: 1));
+    expect(next.validations, 0);
+    expect(storage.loads, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('paste and prompt leave unrelated Studio widgets unchanged', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));

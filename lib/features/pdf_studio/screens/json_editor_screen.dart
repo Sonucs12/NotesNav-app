@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart' show compute;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -25,7 +27,9 @@ Future<String?> importStudioJson() async {
   }
 }
 
-String prettyJson(String raw) => const JsonEncoder.withIndent('  ').convert(jsonDecode(raw));
+String _encodeBlocks(Object? root) => const JsonEncoder.withIndent('  ').convert(root);
+Object? _decodeBlocks(String raw) => jsonDecode(raw);
+String prettyJson(String raw) => _encodeBlocks(jsonDecode(raw));
 
 class JsonEditorScreen extends StatefulWidget {
   const JsonEditorScreen({super.key, required this.initial});
@@ -57,7 +61,11 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
           final text = await importStudioJson();
           if (text != null && mounted) _replace(text);
           break;
-        case 'format': _replace(prettyJson(_text.text)); break;
+        case 'format':
+          final current = _text.text;
+          final formatted = current.length > 24000 ? await compute(prettyJson, current) : prettyJson(current);
+          if (mounted && current == _text.text) _replace(formatted);
+          break;
         case 'clear': _replace(''); break;
         case 'undo':
           final previous = _undo;
@@ -98,23 +106,26 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
 }
 
 Future<String?> showJsonBlocksSheet(BuildContext context, String raw) async {
-  dynamic root;
-  try { root = jsonDecode(raw); }
+  Object? root;
+  final large = raw.length > 24000;
+  try { root = large ? await compute(_decodeBlocks, raw) : jsonDecode(raw); }
   on FormatException {
-    showMessage(context, 'Fix invalid JSON before editing blocks.', error: true);
+    if (context.mounted) showMessage(context, 'Fix invalid JSON before editing blocks.', error: true);
     return null;
   }
-  String? latest;
+  if (!context.mounted) return null;
+  bool changed = false;
   await showAppBottomSheet<void>(context: context, builder: (_) => JsonBlocksScreen(
-    root: root, onChanged: (value) => latest = value,
+    root: root, onChanged: (value) { changed = true; root = value; },
   ));
-  return latest;
+  if (!changed) return null;
+  return large ? await compute(_encodeBlocks, root) : _encodeBlocks(root);
 }
 
 class JsonBlocksScreen extends StatefulWidget {
   const JsonBlocksScreen({super.key, required this.root, required this.onChanged});
   final dynamic root;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<Object?> onChanged;
   @override
   State<JsonBlocksScreen> createState() => _JsonBlocksScreenState();
 }
@@ -124,7 +135,9 @@ typedef _BlockRow = ({List<Object> path, dynamic value, int depth});
 class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   late dynamic _root = widget.root;
   final _expanded = <String>{'[]'};
-  String? _undo, _notice;
+  VoidCallback? _undo;
+  String? _notice;
+  Timer? _searchTimer;
   String _query = '';
   late List<_BlockRow> _rows = _collect();
   List<Object>? _editPath;
@@ -133,7 +146,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   String? _error;
 
   @override
-  void dispose() { _editor.dispose(); _blockScroll.dispose(); super.dispose(); }
+  void dispose() { _searchTimer?.cancel(); _editor.dispose(); _blockScroll.dispose(); super.dispose(); }
 
   dynamic _at(List<Object> path) {
     dynamic value = _root;
@@ -186,8 +199,34 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   void _changed(String notice) {
     _notice = notice;
     _refresh();
-    widget.onChanged(const JsonEncoder.withIndent('  ').convert(_root));
+    widget.onChanged(_root);
   }
+  void _search(String value) {
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted && value != _query) setState(() { _query = value; _refresh(); });
+    });
+  }
+
+  // Only one container changes per operation. Preserve its order for undo.
+  void _rememberParent(List<Object> path) {
+    if (path.isEmpty) {
+      final previous = _root;
+      _undo = () { _root = previous; };
+      return;
+    }
+    final parentPath = path.sublist(0, path.length - 1);
+    final parent = _at(parentPath);
+    final previous = parent is List ? List.of(parent) : Map<String, dynamic>.of(parent as Map<String, dynamic>);
+    _undo = () {
+      if (parentPath.isEmpty) {
+        _root = previous;
+      } else {
+        _at(parentPath.sublist(0, parentPath.length - 1))[parentPath.last] = previous;
+      }
+    };
+  }
+
   void _toggle(List<Object> path) => setState(() {
     final key = _key(path);
     if (!_expanded.remove(key)) _expanded.add(key);
@@ -212,7 +251,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
       return;
     }
     setState(() {
-      _undo = jsonEncode(_root);
+      _rememberParent(path);
       if (path.isEmpty) { _root = next; }
       else { _at(path.sublist(0, path.length - 1))[path.last] = next; }
       _editPath = null;
@@ -222,7 +261,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   void _delete(List<Object> path) {
     if (path.isEmpty) return;
     setState(() {
-      _undo = jsonEncode(_root);
+      _rememberParent(path);
       final parent = _at(path.sublist(0, path.length - 1));
       if (parent is List) { parent.removeAt(path.last as int); }
       else if (parent is Map) { parent.remove(path.last); }
@@ -241,7 +280,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
   void _restore() {
     if (_undo == null) return;
     setState(() {
-      _root = jsonDecode(_undo!); _undo = null;
+      _undo!(); _undo = null;
       _expanded..clear()..add('[]');
       _changed('Restored');
     });
@@ -254,7 +293,8 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
     final value = row.value;
     final container = _container(value);
     final searching = _query.trim().isNotEmpty;
-    final hint = _hint(value);
+    final rawHint = _hint(value);
+    final hint = rawHint.length > 160 ? '${rawHint.substring(0, 160)}…' : rawHint;
     final indent = searching ? 0.0 : (row.depth * 12.0).clamp(0.0, 48.0).toDouble();
     return Material(
       color: row.depth.isOdd ? colors.surfaceContainerLow : Colors.transparent,
@@ -315,7 +355,7 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
         ] else ...[
           Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: AppSearchField(hintText: 'Search keys or text', compact: true,
-              initialText: _query, onChanged: (value) => setState(() { _query = value; _refresh(); }))),
+              initialText: _query, onChanged: _search)),
           if (_notice != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
               Expanded(child: Text(_notice!, maxLines: 1, overflow: TextOverflow.ellipsis)),
