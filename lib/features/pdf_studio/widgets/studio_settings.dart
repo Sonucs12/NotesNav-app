@@ -74,6 +74,13 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
             value: (draft.options['fontSize'] as num?)?.toInt().clamp(13, 17).toInt() ?? 16,
             options: [for (var i = 13; i <= 17; i++) SelectOption(value: i, label: '$i pt')],
             onChanged: (v) => update('fontSize', v)),
+          AppSelectRow<String>(label: 'Page color',
+            value: draft.paperColor,
+            options: const [
+              SelectOption(value: 'white', label: 'White (Default)'),
+              SelectOption(value: 'gray', label: 'Light grey'),
+              SelectOption(value: 'yellow', label: 'Light yellow'),
+            ], onChanged: (v) => update('paper', v)),
         ]),
         const SizedBox(height: 8),
         SectionCard(title: 'Document options', icon: Icons.tune, children: [

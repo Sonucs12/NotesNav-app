@@ -26,6 +26,16 @@ void main() {
     expect(StudioDraft(options: {'fontFamily': 'invalid'}).fontFamily, 'Patrick Hand');
   });
 
+  test('page colors persist across draft reload and default to white', () {
+    expect(StudioDraft().paperColor, 'white');
+    expect(StudioDraft.fromJson({}).paperColor, 'white');
+    for (final paper in StudioDraft.paperColors) {
+      final draft = StudioDraft(options: {'paper': paper});
+      expect(StudioDraft.fromJson(draft.toJson()).paperColor, paper);
+    }
+    expect(StudioDraft(options: {'paper': 'invalid'}).paperColor, 'white');
+  });
+
   test('legacy compression overrides are discarded', () {
     final restored = StudioDraft.fromJson({'options': {'compress': false, 'fontSize': 14}});
     expect(restored.options.containsKey('compress'), isFalse);
