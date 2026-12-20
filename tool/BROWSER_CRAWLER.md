@@ -1,6 +1,6 @@
 # Weekly browser crawler
 
-The separate workflow runs Sunday at 08:00 IST (02:30 UTC). Pushes only run unit tests. Manual dispatch is available, but a persisted weekly interval prevents repeated public requests. Existing daily crawler and Android app are unchanged. Both publishing workflows share the same concurrency group.
+The separate workflow runs Sunday at 08:00 IST (02:30 UTC). Pushes only run unit tests. Manual dispatch is available, but a persisted weekly interval prevents repeated public requests. The daily HTTP workflow also runs tests only on crawler-code pushes. Android APK builds ignore crawler-only files; changes to app-bundled source configuration and catalogue assets still trigger builds. Both publishing workflows share the same concurrency group.
 
 SBTE's public question-paper archive is the first adapter. The public page requires JavaScript; the exact rendered form has not been verified. The adapter recognizes uniquely labeled native select controls for year, branch and semester and a unique explicit search button. It handles cascading options and requires changed result tables with identifiable subject and question-paper columns. Unknown layouts, custom controls, access restrictions, cross-origin endpoints and non-GET forms stop safely; these require an inspected, permitted adapter update, not guessing.
 
@@ -11,3 +11,7 @@ The browser integration needs a real scheduled/manual run to establish whether S
 AbhishekInfo Classroom is an additional browser-only source at https://classroom.abhishekinfo.com/#subject. Its rendered layout has not yet been verified. The adapter accepts visible same-origin public links and bounded subject fragment routes, and indexes only PDFs that pass anonymous signature validation. It does not infer hidden endpoints or bypass login, third-party requests, or access restrictions.
 
 The supplied mobile screenshots show exact subject cards and unit Notes buttons with page offsets. The adapter can also follow those visible cards and observe bounded same-origin GET download requests from the Notes buttons. PDF page fragments are stripped for deduplication. The live site still requires a browser run to verify the controls; blob URLs, cross-origin downloads and restricted resources are not indexed.
+
+## Resource budgets
+
+The daily HTTP schedule stays at 07:00 IST, but the crawler prioritizes the oldest due hosts. Changed PYQ/notes sources remain daily; stable ones back off up to seven days, explicit historical archives use 7–15 days, syllabus uses seven days, general notes 15 days, and books 30 days. Notification sources stay daily. Failures and incomplete crawls retain their existing retry rules and host cooldowns. Separate HTTP, textbook and public-source budgets are 150, 75 and 45 seconds, plus bounded in-flight requests and workflow overhead. The browser workflow checks saved due dates before installing Playwright or Chromium, reuses cached Chromium binaries, and skips crawling/report publication when no source is due. Neither workflow reduces the index size limits.

@@ -1,6 +1,7 @@
 """Weekly browser indexer; additive publication only."""
 import json
 import pathlib
+import sys
 import time
 import urllib.parse as u
 import os
@@ -25,6 +26,19 @@ def read_browser_state(path):
     except (OSError,ValueError,AttributeError):
         pass
     return {"version":1,"sources":{}}
+
+def due_sources(state, shared, now):
+    return [source for source in SOURCES
+            if now - state["sources"].get(source["url"], {}).get("lastAttempt", 0) >= WEEK - 3600
+            and policy.blocked_until(shared, u.urlsplit(source["url"]).hostname) <= now]
+
+def preflight():
+    due = due_sources(read_browser_state(BROWSER_STATE), policy.read_state(STATE), time.time())
+    print("Due browser sources:", len(due))
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as stream:
+            stream.write("due=" + ("true" if due else "false") + "\n")
 
 def atomic_write(path,content):
     tmp=path.with_suffix(path.suffix+".tmp")
@@ -51,25 +65,25 @@ def merge_index(data, additions, max_items=MAX_ITEMS, max_bytes=MAX_INDEX):
     return encode(rows),inserted
 
 def main():
+    state=read_browser_state(BROWSER_STATE)
+    shared=policy.read_state(STATE)
+    now=time.time()
+    due=due_sources(state, shared, now)
+    if not due:
+        print('No browser sources due; skipping Chromium startup')
+        return
     from playwright.sync_api import sync_playwright, Error
     data=json.loads(INDEX.read_text(encoding="utf-8"))
     # Validate before doing any network work.
     merge_index(data,{})
     known={r["url"] for r in data["resources"]}
-    state=read_browser_state(BROWSER_STATE)
-    shared=policy.read_state(STATE)
     original_hosts=json.dumps(shared["hosts"],sort_keys=True)
-    now=time.time()
     additions={}
     with sync_playwright() as p:
         browser=p.chromium.launch(headless=True)
         try:
-            for source in SOURCES:
+            for source in due:
                 record=state["sources"].setdefault(source["url"],{"lastAttempt":0,"combinations":{}})
-                # Align to UTC weeks by minimum elapsed time with small scheduling tolerance.
-                if now-record.get("lastAttempt",0)<WEEK-3600:
-                    print("Weekly interval not reached:",source["publisher"])
-                    continue
                 if policy.blocked_until(shared,u.urlsplit(source["url"]).hostname)>now:
                     print("Host in cooldown:",source["publisher"])
                     continue
@@ -106,4 +120,4 @@ def main():
     print("Added",count,"PDFs; all prior index entries preserved")
 
 if __name__=="__main__":
-    main()
+    preflight() if "--check-due" in sys.argv else main()

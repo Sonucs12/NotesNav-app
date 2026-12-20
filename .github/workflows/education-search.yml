@@ -21,14 +21,14 @@ on:
       - 'tool/education_search_sources.json'
       - '.github/workflows/education-search.yml'
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: educational-web-index
+  group: ${{ github.event_name == 'push' && 'educational-http-tests' || 'educational-web-index' }}
   cancel-in-progress: false
 jobs:
-  crawl:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +37,20 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tool -p test_education_search.py
+  crawl:
+    if: github.event_name != 'push'
+    needs: test
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: python tool/crawl_education_search.py
         env:
           DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}

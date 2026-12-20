@@ -128,7 +128,8 @@ class CrawlerTest(unittest.TestCase):
         self.assertTrue(p.due(state, book, now))
         p.finish_source(state, book, now, changed=True)
         self.assertFalse(p.due(state, book, now + p.DAY))
-        self.assertTrue(p.due(state, book, now + 15*p.DAY))
+        self.assertFalse(p.due(state, book, now + 15*p.DAY))
+        self.assertTrue(p.due(state, book, now + 30*p.DAY))
         p.finish_source(state, paper, now, changed=False)
         self.assertTrue(p.due(state, paper, now + p.DAY))
         self.assertTrue(p.due(state, paper, (now // p.DAY + 1) * p.DAY + 5400))
@@ -140,6 +141,17 @@ class CrawlerTest(unittest.TestCase):
             path = pathlib.Path(tmp) / "state.json"
             p.write_state(path, state, now)
             self.assertEqual(p.read_state(path), state)
+
+    def test_cost_aware_intervals(self):
+        import crawl_policy as p
+        self.assertEqual(p.interval({"type":"pyq"}, True, 0), p.DAY)
+        self.assertEqual(p.interval({"type":"pyq"}, False, 1), p.DAY)
+        self.assertEqual(p.interval({"type":"pyq"}, False, 4), 7*p.DAY)
+        self.assertEqual(p.interval({"type":"pyq", "archiveOnly":True}, False, 10), 15*p.DAY)
+        self.assertEqual(p.interval({"type":"notes","generalNotes":True}, True, 0), 15*p.DAY)
+        self.assertEqual(p.interval({"type":"syllabus"}, True, 0), 7*p.DAY)
+        self.assertEqual(p.interval({"type":"book"}, False, 3), 30*p.DAY)
+        self.assertEqual(p.interval({"type":"notification"}, False, 20), p.DAY)
 
     def test_conditional_headers_and_304_keep_existing_links(self):
         import crawl_policy as p

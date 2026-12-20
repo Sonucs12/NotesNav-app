@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 import unittest
-from weekly_browser_crawl import merge_index
+from weekly_browser_crawl import merge_index, due_sources, SOURCES
 from classroom_browser_adapter import candidates, pdf_name
 from sbte_browser_adapter import paper_rows, due_combo, combo_key, field_kind
 
@@ -75,3 +75,11 @@ class BrowserCrawlerTests(unittest.TestCase):
         self.assertEqual(next(iter(rows.values()))["title"], "Artificial Intelligence Notes")
         self.assertEqual(pdf_name("https://classroom.abhishekinfo.com/download", "Notes · p.2",
                                   "Artificial Neural Networks"), "Artificial Neural Networks Notes")
+
+    def test_browser_preflight_skips_recent_and_blocked_sources(self):
+        now = 1800000000
+        state = {"sources": {SOURCES[0]["url"]: {"lastAttempt":now-86400}}}
+        shared = {"hosts": {"classroom.abhishekinfo.com": {"until":now+86400}}}
+        self.assertEqual(due_sources(state, shared, now), [])
+        self.assertEqual(due_sources(state, {"hosts":{}}, now), [SOURCES[1]])
+        self.assertEqual(due_sources({"sources":{}}, {"hosts":{}}, now), SOURCES)

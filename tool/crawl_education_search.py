@@ -27,6 +27,10 @@ MAX_ITEMS = 30000
 MAX_PAGE = 2 * 1024 * 1024
 MAX_INDEX = 24 * 1024 * 1024
 PAGE_BUDGET = 100
+# Separate budgets keep scheduled jobs bounded without shrinking the index.
+CATALOG_SECONDS = 75
+HTTP_SECONDS = 150
+PUBLIC_SECONDS = 45
 
 
 def clean(text):
@@ -565,8 +569,8 @@ def main():
         if policy.due(state, source, now):
             groups[u.urlsplit(source["url"]).hostname].append(source)
     # Separate bounded catalogue refresh. No per-user API requests.
-    import_open_textbooks(existing, time.monotonic() + 150, state)
-    deadline = time.monotonic() + 360
+    import_open_textbooks(existing, time.monotonic() + CATALOG_SECONDS, state)
+    deadline = time.monotonic() + HTTP_SECONDS
 
     def crawl_host(sources):
         local = dict(existing)
@@ -610,8 +614,13 @@ def main():
         return {url: row for url, row in local.items() if existing.get(url) != row}, set(existing) - set(local), candidates
 
     # Parallelize hosts, never simultaneous crawling within a host.
+    # Oldest due host first; skipped hosts remain due for the next run.
+    ordered = sorted(groups.values(), key=lambda group: min(
+        state["sources"].get(policy.source_key(source), {}).get("lastCrawled", 0)
+        for source in group))
+    print("Due sources:", sum(map(len, ordered)), "hosts:", len(ordered), flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(crawl_host, groups.values()))
+        results = list(pool.map(crawl_host, ordered))
     candidates = []
     for updates, removed, discovered in results:
         for url in removed:
@@ -619,7 +628,7 @@ def main():
         existing.update(updates)
         candidates.extend(discovered)
     public_resources.refresh(json.loads(PUBLIC_SOURCES.read_text(encoding='utf-8')),
-        candidates, existing, Fetcher(time.monotonic() + 60, state))
+        candidates, existing, Fetcher(time.monotonic() + PUBLIC_SECONDS, state))
     # Keep publisher/author catalogue entries even when the crawl reaches its cap.
     for name in ("books.json", "competitive.json"):
         catalog = json.loads((INDEX.parent / name).read_text(encoding="utf-8"))["resources"]

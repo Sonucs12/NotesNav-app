@@ -8,6 +8,21 @@ on:
       - 'assets/education_search/report.json'
       - 'tool/education_crawl_state.json'
       - 'tool/browser_crawl_state.json'
+      - 'tool/crawl_education_search.py'
+      - 'tool/crawl_policy.py'
+      - 'tool/direct_pdf_discovery.py'
+      - 'tool/*_adapter.py'
+      - 'tool/browser_crawl_engine.py'
+      - 'tool/weekly_browser_crawl.py'
+      - 'tool/index_report.py'
+      - 'tool/test_education_search.py'
+      - 'tool/test_browser_crawl.py'
+      - 'tool/public_resource_sources.json'
+      - 'tool/ALPHA_RESULT_FEED.md'
+      - 'tool/BROWSER_CRAWLER.md'
+      - 'tool/PUBLIC_RESOURCES.md'
+      - '.github/workflows/education-search.yml'
+      - '.github/workflows/weekly-browser-search.yml'
   workflow_dispatch:
 
 # A newer push replaces a build that is still running on this branch.

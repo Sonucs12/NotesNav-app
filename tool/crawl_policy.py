@@ -2,6 +2,7 @@
 import datetime as dt
 import email.utils
 import json
+import re
 import time
 import urllib.parse as u
 
@@ -54,14 +55,22 @@ def block(state, host, status, header, now):
 
 def interval(source, changed, unchanged):
     kind = source["type"]
+    streak = max(0, unchanged)
     if kind == "notes" and source.get("generalNotes"):
-        return min(7, 3 + unchanged) * DAY if not changed else 3 * DAY
-    if kind in ("pyq", "notes"):
-        return DAY
-    if kind == "syllabus":
-        return min(7, 3 + unchanged) * DAY if not changed else 3 * DAY
+        return 15 * DAY
     if kind == "book":
-        return min(30, 15 + 5 * unchanged) * DAY if not changed else 15 * DAY
+        return 30 * DAY
+    if kind == "syllabus":
+        return 7 * DAY
+    if kind == "pyq":
+        # Explicit historical papers and archive-only pages change infrequently.
+        years = [int(y) for y in re.findall(r"\b20\d{2}\b", source.get("tags", ""))]
+        year = dt.datetime.now(dt.timezone.utc).year
+        if source.get("archiveOnly") or (years and max(years) <= year - 2):
+            return (7 if changed else min(15, 7 + 2 * streak)) * DAY
+    if kind in ("pyq", "notes"):
+        # Keep newly changed sources fast; stable catalogues back off gradually.
+        return (1 if changed else min(7, 2 ** min(3, max(0, streak - 1)))) * DAY
     return DAY
 
 def finish_source(state, source, now, *, changed, failed=False, incomplete=False):
