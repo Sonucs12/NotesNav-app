@@ -8,6 +8,7 @@ import '../widgets/app_search_field.dart';
 import '../widgets/app_select.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
+import '../widgets/youtube_lecture_action.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/messages.dart';
@@ -265,6 +266,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
           SectionCard(
           icon: Icons.menu_book_outlined,
           title: selectedSubject?.name ?? 'Results',
+          trailing: selectedSubject == null ? null : YoutubeSubjectButton(subject: selectedSubject.name),
           children: [
             AppSearchField(
               hintText: 'Filter by title...',

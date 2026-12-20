@@ -21,6 +21,7 @@ import '../widgets/note_tile.dart';
 import '../widgets/note_type_icon.dart';
 import '../widgets/pdf_download_actions.dart';
 import '../widgets/web_pdf_options_sheet.dart';
+import '../widgets/youtube_lecture_action.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/app_swipe_tab_pager.dart';
@@ -465,6 +466,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
           for (final (key, label, icon) in [
             ('open', 'Open PDF', Icons.open_in_new),
+            ('youtube', youtubeLectureLabel, youtubeLectureIcon),
             ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
             if (!downloading && saved) ('saved', 'Saved in Offline Library', Icons.check_circle_outline)
             else if (!downloading && widget.onDownload != null && service != null && note.resolvedPdfUrl != null)
@@ -473,12 +475,14 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             ('info', 'File information', Icons.info_outline),
             ('remove', 'Remove from recent files', Icons.delete_outline),
           ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
+            iconColor: key == 'youtube' ? youtubeLectureColor : null,
             onTap: () => Navigator.pop(ctx, key)),
           if (downloading) PdfDownloadActions(noteId: note.id, parentContext: context, service: service),
         ]));
     if (!_active) return;
     switch (action) {
       case 'open': _openPdf(note); break;
+      case 'youtube': await openYoutubeLectures(context, title: note.title, subject: note.subjectName, isPyq: note.isPyq); break;
       case 'save': widget.onDownload?.call(note); break;
       case 'saved': break;
       case 'pin':

@@ -46,6 +46,7 @@ import '../../services/web_pdf_recents.dart';
 import '../../features/pdf_studio/services/studio_storage.dart';
 import '../../features/pdf_studio/screens/generated_pdfs_screen.dart';
 import '../widgets/app_bottom_sheet.dart';
+import '../widgets/youtube_lecture_action.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -301,6 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
       AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
         AppSheetActionRow(icon: Icons.open_in_new, title: 'Open PDF', onTap: () => Navigator.pop(ctx, 'open')),
+        YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
         AppSheetActionRow(icon: Icons.push_pin_outlined, title: entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin',
           onTap: () => Navigator.pop(ctx, 'pin')),
         AppSheetActionRow(icon: Icons.delete_outline, title: 'Remove from recent files', destructive: true,
@@ -308,6 +310,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ]));
     if (!active()) return;
     if (action == 'open') await _openRecentPdf(entry);
+    if (action == 'youtube') {
+      final note = WebPdfRecents.noteFor(entry);
+      await openYoutubeLectures(context, title: note.title, subject: note.subjectName, isPyq: note.isPyq);
+    }
     if (action == 'pin') await _pdfRecents.togglePin(entry.id, active);
     if (action == 'remove') await _pdfRecents.remove(entry.id, active);
   }

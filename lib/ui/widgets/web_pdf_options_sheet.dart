@@ -8,6 +8,7 @@ import '../../services/web_resource_search.dart';
 import 'pdf_download_actions.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
+import 'youtube_lecture_action.dart';
 
 const _share = MethodChannel('notesnav/studio_files');
 
@@ -75,14 +76,17 @@ Future<void> showSavedWebPdfOptions({required BuildContext context, required Off
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
     AppSheetMenu(title: item.title, icon: Icons.picture_as_pdf_outlined, children: [
       for (final (key, title, icon) in [
-        ('open','Open PDF',Icons.open_in_new), ('share','Share PDF',Icons.share_outlined),
+        ('open','Open PDF',Icons.open_in_new), ('youtube',youtubeLectureLabel,youtubeLectureIcon),
+        ('share','Share PDF',Icons.share_outlined),
         ('info','File information',Icons.info_outline), ('delete','Delete offline file',Icons.delete_outline),
       ]) AppSheetActionRow(icon: icon, title: title, destructive: key == 'delete',
+        iconColor: key == 'youtube' ? youtubeLectureColor : null,
         onTap: () => Navigator.pop(ctx, key)),
     ]));
   if (!context.mounted || !service.active.value) return;
   switch (action) {
     case 'open': onOpen(); break;
+    case 'youtube': await openYoutubeLectures(context, title: item.title, subject: item.subjectName, isPyq: item.isPyq ?? false); break;
     case 'delete': onDelete(); break;
     case 'share': await _shareSaved(context, service, item); break;
     case 'info':

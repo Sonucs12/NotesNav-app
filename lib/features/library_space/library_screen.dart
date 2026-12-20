@@ -6,6 +6,7 @@ import '../../core/utils/file_size.dart';
 import '../../services/offline_pdf_service.dart';
 import 'library_pdf_open.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
+import '../../ui/widgets/youtube_lecture_action.dart';
 import '../../ui/widgets/app_file_search_page.dart';
 import '../../ui/widgets/app_breadcrumbs.dart';
 import '../../ui/screens/offline_screen.dart';
@@ -446,6 +447,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       title: e.name, icon: e.folder ? Icons.folder_outlined : Icons.picture_as_pdf_outlined, children:[
         for(final (key,label,icon) in [
           ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
+          if(!e.folder) ('youtube', youtubeLectureLabel, youtubeLectureIcon),
           ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
           if(e.folder)('pin',e.pinned?'Unpin folder':'Pin folder',Icons.push_pin_outlined),
           if(recent && !e.folder)('recentPin', e.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
@@ -453,11 +455,13 @@ class _LibrarySpaceState extends State<LibrarySpace> {
             ('locate','Locate file',Icons.link),('info','File information',Icons.info_outline)],
           ('remove','Remove from Library',Icons.delete_outline),
         ])AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
+          iconColor: key == 'youtube' ? youtubeLectureColor : null,
           onTap: () => Navigator.pop(ctx, key)),
       ]));
     if(!_active)return;
     switch(action){
       case 'open':await _open(e);break;
+      case 'youtube':await openYoutubeLectures(context, title: e.name, subject: e.recentNote?.subjectName, isPyq: e.recentNote?.isPyq ?? false);break;
       case 'rename':await _rename(e);break;
       case 'move':await _move([e]);break;
       case 'copy':await _move([e],copy:true);break;

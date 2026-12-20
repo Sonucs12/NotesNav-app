@@ -11,6 +11,7 @@ import '../../../ui/widgets/app_scrollbar.dart';
 import '../../../core/utils/file_size.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/app_bottom_sheet.dart';
+import '../../../ui/widgets/youtube_lecture_action.dart';
 import '../models/studio_models.dart';
 import '../services/studio_storage.dart';
 import '../services/studio_files.dart';
@@ -115,16 +116,20 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) => AppSheetMenu(title: pdf.fileName, icon: Icons.picture_as_pdf_outlined, children: [
         for (final (key, label, icon) in [
           ('info', 'PDF information', Icons.info_outline),
+          ('youtube', youtubeLectureLabel, youtubeLectureIcon),
           ('edit', 'Insert JSON into editor', Icons.edit_outlined),
           ('download', 'Download', AppIcons.download),
           ('share', 'Share', Icons.share_outlined),
           ('delete', 'Delete', Icons.delete_outline),
         ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'delete',
+          iconColor: key == 'youtube' ? youtubeLectureColor : null,
           onTap: () => Navigator.pop(ctx, key)),
       ],
     ));
     if (!mounted) return;
     switch (action) {
+      case 'youtube': await openYoutubeLectures(context, title: pdf.documentTitle.isEmpty ? pdf.fileName : pdf.documentTitle,
+        subject: pdf.draft.form['subject'], isPyq: pdf.mode == StudioMode.pyq); break;
       case 'edit': Navigator.pop(context, pdf); break;
       case 'download': await exportStudioPdf(context, pdf); break;
       case 'share': await shareStudioPdf(context, pdf); break;

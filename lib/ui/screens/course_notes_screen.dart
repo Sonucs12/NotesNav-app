@@ -7,6 +7,7 @@ import '../../services/notes_repository.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_options_sheet.dart';
+import '../widgets/youtube_lecture_action.dart';
 import '../widgets/note_tile.dart';
 import '../widgets/notes_pyq_tabs.dart';
 import '../widgets/messages.dart';
@@ -357,6 +358,7 @@ class _SubjectCourseCardState extends State<_SubjectCourseCard> {
     return SectionCard(
       icon: Icons.book_outlined,
       title: widget.subjectName,
+      trailing: YoutubeSubjectButton(subject: widget.subjectName),
       children: [
         NotesPyqTabs(
           selected: _tab,

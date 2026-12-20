@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../models/note_models.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
+import 'youtube_lecture_action.dart';
 import 'pdf_download_actions.dart';
 import '../../services/offline_pdf_service.dart';
 
@@ -16,8 +17,8 @@ Future<void> showNoteOptionsSheet({
   required VoidCallback onOpen,
   required VoidCallback onToggleOffline,
   String removeLabel = 'Remove offline copy',
-}) {
-  return showAppBottomSheet<void>(
+}) async {
+  final action = await showAppBottomSheet<String>(
     context: context,
     builder: (ctx) => AppSheetMenu(title: note.title,
       icon: Icons.picture_as_pdf_outlined, children: [
@@ -25,6 +26,7 @@ Future<void> showNoteOptionsSheet({
           iconColor: isUnlocked ? null : Colors.amber.shade700,
           title: isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})',
           onTap: () { Navigator.pop(ctx); onOpen(); }),
+        YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
         if (isUnlocked && OfflinePdfService.isDownloading(note.id))
           PdfDownloadActions(noteId: note.id, parentContext: context)
         else if (isUnlocked)
@@ -41,6 +43,9 @@ Future<void> showNoteOptionsSheet({
       ],
     ),
   );
+  if (action == 'youtube' && context.mounted) {
+    await openYoutubeLectures(context, title: note.title, subject: note.subjectName, isPyq: note.isPyq);
+  }
 }
 
 /// Read-only course information. Opening and downloading remain on the list row.

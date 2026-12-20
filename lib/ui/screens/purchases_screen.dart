@@ -4,6 +4,7 @@ import '../../models/note_models.dart';
 import '../../core/utils/pdf_order.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/note_options_sheet.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
@@ -70,6 +71,9 @@ class PurchasesScreen extends StatelessWidget {
                           isSavedOffline: offlineIds.contains(note.id),
                           onTap: () => onOpenNote(note),
                           onSaveOffline: () => onSaveOffline(note),
+                          onLongPress: () => showNoteOptionsSheet(context: context, note: note,
+                            isUnlocked: true, isSavedOffline: offlineIds.contains(note.id),
+                            onOpen: () => onOpenNote(note), onToggleOffline: () => onSaveOffline(note)),
                         ),
                       )
                       .toList(),
