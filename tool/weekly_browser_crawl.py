@@ -2,15 +2,20 @@
 import json
 import pathlib
 import time
+import urllib.parse as u
 import os
 from browser_crawl_engine import PublicBrowser, StopCrawl, WEEK
 from crawl_education_search import INDEX, STATE, MAX_ITEMS, MAX_INDEX
 import crawl_policy as policy
 import sbte_browser_adapter as sbte
+import classroom_browser_adapter as classroom
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BROWSER_STATE=ROOT/"tool/browser_crawl_state.json"
-SOURCES=[{"url":"https://sbte.bihar.gov.in/question-answer-key","publisher":"SBTE Bihar","adapter":"sbte"}]
+SOURCES=[
+    {"url":"https://sbte.bihar.gov.in/question-answer-key","publisher":"SBTE Bihar","adapter":"sbte"},
+    {"url":"https://classroom.abhishekinfo.com/#subject","publisher":"AbhishekInfo Classroom","adapter":"classroom"},
+]
 
 def read_browser_state(path):
     try:
@@ -65,7 +70,7 @@ def main():
                 if now-record.get("lastAttempt",0)<WEEK-3600:
                     print("Weekly interval not reached:",source["publisher"])
                     continue
-                if policy.blocked_until(shared,"sbte.bihar.gov.in")>now:
+                if policy.blocked_until(shared,u.urlsplit(source["url"]).hostname)>now:
                     print("Host in cooldown:",source["publisher"])
                     continue
                 record["lastAttempt"]=now
@@ -73,9 +78,12 @@ def main():
                 found={}
                 try:
                     session=PublicBrowser(browser,source,shared,time.monotonic()+180)
-                    count=sbte.run(session,source,record["combinations"],record.setdefault("attempts",{}),known,found)
+                    if source["adapter"]=="sbte":
+                        count=sbte.run(session,source,record["combinations"],record.setdefault("attempts",{}),known,found)
+                    else:
+                        count=classroom.run(session,source,known,found)
                     record["status"]="completed"
-                    print(source["publisher"],"form combinations:",count,"verified new PDFs:",len(found))
+                    print(source["publisher"],"pages/combinations:",count,"verified new PDFs:",len(found))
                 except (StopCrawl,Error,OSError) as exc:
                     record["status"]="stopped"
                     print(source["publisher"],"stopped:",str(exc)[:300])

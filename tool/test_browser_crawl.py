@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import unittest
 from weekly_browser_crawl import merge_index
+from classroom_browser_adapter import candidates
 from sbte_browser_adapter import paper_rows, due_combo, combo_key, field_kind
 
 class BrowserCrawlerTests(unittest.TestCase):
@@ -46,3 +47,18 @@ class BrowserCrawlerTests(unittest.TestCase):
         self.assertTrue(due_combo(history,self.selected,now))
         self.assertFalse(due_combo(history,old,now))
         self.assertTrue(due_combo(history,old,now+25*86400))
+
+    def test_classroom_subject_links_are_bounded_and_public(self):
+        source = {"url":"https://classroom.abhishekinfo.com/#subject",
+                  "publisher":"AbhishekInfo Classroom"}
+        rows, routes = candidates(source, source["url"], [
+            {"href":"/notes/os.pdf","label":"Operating System Unit 1"},
+            {"href":"/notes/paid.pdf","label":"Premium PDF"},
+            {"href":"https://example.org/notes/a.pdf","label":"PDF"},
+            {"href":"/notes/a.pdf?token=secret","label":"PDF"},
+            {"href":"#subject/os","label":"Operating System"},
+            {"href":"#home","label":"Home"},
+        ])
+        self.assertEqual(list(rows), ["https://classroom.abhishekinfo.com/notes/os.pdf"])
+        self.assertEqual(rows[next(iter(rows))]["sourceUrl"], source["url"])
+        self.assertEqual(routes, ["https://classroom.abhishekinfo.com/#subject/os"])

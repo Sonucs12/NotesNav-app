@@ -8,6 +8,7 @@ on:
     paths:
       - 'tool/browser_crawl_engine.py'
       - 'tool/sbte_browser_adapter.py'
+      - 'tool/classroom_browser_adapter.py'
       - 'tool/weekly_browser_crawl.py'
       - 'tool/test_browser_crawl.py'
       - '.github/workflows/weekly-browser-search.yml'
