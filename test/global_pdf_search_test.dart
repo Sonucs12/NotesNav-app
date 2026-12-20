@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:notesnav_app/services/global_pdf_search.dart';
+import 'package:notesnav_app/services/offline_pdf_service.dart';
+import 'package:notesnav_app/features/library_space/library_store.dart';
+import 'package:notesnav_app/ui/widgets/youtube_lecture_action.dart';
 import 'package:notesnav_app/services/global_search_history.dart';
 import 'package:notesnav_app/services/swr_cache.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -217,7 +220,7 @@ void main() {
     expect(all.compactMetadata, 'BEU · 1st Year · All branches');
   });
 
-  testWidgets('locked search long press shows read-only details without actions', (tester) async {
+  testWidgets('locked search menu adds to Space and preserves read-only details', (tester) async {
     PdfNote? opened;
     await tester.pumpWidget(MaterialApp(home: GlobalSearchScreen(
       search: (_) async => [SearchPdfResult.fromJson({
@@ -225,6 +228,7 @@ void main() {
         'subjectName': 'Artificial Intelligence', 'semesterName': '5th semester',
         'branches': ['CSE AIML', 'CSE', 'CSE IoT', 'CSE AI'],
       })], purchasedIds: const {}, offlineIds: const {},
+      offlineService: OfflinePdfService(userId: 'space-search-test'),
       onOpenNote: (note) => opened = note, onToggleOffline: (_) {},
     )));
     await tester.enterText(find.byType(TextField), 'AI');
@@ -234,7 +238,26 @@ void main() {
     expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsNothing);
     await tester.longPress(find.text('AI Unit 5'));
     await tester.pumpAndSettle();
+    expect(find.text('Add to Space'), findsOneWidget);
+    expect(find.text('Find video lectures'), findsOneWidget);
+    expect(find.byType(YoutubeLogo), findsOneWidget);
+    expect(find.text('Save offline'), findsNothing);
+    await tester.tap(find.text('Add to Space'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add 1 file'), findsOneWidget);
+    await tester.tap(find.text('Add 1 file'));
+    await tester.pumpAndSettle();
+    final saved = (await LibraryStore('space-search-test').load()).single;
+    expect(saved.isPdfReference, isTrue);
+    expect(saved.recentNote?.isPremium, isTrue);
+    expect(saved.recentNote?.subjectName, 'Artificial Intelligence');
+    await tester.longPress(find.text('AI Unit 5'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PDF information'));
+    await tester.pumpAndSettle();
     expect(find.text('CSE AIML, CSE, CSE IoT, CSE AI'), findsOneWidget);
+    expect(find.text('Add to Space'), findsNothing);
+    expect(find.text('Find video lectures'), findsNothing);
     expect(find.text('Open PDF'), findsNothing);
     expect(find.text('Unlock PDF'), findsNothing);
     expect(find.text('Save offline'), findsNothing);
