@@ -630,6 +630,11 @@ void main() {
   });
 
   testWidgets('native web search uses cached index and opens the requested PDF', (tester) async {
+    void expectNoSearchShortcuts() {
+      for (final label in ['Find more resources on the web', 'Google', 'Scribd', 'Studocu']) {
+        expect(find.text(label, skipOffstage: false), findsNothing);
+      }
+    }
     final service = _LocalService(index);
     PdfNote? opened;
     await tester.pumpWidget(MaterialApp(home: WebSearchScreen(
@@ -642,6 +647,7 @@ void main() {
     expect(find.text('GATE 2027 Computer Science and Information Technology syllabus'), findsOneWidget);
     expect(find.text('View PDF'), findsNothing);
     expect(find.text('Original source'), findsNothing);
+    expectNoSearchShortcuts();
     expect(find.text('Related PDFs'), findsOneWidget);
     await tester.tap(find.text('GATE 2027 Computer Science and Information Technology syllabus'));
     await tester.pumpAndSettle();
@@ -654,6 +660,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No matching resources found.'), findsOneWidget);
     expect(find.text('Search websites'), findsNothing);
+    expectNoSearchShortcuts();
     expect(service.loads, 1);
     expect(service.refreshes, 1);
     await tester.pumpWidget(const SizedBox.shrink());

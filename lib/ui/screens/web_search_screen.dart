@@ -654,24 +654,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     ],
   );
 
-  Widget _externalSearch(String query) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Text('Find more resources on the web', style: Theme.of(context).textTheme.bodySmall),
-      Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
-        for (final site in const [('', 'Google'), ('scribd.com', 'Scribd'), ('studocu.com', 'Studocu')])
-          TextButton.icon(
-            onPressed: () {
-              _rememberResultQuery(query);
-              FocusManager.instance.primaryFocus?.unfocus();
-              final search = site.$1.isEmpty ? query : 'site:' + site.$1 + ' ' + query;
-              unawaited(_openLink(Uri.https('www.google.com', '/search', {'q': search}).toString()));
-            },
-            icon: const Icon(Icons.open_in_new, size: 16), label: Text(site.$2)),
-      ]),
-    ]),
-  );
-
   Widget _resultBody(WebFilter filter) => ValueListenableBuilder<_TabSnapshot>(
     valueListenable: _results[filter]!,
     builder: (context, snapshot, _) {
@@ -686,10 +668,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       final related = snapshot.related;
       if (allRows.isEmpty && related.isEmpty) {
         return _scrollableState(
-          Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            WebSearchIllustration(empty: true, filter: filter, scrollable: false),
-            _externalSearch(snapshot.query),
-          ]), fill: true);
+          Center(child: WebSearchIllustration(empty: true, filter: filter, scrollable: false)),
+          fill: true);
       }
       final pdfs = allRows.where((row) => row.isPdf || row.isImage).toList(growable: false);
       final pages = allRows.where((row) => !row.isPdf && !row.isImage).toList(growable: false);
@@ -755,7 +735,6 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                     findChildIndexCallback: (key) => key is ValueKey<String> ? positions[key.value] : null,
                   )),
                 )),
-              SliverToBoxAdapter(child: _externalSearch(snapshot.query)),
             ],
           ));
         },
