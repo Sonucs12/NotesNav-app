@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
 import '../../core/utils/pdf_order.dart';
 import '../../services/notes_repository.dart';
 import '../widgets/app_search_field.dart';
@@ -26,10 +27,12 @@ class QuickSearchScreen extends StatefulWidget {
     required this.onOpenNote,
     required this.onToggleOffline,
     this.active = true,
+    this.offlineService,
   });
 
   final NotesRepository repo;
   final bool active;
+  final OfflinePdfService? offlineService;
   final Set<String> purchasedIds;
   final Set<String> offlineIds;
   final void Function(PdfNote note) onOpenNote;
@@ -298,6 +301,7 @@ class _QuickSearchScreenState extends State<QuickSearchScreen> {
       onLongPress: () => showNoteOptionsSheet(
         context: context,
         note: note,
+        service: widget.offlineService,
         isUnlocked: unlocked,
         isSavedOffline: saved,
         onOpen: () => widget.onOpenNote(note),

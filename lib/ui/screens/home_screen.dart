@@ -47,6 +47,7 @@ import '../../features/pdf_studio/services/studio_storage.dart';
 import '../../features/pdf_studio/screens/generated_pdfs_screen.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/youtube_lecture_action.dart';
+import '../../features/library_space/add_to_space.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -293,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _recentOptions(LibraryEntry entry) async {
-    if (entry.recentNote == null && !entry.id.startsWith('web-')) {
+    if (entry.isPdfReference || (entry.recentNote == null && !entry.id.startsWith('web-'))) {
       _openOfflineLibrary(recentId: entry.id, recentOptions: true);
       return;
     }
@@ -302,7 +303,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
       AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
         AppSheetActionRow(icon: Icons.open_in_new, title: 'Open PDF', onTap: () => Navigator.pop(ctx, 'open')),
-        YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
+        AddToSpaceMenuRow(onTap: () => Navigator.pop(ctx, 'space')),
+        if (entry.recentNote != null && canShowYoutubeLectures(entry.recentNote!))
+          YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
         AppSheetActionRow(icon: Icons.push_pin_outlined, title: entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin',
           onTap: () => Navigator.pop(ctx, 'pin')),
         AppSheetActionRow(icon: Icons.delete_outline, title: 'Remove from recent files', destructive: true,
@@ -310,7 +313,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ]));
     if (!active()) return;
     if (action == 'open') await _openRecentPdf(entry);
-    if (action == 'youtube') {
+    if (action == 'space') await addPdfToSpace(context, service, WebPdfRecents.noteFor(entry), size: entry.size);
+    if (action == 'youtube' && active()) {
       final note = WebPdfRecents.noteFor(entry);
       await openYoutubeLectures(context, title: note.title, subject: note.subjectName, isPyq: note.isPyq);
     }
@@ -696,6 +700,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     body: const Center(child: Text('Account changed. Reopen Library.')))
                 : LibraryScreen(
             service: service,
+            onOpenReference: _openRecentPdf,
             initialEntry: recentId, initialOptions: recentOptions,
             onEntriesChanged: (entries) {
               if (mounted && identical(service, _offline) && service.active.value) {
@@ -842,6 +847,7 @@ class _HomeScreenState extends State<HomeScreen> {
             body: const Center(child: Text('Account changed. Open search again.')));
           return ValueListenableBuilder<int>(valueListenable: _searchAccessRevision,
             builder: (context, _, child) => GlobalSearchScreen(
+              offlineService: service,
               history: history,
               onWebSearch: (query) { if (active()) unawaited(_openWebSearch(query: query)); },
               search: search.search,
@@ -930,6 +936,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final pages = [
       _dashboardFor(name),
       QuickSearchScreen(
+        offlineService: _offline,
         active: _index == 1,
         repo: _repo,
         purchasedIds: _purchasedIds,
@@ -938,6 +945,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onToggleOffline: _toggleOffline,
       ),
       CourseNotesScreen(
+        offlineService: _offline,
         active: _index == 2,
         userEmail: _user?.email,
         profile: _profile,
@@ -958,6 +966,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onSaveProfile: _saveEducation,
       ),
       PurchasesScreen(
+        offlineService: _offline,
         userEmail: _user?.email,
         notes: _purchasedNotes,
         loading: _loadingPurchases,

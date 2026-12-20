@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
 import '../../core/utils/pdf_order.dart';
 import '../../services/notes_repository.dart';
 import '../widgets/app_search_field.dart';
@@ -31,12 +32,14 @@ class CourseNotesScreen extends StatefulWidget {
     required this.onOpenNote,
     required this.onToggleOffline,
     this.active = true,
+    this.offlineService,
   });
 
   final String? userEmail;
   final UserProfileData profile;
   final NotesRepository repo;
   final bool active;
+  final OfflinePdfService? offlineService;
   final Set<String> purchasedIds;
   final Set<String> offlineIds;
   final Future<void> Function(UserProfileData updated) onSaveProfile;
@@ -321,6 +324,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
       onLongPress: () => showNoteOptionsSheet(
         context: context,
         note: note,
+        service: widget.offlineService,
         isUnlocked: unlocked,
         isSavedOffline: saved,
         onOpen: () => widget.onOpenNote(note),

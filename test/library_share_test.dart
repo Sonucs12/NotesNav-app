@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/models/note_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/features/library_space/library_share_sheet.dart';
@@ -25,6 +26,24 @@ void main() {
     expect(await LibraryStore('b').load(), isEmpty);
     await expectLater(store.importShared(destination:'', newFolders:[],
       files:batch.files, active:() => false), throwsStateError);
+  });
+
+  test('app PDF references are deduplicated and retain safe catalog metadata', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = LibraryStore('ref-test');
+    const note = PdfNote(id: 'catalog-1', title: 'AI Unit 1', isPremium: true,
+      driveUrl: 'https://example.com/private.pdf', subjectName: 'Artificial Intelligence');
+    final files = <Map>[{'uri': 'notesnav:space/catalog-1', 'name': note.title, 'note': note}];
+    final first = await store.importShared(destination: '', newFolders: [], files: files, active: () => true);
+    expect(first.added, 1);
+    final saved = (await store.load()).single;
+    expect(saved.isPdfReference, isTrue);
+    expect(saved.recentNote?.id, note.id);
+    expect(saved.recentNote?.driveUrl, isEmpty);
+    expect(saved.recentNote?.isPremium, isTrue);
+    expect(saved.recentNote?.subjectName, note.subjectName);
+    final repeat = await store.importShared(destination: '', newFolders: [], files: files, active: () => true);
+    expect(repeat.added, 0);
   });
 
   testWidgets('share sheet defaults to Space with no close button', (tester) async {

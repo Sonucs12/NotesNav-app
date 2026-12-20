@@ -7,6 +7,7 @@ import '../../services/offline_pdf_service.dart';
 import 'library_pdf_open.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
 import '../../ui/widgets/youtube_lecture_action.dart';
+import 'add_to_space.dart';
 import '../../ui/widgets/app_file_search_page.dart';
 import '../../ui/widgets/app_breadcrumbs.dart';
 import '../../ui/screens/offline_screen.dart';
@@ -25,9 +26,10 @@ import 'library_store.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.service, required this.offline,
-    this.initialEntry, this.initialOptions = false, this.onEntriesChanged});
+    this.initialEntry, this.initialOptions = false, this.onEntriesChanged, this.onOpenReference});
   final OfflinePdfService service;
   final OfflineScreen offline;
+  final Future<void> Function(LibraryEntry)? onOpenReference;
   final String? initialEntry;
   final bool initialOptions;
   final ValueChanged<List<LibraryEntry>>? onEntriesChanged;
@@ -94,6 +96,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onOpenOffline: widget.offline.onOpenOffline, onRemoveOffline: widget.offline.onRemoveOffline,
               reload: widget.offline.reload, active: widget.service.active, service: widget.service)),
             _KeepPage(child: LibrarySpace(key: _spaceKey, service:widget.service,
+              onOpenReference: widget.onOpenReference,
               initialEntry: widget.initialEntry, initialOptions: widget.initialOptions,
               onEntriesChanged: widget.onEntriesChanged,
               onSelectionChanged: (count, total) {
@@ -122,8 +125,9 @@ class _KeepPageState extends State<_KeepPage> with AutomaticKeepAliveClientMixin
 
 class LibrarySpace extends StatefulWidget {
   const LibrarySpace({super.key, required this.service, this.onBackStateChanged,
-    this.onSelectionChanged, this.onEntriesChanged, this.initialEntry, this.initialOptions = false});
+    this.onSelectionChanged, this.onEntriesChanged, this.initialEntry, this.initialOptions = false, this.onOpenReference});
   final OfflinePdfService service;
+  final Future<void> Function(LibraryEntry)? onOpenReference;
   final ValueChanged<bool>? onBackStateChanged;
   final void Function(int, int)? onSelectionChanged;
   final ValueChanged<List<LibraryEntry>>? onEntriesChanged;
@@ -423,6 +427,12 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   Future<void> _open(LibraryEntry e) async {
     if (_busy || !_active) return;
     if (e.folder) { _go(e.id); return; }
+    if (e.isPdfReference) {
+      final open = widget.onOpenReference;
+      if (open == null) { showMessage(context, 'Reopen Library from NotesNav to open this PDF.'); return; }
+      await _run(() => open(e));
+      return;
+    }
     setState(() => _busy = true);
     try {
       await openLibraryPdf(context: context, service: widget.service, entry: e,
@@ -447,20 +457,22 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       title: e.name, icon: e.folder ? Icons.folder_outlined : Icons.picture_as_pdf_outlined, children:[
         for(final (key,label,icon) in [
           ('open',e.folder?'Open folder':'Open PDF',Icons.open_in_new),
-          if(!e.folder) ('youtube', youtubeLectureLabel, youtubeLectureIcon),
+          if(!e.folder) ('space', addToSpaceLabel, addToSpaceIcon),
+          if(e.isPdfReference && canShowYoutubeLectures(e.recentNote!)) ('youtube', youtubeLectureLabel, youtubeLectureIcon),
           ('rename','Rename',Icons.edit_outlined),('move','Move to folder',Icons.drive_file_move_outline),
           if(e.folder)('pin',e.pinned?'Unpin folder':'Pin folder',Icons.push_pin_outlined),
           if(recent && !e.folder)('recentPin', e.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
-          if(!e.folder)...[('copy','Add to another folder',Icons.copy_outlined),('share','Share PDF',Icons.share_outlined),
-            ('locate','Locate file',Icons.link),('info','File information',Icons.info_outline)],
+          if(!e.folder && !e.isPdfReference)...[('share','Share PDF',Icons.share_outlined),('locate','Locate file',Icons.link)],
+          if(!e.folder) ('info','File information',Icons.info_outline),
           ('remove','Remove from Library',Icons.delete_outline),
         ])AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
-          iconColor: key == 'youtube' ? youtubeLectureColor : null,
+          leadingWidget: key == 'youtube' ? const YoutubeLogo() : null,
           onTap: () => Navigator.pop(ctx, key)),
       ]));
     if(!_active)return;
     switch(action){
       case 'open':await _open(e);break;
+      case 'space':await _run(() => addLibraryEntryToSpace(context, widget.service, e));break;
       case 'youtube':await openYoutubeLectures(context, title: e.name, subject: e.recentNote?.subjectName, isPyq: e.recentNote?.isPyq ?? false);break;
       case 'rename':await _rename(e);break;
       case 'move':await _move([e]);break;
@@ -479,7 +491,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
           AppSheetDetailRow(label: 'Title', value: e.name),
           AppSheetDetailRow(label: 'Size', value: e.size > 0 ? formatFileSize(e.size) : 'Unavailable'),
           AppSheetDetailRow(label: 'Folder', value: _path(e.parent)),
-          const AppSheetDetailRow(label: 'Storage', value: 'Linked device PDF. No permanent copy is stored by NotesNav.'),
+          AppSheetDetailRow(label: 'Storage', value: e.isPdfReference ? 'NotesNav PDF reference. No duplicate file is stored.' : 'Linked device PDF. No permanent copy is stored by NotesNav.'),
         ]));break;
       default:break;
     }

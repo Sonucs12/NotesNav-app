@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
 import '../../core/utils/pdf_order.dart';
 import '../../services/global_pdf_search.dart';
 import '../../services/global_search_history.dart';
@@ -18,8 +19,9 @@ import '../widgets/ui_spacing.dart';
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key, required this.search,
     required this.purchasedIds, required this.offlineIds,
-    required this.onOpenNote, required this.onToggleOffline, this.watchSearch, this.history, this.onWebSearch});
+    required this.onOpenNote, required this.onToggleOffline, this.watchSearch, this.history, this.onWebSearch, this.offlineService});
   final GlobalSearchHistory? history;
+  final OfflinePdfService? offlineService;
   final ValueChanged<String>? onWebSearch;
   final Future<List<SearchPdfResult>> Function(String) search;
   final Stream<List<SearchPdfResult>> Function(String, VoidCallback onMiss)? watchSearch;
@@ -192,8 +194,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
       onSaveOffline: () => widget.onToggleOffline(note),
       onLongPress: () {
         FocusManager.instance.primaryFocus?.unfocus();
-        showNoteDetailsSheet(context: context, note: note,
-          isUnlocked: unlocked, details: result.details);
+        final catalogNote = result.subject.isNotEmpty && note.subjectName?.isNotEmpty != true
+          ? PdfNote.fromJson({...note.toJson(), 'subjectName': result.subject}) : note;
+        showNoteOptionsSheet(context: context, note: catalogNote, service: widget.offlineService,
+          isUnlocked: unlocked, isSavedOffline: saved, details: result.details,
+          onOpen: () => widget.onOpenNote(note), onToggleOffline: () => widget.onToggleOffline(note));
       },
     );
   }

@@ -36,8 +36,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.byType(Material).last).width, greaterThan(0));
     final button = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Delete all'));
-    expect(button.style?.backgroundColor?.resolve({}), theme.colorScheme.error);
-    expect(button.style?.foregroundColor?.resolve({}), theme.colorScheme.onError);
+    expect(button.style?.backgroundColor?.resolve({}), const Color(0xFFC62828));
+    expect(button.style?.foregroundColor?.resolve({}), Colors.white);
     expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

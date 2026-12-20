@@ -8,7 +8,7 @@ import '../../services/web_resource_search.dart';
 import 'pdf_download_actions.dart';
 import 'app_bottom_sheet.dart';
 import 'messages.dart';
-import 'youtube_lecture_action.dart';
+import '../../features/library_space/add_to_space.dart';
 
 const _share = MethodChannel('notesnav/studio_files');
 
@@ -46,6 +46,7 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
       AppSheetDetailRow(label: 'File type', value: 'PDF'),
       if (size > 0) AppSheetDetailRow(label: 'File size', value: formatFileSize(size)),
       AppSheetDetailRow(label: 'Source type', value: resource.official ? 'Official' : 'Third-party'),
+      if (service != null) AddToSpaceMenuRow(onTap: () => Navigator.pop(ctx, 'space')),
       AppSheetActionRow(icon: Icons.link, title: 'Original source', onTap: () => Navigator.pop(ctx, 'source')),
       AppSheetActionRow(icon: Icons.share_outlined, title: 'Share PDF link', onTap: () => Navigator.pop(ctx, 'link')),
       if (service?.savedIds.value.contains(note.id) == true)
@@ -60,6 +61,7 @@ Future<void> showWebPdfDetails({required BuildContext context, required WebResou
     ]));
   if (!context.mounted || service?.active.value == false) return;
   switch (action) {
+    case 'space': if (service != null) await addPdfToSpace(context, service, note, size: size); break;
     case 'source': onOpenSource(); break;
     case 'link': await _shareLink(context, note.title, resource.url); break;
     case 'download': onDownload?.call(); break;
@@ -76,17 +78,17 @@ Future<void> showSavedWebPdfOptions({required BuildContext context, required Off
   final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
     AppSheetMenu(title: item.title, icon: Icons.picture_as_pdf_outlined, children: [
       for (final (key, title, icon) in [
-        ('open','Open PDF',Icons.open_in_new), ('youtube',youtubeLectureLabel,youtubeLectureIcon),
+        ('open','Open PDF',Icons.open_in_new), ('space',addToSpaceLabel,addToSpaceIcon),
         ('share','Share PDF',Icons.share_outlined),
         ('info','File information',Icons.info_outline), ('delete','Delete offline file',Icons.delete_outline),
       ]) AppSheetActionRow(icon: icon, title: title, destructive: key == 'delete',
-        iconColor: key == 'youtube' ? youtubeLectureColor : null,
         onTap: () => Navigator.pop(ctx, key)),
     ]));
   if (!context.mounted || !service.active.value) return;
   switch (action) {
     case 'open': onOpen(); break;
-    case 'youtube': await openYoutubeLectures(context, title: item.title, subject: item.subjectName, isPyq: item.isPyq ?? false); break;
+    case 'space': await addPdfToSpace(context, service, PdfNote(id: item.id, title: item.title,
+      subjectId: item.subjectId, subjectName: item.subjectName, isPyq: item.isPyq ?? false), size: item.sizeBytes); break;
     case 'delete': onDelete(); break;
     case 'share': await _shareSaved(context, service, item); break;
     case 'info':

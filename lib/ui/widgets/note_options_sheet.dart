@@ -1,4 +1,5 @@
 import 'app_icons.dart';
+import '../../features/library_space/add_to_space.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,6 +18,8 @@ Future<void> showNoteOptionsSheet({
   required VoidCallback onOpen,
   required VoidCallback onToggleOffline,
   String removeLabel = 'Remove offline copy',
+  OfflinePdfService? service,
+  List<({String label, String value})>? details,
 }) async {
   final action = await showAppBottomSheet<String>(
     context: context,
@@ -26,7 +29,10 @@ Future<void> showNoteOptionsSheet({
           iconColor: isUnlocked ? null : Colors.amber.shade700,
           title: isUnlocked ? 'Open PDF' : 'Unlock note (₹${note.price})',
           onTap: () { Navigator.pop(ctx); onOpen(); }),
-        YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
+        if (service != null) AddToSpaceMenuRow(onTap: () => Navigator.pop(ctx, 'space')),
+        if (canShowYoutubeLectures(note)) YoutubeLectureMenuRow(onTap: () => Navigator.pop(ctx, 'youtube')),
+        if (details != null) AppSheetActionRow(icon: Icons.info_outline, title: 'PDF information',
+          onTap: () => Navigator.pop(ctx, 'info')),
         if (isUnlocked && OfflinePdfService.isDownloading(note.id))
           PdfDownloadActions(noteId: note.id, parentContext: context)
         else if (isUnlocked)
@@ -43,6 +49,11 @@ Future<void> showNoteOptionsSheet({
       ],
     ),
   );
+  if (!context.mounted || service?.active.value == false) return;
+  if (action == 'space' && service != null) await addPdfToSpace(context, service, note);
+  if (action == 'info' && details != null && context.mounted) {
+    await showNoteDetailsSheet(context: context, note: note, isUnlocked: isUnlocked, details: details);
+  }
   if (action == 'youtube' && context.mounted) {
     await openYoutubeLectures(context, title: note.title, subject: note.subjectName, isPyq: note.isPyq);
   }

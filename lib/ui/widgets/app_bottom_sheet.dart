@@ -374,13 +374,13 @@ class AppSheetDetailRow extends StatelessWidget {
 /// Compact shared sheet action with a stable icon/text inset and touch target.
 class AppSheetActionRow extends StatelessWidget {
   const AppSheetActionRow({super.key, required this.icon, required this.title,
-    required this.onTap, this.destructive = false, this.iconColor, this.trailing});
+    required this.onTap, this.destructive = false, this.iconColor, this.trailing, this.leadingWidget});
   final IconData icon;
   final String title;
   final VoidCallback? onTap;
   final bool destructive;
   final Color? iconColor;
-  final Widget? trailing;
+  final Widget? trailing, leadingWidget;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -388,7 +388,7 @@ class AppSheetActionRow extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       minTileHeight: UiSpacing.sheetActionHeight, minVerticalPadding: 2,
       visualDensity: VisualDensity.compact,
-      leading: Icon(icon, size: 21,
+      leading: leadingWidget ?? Icon(icon, size: 21,
         color: destructive ? colors.error : iconColor ?? colors.onSurfaceVariant),
       title: Text(title, style: materialListTitleStyle(context)),
       trailing: trailing,

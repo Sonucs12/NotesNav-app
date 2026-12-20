@@ -265,7 +265,10 @@ void _offlineOptions(BuildContext context, OfflineNoteMeta item, VoidCallback op
     return;
   }
   showNoteOptionsSheet(context: context,
+    service: service,
     note: PdfNote(id: item.id, title: item.title, subjectName: item.subjectName,
+      subjectId: item.subjectId, semesterId: item.semesterId, semesterName: item.semesterName,
+      originalPdfId: item.originalPdfId,
       isPremium: item.isPremium, isPyq: item.isPyq ?? false),
     isUnlocked: true, isSavedOffline: true, removeLabel: 'Delete offline file',
     onOpen: open, onToggleOffline: remove);

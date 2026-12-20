@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
+import '../../services/offline_pdf_service.dart';
 import '../../core/utils/pdf_order.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/note_tile.dart';
@@ -19,9 +20,11 @@ class PurchasesScreen extends StatelessWidget {
     required this.onOpenLogin,
     required this.onOpenNote,
     required this.onSaveOffline,
+    this.offlineService,
   });
 
   final String? userEmail;
+  final OfflinePdfService? offlineService;
   final List<PdfNote> notes;
   final bool loading;
   final Set<String> offlineIds;
@@ -71,7 +74,7 @@ class PurchasesScreen extends StatelessWidget {
                           isSavedOffline: offlineIds.contains(note.id),
                           onTap: () => onOpenNote(note),
                           onSaveOffline: () => onSaveOffline(note),
-                          onLongPress: () => showNoteOptionsSheet(context: context, note: note,
+                          onLongPress: () => showNoteOptionsSheet(context: context, note: note, service: offlineService,
                             isUnlocked: true, isSavedOffline: offlineIds.contains(note.id),
                             onOpen: () => onOpenNote(note), onToggleOffline: () => onSaveOffline(note)),
                         ),

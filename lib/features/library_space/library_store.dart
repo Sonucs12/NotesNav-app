@@ -15,6 +15,7 @@ class LibraryEntry {
   final int size, added, opened, recentPinnedAt;
   final bool pinned;
   bool get folder => uri == null;
+  bool get isPdfReference => uri?.startsWith('notesnav:space/') == true && recentNote != null;
   LibraryEntry copy({String? id, String? parent, String? name, String? uri,
     int? size, int? opened, bool? pinned, int? recentPinnedAt}) => LibraryEntry(
     id: id ?? this.id, parent: parent ?? this.parent, name: name ?? this.name,
@@ -85,7 +86,7 @@ class LibraryStore {
       await _write(next);
       final remaining = next.map((e) => e.uri).toSet();
       final removed = latest.map((e) => e.uri).whereType<String>()
-        .where((uri) => !remaining.contains(uri)).toSet().toList();
+        .where((uri) => !remaining.contains(uri) && !uri.startsWith('notesnav:space/')).toSet().toList();
       if (removed.isNotEmpty) {
         try {
           await const MethodChannel('notesnav/library_share').invokeMethod<void>(
@@ -137,7 +138,7 @@ class LibraryStore {
       }
       next.add(LibraryEntry(id: 'share-${DateTime.now().microsecondsSinceEpoch}-$added',
         parent: parent, name: name, uri: uri, size: (file['size'] as num?)?.toInt() ?? 0,
-        added: now));
+        added: now, recentNote: file['note'] is PdfNote ? (file['note'] as PdfNote).withoutPremiumDelivery() : null));
       added++;
     }
     if (!active()) throw StateError('Account changed.');
