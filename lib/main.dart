@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 
@@ -15,6 +18,9 @@ Future<void> main() async {
     return;
   }
 
+  // Warm the preferences cache while Firebase restores the account.
+  unawaited(SharedPreferences.getInstance().then<void>((_) {}, onError: (Object _) {}));
+  unawaited(NetworkMonitor.instance.start());
   var firebaseReady = false;
   if (DefaultFirebaseOptions.isConfigured) {
     try {
@@ -27,6 +33,5 @@ Future<void> main() async {
     }
   }
 
-  await NetworkMonitor.instance.start();
   runApp(NotesNavApp(firebaseReady: firebaseReady));
 }

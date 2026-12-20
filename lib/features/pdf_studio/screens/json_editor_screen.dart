@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show compute;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:re_editor/re_editor.dart' show CodeEditor, CodeEditorStyle, CodeLineEditingController,
+    CodeLineEditingValue, CodeLineOptions, CodeLines, DefaultCodeLineNumber, TextLineBreak;
 import '../../../ui/widgets/app_scrollbar.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
@@ -38,71 +40,161 @@ class JsonEditorScreen extends StatefulWidget {
   State<JsonEditorScreen> createState() => _JsonEditorScreenState();
 }
 
-class _JsonEditorScreenState extends State<JsonEditorScreen> {
-  late final TextEditingController _text = TextEditingController(text: widget.initial);
-  String? _undo;
-  @override
-  void dispose() { _text.dispose(); super.dispose(); }
+CodeLines _splitJson(String text) => CodeLines.fromText(text);
 
-  void _replace(String value) {
-    _undo = _text.text;
-    _text.text = value;
+class _JsonEditorScreenState extends State<JsonEditorScreen> {
+  final _dirty = ValueNotifier(false);
+  CodeLineEditingController? _controller;
+  late CodeLines _original;
+  late CodeLines _last;
+  bool _failed = false;
+  int _revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final raw = widget.initial;
+    final large = raw.length > 24000;
+    try {
+      final lines = large ? await compute(_splitJson, raw) : _splitJson(raw);
+      if (!mounted) return;
+      _original = _last = lines;
+      _controller = CodeLineEditingController(
+        codeLines: lines,
+        options: CodeLineOptions(lineBreak: raw.contains('\r\n') ? TextLineBreak.crlf : TextLineBreak.lf),
+      )..addListener(_changed);
+      if (large) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  // Cursor movement and scrolling must never serialize the whole document.
+  void _changed() {
+    final lines = _controller!.codeLines;
+    if (identical(lines, _last)) return;
+    _last = lines;
+    _revision++;
+    _dirty.value = !_sameText(lines);
+  }
+
+  bool _sameText(CodeLines lines) {
+    if (identical(lines, _original)) return true;
+    if (lines.length != _original.length) return false;
+    if (lines.segments.length == _original.segments.length) {
+      var aligned = true;
+      for (var i = 0; i < lines.segments.length; i++) {
+        final a = _original.segments[i], b = lines.segments[i];
+        if (identical(a, b)) continue;
+        if (a.length != b.length) { aligned = false; break; }
+        for (var j = 0; j < a.length; j++) {
+          if (a[j].text != b[j].text) return false;
+        }
+      }
+      if (aligned) return true;
+    }
+    // Segments may split differently after an insertion or undo.
+    final initial = _original.segments.expand((segment) => segment.codeLines).iterator;
+    for (final segment in lines.segments) {
+      for (final line in segment.codeLines) {
+        if (!initial.moveNext() || initial.current.text != line.text) return false;
+      }
+    }
+    return !initial.moveNext();
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_changed);
+    _controller?.dispose();
+    _dirty.dispose();
+    super.dispose();
   }
 
   Future<void> _action(String action) async {
+    final controller = _controller;
+    if (controller == null) return;
+    final revision = _revision;
     try {
+      String? next;
       switch (action) {
         case 'paste':
-          final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-          if (text != null && mounted) _replace(text);
+          next = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
           break;
-        case 'copy': await Clipboard.setData(ClipboardData(text: _text.text)); break;
+        case 'copy':
+          await Clipboard.setData(ClipboardData(text: controller.text));
+          return;
         case 'import':
-          final text = await importStudioJson();
-          if (text != null && mounted) _replace(text);
+          next = await importStudioJson();
           break;
         case 'format':
-          final current = _text.text;
-          final formatted = current.length > 24000 ? await compute(prettyJson, current) : prettyJson(current);
-          if (mounted && current == _text.text) _replace(formatted);
+          final current = controller.text;
+          next = current.length > 24000 ? await compute(prettyJson, current) : prettyJson(current);
           break;
-        case 'clear': _replace(''); break;
+        case 'clear':
+          next = '';
+          break;
         case 'undo':
-          final previous = _undo;
-          if (previous != null) { _text.text = previous; _undo = null; }
-          break;
+          controller.undo();
+          return;
         case 'blocks':
-          final value = await showJsonBlocksSheet(context, _text.text);
-          if (value != null && mounted) _replace(value);
+          next = await showJsonBlocksSheet(context, controller.text);
           break;
       }
+      if (next == null || !mounted || revision != _revision) return;
+      final lines = next.length > 24000 ? await compute(_splitJson, next) : _splitJson(next);
+      if (!mounted || revision != _revision) return;
+      controller.runRevocableOp(() {
+        controller.value = CodeLineEditingValue(codeLines: lines);
+      });
     } catch (e) {
       if (mounted) showMessage(context, e is FormatException ? e.message : 'Could not edit JSON.', error: true);
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('JSON Editor'), actions: [
-      IconButton(tooltip: 'Save changes', icon: const Icon(Icons.check), onPressed: () => Navigator.pop(context, _text.text)),
-    ]),
-    body: Column(children: [
-      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-        for (final item in const [
-          ('paste', Icons.content_paste, 'Paste'), ('import', Icons.file_open_outlined, 'Import'),
-          ('format', Icons.format_align_left, 'Format'), ('blocks', Icons.account_tree_outlined, 'Blocks'),
-          ('copy', Icons.copy, 'Copy'), ('undo', Icons.undo, 'Undo'), ('clear', Icons.delete_outline, 'Clear'),
-        ]) TextButton.icon(onPressed: () => _action(item.$1), icon: Icon(item.$2, size: 18), label: Text(item.$3)),
-      ])),
-      const Divider(height: 1),
-      Expanded(child: Padding(padding: const EdgeInsets.all(12), child: StudioCodeField(
-        controller: _text,
-        decoration: const InputDecoration(hintText: 'Paste NotesNav JSON', border: OutlineInputBorder()),
-      ))),
-    ]),
-    bottomNavigationBar: SafeArea(child: Padding(padding: const EdgeInsets.all(12),
-      child: FilledButton(onPressed: () => Navigator.pop(context, _text.text), child: const Text('Save JSON')))),
-  );
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('JSON Editor'), actions: [
+        ValueListenableBuilder<bool>(valueListenable: _dirty, builder: (_, changed, child) =>
+          changed && controller != null
+            ? TextButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save'))
+            : const SizedBox.shrink()),
+      ]),
+      body: SafeArea(top: false, child: controller == null
+        ? Center(child: Text(_failed ? 'Could not open JSON. Your draft is unchanged.' : 'Opening JSON…'))
+        : Column(children: [
+          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+            for (final item in const [
+              ('paste', Icons.content_paste, 'Paste'), ('import', Icons.file_open_outlined, 'Import'),
+              ('format', Icons.format_align_left, 'Format'), ('blocks', Icons.account_tree_outlined, 'Blocks'),
+              ('copy', Icons.copy, 'Copy'), ('undo', Icons.undo, 'Undo'), ('clear', Icons.delete_outline, 'Clear'),
+            ]) TextButton.icon(onPressed: () => _action(item.$1), icon: Icon(item.$2, size: 18), label: Text(item.$3)),
+          ])),
+          const Divider(height: 1),
+          Expanded(child: RepaintBoundary(child: CodeEditor(
+            controller: controller,
+            hint: 'Paste NotesNav JSON',
+            wordWrap: false,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            style: CodeEditorStyle(fontFamily: 'monospace', fontSize: 13, fontHeight: 1.45,
+              textColor: colors.onSurface, backgroundColor: colors.surface,
+              cursorColor: colors.primary, cursorLineColor: colors.surfaceContainerLow,
+              selectionColor: colors.primary.withValues(alpha: .22)),
+            indicatorBuilder: (_, editor, chunks, notifier) => DefaultCodeLineNumber(
+              controller: editor, notifier: notifier, minNumberCount: 2,
+              textStyle: TextStyle(fontFamily: 'monospace', fontSize: 12, color: colors.onSurfaceVariant),
+            ),
+          ))),
+        ])),
+    );
+  }
 }
 
 Future<String?> showJsonBlocksSheet(BuildContext context, String raw) async {

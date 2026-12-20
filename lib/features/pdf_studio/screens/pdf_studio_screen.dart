@@ -356,15 +356,29 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   Future<void> _editor({bool blocks = false}) async {
     if (_editingBlocked) return;
+    final initial = _draft.json;
+    final resumeValidation = _validationTimer?.isActive == true || _jsonRefreshTimer?.isActive == true;
     _validationTimer?.cancel();
+    _jsonRefreshTimer?.cancel();
     _childOpen = true;
+    String? text;
     try {
-      final text = blocks
-          ? await showJsonBlocksSheet(context, _draft.json)
-          : await Navigator.push<String>(context, MaterialPageRoute(
-              builder: (_) => JsonEditorScreen(initial: _draft.json)));
-      if (mounted && text != null) _replaceJson(text);
-    } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
+      if (blocks) {
+        text = await showJsonBlocksSheet(context, initial);
+      } else {
+        final editor = JsonEditorScreen(initial: initial);
+        text = await Navigator.push<String>(context, MaterialPageRoute<String>(
+          builder: (_) => editor));
+      }
+    } finally {
+      _childOpen = false;
+      final result = text;
+      if (mounted && _draft.json == initial && result != null && result != initial) {
+        _replaceJson(result);
+      } else if (mounted && _error == null && resumeValidation) {
+        _scheduleValidation();
+      }
+    }
   }
 
   Future<void> _images() async {
@@ -549,15 +563,44 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     ]);
   }
 
+  // Keep the editor's keyboard and route transitions out of the form tree.
+  Widget? _formBody;
+  int _builtRevision = -1;
+
   @override
   Widget build(BuildContext context) {
+    if (!_loading && _builtRevision != _formRevision) {
+      _builtRevision = _formRevision;
+      _formBody = RepaintBoundary(child: _buildForm());
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
         IconButton(tooltip: 'Saved PDFs', onPressed: _loading ? null : _saved, icon: const Icon(Icons.folder_open_outlined)),
         IconButton(tooltip: 'PDF Settings', onPressed: _loading ? null :
           _openSettings, icon: const Icon(Icons.settings_outlined)),
       ]),
-      body: _loading ? const SkeletonPdfStudio() : NotificationListener<ScrollNotification>(
+      body: _loading ? const SkeletonPdfStudio() : _formBody,
+      bottomNavigationBar: _loading ? null : SafeArea(
+        child: Padding(padding: const EdgeInsets.all(12),
+          child: RepaintBoundary(child: ValueListenableBuilder<bool>(
+            valueListenable: _operationLock,
+            builder: (_, locked, child) => AbsorbPointer(absorbing: locked, child: child),
+            child: ValueListenableBuilder<int>(
+            valueListenable: _statusRevision,
+            builder: (_, __, ___) => StudioGenerationCard(
+              output: _output, stale: _stale, busy: _visualBusy.value || _generating, generating: _generating,
+              progress: _engine.progress,
+              hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
+              invalid: _cachedValidation?['ok'] == false,
+              onGenerate: _generate,
+              onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
+            ),
+          )))),
+      ),
+    );
+  }
+
+  Widget _buildForm() => NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: AppScrollbar(
         controller: _pageScroll, child: ListView(
@@ -592,7 +635,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-            child: Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium),
+            child: Builder(builder: (context) => Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium)),
           ),
           RepaintBoundary(child: ValueListenableBuilder<bool>(
             valueListenable: _operationLock,
@@ -633,24 +676,5 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               onTap: _images),
           ])),
           const SizedBox(height: 16),
-        ]))),
-      bottomNavigationBar: _loading ? null : SafeArea(
-        child: Padding(padding: const EdgeInsets.all(12),
-          child: RepaintBoundary(child: ValueListenableBuilder<bool>(
-            valueListenable: _operationLock,
-            builder: (_, locked, child) => AbsorbPointer(absorbing: locked, child: child),
-            child: ValueListenableBuilder<int>(
-            valueListenable: _statusRevision,
-            builder: (_, __, ___) => StudioGenerationCard(
-              output: _output, stale: _stale, busy: _visualBusy.value || _generating, generating: _generating,
-              progress: _engine.progress,
-              hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
-              invalid: _cachedValidation?['ok'] == false,
-              onGenerate: _generate,
-              onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
-            ),
-          )))),
-      ),
-    );
-  }
+        ])));
 }

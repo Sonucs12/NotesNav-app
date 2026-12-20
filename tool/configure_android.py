@@ -234,3 +234,43 @@ adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
 '''
 (mipmap_v26 / "ic_launcher.xml").write_text(adaptive_xml, encoding="utf-8")
 (mipmap_v26 / "ic_launcher_round.xml").write_text(adaptive_xml, encoding="utf-8")
+
+# Flutter regenerates this Android project for every release.
+def launch_resource(folder, name, content):
+    target = res / folder
+    target.mkdir(parents=True, exist_ok=True)
+    (target / name).write_text(content.strip() + "\n", encoding="utf-8")
+
+
+# Use the same vector geometry as the adaptive launcher icon.
+logo = (drawable / "ic_launcher_foreground.xml").read_text(encoding="utf-8")
+logo = logo.replace("108dp", "216dp")
+launch_resource("drawable-v24", "notesnav_splash.xml", logo)
+# Android 6 vector drawables support solid fills only.
+flat = re.sub(r'>\s*<aapt:attr name="android:fillColor">.*?</aapt:attr>',
+              ' android:fillColor="#3367CF">', logo, flags=re.S)
+launch_resource("drawable", "notesnav_splash.xml", flat)
+for suffix, color, parent in [("", "#F8FBFA", "Light"), ("-night", "#101715", "Black")]:
+    launch_resource("values" + suffix, "notesnav_colors.xml",
+        f'<resources><color name="notesnav_launch">{color}</color></resources>')
+    launch_resource("values" + suffix + "-v31", "notesnav_launch.xml", f"""
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.{parent}.NoTitleBar">
+        <item name="android:windowSplashScreenBackground">@color/notesnav_launch</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/notesnav_splash</item>
+        <item name="android:windowBackground">@color/notesnav_launch</item>
+        <item name="android:windowLightStatusBar">{str(not suffix).lower()}</item>
+    </style>
+</resources>""")
+
+for folder in ("drawable", "drawable-v21"):
+    launch_resource(folder, "launch_background.xml", """
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/notesnav_launch"/>
+</layer-list>""")
+launch_resource("drawable-v23", "launch_background.xml", """
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/notesnav_launch"/>
+    <item android:width="216dp" android:height="216dp" android:gravity="center"
+        android:drawable="@drawable/notesnav_splash"/>
+</layer-list>""")

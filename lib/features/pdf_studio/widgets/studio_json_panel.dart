@@ -129,8 +129,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
                     _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
                     _tool('Format JSON', Icons.format_align_left, _format),
                     _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
-                    if (_large)
-                      _tool('Edit raw JSON', Icons.open_in_full, widget.onExpand),
+                    _tool('Edit raw JSON', Icons.open_in_full, widget.onExpand),
                     _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
                     if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
                   ]))),

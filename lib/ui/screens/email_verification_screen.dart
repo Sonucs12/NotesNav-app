@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../widgets/app_progress.dart';
+import '../widgets/startup_splash.dart';
 
 import '../../services/email_auth_service.dart';
 import '../../services/verification_links.dart';
@@ -47,7 +48,7 @@ class _PendingVerificationGateState extends State<PendingVerificationGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) return const Scaffold(body: Center(child: AppLoadingIndicator()));
+    if (!_ready) return const StartupSplash();
     final pending = _pending;
     if (pending == null) return widget.child;
     return EmailVerificationScreen(session: pending, service: _service,

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../widgets/app_progress.dart';
+import '../../widgets/startup_splash.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../services/update_service.dart' show appBuild;
@@ -65,9 +65,9 @@ class _OnboardingGateState extends State<OnboardingGate> {
   @override
   Widget build(BuildContext context) {
     if (_completed == null) {
-      return const Scaffold(body: Center(child: AppLoadingIndicator()));
+      return const StartupSplash();
     }
-    if (_completed!) return widget.child;
+    if (_completed!) return StartupReveal(child: widget.child);
     return widget.tourBuilder?.call(_finish) ?? OnboardingScreen(
       onFinished: _finish, allowSkip: _returningUser,
     );
