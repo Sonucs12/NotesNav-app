@@ -70,7 +70,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       final value = await FocusSession.request(action,
         apps: selected, minutes: minutes.value, schedule: schedule, on: on);
       if (!mounted) return;
-      if (session != null && value.trees > session!.trees) {
+      if (session != null && value.grove.completed > session!.grove.completed) {
         showMessage(context, value.trees == 1 ? 'Your first tree has grown!'
           : 'Session complete! Your grove has ${value.trees} trees.');
       }
@@ -250,7 +250,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                 TextButton(onPressed: open, child: const Text('View and care for grove')),
               ]);
           }),
-          FocusInsights(key: const ValueKey('insights'), session: value),
+          FocusInsights(key: const ValueKey('insights'), session: value,
+            onGrove: (state) { if (mounted) grove.value = state; }),
           if (value.enabled && !value.locked)
             TextButton(onPressed: () => _run('settings'), child: const Text('Manage accessibility access')),
         ])),

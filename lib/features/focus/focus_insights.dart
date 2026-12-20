@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../ui/widgets/section_card.dart';
 import 'focus_session.dart';
 import 'focus_icon.dart';
+import 'grove_state.dart';
 
 String usageTime(int ms) {
   if (ms <= 0) return '0 min';
@@ -23,7 +24,8 @@ const _colors = [
 ];
 
 class FocusInsights extends StatefulWidget {
-  const FocusInsights({super.key, required this.session});
+  const FocusInsights({super.key, required this.session, this.onGrove});
+  final ValueChanged<GroveState>? onGrove;
   final FocusSession session;
 
   @override
@@ -65,9 +67,11 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
     final id = ++request;
     day = DateTime.now().day;
     try {
-      final rows = await channel.invokeListMethod<dynamic>('today')
-          .timeout(const Duration(seconds: 10));
+      final result = await channel.invokeMethod<dynamic>(widget.onGrove == null ? 'today' : 'report')
+          .timeout(const Duration(seconds: 15));
       if (!mounted || id != request) return;
+      final List? rows = result is Map ? result['rows'] as List? : result as List?;
+      if (result is Map) widget.onGrove?.call(GroveState(result['grove'] as Map));
       setState(() {
         entries = rows?.map((row) => (id: row['id'] as String?, name: row['name'] as String, ms: row['ms'] as int)).toList();
         loading = failed = false;
@@ -84,7 +88,8 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
     final allow = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Show time by app?'),
       content: const Text('With Usage Access, NotesNav reads app activity and screen events '
-        'to estimate today’s foreground time. This optional report stays on your device. '
+        'to estimate screen time and update your grove with up to seven previous days of social app use. '
+        'Daily totals stay on your device. '
         'You can turn off access in Android Settings anytime.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),

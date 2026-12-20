@@ -4,6 +4,32 @@ import 'package:notesnav_app/features/focus/grove_screen.dart';
 import 'package:notesnav_app/features/focus/grove_state.dart';
 
 void main() {
+  test('social use is weighted by app and daily rewards do not inflate focus totals', () {
+    GroveState score(int instagram, int snapchat, int facebook, int other) =>
+        GroveState({'social': [instagram, snapchat, facebook, other].map((m) => m * 60000).toList()});
+    expect(score(10, 10, 10, 0).points, 60);
+    expect(score(30, 0, 0, 0).outlook, contains('new tree'));
+    expect(score(0, 30, 0, 1).outlook, contains('No bonus'));
+    expect(score(0, 0, 60, 0).points, 120);
+    expect(score(0, 0, 60, 1).outlook, contains('High use'));
+    expect(GroveState({'trees': 7, 'greenDays': 3}).completed, 4);
+    expect(GroveState(const {}).tracked, isFalse);
+  });
+
+  testWidgets('grove art spans the viewport and reports actual social minutes', (tester) async {
+    final state = ValueNotifier(GroveState({
+      'trees': 2, 'greenDays': 1, 'social': [600000, 0, 0, 0],
+    }));
+    await tester.pumpWidget(MaterialApp(home: GroveScreen(state: state, onCare: (_) async {})));
+    await tester.pumpAndSettle();
+    expect(find.byType(Card), findsNothing);
+    expect(tester.getSize(find.byType(PageView)).width, tester.getSize(find.byType(Scaffold)).width);
+    expect(find.text('10 min'), findsOneWidget);
+    expect(find.text('20 points'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    state.dispose();
+  });
+
   test('all earned trees are accessible across plots', () {
     for (final count in [0, 1, 8, 9, 10, 18, 19, 10000]) {
       final state = GroveState({'trees': count});

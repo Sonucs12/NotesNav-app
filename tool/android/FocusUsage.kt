@@ -7,13 +7,16 @@ import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.util.Calendar
-import kotlin.concurrent.thread
 
 internal object FocusUsage {
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     fun register(activity: Activity, messenger: BinaryMessenger) {
         MethodChannel(messenger, "notesnav/usage").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -23,11 +26,20 @@ internal object FocusUsage {
                 } catch (_: Exception) {
                     result.error("settings", "Usage access settings unavailable", null)
                 }
-                "today" -> {
+                "today", "report" -> {
                     val context = activity.applicationContext
-                    thread(name = "FocusUsage") {
+                    val grove = FocusSession(context).grove
+                    val now = System.currentTimeMillis()
+                    val days = grove.historyDays(now)
+                    worker.execute {
                         try {
-                            result.success(today(context))
+                            val report = report(context, days, now)
+                            Handler(Looper.getMainLooper()).post {
+                                if (call.method == "report") {
+                                    grove.updateDays(days, report?.scores)
+                                    result.success(mapOf("rows" to report?.rows, "grove" to grove.snapshot()))
+                                } else result.success(report?.rows)
+                            }
                         } catch (_: Exception) {
                             result.error("usage", "Could not read today's usage", null)
                         }
@@ -38,37 +50,41 @@ internal object FocusUsage {
         }
     }
 
+    private data class Report(val rows: List<Map<String, Any>>, val scores: List<SocialDay>)
+
     // Clip foreground intervals at local midnight. Keep just one foreground app
     // at a time so app switches and split screen cannot inflate the total.
     @Suppress("DEPRECATION")
-    private fun today(context: Context): List<Map<String, Any>>? {
+    private fun report(context: Context, days: List<Long>, now: Long): Report? {
         val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         if (ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(),
                 context.packageName) != AppOpsManager.MODE_ALLOWED) return null
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val now = System.currentTimeMillis()
-        val day = Calendar.getInstance().apply {
-            timeInMillis = now
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val midnight = day.timeInMillis
+        val midnight = days.last()
+        val day = Calendar.getInstance().apply { timeInMillis = days.first() }
+        val scores = days.map { SocialDay() }
+        var index = 0
         day.add(Calendar.DATE, -1)
         val events = manager.queryEvents(day.timeInMillis, now) ?: error("Unavailable")
         val totals = mutableMapOf<String, Long>()
         var current: String? = null
-        var since = midnight
+        var since = days.first()
         var screenOn = true
         var unlocked = true
         fun finish(at: Long) {
             val id = current
             if (id != null && at > since && screenOn && unlocked &&
                 id != "android" && id != "com.android.systemui") {
-                totals[id] = (totals[id] ?: 0L) + (at - since)
+                var cursor = since
+                while (cursor < at) {
+                    while (index < days.lastIndex && cursor >= days[index + 1]) index++
+                    val until = if (index == days.lastIndex) at else minOf(at, days[index + 1])
+                    scores[index].add(id, until - cursor)
+                    if (cursor >= midnight) totals[id] = (totals[id] ?: 0L) + (until - cursor)
+                    cursor = until
+                }
             }
-            since = maxOf(midnight, at)
+            since = maxOf(since, at)
         }
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
@@ -103,11 +119,12 @@ internal object FocusUsage {
         }
         finish(now)
         val pm = context.packageManager
-        return totals.entries.sortedByDescending { it.value }.map { (id, ms) ->
+        val rows = totals.entries.sortedByDescending { it.value }.map { (id, ms) ->
             val label = runCatching {
                 pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()
             }.getOrNull() ?: FocusSession.apps[id] ?: id
             mapOf("id" to id, "name" to label, "ms" to ms)
         }
+        return Report(rows, scores)
     }
 }

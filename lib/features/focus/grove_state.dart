@@ -1,6 +1,8 @@
 class GroveState {
   GroveState(Map<Object?, Object?> data)
-      : trees = data['trees'] as int? ?? 0,
+      : social = List<int>.from(data['social'] as List? ?? const []),
+        greenDays = data['greenDays'] as int? ?? 0,
+        trees = data['trees'] as int? ?? 0,
         health = data['health'] as int? ?? 100,
         water = data['water'] as int? ?? 85,
         nutrients = data['nutrients'] as int? ?? 90,
@@ -9,6 +11,18 @@ class GroveState {
         unfinished = data['unfinished'] as int? ?? 0;
 
   final int trees, health, water, nutrients, drops, feed, unfinished;
+  final List<int> social;
+  final int greenDays;
+  int get completed => trees - greenDays;
+  bool get tracked => social.length == 4;
+  int get points => tracked
+      ? (2 * (social[0] + social[1] + social[2]) + social[3] + 59999) ~/ 60000 : 0;
+  String get outlook {
+    if (!tracked) return 'Enable Usage Access in Focus Mode to grow trees from low-use days.';
+    if (points <= 60) return 'On track for a new tree tomorrow.';
+    if (points <= 120) return 'No bonus today. Your leaves are safe through 120 points.';
+    return 'High use today. Water your trees or finish a focus timer to recover.';
+  }
   static const plotSize = 9;
   int get plots => trees == 0 ? 1 : (trees + plotSize - 1) ~/ plotSize;
   int inPlot(int index) => (trees - index * plotSize).clamp(0, plotSize).toInt();
@@ -23,7 +37,7 @@ class GroveState {
   }
 
   String get advice {
-    if (trees == 0) return 'Finish a focus session to plant your first tree.';
+    if (trees == 0) return 'Complete a timer or keep social use low for a day to plant your first tree.';
     if (water < 65 && canWater) return 'The soil is dry. Water your grove to bring back the leaves.';
     if (nutrients < 65 && canFeed) return 'Add nutrients to help the canopy fill out.';
     if (health < 85 && !canWater && !canFeed) return 'Finish a timer to restore growth and earn supplies.';

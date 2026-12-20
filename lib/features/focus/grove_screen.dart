@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../ui/widgets/page_body.dart';
-import '../../ui/widgets/section_card.dart';
+import 'focus_insights.dart' show usageTime;
 import 'focus_tree.dart';
 import 'grove_state.dart';
 
@@ -52,63 +51,112 @@ class _GroveScreenState extends State<GroveScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My grove')),
-    body: SafeArea(top: false, child: ValueListenableBuilder<GroveState>(
+    appBar: AppBar(title: const Text('My grove'), backgroundColor: const Color(0xff123443),
+      foregroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+    body: ValueListenableBuilder<GroveState>(
       valueListenable: widget.state, builder: (context, grove, _) {
-        final colors = Theme.of(context).colorScheme;
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
         final trees = grove.trees;
-        return PageBody(title: 'My grove', showTitle: false, children: [
-          Row(children: [
-            Expanded(child: Text(trees == 1 ? '1 tree' : '$trees trees',
-              style: Theme.of(context).textTheme.headlineSmall)),
-            Text(grove.status, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: grove.health < 65 ? colors.tertiary : colors.primary)),
-          ]),
-          ClipRRect(borderRadius: BorderRadius.circular(22), child: SizedBox(height: 206,
-            child: PageView.builder(controller: pages, itemCount: grove.plots,
+        final height = (MediaQuery.sizeOf(context).height * .38).clamp(220.0, 430.0).toDouble();
+        Widget heading(String label) => Text(label, textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold));
+        return SingleChildScrollView(padding: EdgeInsets.zero, child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(height: height, child: PageView.builder(
+              controller: pages, itemCount: grove.plots,
               onPageChanged: (index) => plot.value = index,
               itemBuilder: (_, index) => FocusTree(
                 key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
                 progress: 1, count: grove.inPlot(index), landscape: true,
                 health: grove.health, effect: index == plot.value ? effect : null),
-            ))),
-          if (grove.plots > 1)
-            ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton(tooltip: 'Previous plot', onPressed: index > 0 ? () => _move(index - 1) : null,
-                  icon: const Icon(Icons.chevron_left)),
-                Text('Plot ${index + 1} of ${grove.plots}'),
-                IconButton(tooltip: 'Next plot', onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
-                  icon: const Icon(Icons.chevron_right)),
-              ])),
-          Text(grove.advice),
-          if (trees > 0)
-            SectionCard(icon: Icons.eco_outlined, title: 'Grove health', children: [
-              _Meter('Health', grove.health, colors.primary),
-              _Meter('Water', grove.water, const Color(0xff499fd9)),
-              _Meter('Nutrients', grove.nutrients, const Color(0xffcc9741)),
-              FilledButton.tonalIcon(onPressed: grove.canWater ? () => _care('water') : null,
-                icon: const Icon(Icons.water_drop_outlined), label: Text('Water · ${grove.drops} left')),
-              FilledButton.tonalIcon(onPressed: grove.canFeed ? () => _care('feed') : null,
-                icon: const Icon(Icons.grass_rounded), label: Text('Add nutrients · ${grove.feed} left')),
-              const Text('Each use restores up to 25 points. Full meters need no supplies.'),
+            )),
+            if (grove.plots > 1)
+              ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  IconButton(tooltip: 'Previous plot', onPressed: index > 0 ? () => _move(index - 1) : null,
+                    icon: const Icon(Icons.chevron_left)),
+                  Text('Plot ${index + 1} of ${grove.plots}'),
+                  IconButton(tooltip: 'Next plot', onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
+                    icon: const Icon(Icons.chevron_right)),
+                ]))
+            else const SizedBox(height: 18),
+            heading('${trees == 1 ? '1 tree' : '$trees trees'} · ${grove.status}'),
+            const SizedBox(height: 6),
+            Text(grove.advice, textAlign: TextAlign.center),
+            if (trees > 0) ...[
+              const SizedBox(height: 18),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: _Meter('Health', grove.health, colors.primary)),
+                Expanded(child: _Meter('Water', grove.water, const Color(0xff499fd9))),
+                Expanded(child: _Meter('Nutrients', grove.nutrients, const Color(0xffcc9741))),
+              ]),
+              const SizedBox(height: 16),
+              Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 4, children: [
+                FilledButton.tonalIcon(onPressed: grove.canWater ? () => _care('water') : null,
+                  icon: const Icon(Icons.water_drop_outlined), label: Text('Water · ${grove.drops} left')),
+                FilledButton.tonalIcon(onPressed: grove.canFeed ? () => _care('feed') : null,
+                  icon: const Icon(Icons.grass_rounded), label: Text('Add nutrients · ${grove.feed} left')),
+              ]),
+            ],
+            const Divider(height: 36),
+            heading('Social time today'),
+            const SizedBox(height: 10),
+            if (grove.tracked) ...[
+              Text('${grove.points} points', textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: grove.points > 120 ? colors.error : colors.primary)),
+              const SizedBox(height: 6),
+            ],
+            Text(grove.outlook, textAlign: TextAlign.center),
+            if (grove.tracked) ...[
+              const SizedBox(height: 16),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final (i, name) in ['Instagram', 'Snapchat', 'Facebook', 'Other'].indexed)
+                  Expanded(child: _Stat(name, usageTime(grove.social[i]))),
+              ]),
+            ],
+            const Divider(height: 36),
+            heading('Lifetime progress'),
+            const SizedBox(height: 14),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: _Stat('Focus trees', '${grove.completed}')),
+              Expanded(child: _Stat('Low-use trees', '${grove.greenDays}')),
+              Expanded(child: _Stat('Ended early', '${grove.unfinished}')),
             ]),
-          SectionCard(icon: Icons.forest_outlined, title: 'Lifetime progress', children: [
-            Text('Completed timers · $trees'),
-            Text('Ended early · ${grove.unfinished}'),
-            Text('${GroveState.plotSize - trees % GroveState.plotSize} more to fill a plot of nine.'),
-          ]),
-          const SectionCard(icon: Icons.lightbulb_outline, title: 'How your grove grows', children: [
-            Text('Finish a timer to grow one tree and earn one water drop and one nutrient pack. '
-              'New growth uses 5 water and 3 nutrient points.'),
-            Text('Ending early weakens existing trees. Leaves can fall, but planted trees stay. '
-              'Breaks, blocked openings and days away do no damage.'),
-            Text('Saved on this device. Clearing app data or uninstalling removes your grove.'),
-          ]),
-        ]);
+            const Divider(height: 36),
+            heading('How your grove grows'),
+            const SizedBox(height: 12),
+            const Text('Instagram, Snapchat and Facebook count twice. TikTok, X and Reddit '
+              'count once. One regular minute equals one point, rounded up after adding the day’s usage.',
+              textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            const Text('Up to 60 points earns a tree when the day ends. Over 120 dries the leaves once that day. '
+              'Open Focus Mode to catch up on up to seven days with available history.',
+              textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            const Text('A completed timer grows a tree. Ending early weakens the leaves. '
+              'Each tree earns water and nutrients. Each use restores up to 25 points.',
+              textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            Text('Stored on this device. Clearing app data or uninstalling removes the grove.',
+              textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+            SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          ],
+        ));
       },
-    )),
+    ),
   );
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat(this.label, this.value);
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Column(spacing: 4, children: [
+    Text(value, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+    Text(label, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+  ]);
 }
 
 class _Meter extends StatelessWidget {
@@ -119,11 +167,14 @@ class _Meter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(spacing: 6, children: [
-    Row(children: [Expanded(child: Text(label)), Text('$amount%')]),
-    TweenAnimationBuilder<double>(
-      tween: Tween(end: amount / 100), duration: const Duration(milliseconds: 450),
-      builder: (_, value, __) => LinearProgressIndicator(
-        value: value, color: color, minHeight: 8, borderRadius: BorderRadius.circular(8),
-        semanticsLabel: label)),
+    SizedBox.square(dimension: 74, child: Stack(alignment: Alignment.center, children: [
+      Positioned.fill(child: TweenAnimationBuilder<double>(
+        tween: Tween(end: amount / 100), duration: const Duration(milliseconds: 450),
+        builder: (_, value, __) => CircularProgressIndicator(
+          value: value, color: color, strokeWidth: 6, strokeCap: StrokeCap.round,
+          backgroundColor: color.withValues(alpha: .15), semanticsLabel: label))),
+      FittedBox(child: Text('$amount%', style: Theme.of(context).textTheme.titleSmall)),
+    ])),
+    Text(label, textAlign: TextAlign.center),
   ]);
 }
