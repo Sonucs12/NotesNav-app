@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/focus/focus_screen.dart';
 import 'package:notesnav_app/features/focus/focus_session.dart';
@@ -14,6 +15,9 @@ void main() {
     var end = 0, pause = 0;
     var selected = <String>[];
     var minutes = 25;
+    const usage = MethodChannel('notesnav/usage');
+    messenger.setMockMethodCallHandler(usage, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(usage, null));
     messenger.setMockMethodCallHandler(FocusSession.channel, (call) async {
       calls.add(call.method);
       final now = DateTime.now().millisecondsSinceEpoch;

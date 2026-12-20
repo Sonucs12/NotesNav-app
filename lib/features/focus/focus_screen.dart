@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/page_body.dart';
 import '../../ui/widgets/section_card.dart';
+import 'focus_insights.dart';
 import 'focus_session.dart';
 
 class StudyFocusScreen extends StatefulWidget {
@@ -64,8 +65,11 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       });
       boundary?.cancel();
       final at = value.active ? (value.resting ? value.pause : value.end) : value.next;
-      if (foreground && at > 0) {
-        final delay = at - DateTime.now().millisecondsSinceEpoch;
+      if (foreground) {
+        final now = DateTime.now();
+        final midnight = DateTime(now.year, now.month, now.day + 1).millisecondsSinceEpoch;
+        final next = at > 0 && at < midnight ? at : midnight;
+        final delay = next - now.millisecondsSinceEpoch;
         boundary = Timer(Duration(milliseconds: delay + 100), () => _run('status'));
       }
     } catch (_) {
@@ -127,7 +131,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             SectionCard(icon: Icons.timer_outlined,
               title: value.resting ? 'On break' : 'Study timer', children: [
                 _Countdown(key: ValueKey(value.resting ? value.pause : value.end),
-                  deadline: value.resting ? value.pause : value.end),
+                  deadline: value.resting ? value.pause : value.end,
+                  duration: value.resting ? 300000 : value.sessionMs),
                 Text(value.selected.map((id) => value.apps[id] ?? id).join(' · ')),
                 if (value.resting)
                   const Text('The study timer continues. Restrictions resume on the next app opening.'),
@@ -162,7 +167,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (!value.active)
                 TextButton(onPressed: () => _run('cancelSchedule'), child: const Text('Remove schedule')),
             ]),
-          Text('Blocked today · ${value.attempts}'),
+          FocusInsights(key: const ValueKey('insights'), session: value),
           if (value.enabled)
             TextButton(onPressed: () => _run('settings'), child: const Text('Manage accessibility access')),
         ])),
@@ -217,8 +222,8 @@ class _DurationPicker extends StatelessWidget {
 }
 
 class _Countdown extends StatefulWidget {
-  const _Countdown({super.key, required this.deadline});
-  final int deadline;
+  const _Countdown({super.key, required this.deadline, required this.duration});
+  final int deadline, duration;
 
   @override
   State<_Countdown> createState() => _CountdownState();
@@ -259,9 +264,21 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final ms = widget.deadline - DateTime.now().millisecondsSinceEpoch;
     final seconds = ms <= 0 ? 0 : (ms / 1000).ceil();
-    return RepaintBoundary(child: Center(child: Text(
-      '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-      style: Theme.of(context).textTheme.displayMedium?.copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()]))));
+    final colors = Theme.of(context).colorScheme;
+    return RepaintBoundary(child: Center(child: SizedBox.square(
+      dimension: 180,
+      child: Stack(alignment: Alignment.center, children: [
+        Positioned.fill(child: CircularProgressIndicator(
+          value: (1 - ms / widget.duration).clamp(0.0, 1.0).toDouble(),
+          backgroundColor: colors.surfaceContainerHighest,
+          strokeWidth: 11, strokeCap: StrokeCap.round,
+          semanticsLabel: 'Elapsed time',
+        )),
+        Padding(padding: const EdgeInsets.all(18), child: FittedBox(child: Text(
+          '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+          style: Theme.of(context).textTheme.displayMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()])))),
+      ]),
+    )));
   }
 }

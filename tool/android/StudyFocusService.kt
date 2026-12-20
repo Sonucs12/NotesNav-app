@@ -49,11 +49,13 @@ internal object FocusBridge {
     }
 
     fun register(activity: Activity, messenger: BinaryMessenger) {
+        FocusUsage.register(activity, messenger)
         val session = FocusSession(activity)
         MethodChannel(messenger, "notesnav/focus").setMethodCallHandler { call, result ->
             try {
                 val now = System.currentTimeMillis()
                 val access = enabled(activity)
+                session.accountUntil(now)
                 when (call.method) {
                     "status" -> Unit
                     "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

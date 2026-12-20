@@ -11,11 +11,14 @@ class FocusSession {
         end = data['end'] as int,
         pause = data['pause'] as int,
         next = data['next'] as int,
+        studyMs = data['studyMs'] as int? ?? 0,
+        sessionMs = data['sessionMs'] as int? ?? 1500000,
         attempts = data['attempts'] as int;
 
   final bool enabled;
   final Map<String, String> apps;
   final Set<String> selected;
+  final int studyMs, sessionMs;
   final int minutes, dailyMinutes, schedule, end, pause, next, attempts;
 
   bool get active => end > 0;

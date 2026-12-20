@@ -1,0 +1,55 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/features/focus/focus_insights.dart';
+import 'package:notesnav_app/features/focus/focus_session.dart';
+
+void main() {
+  const channel = MethodChannel('notesnav/usage');
+  final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  Widget view() => MaterialApp(home: Scaffold(body: SingleChildScrollView(
+    child: FocusInsights(session: FocusSession({
+      'enabled': true, 'apps': {}, 'selected': [], 'duration': 25, 'dailyMinutes': 25,
+      'schedule': -1, 'end': 0, 'pause': 0, 'next': 0, 'attempts': 2, 'studyMs': 3000000,
+    })),
+  )));
+
+  test('duration labels handle brief usage and hours', () {
+    expect(usageTime(0), '0 min');
+    expect(usageTime(59999), '<1 min');
+    expect(usageTime(60000), '1 min');
+    expect(usageTime(3660000), '1h 1m');
+  });
+
+  testWidgets('study time works without usage access', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    await tester.pumpWidget(view());
+    await tester.pumpAndSettle();
+    expect(find.text('Study time · 50 min'), findsOneWidget);
+    expect(find.text('Enable usage access'), findsOneWidget);
+    expect(find.text('Screen time'), findsNothing);
+  });
+
+  testWidgets('usage totals exclude study timer and expanding uses cached data', (tester) async {
+    int calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls++;
+      return [
+        {'name': 'Instagram', 'ms': 3600000},
+        for (var i = 1; i <= 6; i++) {'name': 'App $i', 'ms': 120000},
+      ];
+    });
+    await tester.pumpWidget(view());
+    await tester.pumpAndSettle();
+    expect(find.text('1h 12m'), findsOneWidget);
+    expect(find.text('Other apps'), findsOneWidget);
+    expect(find.text('4 min'), findsOneWidget);
+    await tester.ensureVisible(find.text('Show all 7 apps'));
+    await tester.tap(find.text('Show all 7 apps'));
+    await tester.pumpAndSettle();
+    expect(find.text('App 6'), findsOneWidget);
+    expect(calls, 1);
+  });
+}

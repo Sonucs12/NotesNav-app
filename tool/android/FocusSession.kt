@@ -93,6 +93,32 @@ internal class FocusSession(context: Context) {
         prefs.edit().putInt("day", dayKey(now)).putInt("count", attempts(now) + 1).apply()
     }
 
+    // Settle the previous timer state before changing it. Only today's total is retained.
+    fun accountUntil(now: Long) {
+        val midnight = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val last = prefs.getLong("checkpoint", now)
+        val from = maxOf(last, midnight, pause)
+        var total = if (last >= midnight && last <= now) prefs.getLong("studyMs", 0) else 0L
+        fun elapsed(start: Long, end: Long): Long =
+            (minOf(now, end) - maxOf(from, start)).coerceAtLeast(0L)
+        total += elapsed(manualEnd - duration * MINUTE, manualEnd)
+        if (schedule >= 0) {
+            for (offset in -1..0) {
+                val start = scheduledStart(now, offset)
+                if (start > prefs.getLong("skipThrough", 0)) {
+                    total += elapsed(start, start + dailyMinutes * MINUTE)
+                }
+            }
+        }
+        prefs.edit().putLong("checkpoint", now).putLong("studyMs", total).apply()
+    }
+
     fun snapshot(now: Long, enabled: Boolean): Map<String, Any> {
         val end = deadline(now)
         val next = if (schedule < 0) 0L else {
@@ -103,6 +129,8 @@ internal class FocusSession(context: Context) {
             "enabled" to enabled, "apps" to apps, "selected" to selected.toList(),
             "dailyMinutes" to dailyMinutes, "duration" to duration, "schedule" to schedule, "end" to end,
             "pause" to pause.coerceAtMost(end), "next" to next,
+            "studyMs" to prefs.getLong("studyMs", 0),
+            "sessionMs" to (if (manualEnd > now) duration else dailyMinutes) * MINUTE,
             "attempts" to attempts(now)
         )
     }

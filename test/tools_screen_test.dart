@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/focus/focus_session.dart';
 import 'package:notesnav_app/ui/screens/tools_screen.dart';
@@ -33,6 +34,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('PDF Studio'), findsOneWidget);
     final messenger = tester.binding.defaultBinaryMessenger;
+    const usage = MethodChannel('notesnav/usage');
+    messenger.setMockMethodCallHandler(usage, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(usage, null));
     messenger.setMockMethodCallHandler(FocusSession.channel, (call) async => {
       'enabled': false, 'apps': {'com.instagram.android': 'Instagram'},
       'selected': <String>[], 'duration': 25, 'dailyMinutes': 25,

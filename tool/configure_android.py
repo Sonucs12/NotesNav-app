@@ -83,6 +83,15 @@ if 'PdfDownloadService' not in text:
     text = text.replace('</application>',
         '    <service android:name=".PdfDownloadService" android:exported="false" '
         'android:foregroundServiceType="dataSync" android:stopWithTask="true"/>\n    </application>', 1)
+if 'android.permission.PACKAGE_USAGE_STATS' not in text:
+    text = text.replace('<application', """<uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+    </queries>
+    <application""", 1)
 if 'StudyFocusService' not in text:
     text = text.replace('</application>', """
         <service android:name=".StudyFocusService"
