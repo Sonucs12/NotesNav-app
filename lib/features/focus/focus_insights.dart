@@ -225,7 +225,8 @@ class _StudyTotalState extends State<_StudyTotal> with WidgetsBindingObserver {
     void schedule() {
       timer = Timer(Duration(milliseconds: 60000 - elapsed % 60000), () {
         final now = DateTime.now().millisecondsSinceEpoch;
-        setState(() => elapsed = session.studyMs + math.min(now, session.end) - start);
+        final until = now < session.end ? now : session.end;
+        setState(() => elapsed = session.studyMs + (until - start));
         if (now < session.end) schedule();
       });
     }
