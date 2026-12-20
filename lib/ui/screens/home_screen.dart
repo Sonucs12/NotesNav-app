@@ -35,6 +35,7 @@ import '../../features/pdf_studio/services/studio_files.dart';
 import '../../features/library_space/library_recent_files_card.dart';
 import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
+import 'tools_screen.dart';
 import 'purchases_screen.dart';
 import 'quick_search_screen.dart';
 import 'global_search_screen.dart';
@@ -875,6 +876,23 @@ class _HomeScreenState extends State<HomeScreen> {
       await SystemNavigator.pop();
     }
   }
+  bool _openingTools = false;
+  Future<void> _openTools() async {
+    if (_openingTools) return;
+    _openingTools = true;
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+        ValueListenableBuilder<bool>(valueListenable: service.active,
+          builder: (_, isActive, __) => isActive && active()
+            ? ToolsScreen(onOpenPdfStudio: () { if (active()) _openStudio(); },
+                onOpenWebSearch: () { if (active()) unawaited(_openWebSearch()); })
+            : Scaffold(appBar: AppBar(title: const Text('Tools')),
+                body: const Center(child: Text('Account changed. Open Tools again.'))))));
+    } finally { _openingTools = false; }
+  }
+
   void _openStudio() => Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => PdfStudioScreen(userId: _user?.uid, offlineService: _offline),
   ));
@@ -952,7 +970,7 @@ class _HomeScreenState extends State<HomeScreen> {
         shortcuts: ProfileShortcuts(offlineCount: _offlineItems.length,
           onOpenQuickSearch: _openSearchTab, onOpenQuizzes: _openQuizTab,
           onOpenOffline: _openOfflineLibrary, onOpenMyNotes: _openNotesTab,
-          onOpenPdfStudio: _openStudio),
+          onOpenTools: () => unawaited(_openTools())),
       ),
       SettingsScreen(
         settings: widget.settings,

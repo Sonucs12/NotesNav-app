@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:notesnav_app/ui/screens/tools_screen.dart';
+import 'package:notesnav_app/ui/widgets/profile_shortcuts.dart';
+import 'package:notesnav_app/ui/widgets/tool_illustration.dart';
+
+void main() {
+  testWidgets('Profile opens tools, tools reuse navigation, extension has setup guide', (tester) async {
+    var studio = 0, search = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+      SingleChildScrollView(child: ProfileShortcuts(offlineCount: 0, onOpenQuickSearch: () {},
+        onOpenQuizzes: () {}, onOpenOffline: () {}, onOpenMyNotes: () {},
+        onOpenTools: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+          ToolsScreen(onOpenPdfStudio: () => studio++, onOpenWebSearch: () => search++))),
+      )),
+    ))));
+    await tester.ensureVisible(find.text('Tools'));
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ToolIllustration), findsNWidgets(3));
+    await tester.tap(find.text('PDF Studio'));
+    await tester.tap(find.text('Web Search'));
+    expect(studio, 1);
+    expect(search, 1);
+    await tester.tap(find.text('Chat to PDF'));
+    await tester.pumpAndSettle();
+    expect(find.text('Turn chats into study notes'), findsOneWidget);
+    expect(find.text('Chrome on computer'), findsOneWidget);
+    expect(find.text('Firefox on Android'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('PDF Studio'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

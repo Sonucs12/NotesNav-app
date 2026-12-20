@@ -9,13 +9,14 @@ class ProfileShortcuts extends StatelessWidget {
   const ProfileShortcuts({super.key, required this.offlineCount,
     required this.onOpenQuickSearch, required this.onOpenQuizzes,
     required this.onOpenOffline, required this.onOpenMyNotes,
-    this.onOpenPdfStudio});
+    this.onOpenPdfStudio, this.onOpenTools});
   final int offlineCount;
   final VoidCallback onOpenQuickSearch;
   final VoidCallback onOpenQuizzes;
   final VoidCallback onOpenOffline;
   final VoidCallback onOpenMyNotes;
   final VoidCallback? onOpenPdfStudio;
+  final VoidCallback? onOpenTools;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,7 @@ class ProfileShortcuts extends StatelessWidget {
     final rows = <({String title, IconData icon, Color background, Color foreground, VoidCallback action})>[
       (title: 'Quick Search Notes & PYQs', icon: Icons.search,
         background: c.primaryContainer, foreground: c.onPrimaryContainer, action: onOpenQuickSearch),
-      if (onOpenPdfStudio != null)
+      if (onOpenPdfStudio != null && onOpenTools == null)
         (title: 'Generate Notes & PDFs', icon: Icons.auto_awesome,
           background: c.primaryContainer, foreground: c.onPrimaryContainer, action: onOpenPdfStudio!),
       (title: 'Quizzes & Practice Tests', icon: Icons.emoji_events,
@@ -33,7 +34,7 @@ class ProfileShortcuts extends StatelessWidget {
       (title: 'Offline Library ($offlineCount)', icon: Icons.library_books,
         background: c.surfaceContainerHighest, foreground: c.onSurface, action: onOpenOffline),
     ];
-    return SectionCard(icon: Icons.dashboard, title: 'Your Dashboard',
+    final dashboard = SectionCard(icon: Icons.dashboard, title: 'Your Dashboard',
       children: [SectionCardRows(children: [
         for (final row in rows)
           ListTile(
@@ -46,5 +47,17 @@ class ProfileShortcuts extends StatelessWidget {
           ),
       ])],
     );
+    if (onOpenTools == null) return dashboard;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: UiSpacing.pageGap, children: [
+      dashboard,
+      Card(clipBehavior: Clip.antiAlias, child: ListTile(
+        contentPadding: const EdgeInsets.all(16),
+        leading: CircleAvatar(radius: 20, backgroundColor: c.primaryContainer,
+          child: Icon(Icons.widgets_outlined, color: c.onPrimaryContainer)),
+        title: Text('Tools', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        subtitle: const Text('PDF Studio, Web Search & browser extension'),
+        trailing: const Icon(Icons.chevron_right), onTap: onOpenTools,
+      )),
+    ]);
   }
 }
