@@ -3,6 +3,37 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('custom viewer at top hands downward pull to shared sheet', (tester) async {
+    var atTop = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(onPressed: () => showAppBottomSheet<void>(
+        context: context, builder: (_) => SheetEdgeDragRegion(
+          atTop: () => atTop,
+          child: GestureDetector(onScaleUpdate: (_) {}, child: const SizedBox(
+            height: 420, width: 380, child: Center(child: Text('Custom PDF viewer')))),
+        ),
+      ), child: const Text('Open')),
+    ))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet), region = find.byType(SheetEdgeDragRegion);
+    final top = tester.getTopLeft(sheet).dy;
+    await tester.drag(region, const Offset(0, 160));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(sheet).dy, closeTo(top, 1));
+    atTop = true;
+    final gesture = await tester.startGesture(tester.getCenter(region));
+    await gesture.moveBy(const Offset(0, 35), timeStamp: const Duration(milliseconds: 100));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 255), timeStamp: const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy, greaterThan(top + 200));
+    await gesture.up(timeStamp: const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('menu and information sheets share identical title spacing and action typography', (tester) async {
     Future<void> open(bool info) async {
       await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(

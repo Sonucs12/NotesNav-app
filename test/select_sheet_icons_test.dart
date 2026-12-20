@@ -3,6 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/widgets/app_select.dart';
 
 void main() {
+  testWidgets('page picker displays real colors in row and selection sheet', (tester) async {
+    String? picked;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppSelectRow<String>(
+      label: 'Page color', value: 'white',
+      options: const [
+        SelectOption(value: 'white', label: 'White', swatch: Colors.white),
+        SelectOption(value: 'gray', label: 'Light grey', swatch: Color(0xFFF2F4F5)),
+        SelectOption(value: 'yellow', label: 'Light yellow', swatch: Color(0xFFFFF9DF)),
+      ],
+      onChanged: (value) => picked = value,
+    ))));
+    expect(tester.widget<SelectColorSwatch>(find.byType(SelectColorSwatch)).color, Colors.white);
+    await tester.tap(find.text('Page color'));
+    await tester.pumpAndSettle();
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile)).toList();
+    expect(tiles.map((tile) => (tile.leading as SelectColorSwatch).color),
+      [Colors.white, const Color(0xFFF2F4F5), const Color(0xFFFFF9DF)]);
+    await tester.tap(find.text('Light yellow'));
+    await tester.pumpAndSettle();
+    expect(picked, 'yellow');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final entry in {
     'University': Icons.account_balance_outlined,
     'Branch': Icons.account_tree_outlined,

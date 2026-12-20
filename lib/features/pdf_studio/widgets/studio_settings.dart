@@ -77,9 +77,9 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
           AppSelectRow<String>(label: 'Page color',
             value: draft.paperColor,
             options: const [
-              SelectOption(value: 'white', label: 'White (Default)'),
-              SelectOption(value: 'gray', label: 'Light grey'),
-              SelectOption(value: 'yellow', label: 'Light yellow'),
+              SelectOption(value: 'white', label: 'White (Default)', swatch: Color(0xFFFFFFFF)),
+              SelectOption(value: 'gray', label: 'Light grey', swatch: Color(0xFFF2F4F5)),
+              SelectOption(value: 'yellow', label: 'Light yellow', swatch: Color(0xFFFFF9DF)),
             ], onChanged: (v) => update('paper', v)),
         ]),
         const SizedBox(height: 8),

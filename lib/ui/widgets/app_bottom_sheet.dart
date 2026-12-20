@@ -57,6 +57,69 @@ Future<T?> showAppBottomSheet<T>({
   }
 }
 
+/// Bridges custom pan-based viewers to the same sheet pull gesture as lists.
+class SheetEdgeDragRegion extends StatefulWidget {
+  const SheetEdgeDragRegion({super.key, required this.atTop, required this.child});
+  final bool Function() atTop;
+  final Widget child;
+
+  @override
+  State<SheetEdgeDragRegion> createState() => _SheetEdgeDragRegionState();
+}
+
+class _SheetEdgeDragRegionState extends State<SheetEdgeDragRegion> {
+  final _pointers = <int>{};
+  int? _pointer;
+  Offset _movement = Offset.zero;
+  bool _atTop = false, _pulling = false, _blocked = false;
+
+  void _down(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.touch && event.kind != PointerDeviceKind.stylus) return;
+    _pointers.add(event.pointer);
+    if (_pointers.length > 1) {
+      _blocked = true;
+      if (_pulling && _pointer != null) _SheetEdgePull(_pointer!, 0, event.position, cancelled: true).dispatch(context);
+      _pulling = false;
+      return;
+    }
+    _pointer = event.pointer;
+    _movement = Offset.zero;
+    _atTop = widget.atTop();
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (_blocked || event.pointer != _pointer) return;
+    _movement += event.delta;
+    final atTop = widget.atTop();
+    if (_pulling || (_atTop && atTop && event.delta.dy > 0 &&
+        _movement.dy.abs() > kTouchSlop && _movement.dy.abs() > _movement.dx.abs() * 1.2)) {
+      _pulling = true;
+      _SheetEdgePull(event.pointer, event.delta.dy, event.position).dispatch(context);
+    }
+    _atTop = atTop;
+  }
+
+  void _end(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    if (event.pointer == _pointer) { _pointer = null; _pulling = false; }
+    if (_pointers.isEmpty) _blocked = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _down, onPointerMove: _move,
+    onPointerUp: _end, onPointerCancel: _end, child: widget.child,
+  );
+}
+
+class _SheetEdgePull extends Notification {
+  const _SheetEdgePull(this.pointer, this.delta, this.position, {this.cancelled = false});
+  final int pointer;
+  final double delta;
+  final Offset position;
+  final bool cancelled;
+}
+
 /// A deliberate downward touch drag can move the route once the scrollable
 /// reaches its top. Ballistic scrolling and mouse-wheel events never dismiss it.
 class _SheetScrollDrag extends StatefulWidget {
@@ -147,6 +210,32 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
     _finish(cancelled: false, velocity: velocity);
   }
 
+  void _pull(double delta, DragStartDetails details) {
+    if (!_dragging) {
+      final nativeState = context.findAncestorStateOfType<State<BottomSheet>>();
+      _nativeSheet = nativeState?.widget ?? context.findAncestorWidgetOfExactType<BottomSheet>();
+      _height = (nativeState?.context.size?.height ??
+          ((context.size?.height ?? 1) + kMinInteractiveDimension))
+          .clamp(1.0, double.infinity).toDouble();
+      _distance = 0;
+      _dragging = true;
+      _nativeSheet?.onDragStart?.call(details);
+    }
+    _distance = (_distance + delta).clamp(0.0, _height).toDouble();
+    widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
+  }
+
+  bool _onEdgePull(_SheetEdgePull notification) {
+    if (_closing || notification.pointer != _pointer) return false;
+    if (notification.cancelled) {
+      if (_dragging) _finish(cancelled: true);
+      return true;
+    }
+    if (!_dragging && (!widget.controller.isCompleted || notification.delta <= 0)) return true;
+    _pull(notification.delta, DragStartDetails(globalPosition: notification.position));
+    return true;
+  }
+
   bool _onScroll(ScrollNotification notification) {
     if (_closing || notification.depth != 0 ||
         notification.metrics.axis != Axis.vertical) return false;
@@ -157,33 +246,16 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
         _scrollDrag && _pointer != null &&
         notification.dragDetails != null && notification.overscroll < 0 &&
         notification.metrics.pixels <= notification.metrics.minScrollExtent + 0.5) {
-      if (!_dragging) {
-        final nativeState = context.findAncestorStateOfType<State<BottomSheet>>();
-        _nativeSheet = nativeState?.widget ??
-            context.findAncestorWidgetOfExactType<BottomSheet>();
-        // Use the actual whole-sheet height, including its native handle.
-        _height = (nativeState?.context.size?.height ??
-            ((context.size?.height ?? 1) + kMinInteractiveDimension))
-            .clamp(1.0, double.infinity).toDouble();
-        _distance = 0;
-        _dragging = true;
-        // Flutter's modal normally applies an easing curve to its controller.
-        // Its public drag-start callback switches to linear finger tracking.
-        final details = notification.dragDetails!;
-        _nativeSheet?.onDragStart?.call(DragStartDetails(
-          globalPosition: details.globalPosition,
-          localPosition: details.localPosition,
-          sourceTimeStamp: details.sourceTimeStamp,
-        ));
-      }
-      _distance = (_distance - notification.overscroll).clamp(0.0, _height).toDouble();
-      widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
+      final details = notification.dragDetails!;
+      _pull(-notification.overscroll, DragStartDetails(
+        globalPosition: details.globalPosition,
+        localPosition: details.localPosition,
+        sourceTimeStamp: details.sourceTimeStamp,
+      ));
     } else if (notification is ScrollUpdateNotification &&
         _dragging && _pointer != null && notification.dragDetails != null &&
         (notification.scrollDelta ?? 0) > 0) {
-      // Reversing direction restores the sheet instead of committing a close.
-      _distance = (_distance - notification.scrollDelta!).clamp(0.0, _height).toDouble();
-      widget.controller.value = (1 - _distance / _height).clamp(0.001, 1.0).toDouble();
+      _pull(-notification.scrollDelta!, DragStartDetails(globalPosition: notification.dragDetails!.globalPosition));
     } else if (notification is ScrollEndNotification && !_dragging) {
       _scrollDrag = false;
     }
@@ -199,7 +271,9 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
       onPointerCancel: (event) {
         if (event.pointer == _pointer) _finish(cancelled: true);
       },
-      child: NotificationListener<ScrollNotification>(
+      child: NotificationListener<_SheetEdgePull>(
+        onNotification: _onEdgePull,
+        child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: ScrollConfiguration(
           // Clamp only inside sheets so even short lists can hand a downward
@@ -210,7 +284,7 @@ class _SheetScrollDragState extends State<_SheetScrollDrag> {
           ),
           child: widget.child,
         ),
-      ),
+      )),
     );
   }
 }

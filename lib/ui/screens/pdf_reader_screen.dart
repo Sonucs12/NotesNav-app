@@ -21,6 +21,7 @@ import '../widgets/note_tile.dart';
 import '../widgets/pdf_double_tap_zoom.dart';
 import '../widgets/pdf_reader_tap.dart';
 import '../widgets/pdf_loading_progress.dart';
+import '../widgets/app_bottom_sheet.dart';
 import '../../features/pdf_contents/pdf_contents_controller.dart';
 import '../../features/pdf_contents/pdf_contents_sheet.dart';
 
@@ -378,8 +379,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final colors = Theme.of(context).colorScheme;
 
     final header = AppBar(
-        leading: widget.sheetPreview ? CloseButton(onPressed: () => Navigator.of(context).maybePop()) : null,
-        titleSpacing: 4,
+        automaticallyImplyLeading: !widget.sheetPreview,
+        titleSpacing: widget.sheetPreview ? 16 : 4,
+        actionsPadding: const EdgeInsets.only(right: 4),
         title: Tooltip(
           message: widget.note.title,
           child: Text(
@@ -444,6 +446,11 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       visible: _controlsVisible,
                       builder: (onReady, onPageChanged) {
                         final params = PdfViewerParams(
+                          backgroundColor: Colors.white,
+                          pageDropShadow: const BoxShadow(color: Color(0x22000000), blurRadius: 2, offset: Offset(0, 1)),
+                          customizeContextMenuItems: (params, items) {
+                            if (!params.textSelectionDelegate.hasSelectedText) items.clear();
+                          },
                           onViewerReady: (document, controller) {
                             _doubleTapZoom.reset();
                             onReady(document, controller);
@@ -608,10 +615,18 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final reader = RepaintBoundary(child: Listener(
       onPointerDown: (_) => _showControls(),
       onPointerSignal: (_) => _showControls(),
-      child: content,
+      child: widget.sheetPreview ? SheetEdgeDragRegion(
+        atTop: () {
+          final controller = _viewerController;
+          if (!controller.isReady || controller.textSelectionDelegate.hasSelectedText) return false;
+          return controller.visibleRect.top * controller.currentZoom <= 1;
+        },
+        child: content,
+      ) : content,
     ));
     return Scaffold(
       body: SafeArea(
+        top: !widget.sheetPreview,
         child: ClipRect(
           child: ValueListenableBuilder<bool>(
             valueListenable: _fullscreen,
@@ -630,7 +645,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                 top: fullscreen ? -kToolbarHeight : 0,
                 left: 0, right: 0, height: kToolbarHeight,
                 child: IgnorePointer(ignoring: fullscreen,
-                  child: ExcludeSemantics(excluding: fullscreen, child: header),
+                  child: ExcludeSemantics(excluding: fullscreen, child: IconButtonTheme(
+                    data: IconButtonThemeData(style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 48), padding: const EdgeInsets.all(8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    )), child: header,
+                  )),
                 ),
               ),
             ],

@@ -4,10 +4,22 @@ import 'app_bottom_sheet.dart';
 import 'ui_spacing.dart';
 
 class SelectOption<T> {
-  const SelectOption({required this.value, required this.label});
+  const SelectOption({required this.value, required this.label, this.swatch});
 
   final T value;
   final String label;
+  final Color? swatch;
+}
+
+class SelectColorSwatch extends StatelessWidget {
+  const SelectColorSwatch({super.key, required this.color});
+  final Color color;
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(child: Container(
+    width: 24, height: 24,
+    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: Theme.of(context).colorScheme.outline.withValues(alpha: .55))),
+  ));
 }
 
 /// Resolve the icon centrally so existing selectors need no caller changes.
@@ -56,7 +68,7 @@ Future<T?> showAppSelectSheet<T>({
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             minLeadingWidth: 24,
             horizontalTitleGap: 12,
-            leading: icon == null ? null : Icon(
+            leading: opt.swatch != null ? SelectColorSwatch(color: opt.swatch!) : icon == null ? null : Icon(
               icon, size: 22,
               color: colors.primary,
             ),
@@ -152,6 +164,10 @@ class AppSelectRow<T> extends StatelessWidget {
                 ],
               ),
             ),
+            if (current?.swatch != null) ...[
+              SelectColorSwatch(color: current!.swatch!),
+              const SizedBox(width: 8),
+            ],
             Icon(
               Icons.keyboard_arrow_down,
               color: options.isEmpty
