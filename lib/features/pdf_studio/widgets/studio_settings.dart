@@ -84,6 +84,7 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
         ]),
         const SizedBox(height: 8),
         SectionCard(title: 'Document options', icon: Icons.tune, children: [
+        toggle('removeSvgBackground', 'Remove SVG background'),
         if (mode == StudioMode.pyq) ...[
           toggle('showAnswers', 'Include answer keys'),
           toggle('showExplanations', 'Include explanations'),

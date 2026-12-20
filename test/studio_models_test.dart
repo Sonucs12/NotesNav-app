@@ -36,6 +36,13 @@ void main() {
     expect(StudioDraft(options: {'paper': 'invalid'}).paperColor, 'white');
   });
 
+  test('SVG background removal defaults on and persists explicit opt-out', () {
+    expect(StudioDraft().options['removeSvgBackground'], true);
+    expect(StudioDraft.fromJson({}).options['removeSvgBackground'], true);
+    final draft = StudioDraft(options: {'removeSvgBackground': false});
+    expect(StudioDraft.fromJson(draft.toJson()).options['removeSvgBackground'], false);
+  });
+
   test('legacy compression overrides are discarded', () {
     final restored = StudioDraft.fromJson({'options': {'compress': false, 'fontSize': 14}});
     expect(restored.options.containsKey('compress'), isFalse);

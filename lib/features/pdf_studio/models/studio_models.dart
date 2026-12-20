@@ -26,7 +26,7 @@ class StudioDraft {
   }
 
   static const defaultOptions = <String, dynamic>{
-    'paper': 'white',
+    'paper': 'white', 'removeSvgBackground': true,
     'fontFamily': 'Patrick Hand', 'fontSize': 16, 'boxDefinition': true,
     'boxExample': true, 'showAnswers': true, 'showExplanations': true,
     'showPromoPage': true, 'autoPlaceImages': true,
