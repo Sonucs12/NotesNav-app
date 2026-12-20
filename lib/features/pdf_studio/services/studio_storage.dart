@@ -136,8 +136,9 @@ class StudioStorage {
     final draft = summary ? StudioDraft(form: {
       if (meta['subject'] is String) 'subject': meta['subject'] as String,
     }) : StudioDraft.fromJson(Map<String, dynamic>.from(meta['draft'] as Map));
-    final title = meta['documentTitle'] as String? ??
-      await compute(studioDocumentTitle, (mode: mode, json: draft.json));
+    final storedTitle = meta['documentTitle'];
+    final String title = storedTitle is String ? storedTitle
+        : await compute(studioDocumentTitle, (mode: mode, json: draft.json));
     return StudioPdf(id: p.basename(dir.path), mode: mode, fileName: name, path: file.path,
       pages: meta['pages'] as int, size: await file.length(), createdAt: meta['createdAt'] as int,
       json: draft.json, draft: draft, documentTitle: title, summaryOnly: summary);
