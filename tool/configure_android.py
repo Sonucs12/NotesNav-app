@@ -76,7 +76,7 @@ if 'android.intent.action.SEND_MULTIPLE' not in text:
                 <data android:mimeType="application/pdf"/>
             </intent-filter>
         </activity>''', 1)
-for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS"):
+for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "USE_BIOMETRIC"):
     if f'android.permission.{name}"' not in text:
         text = text.replace("<application", f'<uses-permission android:name="android.permission.{name}"/>\n    <application', 1)
 if 'PdfDownloadService' not in text:

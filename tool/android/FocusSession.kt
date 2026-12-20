@@ -24,6 +24,13 @@ internal class FocusSession(context: Context) {
 
     private val prefs = context.getSharedPreferences("study_focus", Context.MODE_PRIVATE)
     val selected get() = prefs.getStringSet("apps", emptySet()).orEmpty()
+    var notifications: Boolean
+        get() = prefs.getBoolean("notifications", true)
+        set(value) { prefs.edit().putBoolean("notifications", value).apply() }
+    var commitment: Boolean
+        get() = prefs.getBoolean("commitment", false)
+        set(value) { prefs.edit().putBoolean("commitment", value).apply() }
+    fun locked(now: Long) = manualEnd > now && prefs.getBoolean("locked", false)
     val duration get() = prefs.getInt("duration", 25)
     private val dailyMinutes get() = prefs.getInt("dailyMinutes", 25)
     val schedule get() = prefs.getInt("schedule", -1)
@@ -60,8 +67,9 @@ internal class FocusSession(context: Context) {
         if (start) {
             val end = now + minutes * MINUTE
             edit.putLong("end", end).putLong("skipThrough", end - 1)
+                .putBoolean("locked", commitment).putLong("growing", end)
         } else {
-            edit.putInt("schedule", daily).putInt("dailyMinutes", minutes)
+            edit.putLong("scheduleSaved", now).putInt("schedule", daily).putInt("dailyMinutes", minutes)
                 .putLong("end", 0).putLong("skipThrough", 0)
         }
         edit.apply()
@@ -69,14 +77,14 @@ internal class FocusSession(context: Context) {
 
     fun stop(now: Long, cancelDaily: Boolean = false) {
         val edit = prefs.edit().putLong("end", 0).putLong("pause", 0)
-            .putLong("skipThrough", now)
+            .putLong("skipThrough", now).putLong("growing", 0).putBoolean("locked", false)
         if (cancelDaily) edit.putInt("schedule", -1)
         edit.apply()
     }
 
     fun takeBreak(now: Long, resume: Boolean) {
         val end = deadline(now)
-        require(end > now)
+        require(end > now && !locked(now))
         prefs.edit().putLong("pause", if (resume) 0L else minOf(end, now + 5 * MINUTE)).apply()
     }
 
@@ -104,6 +112,13 @@ internal class FocusSession(context: Context) {
         }.timeInMillis
         val last = prefs.getLong("checkpoint", now)
         val from = maxOf(last, midnight, pause)
+        val edit = prefs.edit()
+        var trees = prefs.getInt("trees", 0)
+        val growing = prefs.getLong("growing", 0)
+        if (growing in 1L..now) {
+            trees++
+            edit.putLong("growing", 0)
+        }
         var total = if (last >= midnight && last <= now) prefs.getLong("studyMs", 0) else 0L
         fun elapsed(start: Long, end: Long): Long =
             (minOf(now, end) - maxOf(from, start)).coerceAtLeast(0L)
@@ -112,11 +127,15 @@ internal class FocusSession(context: Context) {
             for (offset in -1..0) {
                 val start = scheduledStart(now, offset)
                 if (start > prefs.getLong("skipThrough", 0)) {
-                    total += elapsed(start, start + dailyMinutes * MINUTE)
+                    val finish = start + dailyMinutes * MINUTE
+                    total += elapsed(start, finish)
+                    if (start >= prefs.getLong("scheduleSaved", Long.MAX_VALUE) &&
+                        finish > last && finish <= now) trees++
                 }
             }
         }
-        prefs.edit().putLong("checkpoint", now).putLong("studyMs", total).apply()
+        edit.putLong("checkpoint", now).putLong("studyMs", total)
+            .putInt("trees", trees).apply()
     }
 
     fun snapshot(now: Long, enabled: Boolean): Map<String, Any> {
@@ -126,6 +145,8 @@ internal class FocusSession(context: Context) {
             if (today > now) today else scheduledStart(now, 1)
         }
         return mapOf(
+            "notifications" to notifications, "commitment" to commitment,
+            "locked" to locked(now), "trees" to prefs.getInt("trees", 0),
             "enabled" to enabled, "apps" to apps, "selected" to selected.toList(),
             "dailyMinutes" to dailyMinutes, "duration" to duration, "schedule" to schedule, "end" to end,
             "pause" to pause.coerceAtMost(end), "next" to next,

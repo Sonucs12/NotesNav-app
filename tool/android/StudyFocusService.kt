@@ -53,40 +53,66 @@ internal object FocusBridge {
             } == true
     }
 
-    fun register(activity: Activity, messenger: BinaryMessenger) {
+    fun register(activity: Activity, messenger: BinaryMessenger, auth: FocusCommitment) {
         FocusIcons.register(activity, messenger)
         FocusUsage.register(activity, messenger)
         val session = FocusSession(activity)
         MethodChannel(messenger, "notesnav/focus").setMethodCallHandler { call, result ->
-            try {
-                val now = System.currentTimeMillis()
-                val access = enabled(activity)
-                session.accountUntil(now)
-                when (call.method) {
-                    "status" -> Unit
-                    "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    "start", "schedule" -> {
-                        check(access)
-                        session.configure(
-                            call.argument<List<String>>("selected").orEmpty().toSet(),
-                            call.argument<Int>("duration") ?: 25,
-                            call.argument<Int>("schedule") ?: -1,
-                            call.method == "start", now
-                        )
+            val initial = System.currentTimeMillis()
+            val originalEnd = session.deadline(initial)
+            val verifyStart = call.method == "start" && session.commitment
+            val verifyExit = call.method == "exit" && session.locked(initial)
+
+            fun perform(confirmed: Boolean) {
+                try {
+                    val now = System.currentTimeMillis()
+                    val access = enabled(activity)
+                    session.accountUntil(now)
+                    if (confirmed) when (call.method) {
+                        "status" -> Unit
+                        "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        "notifications" -> session.notifications = call.argument<Boolean>("on") == true
+                        "commitment" -> {
+                            check(!session.locked(now))
+                            session.commitment = call.argument<Boolean>("on") == true && auth.supported
+                        }
+                        "start", "schedule" -> {
+                            check(access)
+                            if (call.method == "start" && session.commitment) check(verifyStart)
+                            session.configure(
+                                call.argument<List<String>>("selected").orEmpty().toSet(),
+                                call.argument<Int>("duration") ?: 25,
+                                call.argument<Int>("schedule") ?: -1,
+                                call.method == "start", now
+                            )
+                        }
+                        "cancelSchedule", "end" -> {
+                            check(!session.locked(now))
+                            session.stop(now, call.method == "cancelSchedule")
+                        }
+                        "exit" -> {
+                            if (verifyExit && session.locked(now) && session.deadline(now) == originalEnd) {
+                                session.stop(now)
+                            }
+                        }
+                        "break", "resume" -> session.takeBreak(now, call.method == "resume")
+                        else -> return result.notImplemented()
                     }
-                    "cancelSchedule" -> session.stop(now, true)
-                    "end" -> session.stop(now)
-                    "break", "resume" -> session.takeBreak(now, call.method == "resume")
-                    else -> return@setMethodCallHandler result.notImplemented()
+                    if (confirmed && session.notifications &&
+                        call.method in listOf("start", "schedule", "notifications")) {
+                        FocusNotification.requestPermission(activity)
+                    }
+                    val snapshot = session.snapshot(now, access) + mapOf("secure" to auth.supported)
+                    FocusNotification.sync(activity, snapshot)
+                    result.success(snapshot)
+                } catch (_: Exception) {
+                    result.error("focus", "Check Focus Mode access and try again.", null)
                 }
-                if (call.method == "start" || call.method == "schedule") {
-                    FocusNotification.requestPermission(activity)
-                }
-                val snapshot = session.snapshot(now, access)
-                FocusNotification.sync(activity, snapshot)
-                result.success(snapshot)
-            } catch (_: Exception) {
-                result.error("focus", "Check Focus Mode access and try again.", null)
+            }
+            when {
+                verifyStart -> auth.verify("Start your focus commitment", ::perform)
+                verifyExit && auth.supported -> auth.verify("Leave your focus session early", ::perform)
+                else -> perform(true)
             }
         }
     }

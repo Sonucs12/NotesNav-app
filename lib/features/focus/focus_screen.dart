@@ -7,6 +7,7 @@ import '../../ui/widgets/section_card.dart';
 import 'focus_controls.dart';
 import 'focus_insights.dart';
 import 'focus_session.dart';
+import 'focus_tree.dart';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
@@ -47,17 +48,28 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     if (foreground) _run('status');
   }
 
-  Future<void> _run(String action, {int? schedule}) async {
+  Future<void> _run(String action, {int? schedule, bool? on}) async {
     if (busy || !mounted) return;
     if ((action == 'start' || action == 'schedule') && selected.isEmpty) {
       showMessage(context, 'Choose at least one app.');
       return;
     }
+    if (action == 'start' && session?.commitment == true) {
+      final names = selected.map((id) => session!.apps[id] ?? id).join(', ');
+      if (!await _confirm('Commit to ${minutes.value} minutes?',
+          'I’ll stay away from $names until the timer finishes. '
+          'Breaks are off. An emergency exit requires my screen lock and ends this tree.',
+          'Confirm and start') || !mounted) return;
+    }
     busy = true;
     try {
       final value = await FocusSession.request(action,
-        apps: selected, minutes: minutes.value, schedule: schedule);
+        apps: selected, minutes: minutes.value, schedule: schedule, on: on);
       if (!mounted) return;
+      if (session != null && value.trees > session!.trees) {
+        showMessage(context, value.trees == 1 ? 'Your first tree has grown!'
+          : 'Session complete! Your grove has ${value.trees} trees.');
+      }
       if (session == null || value.active) {
         selected..clear()..addAll(value.selected);
         minutes.value = value.minutes;
@@ -84,6 +96,51 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       }
     } finally {
       busy = false;
+    }
+  }
+
+  Future<bool> _confirm(String title, String body, String action) async =>
+      await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: Text(title), content: SingleChildScrollView(child: Text(body)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+        ],
+      )) ?? false;
+
+  Future<void> _settings() async {
+    final choice = await showModalBottomSheet<String>(
+      context: context, showDragHandle: true, useSafeArea: true, isScrollControlled: true,
+      builder: (sheet) => StatefulBuilder(builder: (context, refresh) {
+        final value = session!;
+        Future<void> update(String action, bool on) async {
+          await _run(action, on: on);
+          if (context.mounted && mounted) refresh(() {});
+        }
+        return SafeArea(child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            Text('Focus settings', style: Theme.of(context).textTheme.titleLarge),
+            SwitchListTile(title: const Text('Countdown notification'),
+              subtitle: const Text('Show remaining time and breaks in Android notifications.'),
+              value: value.notifications, onChanged: (on) => update('notifications', on)),
+            SwitchListTile(title: const Text('Commitment mode'),
+              subtitle: Text(!value.secure && !value.commitment
+                ? 'Set a screen lock on your phone to use this option.'
+                : 'For manual sessions. Confirm with your device lock to start or leave early. No breaks.'),
+              value: value.commitment,
+              onChanged: value.active || (!value.secure && !value.commitment) ? null
+                : (on) => update('commitment', on)),
+            if (value.locked)
+              ListTile(leading: const Icon(Icons.lock_open_outlined), title: const Text('Emergency exit'),
+                onTap: () => Navigator.pop(sheet, 'exit')),
+          ],
+        )));
+      }),
+    );
+    if (choice == 'exit' && mounted && session?.locked == true &&
+        await _confirm('Leave early?', 'This tree will not be saved. Your existing grove stays safe.',
+          'Continue') && mounted) {
+      await _run('exit');
     }
   }
 
@@ -119,7 +176,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   Widget build(BuildContext context) {
     final value = session;
     return Scaffold(
-      appBar: AppBar(title: const Text('Focus Mode')),
+      appBar: AppBar(title: const Text('Focus Mode'), actions: [
+        IconButton(tooltip: 'Focus settings', onPressed: value == null ? null : _settings,
+          icon: const Icon(Icons.settings_outlined)),
+      ]),
       body: SafeArea(top: false, child: value == null
         ? Center(child: failed
             ? TextButton(onPressed: () => _run('status'), child: const Text('Retry Focus Mode'))
@@ -135,11 +195,13 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               title: value.resting ? 'On break' : 'Study timer', children: [
                 _Countdown(key: ValueKey(value.resting ? value.pause : value.end),
                   deadline: value.resting ? value.pause : value.end,
-                  duration: value.resting ? 300000 : value.sessionMs),
+                  resting: value.resting, duration: value.resting ? 300000 : value.sessionMs),
                 Text(value.selected.map((id) => value.apps[id] ?? id).join(' · ')),
                 if (value.resting)
                   const Text('The study timer continues. Restrictions resume on the next app opening.'),
-                Wrap(spacing: 8, children: [
+                if (value.locked)
+                  const Text('Commitment active · Emergency exit in Focus settings')
+                else Wrap(spacing: 8, children: [
                   FilledButton.tonal(onPressed: () => _run(value.resting ? 'resume' : 'break'),
                     child: Text(value.resting ? 'Resume now' : '5 min break')),
                   TextButton(onPressed: () => _run('end'), child: const Text('End session')),
@@ -152,7 +214,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (value.schedule >= 0)
                 const Text('Your app choices also apply to the daily schedule when you start.'),
               FilledButton.icon(onPressed: value.enabled ? () => _run('start') : null,
-                icon: const Icon(Icons.play_arrow_rounded), label: const Text('Start focus')),
+                icon: const Icon(Icons.play_arrow_rounded), label: Text(value.commitment ? 'Start commitment' : 'Start focus')),
               TextButton(onPressed: value.enabled ? () => _schedule(value) : null,
                 child: Text(value.schedule < 0 ? 'Set daily schedule' : 'Update daily schedule')),
             ]),
@@ -164,8 +226,14 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (!value.active)
                 TextButton(onPressed: () => _run('cancelSchedule'), child: const Text('Remove schedule')),
             ]),
+          SectionCard(icon: Icons.forest_outlined, title: 'My grove · ${value.trees}', children: [
+            FocusTree(key: ValueKey(value.trees), count: value.trees,
+              progress: value.trees == 0 ? 0.0 : 1.0),
+            Text(value.trees == 0 ? 'Finish a focus timer to grow your first tree.'
+                : 'Each completed timer adds a tree. Your grove stays with you.'),
+          ]),
           FocusInsights(key: const ValueKey('insights'), session: value),
-          if (value.enabled)
+          if (value.enabled && !value.locked)
             TextButton(onPressed: () => _run('settings'), child: const Text('Manage accessibility access')),
         ])),
     );
@@ -193,7 +261,8 @@ class _FocusBody extends StatelessWidget {
 }
 
 class _Countdown extends StatefulWidget {
-  const _Countdown({super.key, required this.deadline, required this.duration});
+  const _Countdown({super.key, required this.deadline, required this.duration, required this.resting});
+  final bool resting;
   final int deadline, duration;
 
   @override
@@ -237,7 +306,7 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
     final seconds = ms <= 0 ? 0 : (ms / 1000).ceil();
     final colors = Theme.of(context).colorScheme;
     return RepaintBoundary(child: Center(child: SizedBox.square(
-      dimension: 180,
+      dimension: 218,
       child: Stack(alignment: Alignment.center, children: [
         Positioned.fill(child: CircularProgressIndicator(
           value: (1 - ms / widget.duration).clamp(0.0, 1.0).toDouble(),
@@ -245,10 +314,15 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
           strokeWidth: 11, strokeCap: StrokeCap.round,
           semanticsLabel: 'Elapsed time',
         )),
-        Padding(padding: const EdgeInsets.all(18), child: FittedBox(child: Text(
+        Column(mainAxisSize: MainAxisSize.min, children: [
+          if (widget.resting) Icon(Icons.coffee_rounded, size: 52, color: colors.primary)
+          else SizedBox(width: 160, child: FocusTree(
+            progress: ((1 - ms / widget.duration).clamp(0.0, 1.0) * 20).floor() / 20, height: 78)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 30), child: FittedBox(child: Text(
           '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
           style: Theme.of(context).textTheme.displayMedium?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()])))),
+        ]),
       ]),
     )));
   }

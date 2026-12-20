@@ -17,6 +17,7 @@ import java.io.File
 class NotesNavUpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private val focusAuth by lazy { FocusCommitment(this) }
     private var focusChannel: MethodChannel? = null
 
     private fun consumeFocusIntent(): Boolean {
@@ -58,7 +59,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        FocusBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        FocusBridge.register(this, flutterEngine.dartExecutor.binaryMessenger, focusAuth)
         focusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/focus_open")
         focusChannel?.setMethodCallHandler { call, result ->
             if (call.method == "consume") result.success(consumeFocusIntent())
@@ -132,6 +133,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads").setMethodCallHandler(null)
         PdfDownloadService.update(this, emptyList<Any>())
+        focusAuth.dispose()
         focusChannel?.setMethodCallHandler(null)
         focusChannel = null
         verificationChannel?.setMethodCallHandler(null)
@@ -151,6 +153,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Android activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        focusAuth.onResult(requestCode, resultCode)
         studioFiles?.onActivityResult(requestCode, resultCode, data)
     }
 

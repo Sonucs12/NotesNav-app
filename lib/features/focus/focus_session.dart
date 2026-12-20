@@ -2,7 +2,12 @@ import 'package:flutter/services.dart';
 
 class FocusSession {
   FocusSession(Map<Object?, Object?> data)
-      : enabled = data['enabled'] == true,
+      : notifications = data['notifications'] != false,
+        commitment = data['commitment'] == true,
+        locked = data['locked'] == true,
+        secure = data['secure'] == true,
+        trees = data['trees'] as int? ?? 0,
+        enabled = data['enabled'] == true,
         apps = Map<String, String>.from(data['apps'] as Map),
         selected = Set<String>.from(data['selected'] as List),
         minutes = data['duration'] as int,
@@ -15,7 +20,8 @@ class FocusSession {
         sessionMs = data['sessionMs'] as int? ?? 1500000,
         attempts = data['attempts'] as int;
 
-  final bool enabled;
+  final bool enabled, notifications, commitment, locked, secure;
+  final int trees;
   final Map<String, String> apps;
   final Set<String> selected;
   final int studyMs, sessionMs;
@@ -26,10 +32,12 @@ class FocusSession {
   static const channel = MethodChannel('notesnav/focus');
 
   static Future<FocusSession> request(String action, {Set<String>? apps,
-      int? minutes, int? schedule}) async {
-    final data = await channel.invokeMapMethod<Object?, Object?>(action, {
-      'selected': apps?.toList(), 'duration': minutes, 'schedule': schedule,
-    }).timeout(const Duration(seconds: 5));
+      int? minutes, int? schedule, bool? on}) async {
+    final request = channel.invokeMapMethod<Object?, Object?>(action, {
+      'on': on, 'selected': apps?.toList(), 'duration': minutes, 'schedule': schedule,
+    });
+    final data = await (action == 'start' || action == 'exit'
+        ? request : request.timeout(const Duration(seconds: 5)));
     return FocusSession(data!);
   }
 }

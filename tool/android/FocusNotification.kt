@@ -40,7 +40,9 @@ internal object FocusNotification {
 
     fun refresh(context: Context) {
         val session = FocusSession(context)
-        sync(context, session.snapshot(System.currentTimeMillis(), true))
+        val now = System.currentTimeMillis()
+        session.accountUntil(now)
+        sync(context, session.snapshot(now, true))
     }
 
     // Schedule just the next state change. Android renders the countdown.
@@ -55,6 +57,11 @@ internal object FocusNotification {
         val boundary = if (target > now) target else snapshot["next"] as Long
         val pending = PendingIntent.getBroadcast(context, ID,
             Intent(context, FocusAlarm::class.java), FLAGS)
+        if (snapshot["notifications"] == false) {
+            manager.cancel(ID)
+            alarm.cancel(pending)
+            return
+        }
         if (boundary > now) {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, boundary, pending)
         } else {

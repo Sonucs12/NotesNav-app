@@ -17,6 +17,7 @@ void main() {
     var end = 0, pause = 0;
     var selected = <String>[];
     var minutes = 25;
+    var commitment = false, notifications = true;
     const icons = MethodChannel('notesnav/focus_icons');
     messenger.setMockMethodCallHandler(icons, (call) async => base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
@@ -27,6 +28,8 @@ void main() {
     messenger.setMockMethodCallHandler(FocusSession.channel, (call) async {
       calls.add(call.method);
       final now = DateTime.now().millisecondsSinceEpoch;
+      if (call.method == 'notifications') notifications = (call.arguments as Map)['on'] as bool;
+      if (call.method == 'commitment') commitment = (call.arguments as Map)['on'] as bool;
       if (call.method == 'start') {
         final args = call.arguments as Map;
         selected = List<String>.from(args['selected'] as List);
@@ -37,7 +40,8 @@ void main() {
       if (call.method == 'resume') pause = 0;
       if (call.method == 'end') end = 0;
       return {
-        'enabled': enabled, 'apps': {'com.instagram.android': 'Instagram'},
+        'secure': true, 'notifications': notifications, 'commitment': commitment,
+        'locked': commitment && end > now, 'enabled': enabled, 'apps': {'com.instagram.android': 'Instagram'},
         'selected': selected, 'duration': minutes, 'dailyMinutes': 25,
         'schedule': -1, 'end': end, 'pause': pause, 'next': 0, 'attempts': 0,
       };
@@ -56,6 +60,35 @@ void main() {
     expect(calls, ['status']);
     expect(tester.widget<FilledButton>(find.ancestor(of: find.text('Start focus'),
       matching: find.byWidgetPredicate((w) => w is FilledButton))).onPressed, isNull);
+  });
+
+  testWidgets('commitment requires confirmation and hides shortcut actions', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Instagram'));
+    await tester.tap(find.byTooltip('Focus settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Countdown notification'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Commitment mode'));
+    await tester.pumpAndSettle();
+    expect(calls, containsAllInOrder(['notifications', 'commitment']));
+    Navigator.pop(tester.element(find.text('Commitment mode')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start commitment'));
+    await tester.tap(find.text('Start commitment'));
+    await tester.pumpAndSettle();
+    expect(calls, isNot(contains('start')));
+    await tester.tap(find.text('Confirm and start'));
+    await tester.pumpAndSettle();
+    expect(calls.last, 'start');
+    expect(find.text('End session'), findsNothing);
+    expect(find.text('5 min break'), findsNothing);
+    expect(find.text('My grove · 0'), findsOneWidget);
+    await tester.tap(find.byTooltip('Focus settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Emergency exit'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('local edits and timer ticks do not poll Android or rebuild the controls', (tester) async {
