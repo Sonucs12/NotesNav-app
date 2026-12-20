@@ -76,7 +76,7 @@ if 'android.intent.action.SEND_MULTIPLE' not in text:
                 <data android:mimeType="application/pdf"/>
             </intent-filter>
         </activity>''', 1)
-for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "USE_BIOMETRIC"):
+for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "USE_BIOMETRIC", "RECEIVE_BOOT_COMPLETED"):
     if f'android.permission.{name}"' not in text:
         text = text.replace("<application", f'<uses-permission android:name="android.permission.{name}"/>\n    <application', 1)
 if 'PdfDownloadService' not in text:
@@ -92,6 +92,17 @@ if 'android.permission.PACKAGE_USAGE_STATS' not in text:
         </intent>
     </queries>
     <application""", 1)
+if '.StudyReminderReceiver' not in text:
+    text = text.replace('</application>', """
+        <receiver android:name=".StudyReminderReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+            </intent-filter>
+        </receiver>
+    </application>""", 1)
 if '.FocusAlarm' not in text:
     text = text.replace('</application>',
         '<receiver android:name=".FocusAlarm" android:exported="false"/>\n    </application>', 1)

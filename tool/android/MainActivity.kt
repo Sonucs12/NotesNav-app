@@ -18,6 +18,8 @@ class NotesNavUpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
     private val focusAuth by lazy { FocusCommitment(this) }
+    private val reminders by lazy { StudyReminders(applicationContext) }
+    private var reminderChannel: MethodChannel? = null
     private var focusChannel: MethodChannel? = null
 
     private fun consumeFocusIntent(): Boolean {
@@ -52,6 +54,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        reminders.notifyTap(intent, reminderChannel)
         if (intent.action == FocusNotification.OPEN) focusChannel?.invokeMethod("open", null)
         captureVerificationLink(intent)
         libraryShare?.capture(intent)
@@ -59,6 +62,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        reminderChannel = reminders.bind(this, flutterEngine.dartExecutor.binaryMessenger)
         FocusBridge.register(this, flutterEngine.dartExecutor.binaryMessenger, focusAuth)
         focusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/focus_open")
         focusChannel?.setMethodCallHandler { call, result ->
@@ -133,6 +137,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads").setMethodCallHandler(null)
         PdfDownloadService.update(this, emptyList<Any>())
+        reminderChannel?.setMethodCallHandler(null)
+        reminderChannel = null
         focusAuth.dispose()
         focusChannel?.setMethodCallHandler(null)
         focusChannel = null

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, lis
 import 'package:flutter/services.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../services/study_reminders.dart';
+import '../../features/focus/focus_screen.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
 import '../../features/home/widgets/lazy_tab_stack.dart';
 import '../../controllers/update_controller.dart';
@@ -86,6 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _updates = UpdateController(widget.settings);
 
   int _index = 0;
+  late final _reminders = StudyReminders(_openReminder);
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   late WebPdfRecents _pdfRecents = WebPdfRecents(_offline.userId);
   int _recentLoad = 0;
@@ -131,7 +134,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if (call.method == 'available') unawaited(_receiveSharedPdfs());
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_receiveSharedPdfs());
+        if (!mounted) return;
+        unawaited(_reminders.attach());
+        unawaited(_receiveSharedPdfs());
       });
     }
     // Firebase sends the initial session and later sign-in/sign-out changes.
@@ -333,6 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _authSub?.cancel();
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      _reminders.dispose();
       LibraryShareReceiver.channel.setMethodCallHandler(null);
     }
     _updates.dispose();
@@ -878,6 +884,43 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Widget _quickSearch({required bool active}) => QuickSearchScreen(
+        offlineService: _offline,
+        active: active,
+        repo: _repo,
+        purchasedIds: _purchasedIds,
+        offlineIds: _offlineIds,
+        onOpenNote: _openNote,
+        onToggleOffline: _toggleOffline,
+      );
+
+  void _openReminder(ReminderTarget target) {
+    if (!mounted) return;
+    switch (target) {
+      case ReminderTarget.focus:
+        if (!StudyFocusScreen.visible) {
+          Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const StudyFocusScreen()));
+        }
+      case ReminderTarget.quick:
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          _openSearchTab();
+        } else {
+          // Preserve the existing route, including any unsaved editor work.
+          final service = _offline;
+          Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Quick Search')),
+            body: SafeArea(top: false, child: ValueListenableBuilder<bool>(
+              valueListenable: service.active, builder: (_, active, __) =>
+                active && mounted && identical(service, _offline)
+                  ? _quickSearch(active: true)
+                  : const Center(child: Text('Account changed. Reopen search.')))),
+          )));
+        }
+      case ReminderTarget.global:
+        unawaited(_openGlobalSearch());
+    }
+  }
+
   void _openSearchTab() => _selectTab(1);
   void _openNotesTab() => _selectTab(2);
   void _openQuizTab() => _selectTab(3);
@@ -959,15 +1002,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : _user?.displayName ?? _user?.email?.split('@').first ?? 'Student';
     final pages = [
       _dashboardFor(name),
-      QuickSearchScreen(
-        offlineService: _offline,
-        active: _index == 1,
-        repo: _repo,
-        purchasedIds: _purchasedIds,
-        offlineIds: _offlineIds,
-        onOpenNote: _openNote,
-        onToggleOffline: _toggleOffline,
-      ),
+      _quickSearch(active: _index == 1),
       CourseNotesScreen(
         offlineService: _offline,
         active: _index == 2,

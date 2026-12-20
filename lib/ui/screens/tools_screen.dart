@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../features/focus/focus_screen.dart';
+import '../../services/study_reminders.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
@@ -14,7 +15,11 @@ class ToolsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tools')),
+    appBar: AppBar(title: const Text('Tools'), actions: [
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        IconButton(tooltip: 'Study reminders', icon: const Icon(Icons.notifications_outlined),
+          onPressed: () => StudyReminders.showSettings(context)),
+    ]),
     body: SafeArea(top: false, child: PageBody(title: 'Tools', showTitle: false, children: [
       Text('Study smarter with NotesNav', style: Theme.of(context).textTheme.titleLarge),
       Text('Create notes, find study resources and turn your conversations into PDFs.',
