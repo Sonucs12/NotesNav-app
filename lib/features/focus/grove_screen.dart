@@ -78,8 +78,13 @@ class _GroveScreenState extends State<GroveScreen> {
           final h = box.maxHeight;
           final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
           final low = ((insets.bottom + 44) / h).clamp(.05, .26).toDouble();
-          final high = (1 - top / h).clamp(.55, 1.0).toDouble();
-          final initial = (high - .38).clamp(low + .09, high - .07).toDouble();
+          const initial = .5;
+          final sceneHeight = math.max(1.0, h * (1 - low) - top);
+          final canopy = math.max(1.0, h * (1 - initial) - top);
+          final width = box.maxWidth * 2.2;
+          // Reuse the current plot while the sheet changes the clipping height.
+          Widget? cachedScene;
+          int? cachedIndex;
           final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (grove.plots > 1)
               ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
@@ -163,8 +168,7 @@ class _GroveScreenState extends State<GroveScreen> {
           return Stack(fit: StackFit.expand, children: [
             AnimatedBuilder(animation: panel, builder: (_, __) {
               final fraction = panel.isAttached ? panel.size : initial;
-              final zoom = ((initial - fraction) / (initial - low)).clamp(0.0, 1.0).toDouble();
-              final full = zoom > .998;
+              final full = fraction <= low + .0001;
               final visible = math.max(0.0, h * (1 - fraction) - top);
               return ColoredBox(color: const Color(0xff123443), child: Stack(children: [
                 Positioned(left: 0, right: 0, top: top, height: visible,
@@ -181,15 +185,26 @@ class _GroveScreenState extends State<GroveScreen> {
                       physics: full ? const NeverScrollableScrollPhysics() : null,
                       onPageChanged: (index) => plot.value = index,
                       itemBuilder: (_, index) {
-                        final width = box.maxWidth * (1 + zoom * 1.2);
-                        final art = SizedBox(width: width, height: visible,
-                          child: FocusTree(
+                        final art = cachedIndex == index && cachedScene != null
+                          ? cachedScene! : RepaintBoundary(child: SizedBox(width: width, height: sceneHeight,
+                          child: Stack(children: [
+                            Positioned.fill(child: CustomPaint(painter: _Meadow(canopy, grove.health))),
+                            Positioned(top: 0, left: 0, right: 0, height: canopy,
+                              child: FocusTree(viewportWidth: box.maxWidth,
                             key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
                             progress: 1, count: grove.inPlot(index), landscape: true,
-                            health: grove.health, effect: index == plot.value ? effect : null));
-                        if (full) return _Panorama(key: ValueKey((index, box.maxWidth)),
-                          offset: (width - box.maxWidth) / 2, child: art);
-                        return ClipRect(child: OverflowBox(minWidth: width, maxWidth: width, child: art));
+                            health: grove.health, effect: index == plot.value ? effect : null)),
+                          ])));
+                        if (index == plot.value) {
+                          cachedIndex = index;
+                          cachedScene = art;
+                        }
+                        return ClipRect(child: OverflowBox(
+                          alignment: Alignment.topCenter, minHeight: sceneHeight, maxHeight: sceneHeight,
+                          minWidth: full ? box.maxWidth : width,
+                          maxWidth: full ? box.maxWidth : width,
+                          child: full ? _Panorama(key: ValueKey((index, box.maxWidth)),
+                            offset: (width - box.maxWidth) / 2, child: art) : art));
                       },
                     ),
                   )),
@@ -209,7 +224,7 @@ class _GroveScreenState extends State<GroveScreen> {
             }),
             DraggableScrollableSheet(
               controller: panel, initialChildSize: initial, minChildSize: low,
-              maxChildSize: high, snap: true, snapSizes: [initial],
+              maxChildSize: initial, snap: true,
               shouldCloseOnMinExtent: false,
               builder: (_, scroll) => Material(color: theme.scaffoldBackgroundColor,
                 child: SingleChildScrollView(controller: scroll, physics: const ClampingScrollPhysics(),
@@ -231,6 +246,60 @@ class _GroveScreenState extends State<GroveScreen> {
       },
     ),
   );
+}
+
+// The sheet uncovers the foreground without changing the scale of the trees.
+class _Meadow extends CustomPainter {
+  const _Meadow(this.top, this.health);
+  final double top;
+  final int health;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height - top;
+    if (h <= 0) return;
+    final dry = ((90 - health) / 75).clamp(0.0, 1.0).toDouble();
+    final paint = Paint();
+    canvas.save();
+    canvas.translate(0, top);
+    canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..shader = LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [
+        Color.lerp(const Color(0xff195643), const Color(0xff966b42), dry)!,
+        Color.lerp(const Color(0xff0b3936), const Color(0xff634933), dry)!,
+      ]).createShader(Rect.fromLTWH(0, 0, w, h)));
+    for (var i = 0; i < 140; i++) {
+      final x = w * ((i * 73) % 149) / 149;
+      final y = h * (.05 + .95 * ((i * 37) % 139) / 139);
+      final r = 2 + 5 * y / h;
+      paint.color = Color.lerp(const Color(0xff398365), const Color(0xffbe9757), dry)!;
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: r * 2, height: r), paint);
+      if (i % 4 == 0 && health > 45) {
+        canvas.drawCircle(Offset(x, y - r), r * .45, paint..color =
+          i % 8 == 0 ? const Color(0xffffd580) : const Color(0xffffb4a1));
+      }
+    }
+    final stream = Path()..moveTo(0, h * .10)
+      ..cubicTo(w * .34, h * .06, w * .85, h * .24, w * .46, h * .52)
+      ..cubicTo(w * .21, h * .70, w * .54, h * .87, w, h * .60)
+      ..lineTo(w, h * .88)
+      ..cubicTo(w * .54, h * 1.12, w * .10, h * .77, w * .40, h * .45)
+      ..cubicTo(w * .69, h * .20, w * .27, h * .16, 0, h * .15)..close();
+    canvas.drawPath(stream, paint..style = PaintingStyle.stroke..strokeWidth = 7
+      ..color = const Color(0x55479678));
+    canvas.drawPath(stream, paint..style = PaintingStyle.fill
+      ..color = Color.lerp(const Color(0xff348a93), const Color(0xff84775d), dry)!);
+    for (var i = 0; i < 5; i++) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(w * (.445 + .027 * i), h * (.79 + .011 * i)),
+        width: 10 + i * 2.0, height: 2), paint..color = const Color(0x88a4e4d2));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Meadow old) => top != old.top || health != old.health;
 }
 
 class _Panorama extends StatefulWidget {

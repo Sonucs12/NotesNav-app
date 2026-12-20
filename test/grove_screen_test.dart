@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/focus/grove_screen.dart';
+import 'package:notesnav_app/features/focus/focus_tree.dart';
 import 'package:notesnav_app/features/focus/grove_state.dart';
 
 void main() {
@@ -44,11 +45,14 @@ void main() {
     await tester.pumpAndSettle();
     final view = find.byType(PageView);
     final original = tester.getSize(view);
+    final treeSize = tester.getSize(find.byType(FocusTree));
+    expect(tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet)).maxChildSize, .5);
     final handle = find.byKey(const ValueKey('grove-handle'));
     await tester.drag(handle, const Offset(0, 410));
     await tester.pumpAndSettle();
     final wide = find.byKey(const ValueKey('grove-panorama'));
     expect(wide, findsOneWidget);
+    expect(tester.getSize(find.byType(FocusTree)), treeSize);
     expect(tester.getSize(view).height, greaterThan(original.height));
     final horizontal = tester.widget<SingleChildScrollView>(wide).controller!;
     final before = horizontal.offset;

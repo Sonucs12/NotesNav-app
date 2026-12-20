@@ -118,6 +118,15 @@ class _ChoiceState extends State<_Choice> {
   }
 }
 
+const maxFocusMinutes = 5 * 60;
+
+String focusDuration(int minutes) {
+  if (minutes < 60) return '$minutes min';
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  return rest == 0 ? '${hours}h' : '${hours}h ${rest}min';
+}
+
 class DurationDial extends StatelessWidget {
   const DurationDial({super.key, required this.minutes});
   final ValueNotifier<int> minutes;
@@ -129,7 +138,7 @@ class DurationDial extends StatelessWidget {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
       void change(int n) {
-        final next = n.clamp(1, 240).toInt();
+        final next = n.clamp(1, maxFocusMinutes).toInt();
         if (minutes.value == next) return;
         minutes.value = next;
         if (next % 5 == 0) HapticFeedback.selectionClick();
@@ -139,9 +148,9 @@ class DurationDial extends StatelessWidget {
           final size = constraints.biggest;
           return Stack(alignment: Alignment.center, children: [
             Positioned.fill(child: Semantics(label: 'Study duration', value: '$value minutes',
-              increasedValue: value < 240 ? '${value + 1} minutes' : null,
+              increasedValue: value < maxFocusMinutes ? '${value + 1} minutes' : null,
               decreasedValue: value > 1 ? '${value - 1} minutes' : null,
-              onIncrease: value < 240 ? () => change(value + 1) : null,
+              onIncrease: value < maxFocusMinutes ? () => change(value + 1) : null,
               onDecrease: value > 1 ? () => change(value - 1) : null,
               child: _DialInput(size: size, onChange: change,
                 child: CustomPaint(key: const ValueKey('duration-ring'),
@@ -149,16 +158,16 @@ class DurationDial extends StatelessWidget {
             IgnorePointer(child: SizedBox(width: 132, child: FittedBox(fit: BoxFit.scaleDown,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.timer_outlined, color: colors.primary),
-                Text('$value', style: theme.textTheme.displayMedium?.copyWith(
+                Text(value < 60 ? '$value' : focusDuration(value), style: theme.textTheme.displayMedium?.copyWith(
                   fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
-                const Text('minutes'),
+                if (value < 60) const Text('min'),
               ])))),
             Positioned(bottom: 0, child: Row(spacing: 6, children: [
               IconButton.filledTonal(tooltip: 'Subtract one minute',
                 onPressed: value > 1 ? () => change(value - 1) : null,
                 icon: const Icon(Icons.remove_rounded)),
               IconButton.filledTonal(tooltip: 'Add one minute',
-                onPressed: value < 240 ? () => change(value + 1) : null,
+                onPressed: value < maxFocusMinutes ? () => change(value + 1) : null,
                 icon: const Icon(Icons.add_rounded)),
             ])),
           ]);
@@ -170,7 +179,7 @@ class DurationDial extends StatelessWidget {
                 backgroundColor: n == value ? colors.primaryContainer : colors.surfaceContainerHigh,
                 foregroundColor: n == value ? colors.onPrimaryContainer : colors.onSurface),
               onPressed: () => change(n),
-              child: FittedBox(child: Text('$n min')))),
+              child: FittedBox(child: Text(focusDuration(n))))),
         ]),
       ]);
     });
@@ -207,7 +216,7 @@ class _DialInputState extends State<_DialInput> {
           .clamp(0.0, _Dial.sweep).toDouble();
     }
     last = vector.direction;
-    widget.onChange(1 + (angle * 239 / _Dial.sweep).round());
+    widget.onChange(1 + (angle * (maxFocusMinutes - 1) / _Dial.sweep).round());
   }
 
   void _release(PointerEvent event) {
@@ -248,14 +257,14 @@ class _Dial extends CustomPainter {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2 - 16;
     final bounds = Rect.fromCircle(center: center, radius: radius);
-    final fraction = (minutes - 1) / 239;
+    final fraction = (minutes - 1) / (maxFocusMinutes - 1);
     final pen = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round
       ..strokeWidth = 12..color = track;
     canvas.drawArc(bounds, start, sweep, false, pen);
     canvas.drawArc(bounds, start, sweep * fraction, false, pen..color = accent);
-    for (var i = 0; i <= 48; i++) {
-      final direction = Offset.fromDirection(start + sweep * i / 48);
-      pen..color = i / 48 <= fraction ? accent : accent.withValues(alpha: .35)
+    for (var i = 0; i <= 60; i++) {
+      final direction = Offset.fromDirection(start + sweep * i / 60);
+      pen..color = i / 60 <= fraction ? accent : accent.withValues(alpha: .35)
         ..strokeWidth = i % 4 == 0 ? 2 : 1;
       canvas.drawLine(center + direction * (radius - 14),
         center + direction * (radius - (i % 4 == 0 ? 23 : 18)), pen);

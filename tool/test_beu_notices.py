@@ -1,8 +1,14 @@
 import unittest
-from beu_notices import merge, notice, parse
+from datetime import datetime
+from beu_notices import crawl_allowed, merge, notice, parse
 
 
 class NoticeTests(unittest.TestCase):
+    def test_quiet_hours_in_india(self):
+        for utc, allowed in [('02:29', False), ('02:30', True), ('17:29', True),
+                             ('17:30', False), ('20:00', False), ('01:00', False)]:
+            self.assertEqual(crawl_allowed(datetime.fromisoformat('2026-12-21T' + utc + '+00:00')), allowed)
+
     def test_first_run_is_silent_and_a_revision_preserves_history(self):
         a = notice("a", "Notice A", "a file.pdf", "2026-01-01", "1")
         b = notice("b", "Notice B", "b.pdf", "2026-01-02", "2")

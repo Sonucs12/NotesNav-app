@@ -29,7 +29,12 @@ class StudyFocusService : AccessibilityService() {
             lastRedirect = tick
             session.record(now)
             val minutes = (end - now + FocusSession.MINUTE - 1) / FocusSession.MINUTE
-            Toast.makeText(this, "Focus Mode · $minutes min left\nManage in NotesNav → Tools",
+            val left = when {
+                minutes < 60 -> "$minutes min"
+                minutes % 60 == 0L -> "${minutes / 60}h"
+                else -> "${minutes / 60}h ${minutes % 60}min"
+            }
+            Toast.makeText(this, "Keep growing your tree · $left left\nBack to your study goal",
                 Toast.LENGTH_SHORT).show()
         }
     }
@@ -112,7 +117,7 @@ internal object FocusBridge {
             }
             when {
                 verifyStart -> auth.verify("Start your focus commitment", ::perform)
-                verifyExit && auth.supported -> auth.verify("Leave your focus session early", ::perform)
+                verifyExit -> auth.verify("Leave your focus session early", ::perform)
                 else -> perform(true)
             }
         }

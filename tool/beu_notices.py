@@ -4,7 +4,7 @@ import html
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
@@ -97,6 +97,8 @@ def fetch(source):
     url = ROOT + "v1/notice/" + source
     for attempt in range(3):
         try:
+            if not crawl_allowed(datetime.now(timezone.utc)):
+                raise RuntimeError("BEU quiet hours")
             req = Request(url, headers={"Accept": "application/json", "User-Agent": "NotesNav-BEU/1.0"})
             with urlopen(req, timeout=18) as res:
                 if urlsplit(res.url).netloc not in HOSTS:
@@ -111,7 +113,14 @@ def fetch(source):
             time.sleep(2 ** attempt)
 
 
+def crawl_allowed(now):
+    return 8 <= now.astimezone(timezone(timedelta(hours=5, minutes=30))).hour < 23
+
+
 def refresh():
+    if not crawl_allowed(datetime.now(timezone.utc)):
+        print("BEU quiet hours (23:00–08:00 IST)")
+        return
     old = json.loads(FILE.read_text()) if FILE.exists() else {}
     rows = []
     failures = []
@@ -121,6 +130,8 @@ def refresh():
         except Exception as exc:
             print(f"::warning::{source} unavailable ({type(exc).__name__}), keeping prior notices")
             failures.append(source)
+    if not crawl_allowed(datetime.now(timezone.utc)):
+        return
     data, changes = merge(old, rows, datetime.now(timezone.utc).isoformat())
     if data != old:
         FILE.parent.mkdir(parents=True, exist_ok=True)

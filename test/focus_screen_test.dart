@@ -95,7 +95,40 @@ void main() {
     await tester.tap(find.byTooltip('Focus settings'));
     await tester.pumpAndSettle();
     expect(find.text('Emergency exit'), findsOneWidget);
+    await tester.tap(find.text('Emergency exit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep focusing'));
+    await tester.pumpAndSettle();
+    expect(calls, isNot(contains('exit')));
+    expect(find.text('End session'), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('timer exposes commitment before starting', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
+    await tester.pumpAndSettle();
+    final toggle = find.descendant(of: find.widgetWithText(SettingsDetailRow, 'Lock manual sessions'),
+      matching: find.byType(Switch));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(calls.last, 'commitment');
+    expect(find.text('Start commitment'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('dial shows hours and stops at five hours', (tester) async {
+    final minutes = ValueNotifier(65);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DurationDial(minutes: minutes))));
+    expect(find.text('1h 5min'), findsOneWidget);
+    minutes.value = 299;
+    await tester.pump();
+    await tester.tap(find.byTooltip('Add one minute'));
+    await tester.pumpAndSettle();
+    expect(find.text('5h'), findsOneWidget);
+    expect(minutes.value, 300);
+    await tester.pumpWidget(const SizedBox());
+    minutes.dispose();
   });
 
   testWidgets('vertical finger motion on the arc adjusts time instead of scrolling', (tester) async {
@@ -112,12 +145,12 @@ void main() {
     await tester.pump();
     await finger.moveTo(center + const Offset(-86, -50));
     await tester.pump();
-    expect(minutes.value, inInclusiveRange(65, 69));
+    expect(minutes.value, inInclusiveRange(82, 86));
     expect(scroll.offset, 0);
     await finger.moveTo(center + const Offset(-100, 0));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(minutes.value, 41);
+    expect(minutes.value, 51);
     await tester.pumpWidget(const SizedBox());
     scroll.dispose();
     minutes.dispose();

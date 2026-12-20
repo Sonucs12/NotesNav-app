@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 class FocusTree extends StatelessWidget {
   const FocusTree({super.key, required this.progress, this.count = 1, this.height = 100,
-    this.health = 100, this.landscape = false, this.effect});
+    this.health = 100, this.landscape = false, this.viewportWidth, this.effect});
   final double progress, height;
+  final double? viewportWidth;
   final int count, health;
   final bool landscape;
   final String? effect;
@@ -15,19 +16,20 @@ class FocusTree extends StatelessWidget {
     label: count == 0 ? 'An empty meadow' : count > 1 ? 'Your grove of $count trees' : 'Tree growth ${(progress * 100).round()} percent',
     child: SizedBox(height: height, width: double.infinity,
       child: Stack(fit: StackFit.expand, children: [
-        RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape))),
+        RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape, viewportWidth))),
         if (effect != null || (health < 90 && count > 0))
           TweenAnimationBuilder<double>(
             duration: const Duration(milliseconds: 1300), curve: Curves.easeOut,
             tween: Tween<double>(begin: 0, end: 1),
-            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t))),
+            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t, viewportWidth))),
       ]),
     ),
   ));
 }
 
 class _Grove extends CustomPainter {
-  const _Grove(this.growth, this.count, this.health, this.landscape);
+  const _Grove(this.growth, this.count, this.health, this.landscape, this.viewportWidth);
+  final double? viewportWidth;
   final int health;
   final bool landscape;
   final double growth;
@@ -35,7 +37,7 @@ class _Grove extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width / 210, size.height / 100);
+    final scale = math.min((viewportWidth ?? size.width) / 210, size.height / 100);
     final dry = ((90 - health) / 75).clamp(0.0, 1.0).toDouble();
     final paint = Paint()..isAntiAlias = true;
     if (landscape) {
@@ -117,11 +119,12 @@ class _Grove extends CustomPainter {
 
   @override
   bool shouldRepaint(_Grove old) => growth != old.growth || count != old.count ||
-      health != old.health || landscape != old.landscape;
+      health != old.health || landscape != old.landscape || viewportWidth != old.viewportWidth;
 }
 
 class _Leaves extends CustomPainter {
-  const _Leaves(this.health, this.count, this.effect, this.time);
+  const _Leaves(this.health, this.count, this.effect, this.time, this.viewportWidth);
+  final double? viewportWidth;
   final int health, count;
   final String? effect;
   final double time;
@@ -135,7 +138,7 @@ class _Leaves extends CustomPainter {
     }
     canvas.save();
     canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(math.min(size.width / 210, size.height / 100));
+    canvas.scale(math.min((viewportWidth ?? size.width) / 210, size.height / 100));
     if (count > 0 && dry > 0) {
       for (var i = 0; i < (dry * 18).ceil(); i++) {
         final x = ((i * 43) % 115).toDouble() - 57;
@@ -164,5 +167,5 @@ class _Leaves extends CustomPainter {
 
   @override
   bool shouldRepaint(_Leaves old) => count != old.count ||
-      health != old.health || time != old.time || effect != old.effect;
+      health != old.health || time != old.time || effect != old.effect || viewportWidth != old.viewportWidth;
 }

@@ -61,7 +61,7 @@ internal class FocusSession(context: Context) {
 
     fun configure(ids: Set<String>, minutes: Int, daily: Int, start: Boolean, now: Long) {
         require(ids.isNotEmpty() && apps.keys.containsAll(ids))
-        require(minutes in 1..240 && daily in -1..1439)
+        require(minutes in 1..300 && daily in -1..1439)
         require(deadline(now) == 0L)
         val edit = prefs.edit().putStringSet("apps", ids).putInt("duration", minutes)
             .putLong("pause", 0)
