@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:notesnav_app/features/library_space/library_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/services/web_pdf_recents.dart';
@@ -46,6 +49,27 @@ void main() {
     expect(WebPdfRecents.noteFor(rows.firstWhere((e) => e.id == 'premium-id')).resolvedPdfUrl, isNull);
     expect(await store.load(), isEmpty);
     expect(await WebPdfRecents('other').loadAll(), isEmpty);
+  });
+
+  test('Studio previews and old pinned entries stay out of Recent Files', () async {
+    final store = WebPdfRecents('studio-user');
+    const studio = PdfNote(id: 'studio-123-0', title: 'Notes.pdf');
+    const old = LibraryEntry(id: 'studio-123-0', parent: '', name: 'Notes.pdf',
+      uri: 'notesnav:recent', recentNote: studio, opened: 20, recentPinnedAt: 15);
+    const space = LibraryEntry(id: 'share-123', parent: '', name: 'Notes.pdf',
+      uri: 'notesnav:space/studio-123-0', recentNote: studio, opened: 30);
+    const linked = LibraryEntry(id: 'linked', parent: '', name: 'Notes.pdf',
+      uri: 'content://example/notes', opened: 10);
+    SharedPreferences.setMockInitialValues({store.key: jsonEncode([old.toJson()])});
+    expect(await store.loadAll(), isEmpty);
+    expect(libraryRecentFiles([old, space, linked]), [linked]);
+    expect(space.isPdfReference, isTrue);
+
+    await store.remember(const PdfNote(id: 'catalog', title: 'Notes.pdf'), 1024, () => true);
+    await store.remember(studio, 2048, () => true);
+    expect((await store.loadAll()).single.id, 'catalog');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(store.key), isNot(contains(studio.id)));
   });
 
   test('offline web PDF without its original URL can still appear in recents', () async {

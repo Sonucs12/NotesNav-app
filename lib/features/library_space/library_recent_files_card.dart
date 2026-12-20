@@ -7,12 +7,13 @@ import '../../ui/widgets/ui_spacing.dart';
 import 'library_store.dart';
 
 List<LibraryEntry> libraryRecentFiles(List<LibraryEntry> entries) {
-  final pinned = entries.where((e) => !e.folder && e.recentPinnedAt > 0).toList()
+  final files = entries.where((e) => !e.folder && !e.isStudioPdf);
+  final pinned = files.where((e) => e.recentPinnedAt > 0).toList()
     ..sort((a, b) {
       final order = b.recentPinnedAt.compareTo(a.recentPinnedAt);
       return order == 0 ? a.id.compareTo(b.id) : order;
     });
-  final recent = entries.where((e) => !e.folder && e.opened > 0 && e.recentPinnedAt == 0).toList()
+  final recent = files.where((e) => e.opened > 0 && e.recentPinnedAt == 0).toList()
     ..sort((a, b) {
       final order = b.opened.compareTo(a.opened);
       return order == 0 ? a.id.compareTo(b.id) : order;

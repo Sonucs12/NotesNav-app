@@ -15,6 +15,7 @@ class LibraryEntry {
   final int size, added, opened, recentPinnedAt;
   final bool pinned;
   bool get folder => uri == null;
+  bool get isStudioPdf => (recentNote?.id ?? id).startsWith('studio-');
   bool get isPdfReference => uri?.startsWith('notesnav:space/') == true && recentNote != null;
   LibraryEntry copy({String? id, String? parent, String? name, String? uri,
     int? size, int? opened, bool? pinned, int? recentPinnedAt}) => LibraryEntry(

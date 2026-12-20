@@ -78,11 +78,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   Future<void> _rememberOpened() async {
     final service = widget.offlineService;
     final note = widget.note;
-    if (widget.linkedDocument && !note.id.startsWith('studio-')) return;
+    // Space tracks linked opens separately. Studio previews stay in PDF Studio.
+    if (widget.linkedDocument) return;
     try {
-      final size = widget.linkedDocument && widget.localFilePath != null
-          ? await File(widget.localFilePath!).length()
-          : await service.cachedPdfSize(note);
+      final size = await service.cachedPdfSize(note);
       if (!service.active.value) return;
       await WebPdfRecents(service.userId).remember(note, size, () => service.active.value);
     } catch (_) { /* Reading must not depend on history. */ }

@@ -22,7 +22,7 @@ class WebPdfRecents {
       final raw = (await SharedPreferences.getInstance()).getString(key);
       if (raw == null) return [];
       return (jsonDecode(raw) as List).map((row) => LibraryEntry.fromJson(row as Map))
-        .where((e) => !e.folder && (e.recentNote != null ||
+        .where((e) => !e.folder && !e.isStudioPdf && (e.recentNote != null ||
           (e.id.startsWith('web-') && WebResource.validUrl(e.uri ?? '')))).toList();
     } catch (_) { return []; }
   }
@@ -52,7 +52,7 @@ class WebPdfRecents {
 
   Future<List<LibraryEntry>> remember(PdfNote note, int size, bool Function() active) =>
     _update((rows) {
-      if (note.id.isEmpty || note.id.startsWith('library-')) return rows;
+      if (note.id.isEmpty || note.id.startsWith('library-') || note.id.startsWith('studio-')) return rows;
       final old = rows.where((e) => e.id == note.id).firstOrNull;
       final previous = old == null ? null : noteFor(old);
       // Offline opens have minimal metadata. Retain the known public source.
