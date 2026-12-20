@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum ToolKind { studio, search, extension }
+enum ToolKind { studio, search, extension, focus }
 
 class ToolIllustration extends StatelessWidget {
   const ToolIllustration({super.key, required this.kind, this.width = 108, this.height = 100});
@@ -28,6 +28,7 @@ class _ToolPainter extends CustomPainter {
     final accent = switch (kind) {
       ToolKind.studio => colors.primary,
       ToolKind.search => colors.tertiary,
+      ToolKind.focus => colors.primary,
       ToolKind.extension => colors.secondary,
     };
     final ink = colors.onSurface;
@@ -75,6 +76,16 @@ class _ToolPainter extends CustomPainter {
     }
     circle(60, 52, 48, accent.withValues(alpha: .11));
     switch (kind) {
+      case ToolKind.focus:
+        fill(const Rect.fromLTWH(51, 10, 18, 8), accent);
+        line(60, 18, 60, 24, accent, 5);
+        line(82, 33, 88, 26, accent, 6);
+        circle(60, 57, 35, accent);
+        circle(60, 57, 30, colors.surface);
+        canvas.drawArc(const Rect.fromLTWH(36, 33, 48, 48), -1.57, 4.6, true,
+          Paint()..color = accent.withValues(alpha: .19));
+        line(60, 57, 74, 42, ink, 4);
+        circle(60, 57, 4, accent);
       case ToolKind.studio:
         document(const Rect.fromLTWH(22, 13, 60, 77), label: true);
         canvas.save();

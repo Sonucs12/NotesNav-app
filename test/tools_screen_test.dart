@@ -17,11 +17,12 @@ void main() {
     await tester.ensureVisible(find.text('Tools'));
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
-    expect(find.byType(ToolIllustration), findsNWidgets(3));
+    expect(find.byType(ToolIllustration), findsNWidgets(4));
     await tester.tap(find.text('PDF Studio'));
     await tester.tap(find.text('Web Search'));
     expect(studio, 1);
     expect(search, 1);
+    await tester.ensureVisible(find.text('Chat to PDF'));
     await tester.tap(find.text('Chat to PDF'));
     await tester.pumpAndSettle();
     expect(find.text('Turn chats into study notes'), findsOneWidget);
@@ -30,6 +31,10 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('PDF Studio'), findsOneWidget);
+    await tester.ensureVisible(find.text('Focus Mode'));
+    await tester.tap(find.text('Focus Mode'));
+    await tester.pumpAndSettle();
+    expect(find.text('Focus Mode'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

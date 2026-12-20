@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../features/focus/focus_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
@@ -29,6 +31,12 @@ class ToolsScreen extends StatelessWidget {
         detail: 'Browser extension · Setup guide',
         onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => const ExtensionGuideScreen()))),
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        _ToolCard(kind: ToolKind.focus, title: 'Focus Mode',
+          description: 'Pause distracting apps while you study.',
+          detail: 'Choose apps and set a timer',
+          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => const StudyFocusScreen()))),
     ])),
   );
 }
