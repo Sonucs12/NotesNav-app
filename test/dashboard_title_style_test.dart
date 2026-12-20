@@ -17,7 +17,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
     expect(find.text('Hiii 😊,'), findsOneWidget);
-    final description = find.text('Your study companion for BEU & SBTE Bihar students.');
+    final description = find.text('Your study companion for notes, PYQs and quizzes.');
     expect(tester.getTopLeft(description).dy - tester.getBottomLeft(name).dy, closeTo(2, .5));
     final cards = find.byType(Card);
     expect(cards, findsNWidgets(3));
@@ -28,6 +28,24 @@ void main() {
   });
 
 
+  testWidgets('selected university updates the description without restarting the name', (tester) async {
+    Widget screen(String university) => MaterialApp(theme: appTheme(Brightness.light),
+      home: Scaffold(body: DashboardScreen(name: 'Student', university: university,
+        onOpenMyNotes: () {}, onOpenQuizzes: () {})));
+    await tester.pumpWidget(screen('SBTE Bihar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your study companion for SBTE Bihar students.'), findsOneWidget);
+    final name = find.text('Student');
+    final slide = find.ancestor(of: name, matching: find.byType(SlideTransition)).first;
+    await tester.pumpWidget(screen('Bihar Engineering University'));
+    expect(find.text('Your study companion for Bihar Engineering University students.'), findsOneWidget);
+    expect(find.text('Your study companion for SBTE Bihar students.'), findsNothing);
+    expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
+    await tester.pumpWidget(screen(''));
+    expect(find.text('Your study companion for notes, PYQs and quizzes.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('dashboard welcome and student shortcuts in ${brightness.name}', (tester) async {
       var notes = 0;
@@ -37,7 +55,7 @@ void main() {
           onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++))));
       await tester.pumpAndSettle();
       expect(find.text('Hiii 😊,'), findsOneWidget);
-      expect(find.text('Your study companion for BEU & SBTE Bihar students.'), findsOneWidget);
+      expect(find.text('Your study companion for notes, PYQs and quizzes.'), findsOneWidget);
       expect(find.text('Sonu'), findsOneWidget);
       expect(find.text('Your Dashboard'), findsNothing);
       await tester.ensureVisible(find.text('View your notes'));

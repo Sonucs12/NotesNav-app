@@ -8,12 +8,14 @@ class DashboardScreen extends StatelessWidget {
   const DashboardScreen({
     super.key,
     required this.name,
+    this.university = '',
     required this.onOpenMyNotes,
     required this.onOpenQuizzes,
     this.recentFiles,
   });
 
   final String name;
+  final String university;
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
   final Widget? recentFiles;
@@ -23,7 +25,7 @@ class DashboardScreen extends StatelessWidget {
     title: 'Dashboard',
     showTitle: false,
     children: [
-      _WelcomeCard(name: name),
+      _WelcomeCard(name: name, university: university),
       Column(crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: UiSpacing.dashboardShortcutGap, children: [
           _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
@@ -38,8 +40,8 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _WelcomeCard extends StatelessWidget {
-  const _WelcomeCard({required this.name});
-  final String name;
+  const _WelcomeCard({required this.name, required this.university});
+  final String name, university;
 
   static const _features = [
     TourFeature(Icons.description_outlined, 'Notes', Color(0xFFEF7777)),
@@ -65,7 +67,9 @@ class _WelcomeCard extends StatelessWidget {
               spacing: 2,
               children: [
                 _WelcomeName(key: ValueKey(name), name: name),
-                Text('Your study companion for BEU & SBTE Bihar students.',
+                Text(university.trim().isEmpty
+                    ? 'Your study companion for notes, PYQs and quizzes.'
+                    : 'Your study companion for ${university.trim()} students.',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant)),
               ],

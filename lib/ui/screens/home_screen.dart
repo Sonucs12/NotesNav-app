@@ -437,6 +437,8 @@ class _HomeScreenState extends State<HomeScreen> {
       branch: updated.branch,
       semester: updated.semester,
     );
+    if (next.university == _profile.university && next.branch == _profile.branch &&
+        next.semester == _profile.semester) return;
     await _repo.updateUserEducation(uid, next);
     if (mounted && _user?.uid == uid) {
       setState(() => _profile = _profile.copyWith(
@@ -877,12 +879,15 @@ class _HomeScreenState extends State<HomeScreen> {
     builder: (_) => PdfStudioScreen(userId: _user?.uid, offlineService: _offline),
   ));
 
-  String? _dashboardName;
+  String? _dashboardName, _dashboardUniversity;
   DashboardScreen? _dashboard;
   DashboardScreen _dashboardFor(String name) {
-    if (_dashboardName != name || _dashboard == null) {
+    final university = _profile.university.trim();
+    if (_dashboardName != name || _dashboardUniversity != university || _dashboard == null) {
       _dashboardName = name;
-      _dashboard = DashboardScreen(name: name, onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
+      _dashboardUniversity = university;
+      _dashboard = DashboardScreen(name: name, university: university,
+        onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
         recentFiles: ValueListenableBuilder<List<LibraryEntry>>(
           valueListenable: _recentFiles,
           builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() : LibraryRecentFilesCard(
