@@ -1035,7 +1035,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         titleSpacing: 16,
         actionsPadding: const EdgeInsets.only(right: 8),
-        title: const NotesNavBrand(),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: NotesNavBrand()),
         actions: [
           IconButton(
             onPressed: () => _openWebSearch(),
@@ -1046,6 +1046,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _openGlobalSearch,
             icon: const Icon(Icons.search),
             tooltip: 'Search notes',
+          ),
+          IconButton(
+            onPressed: () => unawaited(_openTools()),
+            icon: Icon(Icons.widgets_rounded, size: 28, color: Theme.of(context).colorScheme.primary),
+            tooltip: 'Tools',
           ),
           IconButton(
             onPressed: _openOfflineLibrary,
