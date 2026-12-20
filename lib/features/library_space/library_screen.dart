@@ -107,9 +107,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
               onEntriesChanged: widget.onEntriesChanged,
               onSelectionChanged: (count, total) {
                 if (!mounted) return;
-              final previous = _selecting;
-              _selection.value = (count, total);
-              if (previous != _selecting) setState(() {});,
+                final previous = _selecting;
+                _selection.value = (count, total);
+                if (previous != _selecting) setState(() {});
+              },
               onBackStateChanged: (value) {
                 if (mounted && _spaceCanBack != value) setState(() => _spaceCanBack = value);
               })),
