@@ -48,6 +48,16 @@ void main() {
     expect(await WebPdfRecents('other').loadAll(), isEmpty);
   });
 
+  test('offline web PDF without its original URL can still appear in recents', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = WebPdfRecents(null);
+    await store.remember(const PdfNote(id: 'web-offline', title: 'Saved PDF'), 1024, () => true);
+    final row = (await store.load()).single;
+    expect(row.name, 'Saved PDF');
+    expect(WebPdfRecents.noteFor(row).resolvedPdfUrl, isNull);
+    expect(row.size, 1024);
+  });
+
   test('book aliases keep C++ distinct and recognize Next.js', () {
     expect(normalizeWebQuery('C++ textbooks PDF'), 'cpp book pdf');
     expect(normalizeWebQuery('Next.js books'), 'nextjs book');

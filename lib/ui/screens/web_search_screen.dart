@@ -467,9 +467,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
             ('open', 'Open PDF', Icons.open_in_new),
             ('pin', entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
             if (!downloading && saved) ('saved', 'Saved in Offline Library', Icons.check_circle_outline)
-            else if (!downloading && widget.onDownload != null && service != null)
+            else if (!downloading && widget.onDownload != null && service != null && note.resolvedPdfUrl != null)
               ('save', 'Save to library', Icons.download_outlined),
-            ('source', 'Open original PDF link', Icons.link),
+            if (WebResource.validUrl(entry.uri ?? '')) ('source', 'Open original PDF link', Icons.link),
             ('info', 'File information', Icons.info_outline),
             ('remove', 'Remove from recent files', Icons.delete_outline),
           ]) AppSheetActionRow(icon: icon, title: label, destructive: key == 'remove',
@@ -485,7 +485,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         final rows = await _history.togglePin(entry.id, () => _active);
         if (_active) _publishRecents(rows);
         break;
-      case 'source': await _openLink(entry.uri!); break;
+      case 'source': if (WebResource.validUrl(entry.uri ?? '')) await _openLink(entry.uri!); break;
       case 'remove':
         final rows = await _history.remove(entry.id, () => _active);
         if (_active) _publishRecents(rows);

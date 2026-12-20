@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, mapEquals;
 import 'package:flutter/services.dart';
 
 import '../../controllers/settings_controller.dart';
@@ -204,7 +204,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (old.length == next.length && List.generate(next.length, (i) => i).every((i) {
       final a = old[i], b = next[i];
       return a.id == b.id && a.name == b.name && a.size == b.size &&
-        a.uri == b.uri && a.recentPinnedAt == b.recentPinnedAt;
+        a.uri == b.uri && a.recentPinnedAt == b.recentPinnedAt &&
+        mapEquals(a.recentNote?.toJson(), b.recentNote?.toJson());
     })) return;
     _recentFiles.value = next;
   }
@@ -269,6 +270,10 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (!note.isPremium && note.resolvedPdfUrl == null && await service.getOfflineNote(note.id) == null) {
+        if (note.id.startsWith('web-')) {
+          if (active()) showMessage(context, 'This offline copy is no longer available. Search for the PDF again.', error: true);
+          return;
+        }
         final resolved = await _repo.resolveOfflineNote(note.id);
         if (!active()) return;
         if (resolved == null) {

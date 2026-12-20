@@ -22,7 +22,8 @@ class WebPdfRecents {
       final raw = (await SharedPreferences.getInstance()).getString(key);
       if (raw == null) return [];
       return (jsonDecode(raw) as List).map((row) => LibraryEntry.fromJson(row as Map))
-        .where((e) => e.id.startsWith('web-') ? WebResource.validUrl(e.uri ?? '') : e.recentNote != null && !e.folder).toList();
+        .where((e) => !e.folder && (e.recentNote != null ||
+          (e.id.startsWith('web-') && WebResource.validUrl(e.uri ?? '')))).toList();
     } catch (_) { return []; }
   }
 
@@ -53,7 +54,7 @@ class WebPdfRecents {
     _update((rows) {
       if (note.id.isEmpty || note.id.startsWith('library-')) return rows;
       final old = rows.where((e) => e.id == note.id).firstOrNull;
-      final previous = old?.recentNote;
+      final previous = old == null ? null : noteFor(old);
       // Offline opens have minimal metadata. Retain the known public source.
       final saved = note.isPremium ? note.withoutPremiumDelivery()
           : note.resolvedPdfUrl == null && previous != null && !previous.isPremium
@@ -61,11 +62,11 @@ class WebPdfRecents {
             : note.withoutPremiumDelivery();
       final web = note.id.startsWith('web-');
       final url = saved.resolvedPdfUrl ?? (web ? old?.uri : null);
-      if (web && (url == null || !WebResource.validUrl(url))) return rows;
+      if (web && url != null && !WebResource.validUrl(url)) return rows;
       final now = DateTime.now().millisecondsSinceEpoch;
       return [for (final row in rows) if (row.id != note.id) row,
         LibraryEntry(id: note.id, parent: note.isPyq ? 'pyq' : '', name: note.title,
-          uri: web ? url : 'notesnav:recent', size: size > 0 ? size : old?.size ?? 0,
+          uri: web && url != null ? url : 'notesnav:recent', size: size > 0 ? size : old?.size ?? 0,
           added: old?.added ?? now, opened: now, recentPinnedAt: old?.recentPinnedAt ?? 0,
           recentNote: saved)];
     }, active);

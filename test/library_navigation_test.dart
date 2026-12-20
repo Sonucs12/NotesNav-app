@@ -14,7 +14,7 @@ import 'package:notesnav_app/ui/widgets/note_tile.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('recent linked PDF opens directly and releases preview after pop', (tester) async {
+  testWidgets('recent linked PDF opens directly, failed previews do not enter history, and preview is released', (tester) async {
     final calls = <String>[];
     const channel = MethodChannel('notesnav/studio_files');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -40,7 +40,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PdfReaderScreen), findsOneWidget);
     expect(find.byType(LibraryScreen), findsNothing);
-    expect(opened, 1);
+    expect(opened, 0);
     expect(calls, ['openLinkedPdf']);
     // Pop the actual viewer route, then advance until its overlay is disposed.
     Navigator.of(tester.element(find.byType(PdfReaderScreen))).pop();
