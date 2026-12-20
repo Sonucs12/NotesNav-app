@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
+
 class GroveState {
   GroveState(Map<Object?, Object?> data)
-      : social = List<int>.from(data['social'] as List? ?? const []),
+      : social = List<int>.unmodifiable(data['social'] as List? ?? const []),
         greenDays = data['greenDays'] as int? ?? 0,
         trees = data['trees'] as int? ?? 0,
         health = data['health'] as int? ?? 100,
@@ -13,6 +15,17 @@ class GroveState {
   final int trees, health, water, nutrients, drops, feed, unfinished;
   final List<int> social;
   final int greenDays;
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is GroveState &&
+    other.trees == trees && other.health == health && other.water == water &&
+    other.nutrients == nutrients && other.drops == drops && other.feed == feed &&
+    other.unfinished == unfinished && other.greenDays == greenDays &&
+    listEquals(other.social, social);
+
+  @override
+  int get hashCode => Object.hash(trees, health, water, nutrients, drops, feed,
+    unfinished, greenDays, Object.hashAll(social));
+
   int get completed => trees - greenDays;
   bool get tracked => social.length == 4;
   int get points => tracked

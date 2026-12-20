@@ -14,21 +14,22 @@ class FocusTree extends StatelessWidget {
   Widget build(BuildContext context) => RepaintBoundary(child: Semantics(
     label: count == 0 ? 'An empty meadow' : count > 1 ? 'Your grove of $count trees' : 'Tree growth ${(progress * 100).round()} percent',
     child: SizedBox(height: height, width: double.infinity,
-      child: TweenAnimationBuilder<double>(
-        duration: const Duration(milliseconds: 1300), curve: Curves.easeOut,
-        tween: Tween<double>(begin: effect != null || health < 85 ? 0 : 1, end: 1),
-        builder: (_, t, __) => CustomPaint(
-          painter: _Grove(progress, count, health, landscape, effect, t)),
-      )),
+      child: Stack(fit: StackFit.expand, children: [
+        RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape))),
+        if (effect != null || (health < 90 && count > 0))
+          TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 1300), curve: Curves.easeOut,
+            tween: Tween<double>(begin: 0, end: 1),
+            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t))),
+      ]),
+    ),
   ));
 }
 
 class _Grove extends CustomPainter {
-  const _Grove(this.growth, this.count, this.health, this.landscape, this.effect, this.time);
+  const _Grove(this.growth, this.count, this.health, this.landscape);
   final int health;
   final bool landscape;
-  final String? effect;
-  final double time;
   final double growth;
   final int count;
 
@@ -108,6 +109,33 @@ class _Grove extends CustomPainter {
         [.77, .56, .6, .38][tier], 1, 0xff208369);
     }
     if (count > 0) tree(0, 35, 1, growth, 0xff239d70);
+    for (final x in [-38.0, -30.0, 29.0, 47.0]) {
+      oval(x, 34 + x % 5, 3, 3, 0xfff5dc8e);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_Grove old) => growth != old.growth || count != old.count ||
+      health != old.health || landscape != old.landscape;
+}
+
+class _Leaves extends CustomPainter {
+  const _Leaves(this.health, this.count, this.effect, this.time);
+  final int health, count;
+  final String? effect;
+  final double time;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final dry = ((90 - health) / 75).clamp(0.0, 1.0).toDouble();
+    final paint = Paint();
+    void oval(double x, double y, double w, double h, int color) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: w, height: h), paint..color = Color(color));
+    }
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(math.min(size.width / 210, size.height / 100));
     if (count > 0 && dry > 0) {
       for (var i = 0; i < (dry * 18).ceil(); i++) {
         final x = ((i * 43) % 115).toDouble() - 57;
@@ -131,13 +159,10 @@ class _Grove extends CustomPainter {
         }
       }
     }
-    for (final x in [-38.0, -30.0, 29.0, 47.0]) {
-      oval(x, 34 + x % 5, 3, 3, 0xfff5dc8e);
-    }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_Grove old) => growth != old.growth || count != old.count ||
-      health != old.health || landscape != old.landscape || time != old.time || effect != old.effect;
+  bool shouldRepaint(_Leaves old) => count != old.count ||
+      health != old.health || time != old.time || effect != old.effect;
 }

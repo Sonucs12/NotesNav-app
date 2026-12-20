@@ -92,6 +92,16 @@ if 'android.permission.PACKAGE_USAGE_STATS' not in text:
         </intent>
     </queries>
     <application""", 1)
+if '.BeuNoticeJob' not in text:
+    text = text.replace('</application>', """
+        <service android:name=".BeuNoticeJob" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"/>
+        <service android:name=".BeuPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+    </application>""", 1)
 if '.StudyReminderReceiver' not in text:
     text = text.replace('</application>', """
         <receiver android:name=".StudyReminderReceiver" android:exported="false">
@@ -180,6 +190,8 @@ if "checkReleaseBuilds" not in gtext:
         "lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n\n    buildTypes {",
         1,
     )
+if "com.google.firebase:firebase-messaging:" not in gtext:
+    gtext += '\ndependencies { implementation("com.google.firebase:firebase-messaging:24.1.2") }\n'
 gradle.write_text(gtext, encoding="utf-8")
 
 root_gradle = pathlib.Path("android/build.gradle.kts")

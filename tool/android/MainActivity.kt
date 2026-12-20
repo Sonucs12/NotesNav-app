@@ -62,6 +62,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        BeuNotices.bind(this, flutterEngine.dartExecutor.binaryMessenger)
         reminderChannel = reminders.bind(this, flutterEngine.dartExecutor.binaryMessenger)
         FocusBridge.register(this, flutterEngine.dartExecutor.binaryMessenger, focusAuth)
         focusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/focus_open")

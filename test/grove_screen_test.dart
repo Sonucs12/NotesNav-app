@@ -4,6 +4,14 @@ import 'package:notesnav_app/features/focus/grove_screen.dart';
 import 'package:notesnav_app/features/focus/grove_state.dart';
 
 void main() {
+  test('identical grove snapshots do not trigger repaint notifications', () {
+    final a = GroveState({'social': [1, 2, 3, 4]});
+    final b = GroveState({'social': [1, 2, 3, 4]});
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(GroveState({'health': 50, 'social': [1, 2, 3, 4]})));
+  });
+
   test('social use is weighted by app and daily rewards do not inflate focus totals', () {
     GroveState score(int instagram, int snapchat, int facebook, int other) =>
         GroveState({'social': [instagram, snapchat, facebook, other].map((m) => m * 60000).toList()});

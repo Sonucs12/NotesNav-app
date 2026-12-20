@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths-ignore:
+      - 'assets/beu/notices.json'
+      - '.github/workflows/beu-notices.yml'
       - 'assets/education_search/index.json'
       - 'assets/education_search/report.json'
       - 'tool/education_crawl_state.json'

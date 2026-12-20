@@ -307,59 +307,81 @@ class _Countdown extends StatefulWidget {
 
 class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
   Timer? ticker;
+  final seconds = ValueNotifier(0);
+  final stage = ValueNotifier(0);
+  bool visible = false, resumed = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _start();
   }
 
-  void _start() {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    visible = TickerMode.of(context);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_Countdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.deadline != widget.deadline || oldWidget.duration != widget.duration) _sync();
+  }
+
+  void _sync() {
     ticker?.cancel();
-    ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (DateTime.now().millisecondsSinceEpoch >= widget.deadline) timer.cancel();
-      setState(() {});
-    });
+    if (!visible || !resumed) return;
+    final ms = widget.deadline - DateTime.now().millisecondsSinceEpoch;
+    seconds.value = ms <= 0 ? 0 : (ms + 999) ~/ 1000;
+    stage.value = (20 - (ms * 20 / widget.duration).ceil()).clamp(0, 20).toInt();
+    if (ms > 0) ticker = Timer(Duration(milliseconds: (ms - 1) % 1000 + 1), _sync);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    ticker?.cancel();
-    if (state == AppLifecycleState.resumed) _start();
+    resumed = state == AppLifecycleState.resumed;
+    _sync();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     ticker?.cancel();
+    seconds.dispose();
+    stage.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final ms = widget.deadline - DateTime.now().millisecondsSinceEpoch;
-    final seconds = ms <= 0 ? 0 : (ms / 1000).ceil();
     final colors = Theme.of(context).colorScheme;
-    return RepaintBoundary(child: Center(child: SizedBox.square(
+    return Center(child: SizedBox.square(
       dimension: 218,
       child: Stack(alignment: Alignment.center, children: [
-        Positioned.fill(child: CircularProgressIndicator(
-          value: (1 - ms / widget.duration).clamp(0.0, 1.0).toDouble(),
-          backgroundColor: colors.surfaceContainerHighest,
-          strokeWidth: 11, strokeCap: StrokeCap.round,
-          semanticsLabel: 'Elapsed time',
-        )),
+        Positioned.fill(child: RepaintBoundary(child: ValueListenableBuilder<int>(
+          valueListenable: seconds,
+          builder: (_, s, __) => CircularProgressIndicator(
+            value: (1 - s * 1000 / widget.duration).clamp(0.0, 1.0).toDouble(),
+            backgroundColor: colors.surfaceContainerHighest,
+            strokeWidth: 11, strokeCap: StrokeCap.round,
+            semanticsLabel: 'Elapsed time',
+          ),
+        ))),
         Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.resting) Icon(Icons.coffee_rounded, size: 52, color: colors.primary)
-          else SizedBox(width: 160, child: FocusTree(
-            progress: ((1 - ms / widget.duration).clamp(0.0, 1.0) * 20).floor() / 20, height: 78)),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 30), child: FittedBox(child: Text(
-          '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-          style: Theme.of(context).textTheme.displayMedium?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()])))),
+          else SizedBox(width: 160, child: ValueListenableBuilder<int>(
+            valueListenable: stage,
+            builder: (_, step, __) => FocusTree(progress: step / 20, height: 78))),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 30),
+            child: RepaintBoundary(child: ValueListenableBuilder<int>(
+              valueListenable: seconds, builder: (context, s, _) => FittedBox(child: Text(
+                '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
+                style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()])))))),
         ]),
       ]),
-    )));
+    ));
   }
 }

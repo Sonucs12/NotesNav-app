@@ -140,6 +140,11 @@ internal class StudyReminders(private val context: Context) {
 
     private fun consume(activity: Activity): String? {
         val intent = activity.intent ?: return null
+        if (intent.action == OPEN + "beu") {
+            intent.action = null
+            manager.cancel(BeuNotices.ID)
+            return "beu"
+        }
         val prompt = prompts.find { intent.action == OPEN + it.route } ?: return null
         intent.action = null
         manager.cancel(ID)

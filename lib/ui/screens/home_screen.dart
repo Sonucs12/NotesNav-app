@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, lis
 import 'package:flutter/services.dart';
 
 import '../../controllers/settings_controller.dart';
+import '../../features/notices/beu_notices.dart';
 import '../../services/study_reminders.dart';
 import '../../features/focus/focus_screen.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
@@ -135,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        unawaited(BeuInbox.instance.start());
         unawaited(_reminders.attach());
         unawaited(_receiveSharedPdfs());
       });
@@ -894,9 +896,31 @@ class _HomeScreenState extends State<HomeScreen> {
         onToggleOffline: _toggleOffline,
       );
 
+  bool _showingNotices = false;
+
+  Future<void> _openNotices() async {
+    if (!mounted) return;
+    if (_showingNotices) {
+      await BeuInbox.instance.refresh(force: true);
+      return;
+    }
+    _showingNotices = true;
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => BeuNoticesScreen(openPdf: (note) {
+          if (mounted) _openNote(note);
+        }),
+      ));
+    } finally {
+      _showingNotices = false;
+    }
+  }
+
   void _openReminder(ReminderTarget target) {
     if (!mounted) return;
     switch (target) {
+      case ReminderTarget.beu:
+        unawaited(_openNotices());
       case ReminderTarget.focus:
         if (!StudyFocusScreen.visible) {
           Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const StudyFocusScreen()));
@@ -1068,30 +1092,31 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: Scaffold(
       appBar: AppBar(
-        titleSpacing: 16,
-        actionsPadding: const EdgeInsets.only(right: 8),
+        titleSpacing: 10,
+        actionsPadding: const EdgeInsets.only(right: 4),
         title: const FittedBox(fit: BoxFit.scaleDown, child: NotesNavBrand()),
         actions: [
-          IconButton(
+          SizedBox(width: 41, child: IconButton(
             onPressed: () => _openWebSearch(),
             icon: const Icon(Icons.travel_explore),
             tooltip: 'Web search',
-          ),
-          IconButton(
+          )),
+          SizedBox(width: 41, child: IconButton(
             onPressed: _openGlobalSearch,
             icon: const Icon(Icons.search),
             tooltip: 'Search notes',
-          ),
-          IconButton(
+          )),
+          SizedBox(width: 41, child: IconButton(
             onPressed: () => unawaited(_openTools()),
             icon: Icon(Icons.widgets_rounded, size: 28, color: Theme.of(context).colorScheme.primary),
             tooltip: 'Tools',
-          ),
-          IconButton(
+          )),
+          SizedBox(width: 41, child: IconButton(
             onPressed: _openOfflineLibrary,
             icon: const LibraryShelfIcon(),
             tooltip: 'Library',
-          ),
+          )),
+          SizedBox(width: 41, child: BeuBell(onTap: () => unawaited(_openNotices()))),
         ],
       ),
       body: wide

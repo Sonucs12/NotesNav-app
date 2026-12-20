@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:notesnav_app/features/focus/focus_tree.dart';
 import 'package:notesnav_app/ui/widgets/app_bottom_sheet.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 import 'package:flutter/material.dart';
@@ -141,8 +142,10 @@ void main() {
     await tap('45 min');
     expect(calls, ['status']);
     await tap('Start focus');
+    final tree = tester.widget<FocusTree>(find.byType(FocusTree).first);
     final button = tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session'));
     await tester.pump(const Duration(seconds: 2));
+    expect(tester.widget<FocusTree>(find.byType(FocusTree).first), same(tree));
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session')), same(button));
     expect(calls, ['status', 'start']);
     await tap('5 min break');
