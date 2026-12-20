@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:notesnav_app/services/web_pdf_recents.dart';
+import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/web_resource_search.dart';
 import 'package:notesnav_app/features/library_space/library_recent_files_card.dart';
 
@@ -26,6 +27,25 @@ void main() {
     expect(await store.load(), hasLength(1));
     await store.remove(note.id, () => true);
     expect(await store.load(), isEmpty);
+  });
+
+  test('shared history includes catalog, offline and web files without leaking premium delivery', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = WebPdfRecents('student');
+    const public = PdfNote(id: 'catalog-id', title: 'AI', filePath: 'https://example.edu/ai.pdf');
+    await store.remember(public, 2048, () => true);
+    await store.togglePin(public.id, () => true);
+    await store.remember(const PdfNote(id: 'catalog-id', title: 'AI'), 0, () => true);
+    await store.remember(const PdfNote(id: 'premium-id', title: 'Premium',
+      isPremium: true, filePath: 'https://example.edu/private.pdf'), 0, () => true);
+    final rows = await store.loadAll();
+    expect(rows, hasLength(2));
+    final first = rows.firstWhere((e) => e.id == public.id);
+    expect(first.recentPinnedAt, greaterThan(0));
+    expect(WebPdfRecents.noteFor(first).resolvedPdfUrl, public.resolvedPdfUrl);
+    expect(WebPdfRecents.noteFor(rows.firstWhere((e) => e.id == 'premium-id')).resolvedPdfUrl, isNull);
+    expect(await store.load(), isEmpty);
+    expect(await WebPdfRecents('other').loadAll(), isEmpty);
   });
 
   test('book aliases keep C++ distinct and recognize Next.js', () {

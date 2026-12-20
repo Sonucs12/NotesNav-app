@@ -21,12 +21,12 @@ void main() {
         opened: 1, recentPinnedAt: 10),
       const LibraryEntry(id: 'second', parent: '', name: 'Second.pdf', uri: 'content://test/second',
         opened: 2, recentPinnedAt: 11),
-      for (var i = 0; i < 8; i++) LibraryEntry(id: 'new$i', parent: '', name: 'New$i.pdf',
+      for (var i = 0; i < 12; i++) LibraryEntry(id: 'new$i', parent: '', name: 'New$i.pdf',
         uri: 'content://test/new$i', opened: 100 + i),
     ];
     await store.save(entries);
     final restored = await store.load();
-    expect(libraryRecentFiles(restored).map((e) => e.id), ['second', 'old', 'new7', 'new6', 'new5']);
+    expect(libraryRecentFiles(restored).map((e) => e.id), ['second', 'old', 'new11', 'new10', 'new9', 'new8', 'new7', 'new6', 'new5', 'new4']);
     expect(restored.first.pinned, isFalse);
     expect(libraryRecentFiles([restored.first.copy(recentPinnedAt: 0), ...restored.skip(1)])
       .map((e) => e.id), isNot(contains('old')));

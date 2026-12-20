@@ -11,6 +11,7 @@ import 'package:pdfrx/pdfrx.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
+import '../../services/web_pdf_recents.dart';
 import '../../services/pdf_transfer.dart';
 import '../../services/app_errors.dart';
 import '../widgets/empty_state.dart';
@@ -70,6 +71,19 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final _fullscreen = ValueNotifier(false);
   bool _activityScheduled = false;
   bool _reportedOpened = false;
+
+  Future<void> _rememberOpened() async {
+    final service = widget.offlineService;
+    final note = widget.note;
+    if (widget.linkedDocument && !note.id.startsWith('studio-')) return;
+    try {
+      final size = widget.linkedDocument && widget.localFilePath != null
+          ? await File(widget.localFilePath!).length()
+          : await service.cachedPdfSize(note);
+      if (!service.active.value) return;
+      await WebPdfRecents(service.userId).remember(note, size, () => service.active.value);
+    } catch (_) { /* Reading must not depend on history. */ }
+  }
 
   void _showControls() {
     if (!mounted || _fullscreen.value) return;
@@ -440,6 +454,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             }
                             if (!_reportedOpened && mounted && widget.offlineService.active.value) {
                               _reportedOpened = true;
+                              unawaited(_rememberOpened());
                               widget.onOpened?.call();
                             }
                             _viewerMoved();

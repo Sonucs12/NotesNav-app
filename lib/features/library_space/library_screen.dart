@@ -15,6 +15,7 @@ import '../../ui/widgets/app_form_field.dart';
 import '../../ui/widgets/list_row_style.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/note_tile.dart';
+import '../../ui/widgets/note_type_icon.dart';
 import '../../ui/widgets/app_scrollbar.dart';
 import 'library_recent_files_card.dart';
 import '../../ui/widgets/ui_spacing.dart';
@@ -492,7 +493,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
         : 'Date unavailable';
     final subtitle = e.folder ? date : e.size > 0 ? formatFileSize(e.size) : 'Size unavailable';
     return CompactNoteRow(
-      leading: Icon(e.folder?Icons.folder_rounded:Icons.picture_as_pdf_rounded,color:e.folder?const Color(0xFFE7B85B):const Color(0xFFEF7777),size:28),
+      leading: e.folder ? const Icon(Icons.folder_rounded, color: Color(0xFFE7B85B), size: 28) : const NoteTypeIcon.pdf(),
       title: e.name, subtitle: search ? '${_path(e.parent)} · $subtitle' : subtitle,
       trailing: !search && _selected.isNotEmpty
         ? Checkbox(value: selected, onChanged: _busy ? null : (_) => select(), semanticLabel: 'Select ${e.name}')

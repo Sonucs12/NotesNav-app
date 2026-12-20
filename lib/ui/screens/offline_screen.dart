@@ -249,7 +249,7 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
 Widget _offlineRow(BuildContext context, OfflineNoteMeta item, {
   required VoidCallback onOpen, required VoidCallback onOptions,
 }) => CompactNoteRow(
-  leading: item.isPyq == null ? const Icon(Icons.picture_as_pdf_outlined)
+  leading: item.isPyq == null ? const NoteTypeIcon.pdf()
       : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
   title: item.title,
   subtitle: '${item.isPremium ? "Premium" : "Free"} • ${formatFileSize(item.sizeBytes)}',

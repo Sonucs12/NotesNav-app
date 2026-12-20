@@ -18,6 +18,7 @@ import '../../features/library_space/library_store.dart';
 import '../../core/utils/file_size.dart';
 import '../widgets/app_bottom_sheet.dart';
 import '../widgets/note_tile.dart';
+import '../widgets/note_type_icon.dart';
 import '../widgets/pdf_download_actions.dart';
 import '../widgets/web_pdf_options_sheet.dart';
 import '../widgets/app_search_field.dart';
@@ -112,7 +113,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     } else {
       _restored = true;
     }
-    if (widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
+    _history.revision.addListener(_recentChanged);
+    if (widget.offlineService != null || widget.onOpenTrackedPdf != null) unawaited(_loadRecents());
     final offline = widget.offlineService;
     if (offline != null) unawaited(offline.listOfflineNotes().then<void>((_) {}).catchError((Object _) {}));
   }
@@ -421,6 +423,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     }
   }
 
+  void _recentChanged() => unawaited(_loadRecents());
+
   Future<void> _loadRecents() async {
     final rows = await _history.load();
     if (_active) _publishRecents(rows);
@@ -540,6 +544,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     _selectedFilter.dispose();
     _tabCounts.dispose();
     for (final notifier in _showWebPages.values) { notifier.dispose(); }
+    _history.revision.removeListener(_recentChanged);
     _recents.dispose();
     _rankWorker.dispose();
     _completions.dispose();
@@ -574,8 +579,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 10, children: [
-          Icon(resource.isPdf ? Icons.picture_as_pdf_outlined : resource.isImage ? Icons.image_outlined : Icons.language,
-            color: resource.isPdf ? colors.error : colors.primary, size: 30),
+          if (resource.isPdf) const NoteTypeIcon.pdf(size: 30)
+          else Icon(resource.isImage ? Icons.image_outlined : Icons.language, color: colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
             Text(resource.title, style: materialListTitleStyle(context),
               maxLines: 2, overflow: TextOverflow.ellipsis),

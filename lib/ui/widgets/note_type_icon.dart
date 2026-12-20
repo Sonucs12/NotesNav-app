@@ -31,6 +31,10 @@ class NoteTypeIcon extends StatelessWidget {
           size: size,
         );
 
+  const NoteTypeIcon.pdf({Key? key, double size = UiSpacing.noteIconSize})
+      : this(key: key, label: 'PDF', labelColor: const Color(0xFFC62828),
+          labelTextColor: Colors.white, size: size);
+
   final String label;
   final Color labelColor;
   final Color labelTextColor;
@@ -48,6 +52,7 @@ class NoteTypeIcon extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outline.withValues(alpha: .24), width: .8),
           ),
           child: Stack(
             alignment: Alignment.topCenter,

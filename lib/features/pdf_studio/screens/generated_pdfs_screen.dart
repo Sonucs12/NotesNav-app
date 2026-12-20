@@ -5,6 +5,7 @@ import '../../../models/note_models.dart';
 import '../../../services/offline_pdf_service.dart';
 import '../../../ui/screens/pdf_reader_screen.dart';
 import '../../../ui/widgets/note_tile.dart';
+import '../../../ui/widgets/note_type_icon.dart';
 import '../../../ui/widgets/app_scrollbar.dart';
 
 import '../../../core/utils/file_size.dart';
@@ -174,7 +175,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
                   final pdf = files[i];
                   return CompactNoteRow(
                     key: ValueKey(pdf.id),
-                    leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
+                    leading: const NoteTypeIcon.pdf(),
                     title: pdf.fileName, subtitle: '${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
                     trailing: _selecting
                       ? Checkbox(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))

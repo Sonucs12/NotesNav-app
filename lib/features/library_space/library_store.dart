@@ -3,13 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/account_scope.dart';
+import '../../models/note_models.dart';
 
 class LibraryEntry {
   const LibraryEntry({required this.id, required this.parent, required this.name,
     this.uri, this.size = 0, this.added = 0, this.opened = 0, this.pinned = false,
-    this.recentPinnedAt = 0});
+    this.recentPinnedAt = 0, this.recentNote});
   final String id, parent, name;
   final String? uri;
+  final PdfNote? recentNote;
   final int size, added, opened, recentPinnedAt;
   final bool pinned;
   bool get folder => uri == null;
@@ -18,15 +20,17 @@ class LibraryEntry {
     id: id ?? this.id, parent: parent ?? this.parent, name: name ?? this.name,
     uri: uri ?? this.uri, size: size ?? this.size, added: added,
     opened: opened ?? this.opened, pinned: pinned ?? this.pinned,
-    recentPinnedAt: recentPinnedAt ?? this.recentPinnedAt);
+    recentPinnedAt: recentPinnedAt ?? this.recentPinnedAt, recentNote: recentNote);
   Map<String, dynamic> toJson() => {'id':id,'parent':parent,'name':name,'uri':uri,
-    'size':size,'added':added,'opened':opened,'pinned':pinned,'recentPinnedAt':recentPinnedAt};
+    'size':size,'added':added,'opened':opened,'pinned':pinned,'recentPinnedAt':recentPinnedAt,
+    if (recentNote != null) 'recentNote': recentNote!.withoutPremiumDelivery().toJson()};
   factory LibraryEntry.fromJson(Map json) => LibraryEntry(
     id: json['id'] as String, parent: json['parent'] as String, name: json['name'] as String,
     uri: json['uri'] as String?, size: (json['size'] as num?)?.toInt() ?? 0,
     added: (json['added'] as num?)?.toInt() ?? 0, opened: (json['opened'] as num?)?.toInt() ?? 0,
     pinned: json['pinned'] == true,
-    recentPinnedAt: (json['recentPinnedAt'] as num?)?.toInt() ?? 0);
+    recentPinnedAt: (json['recentPinnedAt'] as num?)?.toInt() ?? 0,
+    recentNote: json['recentNote'] is Map ? PdfNote.fromJson(Map<String, dynamic>.from(json['recentNote'] as Map)).withoutPremiumDelivery() : null);
 }
 class LibraryStore {
   LibraryStore(String? uid) : scope = accountStorageScope(uid);

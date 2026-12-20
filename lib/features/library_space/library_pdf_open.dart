@@ -24,11 +24,11 @@ Future<void> openLibraryPdf({
     path = await StudioFiles.channel.invokeMethod<String>('openLinkedPdf', {'uri': entry.uri});
     if (!active()) return;
     if (path == null) throw StateError('File unavailable');
-    await onOpened(DateTime.now().millisecondsSinceEpoch);
     if (!active()) return;
     final route = MaterialPageRoute<void>(builder: (_) => PdfReaderScreen(
       note: PdfNote(id: 'library-${entry.id}', title: entry.name),
       offlineService: service, localFilePath: path, linkedDocument: true,
+      onOpened: () async { if (active()) { try { await onOpened(DateTime.now().millisecondsSinceEpoch); } catch (_) {} } },
     ));
     await Navigator.of(context).push(route);
     await route.completed;

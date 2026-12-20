@@ -41,6 +41,10 @@ import 'global_search_screen.dart';
 import 'web_search_screen.dart';
 import '../../services/global_pdf_search.dart';
 import '../../services/global_search_history.dart';
+import '../../services/web_pdf_recents.dart';
+import '../../features/pdf_studio/services/studio_storage.dart';
+import '../../features/pdf_studio/screens/generated_pdfs_screen.dart';
+import '../widgets/app_bottom_sheet.dart';
 import 'quizzes_screen.dart';
 import 'settings_screen.dart';
 
@@ -79,6 +83,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int _index = 0;
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
+  late WebPdfRecents _pdfRecents = WebPdfRecents(_offline.userId);
+  int _recentLoad = 0;
   bool _openingRecentPdf = false;
   bool _receivingShare = false;
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
@@ -111,6 +117,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchHistory = GlobalSearchHistory(userId: _user?.uid);
     _webSearchHistory = GlobalSearchHistory(userId: _user?.uid, web: true);
     unawaited(_repo.clearLegacyPremiumMetadata().catchError((Object _) {}));
+    _pdfRecents.revision.addListener(_recentChanged);
     unawaited(_loadRecentFiles());
     unawaited(_checkStartupUpdate());
     unawaited(OfflinePdfService.clearLegacyTemporary());
@@ -157,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
             newFolders: selection.newFolders, files: prepared.files, active: active);
           saved = true;
           if (active()) {
-            _updateRecentFiles(result.entries);
+            unawaited(_loadRecentFiles());
             final failed = prepared.skipped;
             final message = result.added == 0 ? 'These PDFs are already in this folder.'
                 : 'Added ${result.added} ${result.added == 1 ? 'PDF' : 'PDFs'} to Space.';
@@ -176,12 +183,15 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  void _recentChanged() => unawaited(_loadRecentFiles());
+
   Future<void> _loadRecentFiles() async {
     final service = _offline;
+    final generation = ++_recentLoad;
     try {
-      final entries = await LibraryStore(service.userId).load();
-      if (mounted && identical(service, _offline) && service.active.value) {
-        _updateRecentFiles(entries);
+      final lists = await Future.wait([LibraryStore(service.userId).load(), _pdfRecents.loadAll()]);
+      if (mounted && identical(service, _offline) && service.active.value && generation == _recentLoad) {
+        _updateRecentFiles([...lists[0], ...lists[1]]);
       }
     } catch (_) { /* local library remains accessible for retry */ }
   }
@@ -201,6 +211,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openRecentPdf(LibraryEntry entry) async {
     if (_openingRecentPdf || entry.folder) return;
+    if (entry.recentNote != null || entry.id.startsWith('web-')) {
+      await _openTrackedRecent(entry);
+      return;
+    }
     final service = _offline;
     bool active() => mounted && identical(service, _offline) && service.active.value;
     final store = LibraryStore(service.userId);
@@ -210,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!active()) return;
       final current = entries.where((e) => e.id == entry.id && !e.folder).firstOrNull;
       if (current == null) {
-        _updateRecentFiles(entries);
+        unawaited(_loadRecentFiles());
         showMessage(context, 'This file is no longer in your library.');
         return;
       }
@@ -218,8 +232,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final latest = await store.load();
         if (!active()) return;
         final next = [for (final e in latest) e.id == current.id ? change(e) : e];
-        final saved = await store.save(next, previous: latest);
-        if (active()) _updateRecentFiles(saved);
+        await store.save(next, previous: latest);
+        if (active()) unawaited(_loadRecentFiles());
       }
       await openLibraryPdf(context: context, service: service, entry: current,
         isActive: active,
@@ -237,6 +251,61 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openTrackedRecent(LibraryEntry entry) async {
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    _openingRecentPdf = true;
+    try {
+      var note = WebPdfRecents.noteFor(entry);
+      if (note.id.startsWith('studio-')) {
+        final files = await StudioStorage(service.userId).list();
+        if (!active()) return;
+        final pdf = files.where((e) => 'studio-${e.id}' == note.id).firstOrNull;
+        if (pdf == null) {
+          showMessage(context, 'This generated PDF is no longer available.', error: true);
+          return;
+        }
+        await previewStudioPdf(context, pdf, offlineService: service);
+        return;
+      }
+      if (!note.isPremium && note.resolvedPdfUrl == null && await service.getOfflineNote(note.id) == null) {
+        final resolved = await _repo.resolveOfflineNote(note.id);
+        if (!active()) return;
+        if (resolved == null) {
+          showMessage(context, 'This PDF is no longer available.', error: true);
+          return;
+        }
+        note = resolved.withoutPremiumDelivery();
+      }
+      if (active()) _openNote(note);
+    } catch (error) {
+      if (active()) showError(context, error, fallback: 'Could not open the PDF.');
+    } finally {
+      _openingRecentPdf = false;
+    }
+  }
+
+  Future<void> _recentOptions(LibraryEntry entry) async {
+    if (entry.recentNote == null && !entry.id.startsWith('web-')) {
+      _openOfflineLibrary(recentId: entry.id, recentOptions: true);
+      return;
+    }
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    final action = await showAppBottomSheet<String>(context: context, builder: (ctx) =>
+      AppSheetMenu(title: entry.name, icon: Icons.picture_as_pdf_outlined, children: [
+        AppSheetActionRow(icon: Icons.open_in_new, title: 'Open PDF', onTap: () => Navigator.pop(ctx, 'open')),
+        AppSheetActionRow(icon: Icons.push_pin_outlined, title: entry.recentPinnedAt > 0 ? 'Unpin' : 'Pin',
+          onTap: () => Navigator.pop(ctx, 'pin')),
+        AppSheetActionRow(icon: Icons.delete_outline, title: 'Remove from recent files', destructive: true,
+          onTap: () => Navigator.pop(ctx, 'remove')),
+      ]));
+    if (!active()) return;
+    if (action == 'open') await _openRecentPdf(entry);
+    if (action == 'pin') await _pdfRecents.togglePin(entry.id, active);
+    if (action == 'remove') await _pdfRecents.remove(entry.id, active);
+  }
+
   Future<void> _checkStartupUpdate() async {
     await widget.settings.load();
     if (mounted) await _updates.check(quiet: true);
@@ -249,6 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
       LibraryShareReceiver.channel.setMethodCallHandler(null);
     }
     _updates.dispose();
+    _pdfRecents.revision.removeListener(_recentChanged);
     _recentFiles.dispose();
     _searchAccessRevision.dispose();
     _postsRevision.dispose();
@@ -309,6 +379,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _searchHistory = GlobalSearchHistory(userId: user?.uid);
       unawaited(_webSearchHistory.retire());
       _webSearchHistory = GlobalSearchHistory(userId: user?.uid, web: true);
+      _pdfRecents.revision.removeListener(_recentChanged);
+      _pdfRecents = WebPdfRecents(user?.uid);
+      _pdfRecents.revision.addListener(_recentChanged);
       _recentFiles.value = const [];
       unawaited(_loadRecentFiles());
       unawaited(_loadOffline());
@@ -612,7 +685,7 @@ class _HomeScreenState extends State<HomeScreen> {
             initialEntry: recentId, initialOptions: recentOptions,
             onEntriesChanged: (entries) {
               if (mounted && identical(service, _offline) && service.active.value) {
-                _updateRecentFiles(entries);
+                unawaited(_loadRecentFiles());
               }
             },
             offline: OfflineScreen(
@@ -731,10 +804,7 @@ class _HomeScreenState extends State<HomeScreen> {
             return WebSearchScreen(initialQuery: query, preference: preference,
               offlineService: service, searchHistory: history,
               onDownload: (note) { if (active()) unawaited(_downloadWebPdf(service, note)); },
-              onOpenPdf: (note) { if (active()) _openNote(note); },
-              onOpenTrackedPdf: (note, onOpened) {
-                if (active()) _openNote(note, onOpened: onOpened);
-              });
+              onOpenPdf: (note) { if (active()) _openNote(note); });
           },
         ),
       ));
@@ -813,7 +883,7 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() : LibraryRecentFilesCard(
             entries: entries, initiallyExpanded: true,
             onOpen: _openRecentPdf,
-            onOptions: (entry) => _openOfflineLibrary(recentId: entry.id, recentOptions: true)),
+            onOptions: (entry) => unawaited(_recentOptions(entry))),
         ));
     }
     return _dashboard!;

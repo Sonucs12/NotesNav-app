@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/utils/file_size.dart';
 import '../../ui/widgets/note_tile.dart';
+import '../../ui/widgets/note_type_icon.dart';
 import '../../ui/widgets/section_card.dart';
 import '../../ui/widgets/ui_spacing.dart';
 import 'library_store.dart';
@@ -17,7 +18,7 @@ List<LibraryEntry> libraryRecentFiles(List<LibraryEntry> entries) {
       return order == 0 ? a.id.compareTo(b.id) : order;
     });
   // Never evict a pinned file just because newer PDFs were opened.
-  return [...pinned, ...recent.take(pinned.length < 5 ? 5 - pinned.length : 0)];
+  return [...pinned, ...recent.take(pinned.length < 10 ? 10 - pinned.length : 0)];
 }
 
 /// The recent list never enters the file manager's selection mode.
@@ -87,7 +88,9 @@ class _LibraryRecentFilesCardState extends State<LibraryRecentFilesCard>
                 padding: const EdgeInsets.only(top: UiSpacing.cardGap),
                 child: RepaintBoundary(child: SectionCardRows(children: [
           for (final entry in widget.entries) CompactNoteRow(key: ValueKey(entry.id),
-            leading: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFEF7777), size: 28),
+            leading: entry.recentNote?.isPyq == true || (entry.id.startsWith('web-') && entry.parent == 'pyq')
+              ? const NoteTypeIcon.pyq() : entry.recentNote != null && !entry.id.startsWith('web-') && !entry.id.startsWith('studio-')
+                ? const NoteTypeIcon.notes() : const NoteTypeIcon.pdf(),
             title: entry.name, subtitle: entry.size > 0 ? formatFileSize(entry.size) : 'Size unavailable',
             trailing: widget.downloadNoteId == null
               ? IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert),
