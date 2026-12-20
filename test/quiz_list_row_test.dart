@@ -6,7 +6,7 @@ import 'package:notesnav_app/ui/widgets/quiz_list_row.dart';
 import 'package:notesnav_app/ui/widgets/note_tile.dart';
 
 void main() {
-  testWidgets('quiz and PDF catalog titles use exactly the same style', (tester) async {
+  testWidgets('PDF titles use a slightly smaller higher contrast variant of quiz titles', (tester) async {
     for (final brightness in Brightness.values) {
       await tester.pumpWidget(MaterialApp(
         theme: ThemeData(brightness: brightness),
@@ -28,7 +28,13 @@ void main() {
       await tester.pumpAndSettle();
       final quizStyle = tester.widget<Text>(find.text('CN 2024 PYQs MCQ')).style;
       final pdfStyle = tester.widget<Text>(find.text('Computer Networks Unit 1')).style;
-      expect(quizStyle, pdfStyle);
+      final context = tester.element(find.text('Computer Networks Unit 1'));
+      expect(quizStyle, materialListTitleStyle(context));
+      expect(pdfStyle, pdfListTitleStyle(context));
+      expect(pdfStyle?.fontSize, 15);
+      expect(pdfStyle?.color, Theme.of(context).colorScheme.onSurface);
+      expect(pdfStyle?.fontWeight, quizStyle?.fontWeight);
+      expect(pdfStyle?.height, quizStyle?.height);
       expect(pdfStyle?.letterSpacing, 0);
       expect(tester.takeException(), isNull);
     }

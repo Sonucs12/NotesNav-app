@@ -493,6 +493,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
         : 'Date unavailable';
     final subtitle = e.folder ? date : e.size > 0 ? formatFileSize(e.size) : 'Size unavailable';
     return CompactNoteRow(
+      isPdf: !e.folder,
       leading: e.folder ? const Icon(Icons.folder_rounded, color: Color(0xFFE7B85B), size: 28) : const NoteTypeIcon.pdf(),
       title: e.name, subtitle: search ? '${_path(e.parent)} · $subtitle' : subtitle,
       trailing: !search && _selected.isNotEmpty

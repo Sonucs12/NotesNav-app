@@ -50,6 +50,9 @@ void main() {
     expect(icons.first.labelColor, const Color(0xFFC62828));
     expect(icons.first.size, 38);
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w400);
+    expect(tester.widget<Text>(find.text('Unit 1')).style?.fontSize, 15);
+    expect(tester.widget<Text>(find.text('Unit 1')).style?.color,
+      Theme.of(tester.element(find.text('Unit 1'))).colorScheme.onSurface);
     expect(tester.widget<Text>(find.text('Unit 1')).style?.height, listRowTitleHeight);
     expect(icons.last.labelColor, const Color(0xFFFFD54F));
     expect(find.byIcon(AppIcons.progressDownload), findsOneWidget);

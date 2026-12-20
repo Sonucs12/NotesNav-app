@@ -180,8 +180,10 @@ class CompactNoteRow extends StatelessWidget {
     this.subtitle,
     this.subtitleWidget,
     this.onLongPress,
+    this.isPdf = true,
   });
 
+  final bool isPdf;
   final Widget leading;
   final String title;
   final Widget trailing;
@@ -207,7 +209,7 @@ class CompactNoteRow extends StatelessWidget {
       leading: leading,
       title: Text(
         title,
-        style: materialListTitleStyle(context),
+        style: isPdf ? pdfListTitleStyle(context) : materialListTitleStyle(context),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),

@@ -582,7 +582,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           if (resource.isPdf) const NoteTypeIcon.pdf(size: 30)
           else Icon(resource.isImage ? Icons.image_outlined : Icons.language, color: colors.primary, size: 30),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-            Text(resource.title, style: materialListTitleStyle(context),
+            Text(resource.title, style: resource.isPdf ? pdfListTitleStyle(context) : materialListTitleStyle(context),
               maxLines: 2, overflow: TextOverflow.ellipsis),
             Text(resource.sourceLabel, style: theme.textTheme.bodySmall),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
