@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../ui/widgets/messages.dart';
-import '../../ui/widgets/page_body.dart';
 import '../../ui/widgets/section_card.dart';
+import 'focus_controls.dart';
 import 'focus_insights.dart';
 import 'focus_session.dart';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
+  static bool visible = false;
 
   @override
   State<StudyFocusScreen> createState() => _StudyFocusScreenState();
@@ -25,6 +26,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   @override
   void initState() {
     super.initState();
+    StudyFocusScreen.visible = true;
     WidgetsBinding.instance.addObserver(this);
     _run('status');
   }
@@ -32,6 +34,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    StudyFocusScreen.visible = false;
     boundary?.cancel();
     minutes.dispose();
     super.dispose();
@@ -121,7 +124,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         ? Center(child: failed
             ? TextButton(onPressed: () => _run('status'), child: const Text('Retry Focus Mode'))
             : const CircularProgressIndicator())
-        : PageBody(title: 'Focus Mode', showTitle: false, children: [
+        : _FocusBody(children: [
           if (!value.enabled)
             SectionCard(icon: Icons.accessibility_new, title: 'Access required', children: [
               const Text('App blocking is off. Enable access to use Focus Mode.'),
@@ -143,15 +146,9 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                 ]),
               ])
           else ...[
-            SectionCard(icon: Icons.apps_rounded, title: 'Apps to pause', children: [
-              const Text('Opening a selected app returns you to Home. Choose from supported apps.'),
-              Wrap(spacing: 8, children: [
-                for (final app in value.apps.entries)
-                  _AppChoice(key: ValueKey(app.key), app: app, selected: selected),
-              ]),
-            ]),
+            FocusApps(apps: value.apps, selected: selected),
             SectionCard(icon: Icons.timer_outlined, title: 'Study duration', children: [
-              _DurationPicker(minutes: minutes),
+              DurationDial(minutes: minutes),
               if (value.schedule >= 0)
                 const Text('Your app choices also apply to the daily schedule when you start.'),
               FilledButton.icon(onPressed: value.enabled ? () => _run('start') : null,
@@ -175,49 +172,23 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   }
 }
 
-class _AppChoice extends StatefulWidget {
-  const _AppChoice({super.key, required this.app, required this.selected});
-  final MapEntry<String, String> app;
-  final Set<String> selected;
+class _FocusBody extends StatelessWidget {
+  const _FocusBody({required this.children});
+  final List<Widget> children;
 
   @override
-  State<_AppChoice> createState() => _AppChoiceState();
-}
-
-class _AppChoiceState extends State<_AppChoice> {
-  @override
-  Widget build(BuildContext context) => FilterChip(
-    label: Text(widget.app.value),
-    selected: widget.selected.contains(widget.app.key),
-    onSelected: (on) => setState(() {
-      if (on) {
-        widget.selected.add(widget.app.key);
-      } else {
-        widget.selected.remove(widget.app.key);
-      }
-    }),
-  );
-}
-
-class _DurationPicker extends StatelessWidget {
-  const _DurationPicker({required this.minutes});
-  final ValueNotifier<int> minutes;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<int>(
-    valueListenable: minutes,
-    builder: (context, value, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 8, children: [
-        for (final duration in [25, 45, 60, 120])
-          ChoiceChip(label: Text('$duration min'), selected: value == duration,
-            onSelected: (_) => minutes.value = duration),
-      ]),
-      Row(children: [
-        Text('$value min'),
-        Expanded(child: Slider(min: 1, max: 240, divisions: 239, value: value.toDouble(),
-          label: '$value min', onChanged: (v) => minutes.value = v.round())),
-      ]),
-    ]),
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.symmetric(vertical: 12),
+    child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 664),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12,
+        children: [
+          for (final child in children)
+            if (child is FocusApps) child
+            else Padding(key: child.key, padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: child),
+        ]),
+    )),
   );
 }
 

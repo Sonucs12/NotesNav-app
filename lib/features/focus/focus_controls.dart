@@ -1,0 +1,217 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'focus_icon.dart';
+
+class FocusApps extends StatefulWidget {
+  const FocusApps({super.key, required this.apps, required this.selected});
+  final Map<String, String> apps;
+  final Set<String> selected;
+
+  @override
+  State<FocusApps> createState() => _FocusAppsState();
+}
+
+class _FocusAppsState extends State<FocusApps> {
+  late final Future<Map<String, Uint8List>> icons;
+  late final count = ValueNotifier(widget.selected.length);
+
+  @override
+  void initState() {
+    super.initState();
+    FocusIcon.reset();
+    icons = _load();
+  }
+
+  Future<Map<String, Uint8List>> _load() async {
+    final ids = widget.apps.keys.toList();
+    final bytes = await Future.wait(ids.map(FocusIcon.load));
+    return {
+      for (final (i, id) in ids.indexed)
+        if (bytes[i] != null) id: bytes[i]!,
+    };
+  }
+
+  @override
+  void dispose() {
+    count.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(spacing: 12, children: [
+    Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
+      Expanded(child: Text('Apps to pause', style: Theme.of(context).textTheme.titleMedium)),
+      ValueListenableBuilder<int>(valueListenable: count, builder: (_, n, __) =>
+        Text('$n selected', style: TextStyle(color: Theme.of(context).colorScheme.primary))),
+    ])),
+    SizedBox(height: 98, child: FutureBuilder<Map<String, Uint8List>>(
+      future: icons,
+      builder: (_, snapshot) {
+        final installed = snapshot.data;
+        if (installed == null) return const Center(child: Text('Loading apps…'));
+        final ids = widget.apps.keys.where((id) =>
+          installed.containsKey(id) || widget.selected.contains(id)).toList();
+        if (ids.isEmpty) return const Center(child: Text('No supported apps installed.'));
+        return ListView.builder(
+          scrollDirection: Axis.horizontal, padding: EdgeInsets.zero,
+          itemExtent: 88, itemCount: ids.length,
+          itemBuilder: (context, i) {
+            final id = ids[i];
+            return _Choice(key: ValueKey(id), id: id, name: widget.apps[id]!,
+              image: installed[id], selected: widget.selected,
+              onChange: () => count.value = widget.selected.length);
+          });
+      },
+    )),
+  ]);
+}
+
+class _Choice extends StatefulWidget {
+  const _Choice({super.key, required this.id, required this.name, required this.image,
+    required this.selected, required this.onChange});
+  final String id, name;
+  final Uint8List? image;
+  final Set<String> selected;
+  final VoidCallback onChange;
+
+  @override
+  State<_Choice> createState() => _ChoiceState();
+}
+
+class _ChoiceState extends State<_Choice> {
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final on = widget.selected.contains(widget.id);
+    return Semantics(selected: on, button: true, child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        setState(() {
+          if (on) {
+            widget.selected.remove(widget.id);
+          } else {
+            widget.selected.add(widget.id);
+          }
+        });
+        widget.onChange();
+      },
+      child: Column(spacing: 6, children: [
+        Stack(children: [
+          AnimatedContainer(duration: const Duration(milliseconds: 140),
+            width: 64, height: 64, alignment: Alignment.center,
+            decoration: BoxDecoration(shape: BoxShape.circle,
+              color: on ? colors.primaryContainer : colors.surfaceContainerHigh,
+              border: Border.all(width: 2, color: on ? colors.primary : Colors.transparent)),
+            child: FocusIcon(widget.id, size: 46, image: widget.image)),
+          if (on) Positioned(right: 0, bottom: 0, child: CircleAvatar(
+            radius: 10, backgroundColor: colors.primary,
+            child: Icon(Icons.check_rounded, size: 16, color: colors.onPrimary))),
+        ]),
+        Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium),
+      ]),
+    ));
+  }
+}
+
+class DurationDial extends StatelessWidget {
+  const DurationDial({super.key, required this.minutes});
+  final ValueNotifier<int> minutes;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: minutes,
+    builder: (context, value, _) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      void change(int n) {
+        final next = n.clamp(1, 240).toInt();
+        if (minutes.value == next) return;
+        minutes.value = next;
+        if (next % 5 == 0) HapticFeedback.selectionClick();
+      }
+      return Column(spacing: 6, children: [
+        SizedBox.square(dimension: 232, child: LayoutBuilder(builder: (context, constraints) {
+          final size = constraints.biggest;
+          void pick(Offset point) {
+            final delta = point - size.center(Offset.zero);
+            if (delta.distance < size.shortestSide * .31) return;
+            final angle = (delta.direction - _Dial.start) % (2 * math.pi);
+            if (angle > _Dial.sweep) return;
+            change(1 + (angle / _Dial.sweep * 239).round());
+          }
+          return Stack(alignment: Alignment.center, children: [
+            Positioned.fill(child: Semantics(label: 'Study duration', value: '$value minutes',
+              onIncrease: () => change(value + 1), onDecrease: () => change(value - 1),
+              child: GestureDetector(behavior: HitTestBehavior.opaque,
+                onTapUp: (d) => pick(d.localPosition),
+                onPanStart: (d) => pick(d.localPosition),
+                onPanUpdate: (d) => pick(d.localPosition),
+                child: RepaintBoundary(child: CustomPaint(
+                  painter: _Dial(value, colors.primary, colors.surfaceContainerHighest)))))),
+            IgnorePointer(child: SizedBox(width: 132, child: FittedBox(fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.timer_outlined, color: colors.primary),
+                Text('$value', style: theme.textTheme.displayMedium?.copyWith(
+                  fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()])),
+                const Text('minutes'),
+              ])))),
+            Positioned(bottom: 0, child: Row(spacing: 6, children: [
+              IconButton.filledTonal(tooltip: 'Subtract one minute',
+                onPressed: value > 1 ? () => change(value - 1) : null,
+                icon: const Icon(Icons.remove_rounded)),
+              IconButton.filledTonal(tooltip: 'Add one minute',
+                onPressed: value < 240 ? () => change(value + 1) : null,
+                icon: const Icon(Icons.add_rounded)),
+            ])),
+          ]);
+        })),
+        Row(spacing: 4, children: [
+          for (final n in [25, 45, 60, 120])
+            Expanded(child: TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero,
+                backgroundColor: n == value ? colors.primaryContainer : colors.surfaceContainerHigh,
+                foregroundColor: n == value ? colors.onPrimaryContainer : colors.onSurface),
+              onPressed: () => change(n),
+              child: FittedBox(child: Text('$n min')))),
+        ]),
+      ]);
+    });
+}
+
+class _Dial extends CustomPainter {
+  const _Dial(this.minutes, this.accent, this.track);
+  final int minutes;
+  final Color accent, track;
+  static const start = math.pi * .75;
+  static const sweep = math.pi * 1.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 16;
+    final bounds = Rect.fromCircle(center: center, radius: radius);
+    final fraction = (minutes - 1) / 239;
+    final pen = Paint()..style = PaintingStyle.stroke..strokeCap = StrokeCap.round
+      ..strokeWidth = 12..color = track;
+    canvas.drawArc(bounds, start, sweep, false, pen);
+    canvas.drawArc(bounds, start, sweep * fraction, false, pen..color = accent);
+    for (var i = 0; i <= 48; i++) {
+      final direction = Offset.fromDirection(start + sweep * i / 48);
+      pen..color = i / 48 <= fraction ? accent : accent.withValues(alpha: .35)
+        ..strokeWidth = i % 4 == 0 ? 2 : 1;
+      canvas.drawLine(center + direction * (radius - 14),
+        center + direction * (radius - (i % 4 == 0 ? 23 : 18)), pen);
+    }
+    final knob = center + Offset.fromDirection(start + sweep * fraction, radius);
+    canvas.drawCircle(knob, 13, pen..style = PaintingStyle.fill..color = accent);
+    canvas.drawCircle(knob, 6, pen..color = track);
+  }
+
+  @override
+  bool shouldRepaint(_Dial old) =>
+      old.minutes != minutes || old.accent != accent || old.track != track;
+}

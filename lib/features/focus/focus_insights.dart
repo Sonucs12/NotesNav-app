@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../ui/widgets/section_card.dart';
 import 'focus_session.dart';
+import 'focus_icon.dart';
 
 String usageTime(int ms) {
   if (ms <= 0) return '0 min';
@@ -15,7 +16,7 @@ String usageTime(int ms) {
   return '${minutes ~/ 60}h ${minutes % 60}m';
 }
 
-typedef _Entry = ({String name, int ms});
+typedef _Entry = ({String name, String? id, int ms});
 const _colors = [
   Color(0xff2da58c), Color(0xff6886e7), Color(0xffde8c43),
   Color(0xffbe78c4), Color(0xffdd677a), Color(0xff8496a8),
@@ -68,7 +69,7 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
           .timeout(const Duration(seconds: 10));
       if (!mounted || id != request) return;
       setState(() {
-        entries = rows?.map((row) => (name: row['name'] as String, ms: row['ms'] as int)).toList();
+        entries = rows?.map((row) => (id: row['id'] as String?, name: row['name'] as String, ms: row['ms'] as int)).toList();
         loading = failed = false;
       });
     } catch (_) {
@@ -131,7 +132,7 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
             _UsageRow(row, total, _colors[math.min(i, 5)]),
           if (rows.length > 5) ...[
             if (!expanded)
-              _UsageRow((name: 'Other apps', ms: rows.skip(5).fold<int>(0, (v, r) => v + r.ms)),
+              _UsageRow((id: null, name: 'Other apps', ms: rows.skip(5).fold<int>(0, (v, r) => v + r.ms)),
                 total, _colors.last),
             TextButton(onPressed: () => setState(() => expanded = !expanded),
               child: Text(expanded ? 'Show less' : 'Show all ${rows.length} apps')),
@@ -153,6 +154,7 @@ class _UsageRow extends StatelessWidget {
   Widget build(BuildContext context) => Column(spacing: 6, children: [
     Row(spacing: 8, children: [
       CircleAvatar(radius: 5, backgroundColor: color),
+      if (row.id != null) FocusIcon(row.id!),
       Expanded(child: Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
       Text(usageTime(row.ms)),
     ]),

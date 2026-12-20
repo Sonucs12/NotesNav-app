@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'features/focus/focus_screen.dart';
 
 import 'controllers/settings_controller.dart';
 import 'services/firebase_options.dart';
@@ -24,6 +26,21 @@ class NotesNavApp extends StatefulWidget {
 
 class _NotesNavAppState extends State<NotesNavApp> {
   final _settings = SettingsController();
+  final _navigator = GlobalKey<NavigatorState>();
+  static const _focus = MethodChannel('notesnav/focus_open');
+
+  Future<void> _openFocus() async {
+    if (!mounted || !widget.firebaseReady) return;
+    try {
+      if (await _focus.invokeMethod<bool>('consume') != true || !mounted) return;
+      if (StudyFocusScreen.visible) return;
+      _navigator.currentState?.push<void>(MaterialPageRoute(
+        builder: (_) => const StudyFocusScreen()));
+    } on MissingPluginException {
+      // Focus Mode is Android only.
+    }
+  }
+
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final _lightTheme = appTheme(Brightness.light);
   late final _darkTheme = appTheme(Brightness.dark);
@@ -34,6 +51,8 @@ class _NotesNavAppState extends State<NotesNavApp> {
     super.initState();
     _settings.load();
     if (widget.firebaseReady) {
+      _focus.setMethodCallHandler((_) => _openFocus());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openFocus());
       _verificationLinks = VerificationLinks.instance;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -49,6 +68,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
 
   @override
   void dispose() {
+    _focus.setMethodCallHandler(null);
     _verificationLinks?.stop();
     _settings.dispose();
     super.dispose();
@@ -62,6 +82,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
           : _SetupRequiredScreen(),
       builder: (context, brightness, animationDuration, child) => MaterialApp(
         title: 'NotesNav',
+        navigatorKey: _navigator,
         scaffoldMessengerKey: _messenger,
         debugShowCheckedModeBanner: false,
         scrollBehavior: const AppScrollBehavior(),

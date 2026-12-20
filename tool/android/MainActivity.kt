@@ -17,6 +17,15 @@ import java.io.File
 class NotesNavUpdateProvider : FileProvider()
 
 class MainActivity : FlutterActivity() {
+    private var focusChannel: MethodChannel? = null
+
+    private fun consumeFocusIntent(): Boolean {
+        if (intent?.action != FocusNotification.OPEN) return false
+        intent?.action = null
+        val now = System.currentTimeMillis()
+        return FocusSession(this).deadline(now) > now
+    }
+
     private var networkMonitor: NetworkMonitor? = null
     private var pdfEngine: PdfStudioEngine? = null
     private var studioFiles: StudioFiles? = null
@@ -42,6 +51,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == FocusNotification.OPEN) focusChannel?.invokeMethod("open", null)
         captureVerificationLink(intent)
         libraryShare?.capture(intent)
     }
@@ -49,6 +59,11 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         FocusBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)
+        focusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/focus_open")
+        focusChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "consume") result.success(consumeFocusIntent())
+            else result.notImplemented()
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task")
             .setMethodCallHandler { call, result ->
                 if (call.method == "background") {
@@ -117,6 +132,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/task").setMethodCallHandler(null)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/pdf_downloads").setMethodCallHandler(null)
         PdfDownloadService.update(this, emptyList<Any>())
+        focusChannel?.setMethodCallHandler(null)
+        focusChannel = null
         verificationChannel?.setMethodCallHandler(null)
         verificationChannel = null
         verificationLinks.clear()
@@ -135,6 +152,15 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         studioFiles?.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>,
+        grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == FocusNotification.REQUEST_CODE &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            FocusNotification.refresh(this)
+        }
     }
 
     private fun requestDownloadNotificationPermission() {

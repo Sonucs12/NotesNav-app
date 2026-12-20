@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:notesnav_app/features/focus/focus_controls.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/focus/focus_screen.dart';
@@ -15,6 +17,10 @@ void main() {
     var end = 0, pause = 0;
     var selected = <String>[];
     var minutes = 25;
+    const icons = MethodChannel('notesnav/focus_icons');
+    messenger.setMockMethodCallHandler(icons, (call) async => base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
+    addTearDown(() => messenger.setMockMethodCallHandler(icons, null));
     const usage = MethodChannel('notesnav/usage');
     messenger.setMockMethodCallHandler(usage, (call) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(usage, null));
@@ -60,9 +66,14 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
-    final slider = tester.widget<Slider>(find.byType(Slider));
+    final dial = tester.widget<DurationDial>(find.byType(DurationDial));
+    expect(tester.widget<ListView>(find.byType(ListView)).scrollDirection, Axis.horizontal);
     await tap('Instagram');
-    expect(tester.widget<Slider>(find.byType(Slider)), same(slider));
+    expect(tester.widget<DurationDial>(find.byType(DurationDial)), same(dial));
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.byTooltip('Add one minute'));
+    await tester.pumpAndSettle();
+    expect(dial.minutes.value, 26);
     await tap('45 min');
     expect(calls, ['status']);
     await tap('Start focus');
@@ -74,7 +85,7 @@ void main() {
     await tap('Resume now');
     await tap('End session');
     expect(find.text('Start focus'), findsOneWidget);
-    expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, isTrue);
-    expect(tester.widget<Slider>(find.byType(Slider)).value, 45);
+    expect(find.text('1 selected'), findsOneWidget);
+    expect(tester.widget<DurationDial>(find.byType(DurationDial)).minutes.value, 45);
   });
 }

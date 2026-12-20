@@ -94,6 +94,7 @@ if 'android.permission.PACKAGE_USAGE_STATS' not in text:
     <application""", 1)
 if 'StudyFocusService' not in text:
     text = text.replace('</application>', """
+        <receiver android:name=".FocusAlarm" android:exported="false"/>
         <service android:name=".StudyFocusService"
             android:label="NotesNav Focus Mode"
             android:exported="true"

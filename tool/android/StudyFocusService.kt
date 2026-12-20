@@ -34,6 +34,11 @@ class StudyFocusService : AccessibilityService() {
         }
     }
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        FocusNotification.refresh(this)
+    }
+
     override fun onInterrupt() = Unit
 }
 
@@ -49,6 +54,7 @@ internal object FocusBridge {
     }
 
     fun register(activity: Activity, messenger: BinaryMessenger) {
+        FocusIcons.register(activity, messenger)
         FocusUsage.register(activity, messenger)
         val session = FocusSession(activity)
         MethodChannel(messenger, "notesnav/focus").setMethodCallHandler { call, result ->
@@ -73,7 +79,12 @@ internal object FocusBridge {
                     "break", "resume" -> session.takeBreak(now, call.method == "resume")
                     else -> return@setMethodCallHandler result.notImplemented()
                 }
-                result.success(session.snapshot(now, access))
+                if (call.method == "start" || call.method == "schedule") {
+                    FocusNotification.requestPermission(activity)
+                }
+                val snapshot = session.snapshot(now, access)
+                FocusNotification.sync(activity, snapshot)
+                result.success(snapshot)
             } catch (_: Exception) {
                 result.error("focus", "Check Focus Mode access and try again.", null)
             }

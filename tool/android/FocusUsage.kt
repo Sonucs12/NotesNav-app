@@ -107,7 +107,7 @@ internal object FocusUsage {
             val label = runCatching {
                 pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()
             }.getOrNull() ?: FocusSession.apps[id] ?: id
-            mapOf("name" to label, "ms" to ms)
+            mapOf("id" to id, "name" to label, "ms" to ms)
         }
     }
 }
