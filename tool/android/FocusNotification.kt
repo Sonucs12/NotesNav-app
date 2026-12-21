@@ -25,8 +25,8 @@ internal object FocusNotification {
     const val OPEN = "com.example.notesnav_app.OPEN_FOCUS"
     private const val CHANNEL = "study_timer"
     private const val DONE_CHANNEL = "study_complete"
-    private const val DONE_ID = REQUEST_CODE + 1
     const val REQUEST_CODE = 5841
+    private const val DONE_ID = REQUEST_CODE + 1
     private const val ID = REQUEST_CODE
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
