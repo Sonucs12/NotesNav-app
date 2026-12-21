@@ -66,7 +66,15 @@ void main() {
     final before = horizontal.offset;
     await tester.drag(wide, const Offset(-110, 0));
     await tester.pumpAndSettle();
+    expect(wide, findsOneWidget);
+    expect(horizontal.hasClients, isTrue);
+    expect(tester.widget<SingleChildScrollView>(wide).controller, same(horizontal));
     expect(horizontal.offset, greaterThan(before));
+    final after = horizontal.offset;
+    await tester.drag(wide, const Offset(90, 0));
+    await tester.pumpAndSettle();
+    expect(wide, findsOneWidget);
+    expect(horizontal.offset, lessThan(after));
     await tester.fling(wide, const Offset(0, -125), 600);
     await tester.pumpAndSettle();
     expect(wide, findsNothing);

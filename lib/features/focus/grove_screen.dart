@@ -22,7 +22,7 @@ class _GroveScreenState extends State<GroveScreen> {
   final panel = DraggableScrollableController();
   late final pages = PageController(initialPage: widget.state.value.plots - 1);
   late final plot = ValueNotifier<int>(widget.state.value.plots - 1);
-  double dragStart = .5;
+  double? dragStart;
   bool busy = false;
   String? effect;
 
@@ -89,17 +89,28 @@ class _GroveScreenState extends State<GroveScreen> {
           }
           void startDrag(DragStartDetails _) => dragStart = panel.size;
           void dragPanel(DragUpdateDetails drag) {
-            final min = dragStart > initial + .01 ? initial : low;
-            final max = dragStart < initial - .01 ? initial : high;
+            final start = dragStart;
+            if (start == null) return;
+            final min = start > initial + .01 ? initial : low;
+            final max = start < initial - .01 ? initial : high;
             panel.jumpTo((panel.size - drag.delta.dy / h).clamp(min, max).toDouble());
           }
           void endDrag(DragEndDetails drag) {
+            final start = dragStart;
+            dragStart = null;
+            if (start == null || !panel.isAttached) return;
             final speed = drag.primaryVelocity ?? 0;
-            if (speed.abs() < 100 && (dragStart - panel.size).abs() < .035) {
-              _snap(dragStart);
+            if (speed.abs() < 100 && (start - panel.size).abs() < .035) {
+              _snap(start);
               return;
             }
-            step(dragStart, speed.abs() > 100 ? speed < 0 : panel.size > dragStart);
+            step(start, speed.abs() > 100 ? speed < 0 : panel.size > start);
+          }
+          void cancelDrag() {
+            // A horizontal pan can cancel the vertical recognizer before it starts.
+            final start = dragStart;
+            dragStart = null;
+            if (start != null) _snap(start);
           }
           final sceneHeight = math.max(1.0, h * (1 - low) - top);
           final canopy = math.max(1.0, h * (1 - initial) - top);
@@ -198,7 +209,7 @@ class _GroveScreenState extends State<GroveScreen> {
                     onVerticalDragStart: startDrag,
                     onVerticalDragUpdate: dragPanel,
                     onVerticalDragEnd: endDrag,
-                    onVerticalDragCancel: () => _snap(dragStart),
+                    onVerticalDragCancel: cancelDrag,
                     child: PageView.builder(
                       controller: pages, itemCount: grove.plots,
                       physics: full ? const NeverScrollableScrollPhysics() : null,
@@ -254,7 +265,7 @@ class _GroveScreenState extends State<GroveScreen> {
                       onVerticalDragStart: startDrag,
                       onVerticalDragUpdate: dragPanel,
                       onVerticalDragEnd: endDrag,
-                      onVerticalDragCancel: () => _snap(dragStart),
+                      onVerticalDragCancel: cancelDrag,
                       onTap: () => step(panel.size, panel.size < initial - .01),
                       child: SizedBox(height: 40, child: Center(child: Semantics(
                         button: true, label: 'Toggle grove details',
