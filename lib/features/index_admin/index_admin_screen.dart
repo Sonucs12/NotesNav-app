@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/web_resource_search.dart';
 import 'index_admin_cache.dart';
+import '../notices/beu_notices.dart';
 import '../../ui/widgets/app_action_row.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/page_body.dart';
@@ -89,11 +90,75 @@ class _IndexAdminShortcutState extends State<IndexAdminShortcut> {
     builder: (_, snapshot) => snapshot.data != true ? const SizedBox.shrink() :
       SectionCard(icon: Icons.admin_panel_settings_outlined, title: 'Administration',
         children: [SectionCardRows(children: [
+          AppActionRow(icon: Icons.notifications_active_outlined, title: 'Notice crawler',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const _NoticeReport()))),
           AppActionRow(icon: Icons.analytics_outlined, title: 'Search index monitor',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => IndexAdminScreen(user: widget.user)))),
         ])]),
   );
+}
+
+class _NoticeReport extends StatelessWidget {
+  const _NoticeReport();
+
+  @override
+  Widget build(BuildContext context) {
+    final inbox = BeuInbox.instance;
+    final local = MaterialLocalizations.of(context);
+    String date(DateTime? at) {
+      if (at == null) return 'Unknown';
+      final time = at.toLocal();
+      return '${local.formatShortDate(time)} · ${TimeOfDay.fromDateTime(time).format(context)}';
+    }
+
+    return Scaffold(appBar: AppBar(title: const Text('Notice crawler')),
+      body: ListenableBuilder(listenable: inbox, builder: (context, _) {
+        final theme = Theme.of(context);
+        final healthy = inbox.health.values.where((s) => s['ok'] == true).length;
+        return PageBody(title: 'Notice crawler', showTitle: false, children: [
+          SectionCard(icon: Icons.monitor_heart_outlined, title: 'Crawl status', children: [
+            Text(inbox.checked == null ? 'Bundled snapshot' : 'Feed checked ${date(inbox.checked)}'),
+            if (inbox.failed) const Text('Feed unavailable. Showing saved data.'),
+            _MetricRow(label: 'Healthy at last report', value: '$healthy / ${noticeSources.length}'),
+            _MetricRow(label: 'Stored notices', value: '${inbox.items.length} / ${noticeSources.length * 5}'),
+            Text('Snapshots update when notices or source status change. Times below are reported checks.',
+              style: theme.textTheme.bodySmall),
+          ]),
+          SectionCard(icon: Icons.schedule, title: 'Schedule and usage', children: [
+            const _MetricRow(label: 'Window (IST)', value: '08:00–23:00'),
+            const _MetricRow(label: 'Scheduled runs / day', value: '180'),
+            const _MetricRow(label: 'BEU', value: 'Every 5 min'),
+            const _MetricRow(label: 'Other sources', value: 'Hourly'),
+            const _MetricRow(label: 'Per source', value: '5 notices'),
+            const _MetricRow(label: 'Run timeout', value: '5 min'),
+            const _MetricRow(label: 'Firestore reads / writes', value: '0 / 0'),
+            Text('675 planned source requests per day before retries. Manual runs, delays and failures can change this total. '
+              'GitHub billing and remaining quotas are not queried.', style: theme.textTheme.bodySmall),
+          ]),
+          SectionCard(icon: Icons.public, title: 'Source reports', children: [
+            SectionCardRows(dividers: true, children: [
+              for (final source in noticeSources.entries)
+                Builder(builder: (context) {
+                  final report = inbox.health[source.key] as Map?;
+                  final count = inbox.items.where((n) => n.source == source.key).length;
+                  final ok = report?['ok'] == true;
+                  final checked = date(DateTime.tryParse(report?['checked'] as String? ?? ''));
+                  final last = date(DateTime.tryParse(report?['lastSuccess'] as String? ?? ''));
+                  return ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    leading: Icon(ok ? Icons.check_circle_outline : Icons.info_outline,
+                      color: ok ? theme.colorScheme.primary : theme.colorScheme.error),
+                    title: Text(source.value), trailing: Text('$count / 5'),
+                    subtitle: Text(report == null ? 'Waiting for report' :
+                      '${ok ? "OK" : "Degraded"} · ${report["requests"]} requests\\n$checked'
+                      '${ok ? "" : "\\nLast success $last"}'));
+                }),
+            ]),
+          ]),
+        ]);
+      }));
+  }
 }
 
 class IndexAdminScreen extends StatefulWidget {

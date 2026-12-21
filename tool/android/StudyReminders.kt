@@ -142,7 +142,6 @@ internal class StudyReminders(private val context: Context) {
         val intent = activity.intent ?: return null
         if (intent.action == OPEN + "beu") {
             intent.action = null
-            manager.cancel(BeuNotices.ID)
             return "beu"
         }
         val prompt = prompts.find { intent.action == OPEN + it.route } ?: return null

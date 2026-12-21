@@ -8,7 +8,10 @@ void main() {
   test('bundled notices have unique keys and newest dates first', () {
     final list = parseNotices(File('assets/beu/notices.json').readAsStringSync());
     expect(list.map((n) => n.key).toSet().length, list.length);
-    expect(list.length, 5);
+    expect(list.map((n) => n.source).toSet(), noticeSources.keys.toSet());
+    for (final key in noticeSources.keys) {
+      expect(list.where((n) => n.source == key).length, inInclusiveRange(1, 5));
+    }
     for (var i = 1; i < list.length; i++) {
       expect(list[i].published.isAfter(list[i - 1].published), isFalse);
     }

@@ -1,4 +1,6 @@
 """Public BEU feeds to one versioned notice list. No student data."""
+from concurrent.futures import ThreadPoolExecutor
+from notice_sources import URLS, IST, update, parse_public
 import hashlib
 import html
 import json
@@ -117,12 +119,13 @@ def merge(old, rows, stamp):
                 items=items), changes if previous else []
 
 
-def fetch(source):
+def fetch(source, attempts):
     url = ROOT + "v1/notice/" + source
     for attempt in range(3):
         try:
             if not crawl_allowed(datetime.now(timezone.utc)):
                 raise RuntimeError("BEU quiet hours")
+            attempts[0] += 1
             req = Request(url, headers={"Accept": "application/json", "User-Agent": "NotesNav-BEU/1.0"})
             with urlopen(req, timeout=18) as res:
                 if urlsplit(res.url).netloc not in HOSTS:
@@ -141,45 +144,101 @@ def crawl_allowed(now):
     return 8 <= now.astimezone(timezone(timedelta(hours=5, minutes=30))).hour < 23
 
 
+def check_extended(source):
+    entries = []
+    attempts = 0
+    for url in URLS[source]:
+        if not crawl_allowed(datetime.now(timezone.utc)):
+            break
+        try:
+            attempts += 1
+            req = Request(url, headers={"User-Agent": "NotesNav-Notices/1.0"})
+            with urlopen(req, timeout=18) as res:
+                if urlsplit(res.url).netloc != urlsplit(url).netloc:
+                    raise ValueError("Unexpected source redirect")
+                entries.extend(parse_public(source, url, res.read(4000000)))
+        except Exception as exc:
+            print(f"::warning::{source} unavailable ({type(exc).__name__}), retaining saved notices")
+            return [], attempts
+    return entries, attempts
+
+
 def refresh():
-    if not crawl_allowed(datetime.now(timezone.utc)):
-        print("BEU quiet hours (23:00–08:00 IST)")
+    now = datetime.now(IST)
+    if not crawl_allowed(now):
+        print("Notice quiet hours (23:00–08:00 IST)")
         return
+    stamp = now.isoformat(timespec="seconds")
     old = json.loads(FILE.read_text()) if FILE.exists() else {}
+    feeds = dict(old.get("sources", {}))
+    health = dict(old.get("health", {}))
+    outgoing = {}
     rows = []
+    attempts = [0]
     failures = []
     for source in ("get-notice-board", "get-notice", "get-alerts"):
         try:
-            rows.extend(fetch(source))
+            rows.extend(fetch(source, attempts))
         except Exception as exc:
-            print(f"::warning::{source} unavailable ({type(exc).__name__}), keeping prior notices")
+            print(f"::warning::{source} unavailable ({type(exc).__name__})")
             failures.append(source)
-    if not crawl_allowed(datetime.now(timezone.utc)):
+    data = {k: v for k, v in old.items() if k not in ("health", "sources")}
+    if rows:
+        data, changes = merge(data, rows, stamp)
+        if changes:
+            outgoing["beu"] = changes[0]
+    if not data:
+        raise ValueError("Missing BEU baseline")
+    # Only publish telemetry alongside changes or a status transition.
+    def record(key, ok, count, changed):
+        last = health.get(key, {})
+        if last.get("ok") != ok or changed:
+            health[key] = dict(ok=ok, checked=stamp, requests=count,
+                               lastSuccess=stamp if ok else last.get("lastSuccess"))
+        print(f"{key}: {'ok' if ok else 'degraded'}, {count} requests")
+    record("beu", not failures, attempts[0], data.get("items") != old.get("items"))
+    if os.environ.get("EXTENDED", "true") == "true":
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for key, (entries, count) in zip(URLS, pool.map(check_extended, URLS)):
+                before = feeds.get(key, {})
+                if entries:
+                    feeds[key], changed = update(before, entries, stamp)
+                    if changed:
+                        outgoing[key] = changed[0]
+                record(key, bool(entries), count, before != feeds.get(key, {}))
+    if not crawl_allowed(datetime.now(IST)):
         return
-    data, changes = merge(old, rows, datetime.now(timezone.utc).isoformat())
+    data.update(sources=feeds, health=health)
     if data != old:
         FILE.parent.mkdir(parents=True, exist_ok=True)
         FILE.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
-    print(f"{len(data['items'])} notices, {len(changes)} changes")
-    if "get-notice-board" in failures and data == old:
-        raise RuntimeError("BEU board unavailable")
+    if os.environ.get("RUNNER_TEMP"):
+        (Path(os.environ["RUNNER_TEMP"]) / "notice-alerts.json").write_text(json.dumps(outgoing))
+    print(f"{len(outgoing)} sources have new alerts")
 
 
 def push():
+    alerts = json.loads((Path(os.environ["RUNNER_TEMP"]) / "notice-alerts.json").read_text())
+    if not alerts:
+        return
     from google.oauth2 import service_account
     from google.auth.transport.requests import AuthorizedSession
     creds = service_account.Credentials.from_service_account_info(
         json.loads(os.environ["BEU_FCM_SERVICE_ACCOUNT"]),
         scopes=["https://www.googleapis.com/auth/firebase.messaging"])
-    data = json.loads(FILE.read_text())
-    newest = next(n for n in data["items"] if n["version"] == data["version"])
-    message = {"topic": "beu_notices", "android": {"priority": "high", "ttl": "86400s"},
-               "data": {"source": "beu", "version": str(data["version"]),
-                        "title": newest["title"][:180], "id": newest["id"]}}
-    response = AuthorizedSession(creds).post(
-        f"https://fcm.googleapis.com/v1/projects/{creds.project_id}/messages:send",
-        json={"message": message}, timeout=25)
-    response.raise_for_status()
+    session = AuthorizedSession(creds)
+    failures = []
+    for key, item in alerts.items():
+        message = {"topic": key + "_notices", "android": {"priority": "high", "ttl": "86400s"},
+                   "data": {"source": key, "version": str(item["version"]),
+                            "title": item["title"][:180], "id": item["id"]}}
+        try:
+            session.post(f"https://fcm.googleapis.com/v1/projects/{creds.project_id}/messages:send",
+                         json={"message": message}, timeout=25).raise_for_status()
+        except Exception:
+            failures.append(key)
+    if failures:
+        raise RuntimeError("Push failed for " + ", ".join(failures))
 
 
 if __name__ == "__main__":

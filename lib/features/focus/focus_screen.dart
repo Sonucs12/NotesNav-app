@@ -143,7 +143,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
           return MergeSemantics(child: InkWell(
             onTap: enabled ? () => update(!listenable.value) : null,
             borderRadius: BorderRadius.circular(UiSpacing.rowRadius),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.sheetMenuInset),
+            child: Padding(padding: const EdgeInsets.all(UiSpacing.sheetMenuInset),
               child: SettingsDetailRow(title: title, subtitle: subtitle,
                 trailing: SettingsSwitch(valueListenable: listenable,
                   onChanged: enabled ? update : null))),
@@ -151,12 +151,11 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         }
         return AppSheetMenu(title: 'Focus settings', children: [
           setting('Countdown notification',
-            'Show remaining time and breaks in Android notifications.',
+            'Show time left and breaks.',
             notifications, 'notifications'),
-          const SizedBox(height: UiSpacing.cardGap),
           setting('Strict focus mode', !current.secure && !current.commitment
-            ? 'Set a screen lock on your phone to use this option.'
-            : _strictDescription,
+            ? 'Set a screen lock first.'
+            : 'No breaks on manual timers.',
             commitment, 'commitment',
             enabled: !current.active && (current.secure || current.commitment)),
           if (current.locked)

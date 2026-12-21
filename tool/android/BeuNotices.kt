@@ -31,8 +31,9 @@ import java.util.concurrent.Future
 class BeuPushService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
-        if (data["source"] != "beu" || message.from != "/topics/beu_notices") return
-        BeuNotices.publish(this, data["version"]?.toLongOrNull() ?: return, data["title"] ?: return)
+        val source = data["source"] ?: return
+        if (source !in BeuNotices.sources || message.from != "/topics/${source}_notices") return
+        BeuNotices.publish(this, source, data["version"]?.toLongOrNull() ?: return, data["title"] ?: return)
     }
 }
 
@@ -74,9 +75,14 @@ internal object BeuNotices {
             manager(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    private fun configure(c: Context, enabled: Boolean) {
+    val sources = listOf("beu", "sbte", "gate", "isro", "bhel", "drdo", "barc", "scholarships")
+    private fun key(source: String, field: String) = if (source == "beu") field else "$source.$field"
+    private fun enabled(c: Context, source: String) = prefs(c).getBoolean(key(source, "enabled"), false)
+    private fun notificationId(source: String) = ID + sources.indexOf(source)
+    private fun configure(c: Context) {
+        val active = sources.any { enabled(c, it) }
         val jobs = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-        if (enabled) {
+        if (active) {
             if (jobs.allPendingJobs.none { it.id == ID }) {
                 jobs.schedule(JobInfo.Builder(ID, ComponentName(c, BeuNoticeJob::class.java))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -84,18 +90,23 @@ internal object BeuNotices {
             }
         } else {
             jobs.cancel(ID)
-            manager(c).cancel(ID)
         }
+        for (source in sources) subscribe(c, source, enabled(c, source))
+    }
+
+    private fun subscribe(c: Context, source: String, enabled: Boolean) {
+        val subscribed = key(source, "subscribed")
+        val pending = key(source, "pending")
         val store = prefs(c)
-        if (store.getBoolean("subscribed", false) == enabled && !store.contains("pending")) return
-        store.edit().putBoolean("pending", true).apply()
+        if (store.getBoolean(subscribed, false) == enabled && !store.contains(pending)) return
+        store.edit().putBoolean(pending, true).apply()
         runCatching {
             val messaging = FirebaseMessaging.getInstance()
-            val task = if (enabled) messaging.subscribeToTopic(CHANNEL)
-                       else messaging.unsubscribeFromTopic(CHANNEL)
+            val task = if (enabled) messaging.subscribeToTopic("${source}_notices")
+                       else messaging.unsubscribeFromTopic("${source}_notices")
             task.addOnSuccessListener {
-                if (store.getBoolean("enabled", false) == enabled) {
-                    store.edit().putBoolean("subscribed", enabled).remove("pending").apply()
+                if (store.getBoolean(key(source, "enabled"), false) == enabled) {
+                    store.edit().putBoolean(subscribed, enabled).remove(pending).apply()
                 }
             }
         }
@@ -105,24 +116,29 @@ internal object BeuNotices {
         val store = prefs(activity)
         MethodChannel(messenger, "notesnav/beu").setMethodCallHandler { call, result ->
             try {
+                val source = call.argument<String>("source") ?: "beu"
+                require(source in sources)
+                val field = key(source, "version")
+                val version = call.argument<Number>("version")?.toLong() ?: 0L
                 when (call.method) {
                     "read" -> {
-                        val version = call.argument<Number>("version")?.toLong() ?: 0L
-                        if (version >= store.getLong("version", 0)) {
-                            store.edit().putLong("version", version).apply()
-                            manager(activity).cancel(ID)
+                        if (version >= store.getLong(field, 0L)) {
+                            store.edit().putLong(field, version).apply()
+                            manager(activity).cancel(notificationId(source))
                         }
                     }
                     "set" -> {
-                        val enabled = call.argument<Boolean>("enabled") == true
-                        val version = call.argument<Number>("version")?.toLong() ?: 0L
-                        store.edit().putBoolean("enabled", enabled)
-                            .putLong("version", maxOf(store.getLong("version", 0), version))
+                        val on = call.argument<Boolean>("enabled") == true
+                        store.edit().putBoolean(key(source, "enabled"), on)
+                            .putLong(field, maxOf(store.getLong(field, 0L), version))
                             .remove("etag").apply()
-                        if (enabled) FocusNotification.requestPermission(activity)
-                        configure(activity, enabled)
+                        if (on) FocusNotification.requestPermission(activity)
+                        else manager(activity).cancel(notificationId(source))
+                        configure(activity)
                     }
-                    "status" -> if (store.getBoolean("enabled", false)) configure(activity, true)
+                    "status" -> if (sources.any { enabled(activity, it) || store.contains(key(it, "pending")) }) {
+                        configure(activity)
+                    }
                     "settings" -> {
                         val intent = if (Build.VERSION.SDK_INT >= 26 && manager(activity).areNotificationsEnabled() &&
                             manager(activity).getNotificationChannel(CHANNEL) != null) {
@@ -138,8 +154,7 @@ internal object BeuNotices {
                     }
                     else -> return@setMethodCallHandler result.notImplemented()
                 }
-                result.success(mapOf("enabled" to store.getBoolean("enabled", false),
-                    "allowed" to allowed(activity)))
+                result.success(sources.associateWith { enabled(activity, it) } + ("allowed" to allowed(activity)))
             } catch (_: Exception) {
                 result.error("notices", "Could not change BEU alerts.", null)
             }
@@ -148,7 +163,7 @@ internal object BeuNotices {
 
     fun checkFeed(context: Context) {
         val store = prefs(context)
-        if (!store.getBoolean("enabled", false) || !allowed(context)) return
+        if (sources.none { enabled(context, it) } || !allowed(context)) return
         val request = URL(FEED).openConnection() as HttpURLConnection
         try {
             request.connectTimeout = 12000
@@ -157,11 +172,15 @@ internal object BeuNotices {
             if (request.responseCode == 304) return
             require(request.responseCode == 200)
             val data = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
-            val version = data.getLong("version")
-            val rows = data.getJSONArray("items")
-            val changed = (0 until rows.length()).map { rows.getJSONObject(it) }
-                .firstOrNull { it.getLong("version") == version } ?: return
-            publish(context, version, changed.getString("title"))
+            for (source in sources) {
+                if (!enabled(context, source)) continue
+                val feed = if (source == "beu") data else data.optJSONObject("sources")?.optJSONObject(source) ?: continue
+                val version = feed.getLong("version")
+                val rows = feed.getJSONArray("items")
+                val changed = (0 until rows.length()).map { rows.getJSONObject(it) }
+                    .firstOrNull { it.getLong("version") == version } ?: continue
+                publish(context, source, version, changed.getString("title"))
+            }
             store.edit().putString("etag", request.getHeaderField("ETag")).apply()
         } finally {
             request.disconnect()
@@ -170,12 +189,13 @@ internal object BeuNotices {
 
     @Synchronized
     @Suppress("DEPRECATION")
-    fun publish(c: Context, version: Long, title: String) {
+    fun publish(c: Context, source: String, version: Long, title: String) {
         val store = prefs(c)
-        if (!store.getBoolean("enabled", false) || !allowed(c) || version <= store.getLong("version", 0)) return
+        val field = key(source, "version")
+        if (!enabled(c, source) || !allowed(c) || version <= store.getLong(field, 0L)) return
         val builder = if (Build.VERSION.SDK_INT >= 26) {
             manager(c).createNotificationChannel(NotificationChannel(CHANNEL,
-                "BEU university notices", NotificationManager.IMPORTANCE_DEFAULT))
+                "Official notices", NotificationManager.IMPORTANCE_DEFAULT))
             Notification.Builder(c, CHANNEL)
         } else Notification.Builder(c)
         val intent = Intent(c, MainActivity::class.java)
@@ -184,10 +204,10 @@ internal object BeuNotices {
         val tap = PendingIntent.getActivity(c, ID, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val body = title.take(220)
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("BEU · Notice board updated")
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("${source.uppercase()} · New notice")
             .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(tap)
-        manager(c).notify(ID, builder.build())
-        store.edit().putLong("version", version).apply()
+        manager(c).notify(notificationId(source), builder.build())
+        store.edit().putLong(field, version).apply()
     }
 }

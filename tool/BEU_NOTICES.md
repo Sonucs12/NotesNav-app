@@ -1,13 +1,17 @@
-# BEU notices
+# Official notices
 
-Open the bell in Profile → Your Dashboard. Enable BEU alerts in Settings → Notifications. Only the five most recent BEU notices are retained, sorted by notice date. AKU entries are excluded. Allow Android notifications. Tapping an alert opens the notice list. Pull down to refresh. Read state is local to the installation. The bundled history starts read.
+Profile → Your Dashboard opens the notice inbox. Settings → Notifications has one opt-in switch per source. The app keeps the existing BEU preference. The new subscriptions start disabled. Android notification permission is required for alerts.
 
-The BEU public notices workflow checks the university board, latest notices and alerts every five minutes during 08:00–23:00 India time. Delayed and manual runs also respect quiet hours. Scheduler delays and feed caching can extend delivery time. The job commits only changed metadata. It does not host PDFs. Use the workflow's Run workflow button to refresh manually. Keep the feed publicly readable.
+One public JSON feed contains BEU, SBTE Bihar, GATE 2027, ISRO, BHEL, DRDO RAC, BARC and National Scholarship Portal student announcements. Each source retains up to five entries. Listings without published dates use the first date seen by the crawler. Opening dates and application deadlines are labelled separately. GATE, DRDO status rows and scholarship announcements can link to a shared official listing. Update the GATE host in the parser and app allowlist for a new organizing institute.
 
-Android schedules a network-dependent background check roughly every two hours for subscribers. Battery restrictions can delay it. The app also refreshes on opening the inbox and on resume after 30 minutes.
+The GitHub workflow runs between 08:00 and 23:00 IST. BEU has 180 scheduled checks a day. The other sources share 15 of these runs. Each extended check fetches three SBTE endpoints and six other pages. This gives 675 planned HTTP requests per day before retries and redirects. Delays, manual runs or an unavailable site can change that number. Public pages can change structure. A failed source retains its last valid data. No student records or authenticated pages are accessed.
 
-## Optional faster delivery
+Profile → Administration → Notice crawler reads the local feed. The report shows the source check recorded at a change in notices or health, including the number of attempted requests for that check. Unchanged successful checks leave the file alone. The displayed schedule is an estimate, not metered GitHub usage. No Firestore or billing API is called.
 
-Enable the Firebase Cloud Messaging API in the app's Firebase project. Use a dedicated service account with firebasecloudmessaging.messages.create. Store its JSON as the repository Actions secret BEU_FCM_SERVICE_ACCOUNT. Never put it in the app or repository. The workflow sends one beu_notices topic message per changed version. The Android job covers missed pushes. Confirm on a device with notifications allowed by opening an alert and checking that the same version does not notify again.
+## Delivery
 
-Run python3 -m unittest discover -s tool -p test_beu_notices.py for crawler checks and flutter test test/beu_notices_test.dart for the app feed checks.
+Android uses one network-dependent job roughly every two hours for all selected sources. Open the inbox to refresh. A successful topic push and a later background check for the same source version produce one alert. First imports and health-only changes are silent.
+
+For faster delivery, enable Firebase Cloud Messaging API in the existing Firebase project. Use a dedicated service account with cloudmessaging.messages.create and store the JSON as the Actions secret BEU_FCM_SERVICE_ACCOUNT. Never put credentials in the app or repository. The workflow sends a data message per changed source to its own topic, such as gate_notices. Notification taps open the shared inbox.
+
+Install beautifulsoup4==4.14.3 and run python3 -m unittest discover -s tool -p 'test_*notice*.py' and flutter test test/beu_notices_test.dart. Run the workflow manually during the daytime window to check all sources.
