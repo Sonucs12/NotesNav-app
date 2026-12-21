@@ -29,6 +29,8 @@ void main() {
     expect(find.textContaining('State Board of Technical Education', findRichText: true), findsOneWidget);
     expect(find.text('Offline Library & Library Space'), findsOneWidget);
     expect(find.byTooltip('Visit Website'), findsOneWidget);
+    expect(find.text('How to use Official notices'), findsOneWidget);
+    expect(find.text('How to use Focus Mode'), findsOneWidget);
     expect(find.text('Web search'), findsOneWidget);
     expect(find.textContaining('GitHub', findRichText: true), findsOneWidget);
     expect(find.textContaining('Google Drive', findRichText: true), findsOneWidget);

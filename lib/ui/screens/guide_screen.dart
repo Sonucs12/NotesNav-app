@@ -3,9 +3,37 @@ import 'package:flutter/material.dart';
 import '../widgets/app_action_row.dart';
 import '../widgets/list_row_style.dart';
 import '../widgets/page_body.dart';
+import '../widgets/reading_paragraph.dart';
 import '../widgets/section_card.dart';
 
-enum GuideTopic { notes, library, webSearch }
+enum GuideTopic {
+  notes('PDF Studio', 'How to create notes', Icons.auto_awesome_outlined,
+    'Turn **structured JSON** into formatted notes, PYQs and lab manuals.'),
+  library('Library Space', 'How to use Library Space', Icons.folder_outlined,
+    'Group PDFs on your phone into **subject folders** without making extra copies.'),
+  webSearch('Web search', 'How to use Web search', Icons.travel_explore,
+    'Find **question papers, syllabi and books** from public sources and save PDFs for revision.'),
+  notices('Official notices', 'How to use Official notices', Icons.notifications_outlined,
+    'Check **exam dates, scholarships and recruitment updates**. Choose which sources can send alerts.'),
+  focus('Focus Mode', 'How to use Focus Mode', Icons.timer_outlined,
+    'Pause distracting apps on Android, track **study time** and grow your grove.');
+
+  const GuideTopic(this.title, this.link, this.icon, this.summary);
+  final String title, link, summary;
+  final IconData icon;
+}
+
+class GuideLink extends StatelessWidget {
+  const GuideLink(this.topic, {super.key, this.icon});
+  final GuideTopic topic;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => AppActionRow(
+    icon: icon ?? topic.icon, title: topic.link,
+    onTap: () => openNotesNavGuide(context, topic: topic),
+  );
+}
 
 Future<void> openNotesNavGuide(BuildContext context, {GuideTopic? topic}) =>
     Navigator.of(context).push<void>(MaterialPageRoute(
@@ -18,44 +46,24 @@ class GuideScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = switch (topic) {
-      GuideTopic.notes => 'Create notes',
-      GuideTopic.library => 'Library Space',
-      GuideTopic.webSearch => 'Web search',
-      null => 'Guide',
-    };
+    final title = topic == GuideTopic.notes ? 'Create notes' : topic?.title ?? 'Guide';
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: SafeArea(top: false, child: PageBody(title: title, showTitle: false,
         children: [
-          if (topic == null) ...[
-            SectionCard(icon: Icons.auto_awesome_outlined, title: 'PDF Studio',
-              children: [
-                const _GuideText('Create your own formatted notes, PYQs and lab manuals using structured JSON.'),
-                SectionCardRows(children: [
-                  AppActionRow(icon: Icons.menu_book_outlined, title: 'How to create notes',
-                    onTap: () => openNotesNavGuide(context, topic: GuideTopic.notes)),
-                ]),
-              ]),
-            SectionCard(icon: Icons.folder_outlined, title: 'Library Space',
-              children: [
-                const _GuideText('Organize PDFs already on your device into personal folders without keeping duplicate files.'),
-                SectionCardRows(children: [
-                  AppActionRow(icon: Icons.menu_book_outlined, title: 'How to use Library Space',
-                    onTap: () => openNotesNavGuide(context, topic: GuideTopic.library)),
-                ]),
-              ]),
-            SectionCard(icon: Icons.travel_explore, title: 'Web search',
-              children: [
-                const _GuideText('Find notes, PYQs, syllabi and other study resources from public educational sources beyond NotesNav.'),
-                SectionCardRows(children: [
-                  AppActionRow(icon: Icons.menu_book_outlined, title: 'How to use Web search',
-                    onTap: () => openNotesNavGuide(context, topic: GuideTopic.webSearch)),
-                ]),
-              ]),
-          ] else if (topic == GuideTopic.notes) ..._notesGuide
-          else if (topic == GuideTopic.webSearch) ..._webSearchGuide
-          else ..._libraryGuide,
+          if (topic == null)
+            for (final entry in GuideTopic.values)
+              SectionCard(icon: entry.icon, title: entry.title, children: [
+                ReadingParagraph(entry.summary),
+                SectionCardRows(children: [GuideLink(entry, icon: Icons.menu_book_outlined)]),
+              ])
+          else ...(switch (topic!) {
+            GuideTopic.notes => _notesGuide,
+            GuideTopic.library => _libraryGuide,
+            GuideTopic.webSearch => _webSearchGuide,
+            GuideTopic.notices => _noticesGuide,
+            GuideTopic.focus => _focusGuide,
+          }),
         ],
       )),
     );
@@ -65,49 +73,49 @@ class GuideScreen extends StatelessWidget {
 const _notesGuide = <Widget>[
   SectionCard(icon: Icons.auto_awesome_outlined, title: 'What is PDF Studio?',
     children: [
-      _GuideText('PDF Studio turns **NotesNav JSON** into a formatted PDF with headings, definitions, examples, tables, diagrams and practice questions. You can create Notes, PYQs or a Lab manual.'),
-      _GuideText('JSON is structured text that tells the generator how to arrange your content. You do not need to write it manually if you use an AI assistant.'),
+      ReadingParagraph('PDF Studio turns **NotesNav JSON** into a formatted PDF with headings, definitions, examples, tables, diagrams and practice questions. You can create Notes, PYQs or a Lab manual.'),
+      ReadingParagraph('JSON is structured text that tells the generator how to arrange your content. You do not need to write it manually if you use an AI assistant.'),
     ]),
   SectionCard(icon: Icons.description_outlined, title: 'How to create notes',
     children: [
       GuideStep(1, 'Open PDF Studio',
-        'Go to Profile and tap **Generate Notes & PDFs**. Select the Notes tab.'),
+        'Open **Tools** in the top bar, choose **PDF Studio** and select the Notes tab.'),
       GuideStep(2, 'Enter document details',
         'Enter the subject and unit. Add the branch, semester and syllabus or topics you want to cover. Use Sample to see an example.'),
       GuideStep(3, 'Generate the JSON',
         'Tap **Copy prompt** or **Copy & open ChatGPT**. Paste the prompt in your AI chat and ask for the JSON. You can also use Claude. Review the generated notes for accuracy.'),
       GuideStep(4, 'Paste and validate',
-        'Copy the returned JSON, return to PDF Studio and tap Paste JSON. Alternatively, upload a .json file. Use the pencil to edit blocks and the format icon to tidy the JSON. Fix red errors and review yellow warnings.'),
+        'Copy the returned JSON, return to PDF Studio and tap **Paste JSON**. Alternatively, upload a .json file. Use the pencil to edit blocks and the format icon to tidy the JSON. Fix red errors and review yellow warnings.'),
       GuideStep(5, 'Add figures and diagrams',
         'Open **Figures & Diagrams**. Paste or upload an image for each figure placeholder. Tap its thumbnail to preview it. You can also add an optional support page image where available.'),
       GuideStep(6, 'Generate your PDF',
         'Use PDF Settings to adjust the available layout and content options. Tap **Generate PDF**. The app prepares figures before creating the document.'),
       GuideStep(7, 'Preview and save',
-        'Use Preview to check the result, Download to export it or Share to send it. Tap the folder icon in PDF Studio to reopen your saved PDFs.'),
+        'Use **Preview** to check the result, **Download** to export it or **Share** to send it. Tap the folder icon in PDF Studio to reopen your saved PDFs.'),
     ]),
   SectionCard(icon: Icons.smart_toy_outlined, title: 'Using NotesNav MCP',
     children: [
-      _GuideText('If your AI assistant has the NotesNav tools connected, tap **NotesNav MCP** to copy the tool-specific prompt. Paste it into that assistant so it can follow the NotesNav JSON instructions and validate the output.'),
-      _GuideText('If you do not have the tools connected, use the normal Copy prompt option instead. AI generation is separate from PDF Studio and may require internet access.'),
+      ReadingParagraph('If your AI assistant has the NotesNav tools connected, tap **NotesNav MCP** to copy the tool-specific prompt. Paste it into that assistant so it can follow the NotesNav JSON instructions and validate the output.'),
+      ReadingParagraph('If you do not have the tools connected, use the normal Copy prompt option instead. AI generation is separate from PDF Studio and may require internet access.'),
     ]),
   SectionCard(icon: Icons.info_outline, title: 'Good to know',
     children: [
-      _GuideText('PDF generation runs locally. Check your syllabus, facts, answers and diagrams before sharing or studying from AI-generated notes.'),
-      _GuideText('Creating a PDF does not publish it to NotesNav or make it visible to other users.'),
+      ReadingParagraph('PDF generation runs **on your device**. Check your syllabus, facts, answers and diagrams before sharing or studying from AI-generated notes.'),
+      ReadingParagraph('Creating a PDF does not publish it to NotesNav or make it visible to other users.'),
     ]),
 ];
 
 const _libraryGuide = <Widget>[
   SectionCard(icon: Icons.help_outline, title: 'Why I created Library Space',
     children: [
-      _GuideText('As a student, I often collect PDFs from different sources — class notes, previous-year papers, books and files shared by friends. Over time, these files end up scattered across Downloads, messaging apps and different folders on the phone. Finding the right PDF before an exam becomes difficult.'),
-      _GuideText('I wanted a way to keep all my study material organized in one place without moving the original files or making extra copies. That is why I created **Library Space**. You can arrange the same PDFs by subject, semester or purpose inside NotesNav, even if they are stored in different locations on your device.'),
-      _GuideText('For example, create a 5th Semester folder with Data Mining and Artificial Intelligence subfolders. Add the PDFs you already have, then pin frequently used notes in Recent files. Next time you study, you can open NotesNav instead of searching through your phone again.'),
+      ReadingParagraph('As a student, I often collect PDFs from different sources — class notes, previous-year papers, books and files shared by friends. Over time, these files end up scattered across Downloads, messaging apps and different folders on the phone. Finding the right PDF before an exam becomes difficult.'),
+      ReadingParagraph('I wanted a way to keep all my study material organized in one place without moving the original files or making extra copies. That is why I created **Library Space**. You can arrange the same PDFs by subject, semester or purpose inside NotesNav, even if they are stored in different locations on your device.'),
+      ReadingParagraph('For example, create a **5th Semester** folder with Data Mining and Artificial Intelligence subfolders. Add the PDFs you already have, then pin frequently used notes in Recent files. Next time you study, you can open NotesNav instead of searching through your phone again.'),
     ]),
   SectionCard(icon: Icons.folder_outlined, title: 'What is Library Space?',
     children: [
-      _GuideText('Library Space is a personal file organizer for PDFs already on your device. Create folders and subfolders for subjects, semesters or exam preparation.'),
-      _GuideText('Unlike **Offline**, which contains downloaded NotesNav material, Library Space stores file references and folder information. It does not permanently duplicate your PDFs or move the original files.'),
+      ReadingParagraph('Library Space is a personal file organizer for PDFs already on your device. Create folders and subfolders for subjects, semesters or exam preparation.'),
+      ReadingParagraph('Unlike **Offline**, which contains downloaded NotesNav material, Library Space stores file references and folder information. It does not permanently duplicate your PDFs or move the original files.'),
     ]),
   SectionCard(icon: Icons.create_new_folder_outlined, title: 'How to use Library Space',
     children: [
@@ -126,45 +134,96 @@ const _libraryGuide = <Widget>[
     ]),
   SectionCard(icon: Icons.shield_outlined, title: 'Your files and privacy',
     children: [
-      _GuideText('Removing a file or folder from Library Space removes its references only. Your original device files remain unchanged. Renaming or moving a reference changes its organization inside NotesNav, not in your device storage.'),
-      _GuideText('The PDF reader may create a temporary copy while a linked PDF is open. If a file has moved, been deleted or lost permission, use **Locate file** to link it again.'),
-      _GuideText('Guest and signed-in libraries are separate and stored locally on this device. Library Space does not sync your folders or upload your PDFs to NotesNav.'),
+      ReadingParagraph('Removing a file or folder from Library Space removes its references only. Your **original device files remain unchanged**. Renaming or moving a reference changes its organization inside NotesNav, not in your device storage.'),
+      ReadingParagraph('The PDF reader may create a temporary copy while a linked PDF is open. If a file has moved, been deleted or lost permission, use **Locate file** to link it again.'),
+      ReadingParagraph('Guest and signed-in libraries are separate and stored locally on this device. Library Space does not sync your folders or upload your PDFs to NotesNav.'),
     ]),
 ];
 
 const _webSearchGuide = <Widget>[
-  SectionCard(icon: Icons.travel_explore, title: 'What is Web search?',
-    children: [
-      _GuideText('I created Web search so students can spend less time visiting different websites to find a useful PDF. It searches an index of public educational resources, including material from outside NotesNav.'),
-      _GuideText('Find **notes, PYQs, syllabi and books**, including general subject notes from educational websites, public GitHub repositories and verified downloadable Google Drive links. Reviewed student-shared links may also appear.'),
-      _GuideText('Unlike **Search notes**, which searches NotesNav material across courses, Web search looks for resources from external sources. It is not a search of the entire internet.'),
-    ]),
-  SectionCard(icon: Icons.search, title: 'How to use Web search',
-    children: [
-      GuideStep(1, 'Open Web search',
-        'Tap the globe search icon in the main app header. You can also tap Web search from the Search notes page to use the same query.'),
-      GuideStep(2, 'Search for a subject or PDF',
-        'Type what you need, such as BEU CSE 5th sem PYQ, DBMS notes, Python handwritten notes or GATE CSE syllabus. Include the university, semester or year when relevant. Results update when you stop typing.'),
-      GuideStep(3, 'Choose a category',
-        'Tap or swipe between **All, PDFs, PYQs, Syllabus, Notes, Books and Official**. The tabs group results by content, not by website. The numbers show how many results are available in each category.'),
-      GuideStep(4, 'Read or open a resource',
-        'Tap a PDF to read it in NotesNav. Tap a web page to visit the original website. Long-press a PDF to see file details, the source and sharing or download options.'),
-      GuideStep(5, 'Save for offline study',
-        'Tap the download icon, or choose **Save to library** from the menu in Recent PDFs. Saved files appear in Offline Library under Web resources. You can pause or resume an active download.'),
-      GuideStep(6, 'Continue your search',
-        'Your latest Web search input, results and selected category are restored when you reopen the search. Recent searches store your search text, while Recent PDFs keeps documents you have opened. Use the clear icon to start a new search.'),
-    ]),
-  SectionCard(icon: Icons.language, title: 'Where do the results come from?',
-    children: [
-      _GuideText('Results can include university websites, educational creators such as CodeWithHarry and Apna College, public GitHub notes and downloadable files shared on Google Drive. Authorized LinkedIn submissions may appear as links to posts, not direct PDFs.'),
-      _GuideText('Check the source label. **General subject notes** may help with your course even when they were not written for BEU or SBTE. Use Official for official sources and compare material with your syllabus.'),
-      _GuideText('Only accessible public links are intended for indexing. NotesNav does not unlock paid, private or restricted documents. If a website removes a file or changes access, the link may stop working.'),
-    ]),
-  SectionCard(icon: Icons.info_outline, title: 'Internet and storage',
-    children: [
-      _GuideText('The search index is refreshed periodically. Previously cached results can be shown locally, but opening an uncached PDF or website requires internet. Save a PDF to Offline Library if you want to read it later without internet.'),
-      _GuideText('Search history and the last Web search state are stored on your device for your account. External sources may have their own access rules.'),
-    ]),
+  SectionCard(icon: Icons.travel_explore, title: 'What is Web search?', children: [
+    ReadingParagraph('Looking for a past paper that you cannot find in My Notes? **Web search** looks through a list of public study resources collected by NotesNav. **Search notes** looks through the NotesNav collection.'),
+    ReadingParagraph('NotesNav updates the web index periodically. A newly uploaded file may take time to appear.'),
+  ]),
+  SectionCard(icon: Icons.search, title: 'Find a paper and save it', children: [
+    GuideStep(1, 'Open Web search',
+      'Tap the **globe** in the top bar or open **Tools → Web Search**.'),
+    GuideStep(2, 'Search for a subject or PDF',
+      'Try **BEU CSE 5th sem Data Mining PYQ**. Pause after typing to see results. Add an exam year to narrow the list. If nothing matches, remove the year or use the full subject name.'),
+    GuideStep(3, 'Choose a category',
+      'Tap or swipe to **PYQs** for question papers. The other tabs are All, Notes, Syllabus, Books and Official. Each number shows how many results match that tab.'),
+    GuideStep(4, 'Read or open a resource',
+      'Tap a PDF to read it, or open a web result on its original site. Check the **university, subject code and year** on the first page before you start solving the paper.'),
+    GuideStep(5, 'Save for offline study',
+      'Tap the **download icon**. You can also choose **Save to library** from the menu in Recent PDFs. Once the download finishes, open **Offline Library** to read it without internet.'),
+  ]),
+  SectionCard(icon: Icons.language, title: 'Where do the results come from?', children: [
+    ReadingParagraph('Results can include university sites, educator pages, public GitHub notes and Google Drive files. Choose **Official** to narrow results to official sources.'),
+    ReadingParagraph('**General subject notes** may explain a topic well even if the course is different. Compare the topics with your syllabus before relying on them for an exam.'),
+    ReadingParagraph('If a file requires permission or has moved, try the **original source** or another result. NotesNav cannot grant access to private files.'),
+  ]),
+  SectionCard(icon: Icons.history, title: 'Continue where you left off', children: [
+    ReadingParagraph('Use **Recent searches** to repeat a search or **Recent PDFs** to reopen a document. Opening a file does not guarantee it will be available offline.'),
+    ReadingParagraph('NotesNav remembers your last query, results and tab on this device. Use the **clear icon** to start again. New websites and files need an internet connection.'),
+  ]),
+];
+
+const _noticesGuide = <Widget>[
+  SectionCard(icon: Icons.notifications_outlined, title: 'What are Official notices?', children: [
+    ReadingParagraph('The **Official notices** inbox brings recent announcements from several public sites together. Use it to check a revised timetable, a scholarship deadline or a recruitment update.'),
+    ReadingParagraph('The inbox keeps **up to five notices per source**. For older announcements, check the issuing organization’s website.'),
+  ]),
+  SectionCard(icon: Icons.event_note_outlined, title: 'Check an announcement', children: [
+    GuideStep(1, 'Open the inbox',
+      'Go to **Profile → Your Dashboard** and tap the **bell**. The badge counts unread notices.'),
+    GuideStep(2, 'Choose a source',
+      'Use **All** for a combined list, or swipe the source row to find BEU, SBTE, GATE, ISRO, BHEL, DRDO, BARC or Scholarships.'),
+    GuideStep(3, 'Find the right notice',
+      'For a diploma exam, choose **SBTE**, tap **Search** and enter your semester or a word such as “timetable”. Clear the search if the notice is missing.'),
+    GuideStep(4, 'Check the date and details',
+      'Tap the title to open the PDF or official page. **First seen** means the day NotesNav found the item. A **deadline** is the last date to act. Check the original notice for eligibility, dates and corrections.'),
+    GuideStep(5, 'Keep track of changes',
+      'Opening a notice marks it as read. Use **Mark all as read** to clear the badge. A corrected notice can appear as **Revised** and unread again.'),
+  ]),
+  SectionCard(icon: Icons.notifications_active_outlined, title: 'Choose your alerts', children: [
+    ReadingParagraph('Open **Settings → Notifications**, turn on the sources you want and allow Android notifications. For example, enable **BEU** and **GATE** to follow both. Turning off an alert leaves the source available in the inbox.'),
+    ReadingParagraph('If alerts are missing, check **Android notification settings** and your connection. Tap an alert to open the inbox, or **pull down** there to refresh the saved list.'),
+  ]),
+  SectionCard(icon: Icons.schedule, title: 'When are notices checked?', children: [
+    ReadingParagraph('Checks are scheduled from **8 am to 11 pm IST**. BEU is checked every five minutes and other sources hourly. Pulling down fetches the latest NotesNav list without starting a new website check.'),
+    ReadingParagraph('The last saved list is available **offline**. New files need internet. Website changes, network delays and Android battery settings can delay alerts. For a deadline, confirm directly with the official source.'),
+  ]),
+];
+
+const _focusGuide = <Widget>[
+  SectionCard(icon: Icons.timer_outlined, title: 'What is Focus Mode?', children: [
+    ReadingParagraph('Use **Focus Mode** on Android to keep distracting apps out of a study session. You can still read notes or solve questions while the timer runs.'),
+    ReadingParagraph('For example, choose **Instagram** and **Snapchat**, then set a 25-minute timer. If you open either app during focus, NotesNav sends you back to the Android Home screen.'),
+  ]),
+  SectionCard(icon: Icons.play_circle_outline, title: 'Start your first session', children: [
+    GuideStep(1, 'Open Focus Mode',
+      'Tap **Tools → Focus Mode**. If you see **Review access**, read the explanation and enable NotesNav Focus Mode in Android Accessibility settings. This lets NotesNav detect when a selected app opens.'),
+    GuideStep(2, 'Choose apps to pause',
+      'Swipe the **Apps to pause** row and tap each app you want to block. Tap it again to deselect it. Leave any app you need for studying available.'),
+    GuideStep(3, 'Set your study time',
+      'Choose a preset or drag the **round handle** along the dial. Use **+** or **−** for one-minute adjustments. You can set a timer from **1 minute to 5 hours**.'),
+    GuideStep(4, 'Begin studying',
+      'Tap **Start focus**. The ring shows your progress and the clock shows time left. Open the gear and turn on **Countdown notification** to see the timer while reading a PDF.'),
+  ]),
+  SectionCard(icon: Icons.tune, title: 'Choose how to focus', children: [
+    ReadingParagraph('**Regular focus** lets you take a five-minute break or end early. The countdown continues during a break. Tap **Resume now** to block apps again before the break ends.'),
+    ReadingParagraph('**Strict focus mode** removes breaks and the stop button for timers you start yourself. Turn it on, tap **Start strict focus** and confirm. For an emergency, open **Focus settings → Emergency exit** and confirm on your phone.'),
+    ReadingParagraph('**Set daily schedule** starts a session at your chosen time each day. Select the apps and duration first. You can update or remove the schedule from Focus Mode.'),
+  ]),
+  SectionCard(icon: Icons.donut_large_rounded, title: 'Understand your daily totals', children: [
+    ReadingParagraph('**Study time** counts focus sessions excluding breaks. **Blocked today** counts attempts, so opening one paused app three times can add three blocks while showing just one app icon.'),
+    ReadingParagraph('Choose **Enable usage access** to see estimated screen time. The time next to a blocked app is its total use today, including time outside focus. These totals stay on your device.'),
+  ]),
+  SectionCard(icon: Icons.forest_outlined, title: 'Grow and care for your trees', children: [
+    ReadingParagraph('Complete a timer to **plant a tree**. Ending early weakens the leaves. With usage access, keeping your social score at **60 points or less** can earn another tree at the end of the day.'),
+    ReadingParagraph('Open **My grove** to check health, water and nutrients. Swipe up for details, swipe down for a wider view and scroll sideways in the full landscape. Use **Water** or **Add nutrients** when supplies are available.'),
+    ReadingParagraph('Your grove is saved **on this device**. Clearing app data or uninstalling NotesNav removes it.'),
+  ]),
 ];
 
 class GuideStep extends StatelessWidget {
@@ -180,25 +239,9 @@ class GuideStep extends StatelessWidget {
         foregroundColor: colors.onPrimaryContainer,
         child: Text('$number', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [
-        Text(title, style: materialListTitleStyle(context)),
-        _GuideText(description),
+        Text(title, style: materialListTitleStyle(context).copyWith(fontWeight: FontWeight.w600)),
+        ReadingParagraph(description),
       ])),
     ]);
-  }
-}
-
-class _GuideText extends StatelessWidget {
-  const _GuideText(this.content);
-  final String content;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final parts = content.split('**');
-    return Text.rich(TextSpan(children: [
-      for (var i = 0; i < parts.length; i++)
-        TextSpan(text: parts[i], style: i.isOdd ? TextStyle(
-          fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface) : null),
-    ]), style: theme.textTheme.bodyMedium?.copyWith(height: 1.4));
   }
 }

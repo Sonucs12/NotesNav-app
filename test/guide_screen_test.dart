@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/screens/guide_screen.dart';
+import 'package:notesnav_app/ui/widgets/reading_paragraph.dart';
 
 void main() {
   testWidgets('guide opens all topics and retains shared navigation', (tester) async {
@@ -36,5 +37,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How to use Web search'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('notice and focus guides open from the index', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: GuideScreen()));
+    for (final (link, heading) in const [
+      ('How to use Official notices', 'What are Official notices?'),
+      ('How to use Focus Mode', 'What is Focus Mode?'),
+    ]) {
+      await tester.ensureVisible(find.text(link));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(link));
+      await tester.pumpAndSettle();
+      expect(find.text(heading), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text(link), findsOneWidget);
+    }
+  });
+
+  testWidgets('reading paragraphs emphasize only marked keywords', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: ReadingParagraph('Try **Focus Mode**.')),
+    ));
+    final paragraph = tester.widget<Text>(find.byType(Text));
+    expect(paragraph.style?.fontSize, 15);
+    final span = paragraph.textSpan! as TextSpan;
+    expect(span.toPlainText(), 'Try Focus Mode.');
+    expect(span.children!.first.style, isNull);
+    expect(span.children![1].style?.fontWeight, FontWeight.w700);
   });
 }

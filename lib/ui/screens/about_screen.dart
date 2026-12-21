@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
-import '../widgets/app_action_row.dart';
+import '../widgets/reading_paragraph.dart';
 import 'guide_screen.dart';
 import '../widgets/page_body.dart';
 import '../widgets/section_card.dart';
@@ -66,7 +66,7 @@ class AboutScreen extends StatelessWidget {
                           color: colors.primary, fontWeight: FontWeight.w600)),
                       Text('Spend less time looking for notes.',
                         style: theme.textTheme.headlineSmall?.copyWith(height: 1.2)),
-                      const _AboutText(
+                      const ReadingParagraph(
                         'NotesNav brings **semester notes**, **previous-year question papers (PYQs)** and **quizzes** together in one organized study space.',
                       ),
                     ],
@@ -78,13 +78,13 @@ class AboutScreen extends StatelessWidget {
               icon: Icons.auto_stories_outlined,
               title: 'How NotesNav started',
               children: [
-                _AboutText(
+                ReadingParagraph(
                   'NotesNav began as a personal project to share my own **handwritten engineering notes** with other students. I wanted to make the B.Tech and Diploma study materials I used for exams and daily preparation easier to find.',
                 ),
-                _AboutText(
+                ReadingParagraph(
                   'Searching through different websites, Telegram groups and old messages takes time. I created NotesNav to keep useful study resources in one place. This app brings the NotesNav website experience to your phone.',
                 ),
-                _AboutText(
+                ReadingParagraph(
                   'The goal is to build a **student community** where students can share their own notes, PDFs and handwritten materials through the website, so others can learn from them.',
                 ),
               ],
@@ -93,11 +93,11 @@ class AboutScreen extends StatelessWidget {
               icon: Icons.school_outlined,
               title: 'Organized for your course',
               children: [
-                _AboutText(
+                ReadingParagraph(
                   'Study materials for **Bihar Engineering University (BEU)** and **State Board of Technical Education (SBTE), Bihar** are organized by university or board, branch, semester and subject.',
                 ),
-                _AboutText(
-                  'Choose your course in My Notes to find relevant PDFs and PYQs. Always check the material against your current syllabus.',
+                ReadingParagraph(
+                  'Choose your course in **My Notes** to find relevant PDFs and PYQs. Always check the material against your **current syllabus**.',
                 ),
               ],
             ),
@@ -118,31 +118,32 @@ class AboutScreen extends StatelessWidget {
                 const Divider(height: 16),
                 Text('Web search', style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600, color: colors.onSurface)),
-                const _AboutText(
+                const ReadingParagraph(
                   'Find **public study resources** beyond NotesNav, including notes, PYQs, syllabi and books from educational websites, GitHub and verified Google Drive PDF links. Open available PDFs in the app, visit original sources or save files for offline study.',
                 ),
-                const _AboutText(
+                const ReadingParagraph(
                   'General subject notes can help with your course even if they are not university-specific. External links remain subject to their owners’ access rules.',
                 ),
+                for (final topic in [GuideTopic.notices, GuideTopic.focus]) ...[
+                  const Divider(height: 16),
+                  Text(topic.title, style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600, color: colors.onSurface)),
+                  ReadingParagraph(topic.summary),
+                ],
               ],
             ),
             SectionCard(
               icon: Icons.menu_book_outlined,
               title: 'Guide',
               children: [SectionCardRows(children: [
-                AppActionRow(icon: Icons.auto_awesome_outlined, title: 'How to create notes',
-                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.notes)),
-                AppActionRow(icon: Icons.folder_outlined, title: 'How to use Library Space',
-                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.library)),
-                AppActionRow(icon: Icons.travel_explore, title: 'How to use Web search',
-                  onTap: () => openNotesNavGuide(context, topic: GuideTopic.webSearch)),
+                for (final topic in GuideTopic.values) GuideLink(topic),
               ])],
             ),
             SectionCard(
               icon: Icons.people_outline,
               title: 'Learn and share',
               children: [
-                const _AboutText(
+                const ReadingParagraph(
                   'Share useful notes with classmates, contribute your own material on the website, and leave **student feedback** if the notes helped you prepare for an exam.',
                 ),
                 OutlinedButton.icon(
@@ -178,30 +179,6 @@ class AboutScreen extends StatelessWidget {
   }
 }
 
-/// Keep inline emphasis consistent and compatible with system text scaling.
-class _AboutText extends StatelessWidget {
-  const _AboutText(this.content);
-  final String content;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final parts = content.split('**');
-    return Text.rich(
-      TextSpan(children: [
-        for (var i = 0; i < parts.length; i++)
-          TextSpan(
-            text: parts[i],
-            style: i.isOdd ? TextStyle(
-              fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface,
-            ) : null,
-          ),
-      ]),
-      style: theme.textTheme.bodyMedium?.copyWith(height: 1.5),
-    );
-  }
-}
-
 class _FeatureIntro extends StatelessWidget {
   const _FeatureIntro({required this.title, required this.feature});
   final String title;
@@ -216,12 +193,12 @@ class _FeatureIntro extends StatelessWidget {
       children: [
         Text(title, style: theme.textTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-        _AboutText(feature.description),
+        ReadingParagraph(feature.description),
         if (title == 'Study material & Quick Search')
-          const _AboutText('Read **free notes** or purchase detailed study notes.'),
+          const ReadingParagraph('Read **free notes** or purchase detailed study notes.'),
         if (title == 'Offline Library & Library Space') ...[
-          const _AboutText('**Pause and resume downloads** and keep studying without internet.'),
-          const _AboutText('Create folders and subfolders in **Library Space**, link existing device PDFs, search, rename and move references without changing the original files.'),
+          const ReadingParagraph('**Pause and resume downloads** and keep studying without internet.'),
+          const ReadingParagraph('Create folders and subfolders in **Library Space**, link existing device PDFs, search, rename and move references without changing the original files.'),
         ],
         OnboardingGraphics(compact: true, centerIcon: feature.center, features: feature.features),
       ],

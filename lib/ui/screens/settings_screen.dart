@@ -85,7 +85,7 @@ class SettingsScreen extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: UiSpacing.rowInner, vertical: 8),
                 child: SettingsDetailRow(
                   title: 'Guide',
-                  subtitle: 'Create notes and organize your PDFs.',
+                  subtitle: 'Notes, Library Space, Web search, notices and Focus Mode.',
                   trailing: Icon(Icons.chevron_right),
                 ),
               ),
