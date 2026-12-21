@@ -6,6 +6,34 @@ import 'package:flutter/services.dart';
 
 import 'focus_icon.dart';
 
+class FocusedApps extends StatelessWidget {
+  const FocusedApps({super.key, required this.apps, required this.selected});
+  final Map<String, String> apps;
+  final Set<String> selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SizedBox(width: double.infinity, child: Wrap(
+      alignment: WrapAlignment.center, spacing: 8, runSpacing: 8,
+      children: [
+        for (final id in selected)
+          DecoratedBox(key: ValueKey(id), decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: .10),
+            borderRadius: BorderRadius.circular(24)),
+            child: Padding(padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
+                FocusIcon(id, size: 26),
+                Flexible(child: Text(apps[id] ?? id, textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600, color: colors.primary))),
+              ]))),
+      ],
+    ));
+  }
+}
+
 class FocusApps extends StatefulWidget {
   const FocusApps({super.key, required this.apps, required this.selected});
   final Map<String, String> apps;
@@ -236,6 +264,50 @@ class _DialInputState extends State<_DialInput> {
   );
 }
 
+class FocusProgressRing extends StatelessWidget {
+  const FocusProgressRing({super.key, required this.progress});
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(label: 'Elapsed time', value: '${(progress * 100).floor()}%',
+      child: CustomPaint(painter: _ProgressArc(progress, colors.primary,
+        colors.surfaceContainerHighest)));
+  }
+}
+
+void _drawKnob(Canvas canvas, Offset point, Color accent, Color center, double radius) {
+  final fill = Paint()..color = accent;
+  canvas.drawCircle(point, radius, fill);
+  canvas.drawCircle(point, radius * .46, fill..color = center);
+}
+
+class _ProgressArc extends CustomPainter {
+  const _ProgressArc(this.progress, this.accent, this.track);
+  final double progress;
+  final Color accent, track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 10;
+    if (radius <= 0) return;
+    const start = -math.pi / 2;
+    final sweep = 2 * math.pi * progress;
+    final pen = Paint()..style = PaintingStyle.stroke..strokeWidth = 11
+      ..strokeCap = StrokeCap.round..color = track;
+    canvas.drawCircle(center, radius, pen);
+    canvas.drawArc(Rect.fromCircle(center: center, radius: radius),
+      start, sweep, false, pen..color = accent);
+    _drawKnob(canvas, center + Offset.fromDirection(start + sweep, radius), accent, track, 9);
+  }
+
+  @override
+  bool shouldRepaint(_ProgressArc old) =>
+      progress != old.progress || accent != old.accent || track != old.track;
+}
+
 class _Dial extends CustomPainter {
   const _Dial(this.minutes, this.accent, this.track, this.size);
   final Size size;
@@ -270,8 +342,7 @@ class _Dial extends CustomPainter {
         center + direction * (radius - (i % 4 == 0 ? 23 : 18)), pen);
     }
     final knob = center + Offset.fromDirection(start + sweep * fraction, radius);
-    canvas.drawCircle(knob, 13, pen..style = PaintingStyle.fill..color = accent);
-    canvas.drawCircle(knob, 6, pen..color = track);
+    _drawKnob(canvas, knob, accent, track, 13);
   }
 
   @override

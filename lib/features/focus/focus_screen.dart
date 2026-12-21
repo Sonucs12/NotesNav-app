@@ -14,6 +14,8 @@ import 'focus_tree.dart';
 import 'grove_screen.dart';
 import 'grove_state.dart';
 
+const _strictDescription = 'Block selected apps until the timer ends. No breaks. Applies to timers you start yourself.';
+
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
   static bool visible = false;
@@ -63,10 +65,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     }
     if (action == 'start' && session?.commitment == true) {
       final names = selected.map((id) => session!.apps[id] ?? id).join(', ');
-      if (!await _confirm('Commit to ${focusDuration(minutes.value)}?',
-          'I’ll stay off $names until the timer ends and grow a tree.\n\n'
-          'No breaks or stop button. I’ll use my phone lock to start or leave early.',
-          'Confirm and start') || !mounted) return;
+      if (!await _confirm('Ready to commit?',
+          'For the next ${focusDuration(minutes.value)}, I’ll stay off $names and grow my tree.\n\n'
+          'No breaks or stop button. Leaving early costs your tree some leaves.',
+          'I’m ready') || !mounted) return;
     }
     busy = true;
     try {
@@ -152,9 +154,9 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             'Show remaining time and breaks in Android notifications.',
             notifications, 'notifications'),
           const SizedBox(height: UiSpacing.cardGap),
-          setting('Commitment mode', !current.secure && !current.commitment
+          setting('Strict focus mode', !current.secure && !current.commitment
             ? 'Set a screen lock on your phone to use this option.'
-            : 'Confirm with your device lock to start or leave early. Manual sessions only, with no breaks.',
+            : _strictDescription,
             commitment, 'commitment',
             enabled: !current.active && (current.secure || current.commitment)),
           if (current.locked)
@@ -166,10 +168,17 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       notifications.dispose();
       commitment.dispose();
     }
-    if (choice == 'exit' && mounted && session?.locked == true &&
-        await _confirm('Keep growing your tree?', 'You’re still making progress. Stay focused to plant this tree. '
-          'Leaving now costs some leaves and requires your phone lock.',
-          'Unlock to leave', dismiss: 'Keep focusing') && mounted) {
+    if (choice != 'exit' || !mounted || session?.locked != true) return;
+    final active = session!;
+    final left = active.end - DateTime.now().millisecondsSinceEpoch;
+    if (left <= 0) return;
+    final done = (active.sessionMs - left) ~/ 60000;
+    final progress = done > 0 ? 'You’ve focused for ${focusDuration(done)}. ' : '';
+    final remaining = left < 60000 ? 'Less than a minute' : focusDuration((left + 59999) ~/ 60000);
+    if (await _confirm('Keep growing your tree?',
+        '$progress$remaining left to plant your tree. Leaving early costs your grove some leaves.',
+        'Leave early', dismiss: 'Keep focusing') && mounted &&
+        session?.end == active.end && session?.locked == true) {
       await _run('exit');
     }
   }
@@ -226,13 +235,14 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                 _Countdown(key: ValueKey(value.resting ? value.pause : value.end),
                   deadline: value.resting ? value.pause : value.end,
                   resting: value.resting, duration: value.resting ? 300000 : value.sessionMs),
-                Text(value.selected.map((id) => value.apps[id] ?? id).join(' · ')),
+                FocusedApps(apps: value.apps, selected: value.selected),
                 if (value.resting)
                   const Text('The study timer continues. Restrictions resume on the next app opening.'),
                 if (value.locked)
                   Text(value.secure
-                    ? 'Stay focused to grow your tree. Emergency exit is in Focus settings.'
-                    : 'Restore your phone screen lock to leave early, or let the timer finish.')
+                    ? 'Strict focus is on. Finish the timer to grow your tree.\nEmergency exit is in Focus settings.'
+                    : 'Restore your phone screen lock to leave early, or let the timer finish.',
+                    textAlign: TextAlign.center)
                 else Wrap(spacing: 8, children: [
                   FilledButton.tonal(onPressed: () => _run(value.resting ? 'resume' : 'break'),
                     child: Text(value.resting ? 'Resume now' : '5 min break')),
@@ -244,10 +254,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             SectionCard(icon: Icons.timer_outlined, title: 'Study duration', children: [
               DurationDial(minutes: minutes),
               SettingsDetailRow(
-                title: 'Lock manual sessions',
+                title: 'Strict focus mode',
                 subtitle: !value.secure
-                  ? 'Set a phone screen lock to use commitment mode.'
-                  : 'Manual timers only. Use your phone lock to start or exit early. No breaks.',
+                  ? 'Set a screen lock on your phone to use this option.'
+                  : _strictDescription,
                 trailing: Switch(value: value.commitment,
                   onChanged: value.secure || value.commitment
                     ? (on) => _run('commitment', on: on) : null),
@@ -255,7 +265,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (value.schedule >= 0)
                 const Text('Your app choices also apply to the daily schedule when you start.'),
               FilledButton.icon(onPressed: value.enabled ? () => _run('start') : null,
-                icon: const Icon(Icons.play_arrow_rounded), label: Text(value.commitment ? 'Start commitment' : 'Start focus')),
+                icon: const Icon(Icons.play_arrow_rounded), label: Text(value.commitment ? 'Start strict focus' : 'Start focus')),
               TextButton(onPressed: value.enabled ? () => _schedule(value) : null,
                 child: Text(value.schedule < 0 ? 'Set daily schedule' : 'Update daily schedule')),
             ]),
@@ -374,12 +384,8 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
       child: Stack(alignment: Alignment.center, children: [
         Positioned.fill(child: RepaintBoundary(child: ValueListenableBuilder<int>(
           valueListenable: seconds,
-          builder: (_, s, __) => CircularProgressIndicator(
-            value: (1 - s * 1000 / widget.duration).clamp(0.0, 1.0).toDouble(),
-            backgroundColor: colors.surfaceContainerHighest,
-            strokeWidth: 11, strokeCap: StrokeCap.round,
-            semanticsLabel: 'Elapsed time',
-          ),
+          builder: (_, s, __) => FocusProgressRing(
+            progress: (1 - s * 1000 / widget.duration).clamp(0.0, 1.0).toDouble()),
         ))),
         Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.resting) Icon(Icons.coffee_rounded, size: 52, color: colors.primary)

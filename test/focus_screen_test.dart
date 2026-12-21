@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:notesnav_app/features/focus/focus_icon.dart';
 import 'package:notesnav_app/features/focus/focus_tree.dart';
 import 'package:notesnav_app/ui/widgets/app_bottom_sheet.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
@@ -73,20 +74,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppSheetMenu), findsOneWidget);
     expect(find.byType(SheetHeading), findsOneWidget);
-    expect(find.byType(SettingsDetailRow), findsNWidgets(2));
-    expect(find.byType(SettingsSwitch), findsNWidgets(2));
+    final sheet = find.byType(AppSheetMenu);
+    expect(find.descendant(of: sheet, matching: find.byType(SettingsDetailRow)), findsNWidgets(2));
+    expect(find.descendant(of: sheet, matching: find.byType(SettingsSwitch)), findsNWidgets(2));
+    final strict = find.descendant(of: sheet, matching: find.text('Strict focus mode'));
     await tester.tap(find.text('Countdown notification'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Commitment mode'));
+    await tester.tap(strict);
     await tester.pumpAndSettle();
     expect(calls, containsAllInOrder(['notifications', 'commitment']));
-    Navigator.pop(tester.element(find.text('Commitment mode')));
+    Navigator.pop(tester.element(strict));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Start commitment'));
-    await tester.tap(find.text('Start commitment'));
+    await tester.ensureVisible(find.text('Start strict focus'));
+    await tester.tap(find.text('Start strict focus'));
     await tester.pumpAndSettle();
     expect(calls, isNot(contains('start')));
-    await tester.tap(find.text('Confirm and start'));
+    await tester.tap(find.text('I’m ready'));
     await tester.pumpAndSettle();
     expect(calls.last, 'start');
     expect(find.text('End session'), findsNothing);
@@ -107,13 +110,13 @@ void main() {
   testWidgets('timer exposes commitment before starting', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
     await tester.pumpAndSettle();
-    final toggle = find.descendant(of: find.widgetWithText(SettingsDetailRow, 'Lock manual sessions'),
+    final toggle = find.descendant(of: find.widgetWithText(SettingsDetailRow, 'Strict focus mode'),
       matching: find.byType(Switch));
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(calls.last, 'commitment');
-    expect(find.text('Start commitment'), findsOneWidget);
+    expect(find.text('Start strict focus'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -175,9 +178,18 @@ void main() {
     await tap('45 min');
     expect(calls, ['status']);
     await tap('Start focus');
+    final applied = find.byType(FocusedApps);
+    final apps = tester.widget<FocusedApps>(applied);
+    expect(find.byType(FocusProgressRing), findsOneWidget);
+    expect(tester.widget<FocusIcon>(find.descendant(of: applied, matching: find.byType(FocusIcon))).id,
+      'com.instagram.android');
+    final label = tester.widget<Text>(find.descendant(of: applied, matching: find.text('Instagram')));
+    expect(label.style?.fontWeight, FontWeight.w600);
+    expect(label.textAlign, TextAlign.center);
     final tree = tester.widget<FocusTree>(find.byType(FocusTree).first);
     final button = tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session'));
     await tester.pump(const Duration(seconds: 2));
+    expect(tester.widget<FocusedApps>(applied), same(apps));
     expect(tester.widget<FocusTree>(find.byType(FocusTree).first), same(tree));
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session')), same(button));
     expect(calls, ['status', 'start']);

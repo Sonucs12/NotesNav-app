@@ -116,7 +116,7 @@ internal object FocusBridge {
                 }
             }
             when {
-                verifyStart -> auth.verify("Start your focus commitment", ::perform)
+                verifyStart -> auth.verify("Start strict focus", ::perform)
                 verifyExit -> auth.verify("Leave your focus session early", ::perform)
                 else -> perform(true)
             }
