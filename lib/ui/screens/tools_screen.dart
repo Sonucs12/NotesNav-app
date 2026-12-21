@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
 import '../widgets/page_body.dart';
+import '../widgets/ui_spacing.dart';
 import '../widgets/section_card.dart';
 import '../widgets/tool_illustration.dart';
 
@@ -15,7 +16,11 @@ class ToolsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Tools')),
-    body: SafeArea(top: false, child: PageBody(title: 'Tools', showTitle: false, children: [
+    body: SafeArea(top: false, child: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 664),
+      child: Builder(builder: (context) {
+        final items = <Widget>[
+
       Text('Study smarter with NotesNav', style: Theme.of(context).textTheme.titleLarge),
       Text('Create notes, find study resources and turn your conversations into PDFs.',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -37,7 +42,16 @@ class ToolsScreen extends StatelessWidget {
           detail: 'Choose apps and set a timer',
           onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
             builder: (_) => const StudyFocusScreen()))),
-    ])),
+        ];
+        return ListView.builder(
+          padding: UiSpacing.page,
+          itemCount: items.length,
+          itemBuilder: (_, index) => Padding(
+            padding: EdgeInsets.only(bottom: index == items.length - 1 ? 0 : UiSpacing.pageGap),
+            child: items[index]),
+        );
+      }),
+    ))),
   );
 }
 

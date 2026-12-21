@@ -47,7 +47,7 @@ void main() {
       afterSignIn: true, onFinished: () => finished = true,
     )));
     await tester.pumpAndSettle();
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
@@ -95,7 +95,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 5; i++) {
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
     }
