@@ -109,12 +109,22 @@ class AboutScreen extends StatelessWidget {
                   (1, 'Study material & Quick Search'),
                   (2, 'Quizzes & Practice'),
                   (3, 'Offline Library & Library Space'),
-                  (4, 'Your account & purchases'),
-                  (5, 'Your course'),
+                  (4, 'Tools for your study day'),
+                  (5, 'Your account & purchases'),
+                  (6, 'Your course'),
                 ]) ...[
                   if (index > 1) const Divider(height: 16),
                   _FeatureIntro(title: title, feature: introFeatures[index]),
                 ],
+                const Divider(height: 16),
+                Text('Tools and reminders', style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600, color: colors.onSurface)),
+                const ReadingParagraph(
+                  'Open **Tools** to use **PDF Studio** for formatted study PDFs, **Web Search** for public resources, **Chat to PDF** for selected conversations and **Focus Mode** for distraction-free study.',
+                ),
+                const ReadingParagraph(
+                  'In **Settings → Notifications**, choose your official notice alerts and study reminders. The notices inbox keeps recent announcements together, while reminders can bring you back to notes, PYQs or a focus session.',
+                ),
                 const Divider(height: 16),
                 Text('Web search', style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600, color: colors.onSurface)),
@@ -196,6 +206,9 @@ class _FeatureIntro extends StatelessWidget {
         ReadingParagraph(feature.description),
         if (title == 'Study material & Quick Search')
           const ReadingParagraph('Read **free notes** or purchase detailed study notes.'),
+        if (title == 'Tools for your study day') ...[
+          const ReadingParagraph('Finish a **Focus Mode** timer to grow a tree in **My grove**. You can track daily app use and care for the grove on your phone.'),
+        ],
         if (title == 'Offline Library & Library Space') ...[
           const ReadingParagraph('**Pause and resume downloads** and keep studying without internet.'),
           const ReadingParagraph('Create folders and subfolders in **Library Space**, link existing device PDFs, search, rename and move references without changing the original files.'),

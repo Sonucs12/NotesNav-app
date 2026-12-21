@@ -81,12 +81,12 @@ class _OfflineStorageCardState extends State<OfflineStorageCard> {
               subtitle: snapshot.hasError ? 'Storage unavailable'
                   : usage == null ? 'Calculating storage…'
                   : '${usage.count} PDFs · ${formatFileSize(usage.bytes, allowGb: true)}',
-              trailing: ValueListenableBuilder<Map<String, double?>>(
-                valueListenable: OfflinePdfService.downloadProgress,
-                builder: (context, downloads, _) => IconButton(
+              trailing: ValueListenableBuilder<bool>(
+                valueListenable: OfflinePdfService.downloadActivity,
+                builder: (context, downloading, _) => IconButton(
                   tooltip: 'Delete all offline PDFs',
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: _clearing || downloads.isNotEmpty || (usage?.count ?? 0) == 0
+                  onPressed: _clearing || downloading || (usage?.count ?? 0) == 0
                       ? null : _clear,
                 ),
               ),

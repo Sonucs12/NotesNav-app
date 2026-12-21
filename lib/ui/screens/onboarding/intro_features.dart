@@ -50,6 +50,16 @@ const List<IntroFeature> introFeatures = [
       TourFeature(Icons.lock_outline_rounded, 'Purchases', _gold),
       TourFeature(Icons.picture_as_pdf_rounded, 'Read PDF', _rose),
     ]),
+  (title: 'Tools for', accent: 'Your study day',
+    description: 'Use Web Search to find study resources, follow official notices, create PDFs in PDF Studio and stay focused while your grove grows.',
+    center: Icons.widgets_rounded, features: [
+      TourFeature(Icons.travel_explore_rounded, 'Web Search', _blue),
+      TourFeature(Icons.notifications_active_rounded, 'Notices', _gold),
+      TourFeature(Icons.timer_rounded, 'Focus Mode', _teal),
+      TourFeature(Icons.forest_rounded, 'My grove', _teal),
+      TourFeature(Icons.auto_awesome_rounded, 'PDF Studio', _purple),
+      TourFeature(Icons.picture_as_pdf_rounded, 'Chat to PDF', _rose),
+    ]),
   (title: 'Your account.', accent: 'Your study space',
     description: 'Sign in with Google or email to access unlocked notes and your profile.',
     center: null, features: [

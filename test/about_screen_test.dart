@@ -24,7 +24,7 @@ void main() {
     await tester.tap(find.text('Open About'));
     await tester.pumpAndSettle();
     expect(find.byType(AboutScreen), findsOneWidget);
-    expect(find.byType(OnboardingGraphics), findsNWidgets(6));
+    expect(find.byType(OnboardingGraphics), findsNWidgets(7));
     expect(find.textContaining('Bihar Engineering University', findRichText: true), findsOneWidget);
     expect(find.textContaining('State Board of Technical Education', findRichText: true), findsOneWidget);
     expect(find.text('Offline Library & Library Space'), findsOneWidget);

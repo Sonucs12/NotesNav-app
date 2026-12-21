@@ -23,7 +23,7 @@ class OnboardingScreen extends StatefulWidget {
     this.repository,
   });
   final VoidCallback onFinished;
-  /// Returning users may explicitly skip, but Next always visits all six pages.
+  /// Returning users may explicitly skip, but Next visits each tour page.
   final bool allowSkip;
   /// Reuse the feature tour after registration; authentication is already done
   /// and the shared mandatory course sheet is presented by HomeScreen.
@@ -36,9 +36,9 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  static const _login = 4;
-  static const _course = 5;
-  int get _total => widget.afterSignIn ? _login : 6;
+  static const _login = 5;
+  static const _course = 6;
+  int get _total => widget.afterSignIn ? _login : 7;
   bool get _lastPage => _page == _total - 1;
   int _page = 0;
   bool _forward = true;
