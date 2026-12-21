@@ -99,8 +99,15 @@ internal class FocusSession(context: Context) {
     private fun attempts(now: Long): Int =
         if (prefs.getInt("day", 0) == dayKey(now)) prefs.getInt("count", 0) else 0
 
-    fun record(now: Long) {
-        prefs.edit().putInt("day", dayKey(now)).putInt("count", attempts(now) + 1).apply()
+    private fun blockedToday(now: Long): Set<String> =
+        if (prefs.getInt("day", 0) == dayKey(now))
+            prefs.getStringSet("blockedApps", emptySet()).orEmpty()
+        else emptySet()
+
+    fun record(now: Long, id: String) {
+        val blocked = blockedToday(now) + id
+        prefs.edit().putInt("day", dayKey(now)).putInt("count", attempts(now) + 1)
+            .putStringSet("blockedApps", blocked).apply()
     }
 
     // Settle the previous timer state before changing it. Only today's total is retained.
@@ -157,7 +164,7 @@ internal class FocusSession(context: Context) {
             "pause" to pause.coerceAtMost(end), "next" to next,
             "studyMs" to prefs.getLong("studyMs", 0),
             "sessionMs" to (if (manualEnd > now) duration else dailyMinutes) * MINUTE,
-            "attempts" to attempts(now)
+            "attempts" to attempts(now), "blockedApps" to blockedToday(now).toList()
         )
     }
 }

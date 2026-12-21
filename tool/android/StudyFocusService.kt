@@ -27,7 +27,7 @@ class StudyFocusService : AccessibilityService() {
         if (tick - lastRedirect < 500) return
         if (performGlobalAction(GLOBAL_ACTION_HOME)) {
             lastRedirect = tick
-            session.record(now)
+            session.record(now, id)
             val minutes = (end - now + FocusSession.MINUTE - 1) / FocusSession.MINUTE
             val left = when {
                 minutes < 60 -> "$minutes min"

@@ -20,13 +20,14 @@ class FocusSession {
         next = data['next'] as int,
         studyMs = data['studyMs'] as int? ?? 0,
         sessionMs = data['sessionMs'] as int? ?? 1500000,
+        blockedApps = Set<String>.from(data['blockedApps'] as List? ?? const []),
         attempts = data['attempts'] as int;
 
   final bool enabled, notifications, commitment, locked, secure;
   final GroveState grove;
   int get trees => grove.trees;
   final Map<String, String> apps;
-  final Set<String> selected;
+  final Set<String> selected, blockedApps;
   final int studyMs, sessionMs;
   final int minutes, dailyMinutes, schedule, end, pause, next, attempts;
 

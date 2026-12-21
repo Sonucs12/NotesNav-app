@@ -67,8 +67,12 @@ class _GroveScreenState extends State<GroveScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     extendBodyBehindAppBar: true,
-    appBar: AppBar(title: const Text('My grove'), backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white, surfaceTintColor: Colors.transparent),
+    appBar: AppBar(title: const Text('My grove'), forceMaterialTransparency: true,
+      elevation: 0, scrolledUnderElevation: 0, foregroundColor: Colors.white,
+      flexibleSpace: const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [Color(0x6604121c), Colors.transparent]),
+      )))),
     body: ValueListenableBuilder<GroveState>(
       valueListenable: widget.state, builder: (context, grove, _) {
         final theme = Theme.of(context);
@@ -112,8 +116,8 @@ class _GroveScreenState extends State<GroveScreen> {
             dragStart = null;
             if (start != null) _snap(start);
           }
-          final sceneHeight = math.max(1.0, h * (1 - low) - top);
-          final canopy = math.max(1.0, h * (1 - initial) - top);
+          final sceneHeight = math.max(1.0, h * (1 - low));
+          final canopy = math.max(1.0, h * (1 - initial));
           final width = box.maxWidth * 2.2;
           // Reuse the current plot while the sheet changes the clipping height.
           Widget? cachedScene;
@@ -202,9 +206,9 @@ class _GroveScreenState extends State<GroveScreen> {
             AnimatedBuilder(animation: panel, builder: (_, __) {
               final fraction = panel.isAttached ? panel.size : initial;
               final full = fraction <= low + .0001;
-              final visible = math.max(0.0, h * (1 - fraction) - top);
+              final visible = math.max(0.0, h * (1 - fraction));
               return ColoredBox(color: const Color(0xff123443), child: Stack(children: [
-                Positioned(left: 0, right: 0, top: top, height: visible,
+                Positioned(left: 0, right: 0, top: 0, height: visible,
                   child: GestureDetector(
                     onVerticalDragStart: startDrag,
                     onVerticalDragUpdate: dragPanel,
@@ -220,7 +224,7 @@ class _GroveScreenState extends State<GroveScreen> {
                           child: Stack(children: [
                             Positioned.fill(child: CustomPaint(painter: _Meadow(canopy, grove.health))),
                             Positioned(top: 0, left: 0, right: 0, height: canopy,
-                              child: FocusTree(viewportWidth: box.maxWidth,
+                              child: FocusTree(viewportWidth: box.maxWidth, skyInset: math.min(top, canopy * .5),
                             key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
                             progress: 1, count: grove.inPlot(index), landscape: true,
                             health: grove.health, effect: index == plot.value ? effect : null)),

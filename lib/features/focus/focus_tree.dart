@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 
 class FocusTree extends StatelessWidget {
   const FocusTree({super.key, required this.progress, this.count = 1, this.height = 100,
-    this.health = 100, this.landscape = false, this.viewportWidth, this.effect});
+    this.health = 100, this.landscape = false, this.skyInset = 0, this.viewportWidth, this.effect});
   final double progress, height;
   final double? viewportWidth;
+  final double skyInset;
   final int count, health;
   final bool landscape;
   final String? effect;
@@ -16,20 +17,21 @@ class FocusTree extends StatelessWidget {
     label: count == 0 ? 'An empty meadow' : count > 1 ? 'Your grove of $count trees' : 'Tree growth ${(progress * 100).round()} percent',
     child: SizedBox(height: height, width: double.infinity,
       child: Stack(fit: StackFit.expand, children: [
-        RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape, viewportWidth))),
+        RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape, viewportWidth, skyInset))),
         if (effect != null || (health < 90 && count > 0))
           TweenAnimationBuilder<double>(
             duration: const Duration(milliseconds: 1300), curve: Curves.easeOut,
             tween: Tween<double>(begin: 0, end: 1),
-            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t, viewportWidth))),
+            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t, viewportWidth, skyInset))),
       ]),
     ),
   ));
 }
 
 class _Grove extends CustomPainter {
-  const _Grove(this.growth, this.count, this.health, this.landscape, this.viewportWidth);
+  const _Grove(this.growth, this.count, this.health, this.landscape, this.viewportWidth, this.skyInset);
   final double? viewportWidth;
+  final double skyInset;
   final int health;
   final bool landscape;
   final double growth;
@@ -37,7 +39,7 @@ class _Grove extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min((viewportWidth ?? size.width) / 210, size.height / 100);
+    final scale = math.min((viewportWidth ?? size.width) / 210, (size.height - skyInset) / 100);
     final dry = ((90 - health) / 75).clamp(0.0, 1.0).toDouble();
     final paint = Paint()..isAntiAlias = true;
     if (landscape) {
@@ -53,7 +55,7 @@ class _Grove extends CustomPainter {
           paint..color = const Color(0x99ffffff));
       }
       for (var i = 0; i < 3; i++) {
-        final y = size.height * (.58 + .115 * i);
+        final y = skyInset + (size.height - skyInset) * (.58 + .115 * i);
         final hill = Path()..moveTo(0, y)
           ..quadraticBezierTo(size.width * .24, y - 32, size.width * .48, y)
           ..quadraticBezierTo(size.width * .82, y + 26, size.width, y - 15)
@@ -64,7 +66,7 @@ class _Grove extends CustomPainter {
       }
     }
     canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
+    canvas.translate(size.width / 2, (size.height + skyInset) / 2);
     canvas.scale(scale);
     void oval(double x, double y, double w, double h, int color) {
       canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: w, height: h),
@@ -119,12 +121,13 @@ class _Grove extends CustomPainter {
 
   @override
   bool shouldRepaint(_Grove old) => growth != old.growth || count != old.count ||
-      health != old.health || landscape != old.landscape || viewportWidth != old.viewportWidth;
+      health != old.health || landscape != old.landscape || viewportWidth != old.viewportWidth || skyInset != old.skyInset;
 }
 
 class _Leaves extends CustomPainter {
-  const _Leaves(this.health, this.count, this.effect, this.time, this.viewportWidth);
+  const _Leaves(this.health, this.count, this.effect, this.time, this.viewportWidth, this.skyInset);
   final double? viewportWidth;
+  final double skyInset;
   final int health, count;
   final String? effect;
   final double time;
@@ -137,8 +140,8 @@ class _Leaves extends CustomPainter {
       canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: w, height: h), paint..color = Color(color));
     }
     canvas.save();
-    canvas.translate(size.width / 2, size.height / 2);
-    canvas.scale(math.min((viewportWidth ?? size.width) / 210, size.height / 100));
+    canvas.translate(size.width / 2, (size.height + skyInset) / 2);
+    canvas.scale(math.min((viewportWidth ?? size.width) / 210, (size.height - skyInset) / 100));
     if (count > 0 && dry > 0) {
       for (var i = 0; i < (dry * 18).ceil(); i++) {
         final x = ((i * 43) % 115).toDouble() - 57;
@@ -167,5 +170,5 @@ class _Leaves extends CustomPainter {
 
   @override
   bool shouldRepaint(_Leaves old) => count != old.count ||
-      health != old.health || time != old.time || effect != old.effect || viewportWidth != old.viewportWidth;
+      health != old.health || time != old.time || effect != old.effect || viewportWidth != old.viewportWidth || skyInset != old.skyInset;
 }

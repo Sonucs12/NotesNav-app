@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../ui/widgets/section_card.dart';
 import 'focus_session.dart';
+import 'focus_controls.dart' show FocusedApps;
 import 'focus_icon.dart';
 import 'grove_state.dart';
 import 'visible_progress.dart';
@@ -115,16 +116,32 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
     final rows = entries;
     final total = rows?.fold<int>(0, (sum, row) => sum + row.ms) ?? 0;
     final session = widget.session;
+    final blocked = session.blockedApps;
+    final times = <String, int>{
+      if (rows != null && !failed && blocked.isNotEmpty)
+        for (final row in rows)
+          if (row.id != null && blocked.contains(row.id)) row.id!: row.ms,
+    };
+    final showTimes = rows != null && !failed && !loading;
     return SectionCard(icon: Icons.donut_large_rounded, title: 'Today',
       children: [
         _StudyTotal(session: session),
         Center(child: DecoratedBox(decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.primaryContainer,
           borderRadius: BorderRadius.circular(24)),
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text('Blocked today · ${session.attempts}', textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500,
                 color: Theme.of(context).colorScheme.onPrimaryContainer))))),
+        if (blocked.isNotEmpty)
+          SectionCardRows(children: [
+            FocusedApps(selected: blocked, apps: {
+              for (final id in blocked)
+                id: showTimes
+                  ? '${session.apps[id] ?? id} · ${usageTime(times[id] ?? 0)}'
+                  : session.apps[id] ?? id,
+            }),
+          ]),
         if (loading) const Text('Checking usage access…')
         else if (failed) TextButton(onPressed: _load, child: const Text('Could not load usage. Retry'))
         else if (rows == null) ...[

@@ -45,6 +45,8 @@ void main() {
     await tester.pumpAndSettle();
     final view = find.byType(PageView);
     final original = tester.getSize(view);
+    final header = tester.getBottomLeft(find.byType(AppBar)).dy;
+    expect(tester.getTopLeft(view).dy, 0);
     final treeSize = tester.getSize(find.byType(FocusTree));
     final sheet = tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet));
     expect(sheet.initialChildSize, .5);
@@ -52,7 +54,8 @@ void main() {
     final handle = find.byKey(const ValueKey('grove-handle'));
     await tester.drag(handle, const Offset(0, -220));
     await tester.pumpAndSettle();
-    expect(tester.getSize(view).height, closeTo(original.height / 2, 1));
+    expect(tester.getTopLeft(view).dy, 0);
+    expect(tester.getSize(view).height - header, closeTo((original.height - header) / 2, 1));
     await tester.drag(handle, const Offset(0, 220));
     await tester.pumpAndSettle();
     expect(tester.getSize(view).height, closeTo(original.height, 1));
@@ -62,6 +65,7 @@ void main() {
     expect(wide, findsOneWidget);
     expect(tester.getSize(find.byType(FocusTree)), treeSize);
     expect(tester.getSize(view).height, greaterThan(original.height));
+    expect(tester.getTopLeft(view).dy, 0);
     final horizontal = tester.widget<SingleChildScrollView>(wide).controller!;
     final before = horizontal.offset;
     await tester.drag(wide, const Offset(-110, 0));
