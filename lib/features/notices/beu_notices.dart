@@ -13,6 +13,7 @@ import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/list_row_style.dart';
 import '../../ui/widgets/section_card.dart';
 import '../../ui/widgets/settings_detail_row.dart';
+import '../../services/study_reminders.dart';
 
 const _asset = 'assets/beu/notices.json';
 const _feed = 'https://raw.githubusercontent.com/Sonucs12/NotesNav-app/main/$_asset';
@@ -270,6 +271,7 @@ class BeuNotificationSettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final inbox = BeuInbox.instance;
     return SectionCard(icon: Icons.notifications_outlined, title: 'Notifications', children: [
+      if (inbox.android) StudyReminders.settingsRow(),
       for (final entry in noticeSources.entries)
         SettingsDetailRow(title: '${entry.value} alerts',
           trailing: SettingsSwitch(valueListenable: inbox.alerts[entry.key]!, onChanged: (on) async {
@@ -326,10 +328,7 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    await inbox.start();
-    await inbox.refresh(force: true);
-  }
+  Future<void> _load() => inbox.start();
 
   Future<void> _open(BeuNotice item) async {
     if (item.pdf) {
@@ -387,7 +386,6 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
                     onSelected: (_) => setState(() => category = name)),
               ])),
             ],
-            SizedBox(height: 3, child: inbox.loading ? const LinearProgressIndicator() : null),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
               child: Text(inbox.failed ? 'Offline · Showing saved notices'
                 : checked == null ? 'Latest notices' :

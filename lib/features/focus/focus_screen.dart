@@ -14,7 +14,7 @@ import 'focus_tree.dart';
 import 'grove_screen.dart';
 import 'grove_state.dart';
 
-const _strictDescription = 'Block selected apps until the timer ends. No breaks. Applies to timers you start yourself.';
+const _strictDescription = 'Keep selected apps blocked until your timer ends. No breaks. Emergency exit is in Focus settings.';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
@@ -287,7 +287,19 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                 InkWell(onTap: open, child: FocusTree(
                   key: ValueKey((state.trees, state.health)), count: state.trees,
                   progress: 1, health: state.health, height: 114)),
-                Text(state.trees == 0 ? state.advice : '${state.status} · ${state.health}% health'),
+                Row(children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: state.health < 25 ? Colors.red
+                      : state.health < 45 ? Colors.orange
+                      : state.health < 70 ? Colors.amber : Colors.green,
+                  )),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(state.trees == 0 ? state.advice
+                    : '${state.status} · ${state.health}% health',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600))),
+                ]),
                 TextButton(onPressed: open, child: const Text('View and care for grove')),
               ]);
           }),

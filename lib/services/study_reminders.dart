@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ui/widgets/settings_detail_row.dart';
+
 enum ReminderTarget { focus, quick, global, beu }
 
 class StudyReminders {
@@ -39,22 +41,24 @@ class StudyReminders {
     _attached = false;
   }
 
-  static Future<void> showSettings(BuildContext context) =>
-    showModalBottomSheet<void>(context: context, showDragHandle: true,
-      useSafeArea: true, builder: (_) => const _ReminderSettings());
+  static const reminderDescription =
+    'Study prompts for Focus Mode, notes, PYQs and books. Up to twice daily.';
+
+  static Widget settingsRow() => const _ReminderSettingsRow();
 }
 
-class _ReminderSettings extends StatefulWidget {
-  const _ReminderSettings();
+class _ReminderSettingsRow extends StatefulWidget {
+  const _ReminderSettingsRow();
 
   @override
-  State<_ReminderSettings> createState() => _ReminderSettingsState();
+  State<_ReminderSettingsRow> createState() => _ReminderSettingsRowState();
 }
 
-class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindingObserver {
+class _ReminderSettingsRowState extends State<_ReminderSettingsRow> with WidgetsBindingObserver {
   bool? enabled;
   bool allowed = false;
   bool failed = false;
+  bool busy = false;
 
   @override
   void initState() {
@@ -75,6 +79,8 @@ class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindin
   }
 
   Future<void> _refresh([String? action, bool? on]) async {
+    if (busy) return;
+    busy = true;
     try {
       if (action != null) await StudyReminders.channel.invokeMethod<dynamic>(action, on);
       final data = await StudyReminders.channel.invokeMapMethod<String, bool>('status');
@@ -86,23 +92,27 @@ class _ReminderSettingsState extends State<_ReminderSettings> with WidgetsBindin
       });
     } catch (_) {
       if (mounted) setState(() => failed = true);
+    } finally {
+      busy = false;
     }
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: SingleChildScrollView(
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Text('Study reminders', style: Theme.of(context).textTheme.titleLarge),
-      SwitchListTile(title: const Text('Send study reminders'),
-        subtitle: const Text('Focus Mode, semester notes, PYQs and books. Up to twice a day '
-          'between 8 AM and 9 PM, at varying times. Silent during focus sessions.'),
-        value: enabled == true, onChanged: enabled == null ? null : (v) => _refresh('set', v)),
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsDetailRow(
+        title: 'Study reminders',
+        subtitle: StudyReminders.reminderDescription,
+        trailing: Switch(
+          value: enabled == true,
+          onChanged: enabled == null || busy ? null : (v) => _refresh('set', v),
+        ),
+      ),
       if (failed)
         TextButton(onPressed: () => _refresh(), child: const Text('Retry notification settings'))
       else if (enabled == true && !allowed)
         TextButton(onPressed: () => _refresh('permission'),
           child: const Text('Allow notifications in Android settings')),
-      const SizedBox(height: 12),
-    ]),
-  ));
+    ],
+  );
 }
