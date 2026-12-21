@@ -172,7 +172,8 @@ class _Leaves extends CustomPainter {
     if (count > 0 && dry > 0) {
       final falling = (dry * 13).ceil();
       for (var i = 0; i < falling; i++) {
-        final phase = (time * 1.18 - i * .055).clamp(0.0, 1.0).toDouble();
+        final delay = i * .035;
+        final phase = ((time - delay) / (1 - delay)).clamp(0.0, 1.0).toDouble();
         if (phase <= 0) continue;
         final seed = i * 2.399963229728653;
         final startX = math.cos(seed) * (7 + i % 18);
