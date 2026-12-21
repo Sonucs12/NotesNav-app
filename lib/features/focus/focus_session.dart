@@ -9,6 +9,9 @@ class FocusSession {
         locked = data['locked'] == true,
         secure = data['secure'] == true,
         grove = GroveState(data),
+        completionId = data['completionId'] as int? ?? 0,
+        completionTrees = data['completionTrees'] as int? ?? 0,
+        completionApps = Set<String>.from(data['completionApps'] as List? ?? const []),
         enabled = data['enabled'] == true,
         apps = Map<String, String>.from(data['apps'] as Map),
         selected = Set<String>.from(data['selected'] as List),
@@ -27,7 +30,8 @@ class FocusSession {
   final GroveState grove;
   int get trees => grove.trees;
   final Map<String, String> apps;
-  final Set<String> selected, blockedApps;
+  final Set<String> selected, blockedApps, completionApps;
+  final int completionId, completionTrees;
   final int studyMs, sessionMs;
   final int minutes, dailyMinutes, schedule, end, pause, next, attempts;
 

@@ -75,6 +75,7 @@ internal object FocusBridge {
                     session.accountUntil(now)
                     if (confirmed) when (call.method) {
                         "status" -> Unit
+                        "ackCompletion" -> session.acknowledgeCompletion()
                         "water", "feed" -> session.grove.care(call.method == "water")
                         "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         "notifications" -> session.notifications = call.argument<Boolean>("on") == true
@@ -104,7 +105,7 @@ internal object FocusBridge {
                         "break", "resume" -> session.takeBreak(now, call.method == "resume")
                         else -> return result.notImplemented()
                     }
-                    if (confirmed && session.notifications &&
+                    if (confirmed &&
                         call.method in listOf("start", "schedule", "notifications")) {
                         FocusNotification.requestPermission(activity)
                     }

@@ -24,6 +24,8 @@ class FocusAlarm : BroadcastReceiver() {
 internal object FocusNotification {
     const val OPEN = "com.example.notesnav_app.OPEN_FOCUS"
     private const val CHANNEL = "study_timer"
+    private const val DONE_CHANNEL = "study_complete"
+    private const val DONE_ID = REQUEST_CODE + 1
     const val REQUEST_CODE = 5841
     private const val ID = REQUEST_CODE
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -57,6 +59,32 @@ internal object FocusNotification {
         val boundary = if (target > now) target else snapshot["next"] as Long
         val pending = PendingIntent.getBroadcast(context, ID,
             Intent(context, FocusAlarm::class.java), FLAGS)
+        val completion = snapshot["completionId"] as Long
+        if (completion > 0L && completion > context
+                .getSharedPreferences("study_focus", Context.MODE_PRIVATE)
+                .getLong("completionAlerted", 0L)) {
+            context.getSharedPreferences("study_focus", Context.MODE_PRIVATE).edit()
+                .putLong("completionAlerted", completion).apply()
+            if (Build.VERSION.SDK_INT < 33 ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED) {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    manager.createNotificationChannel(NotificationChannel(
+                        DONE_CHANNEL, "Focus completed", NotificationManager.IMPORTANCE_DEFAULT))
+                }
+                val open = Intent(context, MainActivity::class.java).setAction(OPEN)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val builder = if (Build.VERSION.SDK_INT >= 26)
+                    Notification.Builder(context, DONE_CHANNEL)
+                else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
+                builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("Focus session complete")
+                    .setContentText("Your tree grew. Tap to see your grove.")
+                    .setContentIntent(PendingIntent.getActivity(context, DONE_ID, open, FLAGS))
+                    .setAutoCancel(true)
+                manager.notify(DONE_ID, builder.build())
+            }
+        }
         if (snapshot["notifications"] == false) {
             manager.cancel(ID)
             alarm.cancel(pending)

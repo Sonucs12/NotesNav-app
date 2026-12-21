@@ -14,7 +14,7 @@ import 'focus_tree.dart';
 import 'grove_screen.dart';
 import 'grove_state.dart';
 
-const _strictDescription = 'Keep selected apps blocked until your timer ends. No breaks. Emergency exit is in Focus settings.';
+const _strictDescription = 'No breaks or early stop. Apps stay blocked until the timer ends.';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
@@ -31,6 +31,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   final grove = ValueNotifier(GroveState(const {}));
   Timer? boundary;
   bool busy = false, failed = false, foreground = true;
+  int showingCompletion = 0;
 
   @override
   void initState() {
@@ -75,10 +76,6 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       final value = await FocusSession.request(action,
         apps: selected, minutes: minutes.value, schedule: schedule, on: on);
       if (!mounted) return;
-      if (session != null && value.grove.completed > session!.grove.completed) {
-        showMessage(context, value.trees == 1 ? 'Your first tree has grown!'
-          : 'Session complete! Your grove has ${value.trees} trees.');
-      }
       final previous = session;
       grove.value = value.grove;
       if ((action == 'water' || action == 'feed') && previous != null &&
@@ -95,6 +92,12 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         session = value;
         failed = false;
       });
+      if (value.completionId > 0 && value.completionId != showingCompletion) {
+        showingCompletion = value.completionId;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_showCompletion(value));
+        });
+      }
       boundary?.cancel();
       final at = value.active ? (value.resting ? value.pause : value.end) : value.next;
       if (foreground) {
@@ -155,7 +158,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             notifications, 'notifications'),
           setting('Strict focus mode', !current.secure && !current.commitment
             ? 'Set a screen lock first.'
-            : 'No breaks on manual timers.',
+            : 'No breaks or early stop.',
             commitment, 'commitment',
             enabled: !current.active && (current.secure || current.commitment)),
           if (current.locked)
@@ -183,6 +186,41 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         'Leave early', dismiss: 'Keep focusing') && mounted &&
         session?.end == active.end && session?.locked == true) {
       await _run('exit');
+    }
+  }
+
+  Future<void> _showCompletion(FocusSession done) async {
+    final openGrove = await showDialog<bool>(context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Focus complete!'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 1200),
+            curve: Curves.easeOutBack,
+            tween: Tween<double>(begin: .1, end: 1),
+            builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+            child: FocusTree(progress: 1, count: done.completionTrees,
+              health: done.grove.health, height: 138),
+          ),
+          const SizedBox(height: 12),
+          Text('Your grove has ${done.completionTrees} trees.',
+            textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FocusedApps(apps: done.apps, selected: done.completionApps),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Done')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('View your grove')),
+        ],
+      ));
+    if (!mounted) return;
+    await _run('ackCompletion');
+    if (openGrove == true && mounted) {
+      Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => GroveScreen(state: grove,
+          onCare: (action) => _run(action))));
     }
   }
 
@@ -301,7 +339,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                     ? (on) => _run('commitment', on: on) : null),
               ),
               if (value.schedule >= 0)
-                const Text('Your app choices also apply to the daily schedule when you start.'),
+                const Text('Daily schedule uses these apps.'),
               FilledButton.icon(onPressed: value.enabled ? () => _run('start') : null,
                 icon: const Icon(Icons.play_arrow_rounded), label: Text(value.commitment ? 'Start strict focus' : 'Start focus')),
               TextButton(onPressed: value.enabled ? () => _schedule(value) : null,

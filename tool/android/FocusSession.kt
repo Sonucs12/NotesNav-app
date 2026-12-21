@@ -146,8 +146,21 @@ internal class FocusSession(context: Context) {
                 }
             }
         }
+        if (completed > 0) {
+            edit.putLong("completionId", now)
+                .putString("completionApps", selected.joinToString(","))
+                .putInt("completionTrees", treesAfterCompletion(completed))
+        }
         grove.complete(edit, completed)
         edit.putLong("checkpoint", now).putLong("studyMs", total).apply()
+    }
+
+    private fun treesAfterCompletion(count: Int) =
+        prefs.getInt("trees", 0) + count
+
+    fun acknowledgeCompletion() {
+        prefs.edit().remove("completionId").remove("completionApps")
+            .remove("completionTrees").apply()
     }
 
     fun snapshot(now: Long, enabled: Boolean): Map<String, Any> {
@@ -157,6 +170,10 @@ internal class FocusSession(context: Context) {
             if (today > now) today else scheduledStart(now, 1)
         }
         return grove.snapshot() + mapOf(
+            "completionId" to prefs.getLong("completionId", 0),
+            "completionApps" to prefs.getString("completionApps", "").orEmpty()
+                .split(",").filter { it.isNotEmpty() },
+            "completionTrees" to prefs.getInt("completionTrees", 0),
             "notifications" to notifications, "commitment" to commitment,
             "locked" to locked(now),
             "enabled" to enabled, "apps" to apps, "selected" to selected.toList(),

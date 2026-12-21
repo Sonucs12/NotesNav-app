@@ -212,7 +212,7 @@ const _focusGuide = <Widget>[
   ]),
   SectionCard(icon: Icons.tune, title: 'Choose how to focus', children: [
     ReadingParagraph('**Regular focus** lets you take a five-minute break or end early. The countdown continues during a break. Tap **Resume now** to block apps again before the break ends.'),
-    ReadingParagraph('**Strict focus mode** removes breaks and the stop button for timers you start yourself. Turn it on, tap **Start strict focus** and confirm. For an emergency, open **Focus settings → Emergency exit** and confirm on your phone.'),
+    ReadingParagraph('**Strict focus mode** removes breaks and early stop for timers you start yourself. Turn it on, tap **Start strict focus** and confirm with your phone lock. For an emergency, open **Focus settings → Emergency exit** and authenticate. Ending early weakens the grove.'),
     ReadingParagraph('**Set daily schedule** starts a session at your chosen time each day. Select the apps and duration first. You can update or remove the schedule from Focus Mode.'),
   ]),
   SectionCard(icon: Icons.donut_large_rounded, title: 'Understand your daily totals', children: [
@@ -220,7 +220,7 @@ const _focusGuide = <Widget>[
     ReadingParagraph('Choose **Enable usage access** to see estimated screen time. The time next to a blocked app is its total use today, including time outside focus. These totals stay on your device.'),
   ]),
   SectionCard(icon: Icons.forest_outlined, title: 'Grow and care for your trees', children: [
-    ReadingParagraph('Complete a timer to **plant a tree**. Ending early weakens the leaves. With usage access, keeping your social score at **60 points or less** can earn another tree at the end of the day.'),
+    ReadingParagraph('Complete a timer to **plant a tree**. You’ll receive a completion notification and see your tree when you return. Tap **View your grove** to care for it. Ending early weakens the leaves. With usage access, keeping your social score at **60 points or less** can earn another tree at the end of the day.'),
     ReadingParagraph('Open **My grove** to check health, water and nutrients. Swipe up for details, swipe down for a wider view and scroll sideways in the full landscape. Use **Water** or **Add nutrients** when supplies are available.'),
     ReadingParagraph('Your grove is saved **on this device**. Clearing app data or uninstalling NotesNav removes it.'),
   ]),
