@@ -168,6 +168,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       commitment.dispose();
     }
     if (choice != 'exit' || !mounted || session?.locked != true) return;
+    await _leaveStrict();
+  }
+
+  Future<void> _leaveStrict() async {
     final active = session!;
     final left = active.end - DateTime.now().millisecondsSinceEpoch;
     if (left <= 0) return;
@@ -179,6 +183,30 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         'Leave early', dismiss: 'Keep focusing') && mounted &&
         session?.end == active.end && session?.locked == true) {
       await _run('exit');
+    }
+  }
+
+  Future<void> _appActions(String id) async {
+    final current = session;
+    if (current == null || !current.active) return;
+    final action = await showAppBottomSheet<String>(context: context,
+      builder: (_) => AppSheetMenu(title: current.apps[id] ?? id, children: [
+        if (!current.locked && !current.resting)
+          AppSheetActionRow(icon: Icons.coffee_outlined, title: 'Take a 5 min break',
+            onTap: () => Navigator.pop(context, 'break')),
+        AppSheetActionRow(icon: current.locked
+          ? Icons.lock_open_outlined : Icons.stop_circle_outlined,
+          title: current.locked ? 'Emergency exit' : 'End session',
+          onTap: () => Navigator.pop(context, 'end')),
+      ]));
+    if (!mounted || session?.end != current.end) return;
+    if (action == 'break') await _run('break');
+    if (action == 'end') {
+      if (current.locked) {
+        await _leaveStrict();
+      } else {
+        await _run('end');
+      }
     }
   }
 
@@ -202,7 +230,14 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
 
   Future<void> _schedule(FocusSession value) async {
     final time = await showTimePicker(context: context,
-      initialTime: value.schedule < 0 ? TimeOfDay.now() : _time(value.schedule));
+      initialTime: value.schedule < 0 ? TimeOfDay.now() : _time(value.schedule),
+      initialEntryMode: TimePickerEntryMode.dialOnly,
+      helpText: 'Drag the clock hand to set a daily time',
+      builder: (context, child) => Theme(data: Theme.of(context).copyWith(
+        timePickerTheme: TimePickerThemeData(
+          dialBackgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          dialHandColor: Theme.of(context).colorScheme.primary,
+        )), child: child!));
     if (time != null && mounted) {
       await _run('schedule', schedule: time.hour * 60 + time.minute);
     }
@@ -235,7 +270,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
                   deadline: value.resting ? value.pause : value.end,
                   resting: value.resting, duration: value.resting ? 300000 : value.sessionMs),
                 SectionCardRows(children: [
-                  FocusedApps(apps: value.apps, selected: value.selected),
+                  FocusedApps(apps: value.apps, selected: value.selected,
+                    onTap: _appActions),
                 ]),
                 if (value.resting)
                   const Text('The study timer continues. Restrictions resume on the next app opening.'),
@@ -274,8 +310,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
           ],
           if (value.schedule >= 0)
             SectionCard(icon: Icons.schedule, title: 'Daily schedule', children: [
-              Text('Every day at ${_time(value.schedule).format(context)} · ${focusDuration(value.dailyMinutes)}'),
-              Text(value.selected.map((id) => value.apps[id] ?? id).join(' · ')),
+              Text('Every day at ${_time(value.schedule).format(context)} · ${focusDuration(value.dailyMinutes)}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+              Text(value.selected.map((id) => value.apps[id] ?? id).join(' · '),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
               if (!value.active)
                 TextButton(onPressed: () => _run('cancelSchedule'), child: const Text('Remove schedule')),
             ]),
@@ -398,8 +436,10 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
       child: Stack(alignment: Alignment.center, children: [
         Positioned.fill(child: RepaintBoundary(child: ValueListenableBuilder<int>(
           valueListenable: seconds,
-          builder: (_, s, __) => FocusProgressRing(
-            progress: (1 - s * 1000 / widget.duration).clamp(0.0, 1.0).toDouble()),
+          builder: (_, s, __) => TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 650), curve: Curves.easeOut,
+            tween: Tween<double>(end: (1 - s * 1000 / widget.duration).clamp(0.0, 1.0).toDouble()),
+            builder: (_, progress, __) => FocusProgressRing(progress: progress)),
         ))),
         Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.resting) Icon(Icons.coffee_rounded, size: 52, color: colors.primary)

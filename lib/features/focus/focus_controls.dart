@@ -7,9 +7,10 @@ import 'package:flutter/services.dart';
 import 'focus_icon.dart';
 
 class FocusedApps extends StatelessWidget {
-  const FocusedApps({super.key, required this.apps, required this.selected});
+  const FocusedApps({super.key, required this.apps, required this.selected, this.onTap});
   final Map<String, String> apps;
   final Set<String> selected;
+  final ValueChanged<String>? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -17,10 +18,12 @@ class FocusedApps extends StatelessWidget {
     final colors = theme.colorScheme;
     return Center(child: SingleChildScrollView(
       scrollDirection: Axis.horizontal, padding: EdgeInsets.zero,
-      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8,
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8,
       children: [
         for (final id in selected)
-          DecoratedBox(key: ValueKey(id), decoration: BoxDecoration(
+          InkWell(key: ValueKey(id), onTap: onTap == null ? null : () => onTap!(id),
+            borderRadius: BorderRadius.circular(24), child: DecoratedBox(decoration: BoxDecoration(
             color: colors.primary.withValues(alpha: .10),
             borderRadius: BorderRadius.circular(24)),
             child: Padding(padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
@@ -29,8 +32,8 @@ class FocusedApps extends StatelessWidget {
                 Text(apps[id] ?? id, maxLines: 1, textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600, color: colors.primary)),
-              ]))),
-      ]),
+              ])))),
+      ])),
     ));
   }
 }

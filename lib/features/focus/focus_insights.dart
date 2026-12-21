@@ -126,6 +126,7 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
     return SectionCard(icon: Icons.donut_large_rounded, title: 'Today',
       children: [
         _StudyTotal(session: session),
+        const SizedBox(height: 10),
         Center(child: DecoratedBox(decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.primaryContainer,
           borderRadius: BorderRadius.circular(24)),
@@ -142,6 +143,7 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
                   : session.apps[id] ?? id,
             }),
           ]),
+        const SizedBox(height: 10),
         if (loading) const Text('Checking usage access…')
         else if (failed) TextButton(onPressed: _load, child: const Text('Could not load usage. Retry'))
         else if (rows == null) ...[
