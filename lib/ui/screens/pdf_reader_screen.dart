@@ -691,5 +691,5 @@ class _ReaderScrollPhysics extends ClampingScrollPhysics {
   @override
   double carriedMomentum(double existingVelocity) =>
       (super.carriedMomentum(existingVelocity) * 1.12)
-          .clamp(-14000.0, 14000.0);
+          .clamp(-14000.0, 14000.0).toDouble();
 }
