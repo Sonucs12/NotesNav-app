@@ -20,9 +20,10 @@ class FocusTree extends StatelessWidget {
         RepaintBoundary(child: CustomPaint(painter: _Grove(progress, count, health, landscape, viewportWidth, skyInset))),
         if (effect != null || (health < 90 && count > 0))
           TweenAnimationBuilder<double>(
-            duration: const Duration(milliseconds: 1300), curve: Curves.easeOut,
+            duration: const Duration(milliseconds: 1800), curve: Curves.linear,
             tween: Tween<double>(begin: 0, end: 1),
-            builder: (_, t, __) => CustomPaint(painter: _Leaves(health, count, effect, t, viewportWidth, skyInset))),
+            builder: (_, t, __) => RepaintBoundary(child: CustomPaint(
+              painter: _Leaves(health, count, effect, t, viewportWidth, skyInset)))),
       ]),
     ),
   ));
@@ -85,19 +86,45 @@ class _Grove extends CustomPainter {
       oval(0, 1, 36, 7, 0x4205342a);
       final trunk = 12 + stage * 35;
       final crown = (5 + 20 * stage) * (1 - .68 * dry);
-      if (dry > .15) {
-        for (final side in [-1.0, 1.0]) {
-          canvas.drawLine(Offset(0, -trunk * .49), Offset(side * 15, -trunk * .85),
-            Paint()..strokeWidth = 2..color = const Color(0xffa66c43));
-        }
+      final bark = Paint()
+        ..color = const Color(0xff986242)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round;
+      canvas.drawPath(Path()
+        ..moveTo(0, -2)
+        ..cubicTo(-2, -trunk * .34, 2, -trunk * .72, 0, -trunk),
+        bark..strokeWidth = 5.2);
+      for (final side in [-1.0, 1.0]) {
+        final branchY = -trunk * (side < 0 ? .62 : .72);
+        final branchX = side * crown * .86;
+        canvas.drawPath(Path()
+          ..moveTo(0, branchY + 7)
+          ..quadraticBezierTo(side * crown * .45, branchY - 2,
+            branchX, branchY - crown * .35),
+          bark..strokeWidth = 2.7);
       }
-      canvas.drawPath(Path()..moveTo(-3, 0)..lineTo(-1, -trunk)
-        ..lineTo(1, -trunk)..lineTo(3, 0)..close(), paint..color = const Color(0xffbd8153));
-      oval(-crown * .62, -trunk + 2, crown * 1.32, crown, shade);
-      oval(crown * .62, -trunk, crown * 1.36, crown * 1.1, 0xff39b77e);
-      if (stage > .15) {
-        oval(0, -trunk - crown * .55, crown * 1.55, crown * 1.56, 0xff69cf88);
-        oval(-crown * .22, -trunk - crown, crown * .78, crown * .46, 0xffa8e995);
+      final leafGreen = Color.lerp(const Color(0xff267c58),
+        const Color(0xffad864b), dry)!;
+      final leafLight = Color.lerp(const Color(0xff67bb77),
+        const Color(0xffc2a165), dry)!;
+      if (stage > .12 && crown > 2) {
+        for (var leaf = 0; leaf < 24; leaf++) {
+          final angle = leaf * 2.399963229728653;
+          final radius = math.sqrt((leaf + .5) / 24);
+          final cx = math.cos(angle) * crown * .99 * radius;
+          final cy = -trunk - crown * .30 +
+            math.sin(angle) * crown * .65 * radius;
+          if (dry > .12 && leaf % 7 < (dry * 6).round()) continue;
+          final leafPaint = Paint()..color =
+            leaf.isEven ? leafGreen : leafLight;
+          canvas.save();
+          canvas.translate(cx, cy);
+          canvas.rotate(angle * .35);
+          canvas.drawOval(Rect.fromCenter(center: Offset.zero,
+            width: math.max(2.4, crown * .29),
+            height: math.max(1.5, crown * .16)), leafPaint);
+          canvas.restore();
+        }
       }
       if (stage > .72 && health >= 85) {
         oval(-12, -trunk + 1, 5, 5, 0xffffdc82);
@@ -143,13 +170,21 @@ class _Leaves extends CustomPainter {
     canvas.translate(size.width / 2, (size.height + skyInset) / 2);
     canvas.scale(math.min((viewportWidth ?? size.width) / 210, (size.height - skyInset) / 100));
     if (count > 0 && dry > 0) {
-      for (var i = 0; i < (dry * 18).ceil(); i++) {
-        final x = ((i * 43) % 115).toDouble() - 57;
-        final t = (time * 1.5 - i * .025).clamp(0.0, 1.0).toDouble();
+      final falling = (dry * 13).ceil();
+      for (var i = 0; i < falling; i++) {
+        final phase = (time * 1.18 - i * .055).clamp(0.0, 1.0).toDouble();
+        if (phase <= 0) continue;
+        final seed = i * 2.399963229728653;
+        final startX = math.cos(seed) * (7 + i % 18);
+        final startY = -22.0 - (i * 11 % 22);
+        final groundY = 32.0 + i % 4;
+        // Acceleration keeps the leaf near its branch before it settles.
+        final y = math.min(groundY, startY + (groundY - startY) * phase * phase);
+        final drift = math.sin(phase * 9 + seed) * 2.2 + phase * (i.isEven ? 3 : -3);
         canvas.save();
-        canvas.translate(x + 6 * math.sin(t * 7 + i), -12.0 + t * (45 + i % 8));
-        canvas.rotate(i.toDouble() + t * 4.0);
-        oval(0, 0, 6, 2.8, 0xffe9ad52);
+        canvas.translate(startX + drift, y);
+        canvas.rotate(seed + phase * 2);
+        oval(0, 0, 5.2, 2.5, i.isEven ? 0xffd99648 : 0xffe9ad52);
         canvas.restore();
       }
     }

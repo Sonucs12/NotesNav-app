@@ -45,13 +45,11 @@ void main() {
       return {'enabled': enabled, 'allowed': true};
     });
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
-      TextButton(onPressed: () => StudyReminders.showSettings(context),
-        child: const Text('Open settings'))))));
-    await tester.tap(find.text('Open settings'));
+      StudyReminders.settingsRow()))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Send study reminders'));
+    await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(enabled, isFalse);
-    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 }

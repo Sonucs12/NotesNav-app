@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../features/focus/focus_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
