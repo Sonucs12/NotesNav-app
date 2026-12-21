@@ -1114,7 +1114,7 @@ class _HomeScreenState extends State<HomeScreen> {
           )),
           SizedBox(width: 41, child: IconButton(
             onPressed: _openOfflineLibrary,
-            icon: const LibraryShelfIcon(),
+            icon: const _LibraryActivityIcon(),
             tooltip: 'Library',
           )),
         ],
@@ -1233,4 +1233,49 @@ class _ScrollableBottomNav extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LibraryActivityIcon extends StatelessWidget {
+  const _LibraryActivityIcon();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: OfflinePdfService.downloadActivity,
+    child: const LibraryShelfIcon(),
+    builder: (_, downloading, icon) => Stack(clipBehavior: Clip.none, children: [
+      icon!,
+      if (downloading) const Positioned(right: -2, top: -2,
+        child: _ActivityDot()),
+    ]),
+  );
+}
+
+class _ActivityDot extends StatefulWidget {
+  const _ActivityDot();
+
+  @override
+  State<_ActivityDot> createState() => _ActivityDotState();
+}
+
+class _ActivityDotState extends State<_ActivityDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController pulse = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 1200),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(child: FadeTransition(
+    opacity: Tween<double>(begin: .35, end: 1).animate(pulse),
+    child: Container(width: 9, height: 9, decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: const Color(0xff36c977),
+      border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.4),
+    )),
+  ));
 }

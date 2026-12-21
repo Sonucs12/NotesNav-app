@@ -586,7 +586,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                         // short default InteractiveViewer inertia. Swipe speed
                         // controls travel naturally, without a custom multiplier.
                         scrollPhysics: Theme.of(context).platform == TargetPlatform.android
-                            ? const ClampingScrollPhysics()
+                            ? const _ReaderScrollPhysics()
                             : const BouncingScrollPhysics(),
                         errorBannerBuilder: (ctx, error, _, __) {
                           final msg = _friendlyError(error);
@@ -675,4 +675,21 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       ),
     );
   }
+}
+
+class _ReaderScrollPhysics extends ClampingScrollPhysics {
+  const _ReaderScrollPhysics({super.parent});
+
+  @override
+  _ReaderScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _ReaderScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      super.applyPhysicsToUserOffset(position, offset) * 1.12;
+
+  @override
+  double carriedMomentum(double existingVelocity) =>
+      (super.carriedMomentum(existingVelocity) * 1.12)
+          .clamp(-14000.0, 14000.0);
 }

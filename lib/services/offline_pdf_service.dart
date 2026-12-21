@@ -203,6 +203,7 @@ class OfflinePdfService {
       closeClient(client);
     }
     downloadProgress.value = const {};
+    downloadActivity.value = false;
     try {
       await _previousCleanup;
       await _indexTail;
@@ -281,6 +282,7 @@ class OfflinePdfService {
 
   /// Active offline downloads keyed by `note.id`. Value is `0.0..1.0` when
   /// content length is known, or `null` while connecting / unknown length.
+  static final ValueNotifier<bool> downloadActivity = ValueNotifier(false);
   static final ValueNotifier<Map<String, double?>> downloadProgress =
       ValueNotifier<Map<String, double?>>(const {});
 
@@ -313,6 +315,9 @@ class OfflinePdfService {
     _changedDownload = id;
     try {
       downloadProgress.value = next;
+      if (downloadActivity.value != next.isNotEmpty) {
+        downloadActivity.value = next.isNotEmpty;
+      }
     } finally {
       _changedDownload = previous;
     }
