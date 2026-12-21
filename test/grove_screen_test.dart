@@ -46,8 +46,16 @@ void main() {
     final view = find.byType(PageView);
     final original = tester.getSize(view);
     final treeSize = tester.getSize(find.byType(FocusTree));
-    expect(tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet)).maxChildSize, .5);
+    final sheet = tester.widget<DraggableScrollableSheet>(find.byType(DraggableScrollableSheet));
+    expect(sheet.initialChildSize, .5);
+    expect(sheet.maxChildSize, greaterThan(.5));
     final handle = find.byKey(const ValueKey('grove-handle'));
+    await tester.drag(handle, const Offset(0, -220));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(view).height, closeTo(original.height / 2, 1));
+    await tester.drag(handle, const Offset(0, 220));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(view).height, closeTo(original.height, 1));
     await tester.drag(handle, const Offset(0, 410));
     await tester.pumpAndSettle();
     final wide = find.byKey(const ValueKey('grove-panorama'));

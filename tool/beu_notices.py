@@ -3,6 +3,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -49,11 +50,30 @@ def notice(key, title, link, date, updated):
                 revision=hashlib.sha256(content.encode()).hexdigest()[:20])
 
 
+def eligible(title, link):
+    url = urlsplit(urljoin(ROOT, link.strip()))
+    return (url.scheme == "https" and url.netloc in HOSTS
+            and not re.search(r"\b(?:a\.?k\.?u|aryabhatta? knowledge university)\b", title, re.I))
+
+
+def latest(rows):
+    seen, result = set(), []
+    for item in sorted(rows, key=lambda n: (n["date"], n["updated"], n["id"]), reverse=True):
+        if item["url"] in seen or not eligible(item["title"], item["url"]):
+            continue
+        seen.add(item["url"])
+        result.append(item)
+        if len(result) == 5:
+            break
+    return result
+
+
 def parse(source, payload):
     if source == "get-notice-board":
-        return [notice("board-" + str(row["id"]), row["board"], row["link"],
+        return latest(notice("board-" + str(row["id"]), row["board"], row["link"],
                        row["noticedate"], row["updatedAt"])
-                for row in payload if not row.get("deleted")]
+                for row in payload if not row.get("deleted") and row.get("link")
+                and row.get("noticedate") and eligible(row["board"], row["link"]))
     items = []
     for row in payload["data"]:
         if source == "get-notice":
@@ -63,9 +83,11 @@ def parse(source, payload):
         else:
             links = [(row["alertstitle"], row["alertsurl"])]
         for index, (title, href) in enumerate(links):
+            if not href or not eligible(title, href):
+                continue
             items.append(notice(f"{source}-{row['id']}-{index}", title, href,
                                 row["updatedAt"][:10], row["updatedAt"]))
-    return items
+    return latest(items)
 
 
 def merge(old, rows, stamp):
@@ -75,7 +97,7 @@ def merge(old, rows, stamp):
     board_urls = {n["url"] for n in previous.values() if n["id"].startswith("board-")}
     merged = previous.copy()
     addresses = set()
-    changes = []
+    version = old.get("version", 0) + 1
     for item in rows:
         key = item["id"]
         if not key.startswith("board-") and (item["url"] in addresses or item["url"] in board_urls):
@@ -84,13 +106,15 @@ def merge(old, rows, stamp):
         before = previous.get(key)
         if before and before["revision"] == item["revision"]:
             continue
-        entry = dict(item, revised=bool(before), version=old.get("version", 0) + 1)
-        merged[key] = entry
-        changes.append(entry)
-    if not changes:
+        merged[key] = dict(item, revised=bool(before), version=version)
+    items = latest(merged.values())
+    if not items:
+        raise ValueError("No eligible notices")
+    if items == old.get("items"):
         return old, []
-    items = sorted(merged.values(), key=lambda n: (n["version"], n["updated"], n["id"]), reverse=True)
-    return dict(version=old.get("version", 0) + 1, published=stamp, items=items), changes if previous else []
+    changes = [item for item in items if item["version"] == version]
+    return dict(version=version if changes else old["version"], published=stamp,
+                items=items), changes if previous else []
 
 
 def fetch(source):
@@ -148,7 +172,7 @@ def push():
         json.loads(os.environ["BEU_FCM_SERVICE_ACCOUNT"]),
         scopes=["https://www.googleapis.com/auth/firebase.messaging"])
     data = json.loads(FILE.read_text())
-    newest = data["items"][0]
+    newest = next(n for n in data["items"] if n["version"] == data["version"])
     message = {"topic": "beu_notices", "android": {"priority": "high", "ttl": "86400s"},
                "data": {"source": "beu", "version": str(data["version"]),
                         "title": newest["title"][:180], "id": newest["id"]}}

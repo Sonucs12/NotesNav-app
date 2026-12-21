@@ -28,6 +28,8 @@ void main() {
     await tester.pumpWidget(view());
     await tester.pumpAndSettle();
     expect(find.text('Study time · 50 min'), findsOneWidget);
+    expect(find.byTooltip('Refresh usage'), findsNothing);
+    expect(tester.widget<Text>(find.text('Blocked today · 2')).textAlign, TextAlign.center);
     expect(find.text('Enable usage access'), findsOneWidget);
     expect(find.text('Screen time'), findsNothing);
   });

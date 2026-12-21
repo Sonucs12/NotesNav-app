@@ -9,7 +9,8 @@ class ProfileShortcuts extends StatelessWidget {
   const ProfileShortcuts({super.key, required this.offlineCount,
     required this.onOpenQuickSearch, required this.onOpenQuizzes,
     required this.onOpenOffline, required this.onOpenMyNotes,
-    this.onOpenPdfStudio, this.onOpenTools});
+    this.onOpenPdfStudio, this.onOpenTools, this.notices});
+  final Widget? notices;
   final int offlineCount;
   final VoidCallback onOpenQuickSearch;
   final VoidCallback onOpenQuizzes;
@@ -34,7 +35,7 @@ class ProfileShortcuts extends StatelessWidget {
       (title: 'Offline Library ($offlineCount)', icon: Icons.library_books,
         background: c.surfaceContainerHighest, foreground: c.onSurface, action: onOpenOffline),
     ];
-    final dashboard = SectionCard(icon: Icons.dashboard, title: 'Your Dashboard',
+    final dashboard = SectionCard(icon: Icons.dashboard, title: 'Your Dashboard', trailing: notices,
       children: [SectionCardRows(children: [
         for (final row in rows)
           ListTile(

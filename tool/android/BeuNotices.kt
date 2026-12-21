@@ -157,8 +157,11 @@ internal object BeuNotices {
             if (request.responseCode == 304) return
             require(request.responseCode == 200)
             val data = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
-            val title = data.getJSONArray("items").getJSONObject(0).getString("title")
-            publish(context, data.getLong("version"), title)
+            val version = data.getLong("version")
+            val rows = data.getJSONArray("items")
+            val changed = (0 until rows.length()).map { rows.getJSONObject(it) }
+                .firstOrNull { it.getLong("version") == version } ?: return
+            publish(context, version, changed.getString("title"))
             store.edit().putString("etag", request.getHeaderField("ETag")).apply()
         } finally {
             request.disconnect()

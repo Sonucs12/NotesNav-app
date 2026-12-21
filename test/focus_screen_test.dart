@@ -159,6 +159,21 @@ void main() {
     minutes.dispose();
   });
 
+  testWidgets('selected apps stay on one horizontally scrollable line', (tester) async {
+    const apps = {'a': 'WhatsApp', 'b': 'Snapchat', 'c': 'Instagram'};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 190,
+      child: FocusedApps(apps: apps, selected: apps.keys.toSet())))));
+    await tester.pumpAndSettle();
+    final row = find.byType(SingleChildScrollView);
+    expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
+    final first = tester.getCenter(find.text('WhatsApp'));
+    final last = tester.getCenter(find.text('Instagram'));
+    expect(last.dy, first.dy);
+    await tester.drag(row, const Offset(-125, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('Instagram')).dx, lessThan(last.dx));
+  });
+
   testWidgets('local edits and timer ticks do not poll Android or rebuild the controls', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
     await tester.pumpAndSettle();

@@ -1,13 +1,29 @@
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/notices/beu_notices.dart';
 
 void main() {
-  test('bundled notices have unique keys and newest feed version first', () {
+  test('bundled notices have unique keys and newest dates first', () {
     final list = parseNotices(File('assets/beu/notices.json').readAsStringSync());
     expect(list.map((n) => n.key).toSet().length, list.length);
-    expect(list.every((n) => n.version <= list.first.version), isTrue);
+    expect(list.length, 5);
+    for (var i = 1; i < list.length; i++) {
+      expect(list[i].published.isAfter(list[i - 1].published), isFalse);
+    }
+  });
+
+  test('legacy caches filter AKU and sort by date independently of corrections', () {
+    final list = parseNotices(jsonEncode({'items': [
+      for (var day = 1; day <= 8; day++) {
+        'id': 'board-$day', 'date': '2026-01-0$day', 'revision': 'a',
+        'url': 'https://beu-bih.ac.in/backend/$day.pdf',
+        'title': day == 8 ? 'AKU results' : 'Exam $day', 'version': day == 4 ? 2 : 1,
+      }
+    ]}));
+    expect(list.map((n) => n.id), ['board-7', 'board-6', 'board-5', 'board-4', 'board-3']);
+    expect(latestVersion(list), 2);
   });
 
   test('a corrected PDF has its own unread key', () {

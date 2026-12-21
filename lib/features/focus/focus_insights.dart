@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +10,7 @@ import '../../ui/widgets/section_card.dart';
 import 'focus_session.dart';
 import 'focus_icon.dart';
 import 'grove_state.dart';
+import 'visible_progress.dart';
 
 String usageTime(int ms) {
   if (ms <= 0) return '0 min';
@@ -72,8 +75,10 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
       if (!mounted || id != request) return;
       final List? rows = result is Map ? result['rows'] as List? : result as List?;
       if (result is Map) widget.onGrove?.call(GroveState(result['grove'] as Map));
+      final next = rows?.map((row) => (id: row['id'] as String?, name: row['name'] as String, ms: row['ms'] as int)).toList();
+      if (!loading && !failed && listEquals(entries, next)) return;
       setState(() {
-        entries = rows?.map((row) => (id: row['id'] as String?, name: row['name'] as String, ms: row['ms'] as int)).toList();
+        entries = next;
         loading = failed = false;
       });
     } catch (_) {
@@ -111,20 +116,25 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
     final total = rows?.fold<int>(0, (sum, row) => sum + row.ms) ?? 0;
     final session = widget.session;
     return SectionCard(icon: Icons.donut_large_rounded, title: 'Today',
-      trailing: IconButton(tooltip: 'Refresh usage', onPressed: _load,
-        icon: const Icon(Icons.refresh_rounded)),
       children: [
         _StudyTotal(session: session),
-        Text('Blocked today · ${session.attempts}'),
+        Center(child: DecoratedBox(decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.primaryContainer,
+          borderRadius: BorderRadius.circular(24)),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            child: Text('Blocked today · ${session.attempts}', textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onPrimaryContainer))))),
         if (loading) const Text('Checking usage access…')
-        else if (failed) const Text('Could not load app usage. Tap refresh to retry.')
+        else if (failed) TextButton(onPressed: _load, child: const Text('Could not load usage. Retry'))
         else if (rows == null) ...[
           const Text('See how much time you spent in each app today.'),
           OutlinedButton(onPressed: _settings, child: const Text('Enable usage access')),
         ] else if (total == 0) const Text('No screen time recorded yet.')
         else ...[
-          Center(child: RepaintBoundary(child: CustomPaint(
-            painter: _UsageRing(rows, total),
+          Center(child: VisibleProgress(value: 1,
+            builder: (_, progress, child) => CustomPaint(
+              painter: _UsageRing(rows, total, progress), child: child),
             child: SizedBox.square(dimension: 192, child: Center(child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 26),
               child: FittedBox(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -132,7 +142,7 @@ class _FocusInsightsState extends State<FocusInsights> with WidgetsBindingObserv
                 const Text('Screen time'),
               ])),
             ))),
-          ))),
+          )),
           for (final (i, row) in rows.take(expanded ? rows.length : 5).indexed)
             _UsageRow(row, total, _colors[math.min(i, 5)]),
           if (rows.length > 5) ...[
@@ -163,13 +173,15 @@ class _UsageRow extends StatelessWidget {
       Expanded(child: Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
       Text(usageTime(row.ms)),
     ]),
-    LinearProgressIndicator(value: row.ms / total, color: color,
-      borderRadius: BorderRadius.circular(6), minHeight: 5),
+    VisibleProgress(value: row.ms / total,
+      builder: (_, value, __) => LinearProgressIndicator(value: value, color: color,
+        borderRadius: BorderRadius.circular(6), minHeight: 5)),
   ]);
 }
 
 class _UsageRing extends CustomPainter {
-  const _UsageRing(this.rows, this.total);
+  _UsageRing(this.rows, this.total, this.progress);
+  final double progress;
   final List<_Entry> rows;
   final int total;
 
@@ -177,20 +189,20 @@ class _UsageRing extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(10);
     final paint = Paint()..style = PaintingStyle.stroke..strokeWidth = 16;
-    final values = [for (final row in rows.take(5)) row.ms,
-      if (rows.length > 5) rows.skip(5).fold<int>(0, (sum, r) => sum + r.ms)];
+    final values = [for (final row in rows.take(5)) row.ms];
+    if (rows.length > 5) values.add(total - values.reduce((a, b) => a + b));
     var start = -math.pi / 2;
     for (final (i, ms) in values.indexed) {
       final arc = 2 * math.pi * ms / total;
       final gap = values.length == 1 ? 0.0 : math.min(.035, arc * .12);
       paint.color = _colors[i];
-      canvas.drawArc(rect, start + gap / 2, arc - gap, false, paint);
+      canvas.drawArc(rect, start + gap / 2, (arc - gap) * progress, false, paint);
       start += arc;
     }
   }
 
   @override
-  bool shouldRepaint(_UsageRing oldDelegate) => oldDelegate.rows != rows;
+  bool shouldRepaint(_UsageRing oldDelegate) => oldDelegate.rows != rows || oldDelegate.progress != progress;
 }
 
 class _StudyTotal extends StatefulWidget {

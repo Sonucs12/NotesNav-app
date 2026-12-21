@@ -1066,6 +1066,7 @@ class _HomeScreenState extends State<HomeScreen> {
         onOpenLogin: () => _openAuth(),
         onAuthChanged: () => unawaited(_syncAccount(FirebaseAuth.instance.currentUser)),
         shortcuts: ProfileShortcuts(offlineCount: _offlineItems.length,
+          notices: BeuBell(onTap: () => unawaited(_openNotices())),
           onOpenQuickSearch: _openSearchTab, onOpenQuizzes: _openQuizTab,
           onOpenOffline: _openOfflineLibrary, onOpenMyNotes: _openNotesTab,
           onOpenTools: () => unawaited(_openTools())),
@@ -1116,7 +1117,6 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const LibraryShelfIcon(),
             tooltip: 'Library',
           )),
-          SizedBox(width: 41, child: BeuBell(onTap: () => unawaited(_openNotices()))),
         ],
       ),
       body: wide

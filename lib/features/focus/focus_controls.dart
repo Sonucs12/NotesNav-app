@@ -15,8 +15,9 @@ class FocusedApps extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return SizedBox(width: double.infinity, child: Wrap(
-      alignment: WrapAlignment.center, spacing: 8, runSpacing: 8,
+    return Center(child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal, padding: EdgeInsets.zero,
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8,
       children: [
         for (final id in selected)
           DecoratedBox(key: ValueKey(id), decoration: BoxDecoration(
@@ -25,11 +26,11 @@ class FocusedApps extends StatelessWidget {
             child: Padding(padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
               child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
                 FocusIcon(id, size: 26),
-                Flexible(child: Text(apps[id] ?? id, textAlign: TextAlign.center,
+                Text(apps[id] ?? id, maxLines: 1, textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600, color: colors.primary))),
+                    fontWeight: FontWeight.w600, color: colors.primary)),
               ]))),
-      ],
+      ]),
     ));
   }
 }

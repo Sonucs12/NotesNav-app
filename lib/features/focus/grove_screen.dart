@@ -5,6 +5,8 @@ import '../../ui/widgets/ui_spacing.dart';
 
 import 'focus_insights.dart' show usageTime;
 import 'focus_tree.dart';
+import 'visible_progress.dart';
+import '../../ui/screens/guide_screen.dart' show GuideStep;
 import 'grove_state.dart';
 
 class GroveScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class _GroveScreenState extends State<GroveScreen> {
   final panel = DraggableScrollableController();
   late final pages = PageController(initialPage: widget.state.value.plots - 1);
   late final plot = ValueNotifier<int>(widget.state.value.plots - 1);
+  double dragStart = .5;
   bool busy = false;
   String? effect;
 
@@ -79,6 +82,25 @@ class _GroveScreenState extends State<GroveScreen> {
           final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
           final low = ((insets.bottom + 44) / h).clamp(.05, .26).toDouble();
           const initial = .5;
+          final high = (1 - (top + h * .5) / (2 * h)).clamp(.51, .75).toDouble();
+          void step(double start, bool up) {
+            _snap(up ? (start < initial - .01 ? initial : high)
+                     : (start > initial + .01 ? initial : low));
+          }
+          void startDrag(DragStartDetails _) => dragStart = panel.size;
+          void dragPanel(DragUpdateDetails drag) {
+            final min = dragStart > initial + .01 ? initial : low;
+            final max = dragStart < initial - .01 ? initial : high;
+            panel.jumpTo((panel.size - drag.delta.dy / h).clamp(min, max).toDouble());
+          }
+          void endDrag(DragEndDetails drag) {
+            final speed = drag.primaryVelocity ?? 0;
+            if (speed.abs() < 100 && (dragStart - panel.size).abs() < .035) {
+              _snap(dragStart);
+              return;
+            }
+            step(dragStart, speed.abs() > 100 ? speed < 0 : panel.size > dragStart);
+          }
           final sceneHeight = math.max(1.0, h * (1 - low) - top);
           final canopy = math.max(1.0, h * (1 - initial) - top);
           final width = box.maxWidth * 2.2;
@@ -104,9 +126,9 @@ class _GroveScreenState extends State<GroveScreen> {
             if (trees > 0) ...[
               const SizedBox(height: 18),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: _Meter('Health', grove.health, colors.primary)),
-                Expanded(child: _Meter('Water', grove.water, const Color(0xff499fd9))),
-                Expanded(child: _Meter('Nutrients', grove.nutrients, const Color(0xffcc9741))),
+                Expanded(child: _Meter('Health', grove.health, colors.primary, panel)),
+                Expanded(child: _Meter('Water', grove.water, const Color(0xff499fd9), panel)),
+                Expanded(child: _Meter('Nutrients', grove.nutrients, const Color(0xffcc9741), panel)),
               ]),
               const SizedBox(height: 16),
               Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 4, children: [
@@ -124,8 +146,9 @@ class _GroveScreenState extends State<GroveScreen> {
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: grove.points > 120 ? colors.error : colors.primary)),
               const SizedBox(height: 12),
-              ClipRRect(borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(value: (grove.points / 120).clamp(0.0, 1.0).toDouble(),
+              VisibleProgress(viewport: panel, value: (grove.points / 120).clamp(0.0, 1.0).toDouble(),
+                builder: (_, value, __) => LinearProgressIndicator(value: value,
+                  borderRadius: BorderRadius.circular(6),
                   minHeight: 6, color: grove.points > 120 ? colors.error : colors.primary,
                   semanticsLabel: 'Daily social time score')),
               const SizedBox(height: 10),
@@ -147,22 +170,21 @@ class _GroveScreenState extends State<GroveScreen> {
               Expanded(child: _Stat('Ended early', '${grove.unfinished}')),
             ]),
             const Divider(height: 36),
-            heading('How your grove grows'),
-            const SizedBox(height: 12),
-            const Text('Instagram, Snapchat and Facebook count twice. TikTok, X and Reddit '
-              'count once. One regular minute equals one point, rounded up after adding the day’s usage.',
-              textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            const Text('Up to 60 points earns a tree when the day ends. Over 120 dries the leaves once that day. '
-              'Open Focus Mode to catch up on up to seven days with available history.',
-              textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            const Text('A completed timer grows a tree. Ending early weakens the leaves. '
-              'Each tree earns water and nutrients. Each use restores up to 25 points.',
-              textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            Text('Stored on this device. Clearing app data or uninstalling removes the grove.',
-              textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+            Text('How your grove grows', textAlign: TextAlign.start,
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 14),
+            const GuideStep(1, 'Plant a tree', 'Finish a focus session to grow one tree. Ending early weakens the leaves.'),
+            const SizedBox(height: 14),
+            const GuideStep(2, 'Track social time', 'Each minute on Instagram, Snapchat or Facebook counts as **2 points**. '
+              'TikTok, X and Reddit count as **1 point** per minute. The daily total rounds up.'),
+            const SizedBox(height: 14),
+            const GuideStep(3, 'Earn a daily tree', 'Stay at **60 points or less** for a day to earn another tree. '
+              'Above **120 points**, leaves dry out once that day. Open Focus Mode to catch up on up to seven days of available history.'),
+            const SizedBox(height: 14),
+            const GuideStep(4, 'Care for your grove', 'Every tree earns water and nutrients. Use either to restore up to **25 points**.'),
+            const SizedBox(height: 14),
+            Text('Your grove is saved on this device. Clearing app data or uninstalling removes it.',
+              style: theme.textTheme.bodySmall),
             SizedBox(height: insets.bottom + 24),
           ]);
           return Stack(fit: StackFit.expand, children: [
@@ -173,13 +195,10 @@ class _GroveScreenState extends State<GroveScreen> {
               return ColoredBox(color: const Color(0xff123443), child: Stack(children: [
                 Positioned(left: 0, right: 0, top: top, height: visible,
                   child: GestureDetector(
-                    onVerticalDragEnd: (drag) {
-                      if ((drag.primaryVelocity ?? 0) < 0 || full) {
-                        _snap(initial);
-                      } else {
-                        _snap(low);
-                      }
-                    },
+                    onVerticalDragStart: startDrag,
+                    onVerticalDragUpdate: dragPanel,
+                    onVerticalDragEnd: endDrag,
+                    onVerticalDragCancel: () => _snap(dragStart),
                     child: PageView.builder(
                       controller: pages, itemCount: grove.plots,
                       physics: full ? const NeverScrollableScrollPhysics() : null,
@@ -200,7 +219,9 @@ class _GroveScreenState extends State<GroveScreen> {
                           cachedScene = art;
                         }
                         return ClipRect(child: OverflowBox(
-                          alignment: Alignment.topCenter, minHeight: sceneHeight, maxHeight: sceneHeight,
+                          alignment: visible >= canopy ? Alignment.topCenter :
+                            Alignment(0, -1 + 1.3 * (canopy - visible) / (sceneHeight - visible)),
+                          minHeight: sceneHeight, maxHeight: sceneHeight,
                           minWidth: full ? box.maxWidth : width,
                           maxWidth: full ? box.maxWidth : width,
                           child: full ? _Panorama(key: ValueKey((index, box.maxWidth)),
@@ -224,22 +245,26 @@ class _GroveScreenState extends State<GroveScreen> {
             }),
             DraggableScrollableSheet(
               controller: panel, initialChildSize: initial, minChildSize: low,
-              maxChildSize: initial, snap: true,
+              maxChildSize: high, snap: true, snapSizes: const [initial],
               shouldCloseOnMinExtent: false,
               builder: (_, scroll) => Material(color: theme.scaffoldBackgroundColor,
-                child: SingleChildScrollView(controller: scroll, physics: const ClampingScrollPhysics(),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     GestureDetector(key: const ValueKey('grove-handle'),
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => _snap(panel.size < initial - .01 ? initial : low),
+                      onVerticalDragStart: startDrag,
+                      onVerticalDragUpdate: dragPanel,
+                      onVerticalDragEnd: endDrag,
+                      onVerticalDragCancel: () => _snap(dragStart),
+                      onTap: () => step(panel.size, panel.size < initial - .01),
                       child: SizedBox(height: 40, child: Center(child: Semantics(
                         button: true, label: 'Toggle grove details',
                         child: Container(width: 42, height: 5, decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(6), color: colors.outline))),
                       ))),
-                    Padding(padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter + UiSpacing.rowInner),
-                      child: details),
-                  ]))),
+                    Expanded(child: SingleChildScrollView(controller: scroll, physics: const ClampingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: UiSpacing.rowOuter + UiSpacing.rowInner),
+                      child: details)),
+                  ])),
             ),
           ]);
         });
@@ -338,7 +363,8 @@ class _Stat extends StatelessWidget {
 }
 
 class _Meter extends StatelessWidget {
-  const _Meter(this.label, this.amount, this.color);
+  const _Meter(this.label, this.amount, this.color, this.viewport);
+  final Listenable viewport;
   final String label;
   final int amount;
   final Color color;
@@ -346,8 +372,7 @@ class _Meter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(spacing: 6, children: [
     SizedBox.square(dimension: 74, child: Stack(alignment: Alignment.center, children: [
-      Positioned.fill(child: TweenAnimationBuilder<double>(
-        tween: Tween(end: amount / 100), duration: const Duration(milliseconds: 450),
+      Positioned.fill(child: VisibleProgress(viewport: viewport, value: amount / 100,
         builder: (_, value, __) => CircularProgressIndicator(
           value: value, color: color, strokeWidth: 6, strokeCap: StrokeCap.round,
           backgroundColor: color.withValues(alpha: .15), semanticsLabel: label))),

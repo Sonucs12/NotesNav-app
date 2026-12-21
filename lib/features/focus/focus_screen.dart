@@ -230,24 +230,27 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               FilledButton(onPressed: _access, child: const Text('Review access')),
             ]),
           if (value.active)
-            SectionCard(icon: Icons.timer_outlined,
+            SectionCard(icon: Icons.timer_outlined, fullWidthRows: true,
               title: value.resting ? 'On break' : 'Study timer', children: [
                 _Countdown(key: ValueKey(value.resting ? value.pause : value.end),
                   deadline: value.resting ? value.pause : value.end,
                   resting: value.resting, duration: value.resting ? 300000 : value.sessionMs),
-                FocusedApps(apps: value.apps, selected: value.selected),
+                SectionCardRows(children: [
+                  FocusedApps(apps: value.apps, selected: value.selected),
+                ]),
                 if (value.resting)
                   const Text('The study timer continues. Restrictions resume on the next app opening.'),
                 if (value.locked)
                   Text(value.secure
                     ? 'Strict focus is on. Finish the timer to grow your tree.\nEmergency exit is in Focus settings.'
                     : 'Restore your phone screen lock to leave early, or let the timer finish.',
-                    textAlign: TextAlign.center)
+                    textAlign: TextAlign.start)
                 else Wrap(spacing: 8, children: [
                   FilledButton.tonal(onPressed: () => _run(value.resting ? 'resume' : 'break'),
                     child: Text(value.resting ? 'Resume now' : '5 min break')),
                   TextButton(onPressed: () => _run('end'), child: const Text('End session')),
                 ]),
+                const SizedBox.shrink(),
               ])
           else ...[
             FocusApps(apps: value.apps, selected: selected),

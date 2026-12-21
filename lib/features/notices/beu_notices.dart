@@ -10,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../ui/widgets/messages.dart';
+import '../../ui/widgets/list_row_style.dart';
+import '../../ui/widgets/section_card.dart';
 import '../../ui/widgets/settings_detail_row.dart';
 
 const _asset = 'assets/beu/notices.json';
@@ -29,6 +31,7 @@ class BeuNotice {
     }
   }
   final String title, date, id, revision;
+  late final DateTime published = DateTime.parse(date);
   final Uri uri;
   final bool revised;
   final int version;
@@ -49,8 +52,26 @@ class BeuNotice {
 List<BeuNotice> parseNotices(String raw) {
   final rows = (jsonDecode(raw) as Map)['items'] as List;
   if (rows.isEmpty) throw const FormatException('Empty feed');
-  return rows.map((row) => BeuNotice(row as Map<String, dynamic>)).toList();
+  final excluded = RegExp(r'\b(?:a\.?k\.?u|aryabhatta? knowledge university)\b', caseSensitive: false);
+  final eligible = rows.cast<Map<String, dynamic>>().where((n) {
+    final host = Uri.parse(n['url'] as String).host;
+    return !excluded.hasMatch(n['title'] as String) &&
+      const {'beu-bih.ac.in', 'www.beu-bih.ac.in', 'results.beup.ac.in'}.contains(host);
+  }).toList()
+    ..sort((a, b) {
+      final date = (b['date'] as String).compareTo(a['date'] as String);
+      if (date != 0) return date;
+      final updated = (b['updated'] as String? ?? '').compareTo(a['updated'] as String? ?? '');
+      return updated != 0 ? updated : (b['id'] as String).compareTo(a['id'] as String);
+    });
+  final seen = <String>{};
+  final list = eligible.where((n) => seen.add(n['url'] as String)).take(5).map(BeuNotice.new).toList();
+  if (list.isEmpty) throw const FormatException('No BEU notices');
+  return list;
 }
+
+int latestVersion(List<BeuNotice> items) => items.fold<int>(0,
+  (version, n) => version > n.version ? version : n.version);
 
 class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
   BeuInbox._();
@@ -60,7 +81,8 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
   Set<String> _seen = {};
   List<BeuNotice> items = [];
   DateTime? checked;
-  bool loading = false, failed = false, allowed = true;
+  bool loading = false, failed = false;
+  final allowed = ValueNotifier(true);
   Future<void>? _setup;
   Future<void>? _fetch;
   bool get android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -103,6 +125,7 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _notify() {
+    _seen.retainAll(items.map((n) => n.key));
     unread.value = items.where(isNew).length;
     notifyListeners();
   }
@@ -114,7 +137,7 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
       _seen.add(notice.key);
     }
     _notify();
-    if (android && items.isNotEmpty && !items.any((n) => n.version == items.first.version && isNew(n))) {
+    if (android && items.isNotEmpty && !items.any((n) => n.version == latestVersion(items) && isNew(n))) {
       unawaited(settings(acknowledge: true));
     }
     final prefs = await SharedPreferences.getInstance();
@@ -141,7 +164,7 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
       if (response.statusCode == 200) {
         final raw = utf8.decode(response.bodyBytes);
         final next = await compute(parseNotices, raw);
-        if (items.isEmpty || next.first.version >= items.first.version) {
+        if (items.isEmpty || latestVersion(next) >= latestVersion(items)) {
           items = next;
           await prefs.setString('beu.feed', raw);
           if (response.headers['etag'] != null) {
@@ -167,14 +190,36 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final data = await _channel.invokeMapMethod<String, bool>(
         acknowledge ? 'read' : open ? 'settings' : enable == null ? 'status' : 'set',
-        {'enabled': enable, 'version': items.isEmpty ? 1 : items.first.version});
+        {'enabled': enable, 'version': items.isEmpty ? 1 : latestVersion(items)});
       alerts.value = data?['enabled'] == true;
-      allowed = data?['allowed'] == true;
-      notifyListeners();
+      allowed.value = data?['allowed'] == true;
       return true;
     } catch (_) {
       return false;
     }
+  }
+}
+
+class BeuNotificationSettings extends StatelessWidget {
+  const BeuNotificationSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inbox = BeuInbox.instance;
+    return ListenableBuilder(listenable: Listenable.merge([inbox.alerts, inbox.allowed]),
+      builder: (context, _) => SectionCard(
+        icon: Icons.notifications_outlined, title: 'Notifications', children: [
+          SettingsDetailRow(title: 'BEU alerts', subtitle: 'New and revised university notices',
+            trailing: SettingsSwitch(valueListenable: inbox.alerts, onChanged: (on) async {
+              await inbox.start();
+              if (!await inbox.settings(enable: on) && context.mounted) {
+                showMessage(context, 'Unable to change alerts.', error: true);
+              }
+            })),
+          if (inbox.alerts.value && !inbox.allowed.value)
+            TextButton(onPressed: () => inbox.settings(open: true),
+              child: const Text('Allow notifications in Android settings')),
+        ]));
   }
 }
 
@@ -199,6 +244,7 @@ class BeuNoticesScreen extends StatefulWidget {
 
 class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
   final inbox = BeuInbox.instance;
+  bool searching = false;
   String category = 'All';
   String query = '';
   final search = TextEditingController();
@@ -239,6 +285,13 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('BEU notices'), actions: [
+      IconButton(tooltip: searching ? 'Close search' : 'Search notices',
+        icon: Icon(searching ? Icons.close : Icons.search), onPressed: () => setState(() {
+          searching = !searching;
+          search.clear();
+          query = '';
+          category = 'All';
+        })),
       IconButton(tooltip: 'Mark all as read', icon: const Icon(Icons.done_all_rounded),
         onPressed: () => inbox.read()),
     ]),
@@ -248,53 +301,45 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
         n.title.toLowerCase().contains(query)).toList();
       final checked = inbox.checked?.toLocal();
       final local = MaterialLocalizations.of(context);
+      final categories = {'All', ...inbox.items.map((n) => n.category), category};
       return RefreshIndicator(onRefresh: () => inbox.refresh(force: true),
-        child: ListView.builder(physics: const AlwaysScrollableScrollPhysics(),
-          itemCount: 1 + (rows.isEmpty ? 1 : rows.length),
-          itemBuilder: (context, index) {
-            if (index == 0) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (inbox.loading) const LinearProgressIndicator(),
-              Padding(padding: const EdgeInsets.all(14), child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-                  if (inbox.android) SettingsDetailRow(title: 'BEU alerts',
-                    subtitle: 'New and revised university notices',
-                    trailing: SettingsSwitch(valueListenable: inbox.alerts, onChanged: (on) async {
-                      if (!await inbox.settings(enable: on) && context.mounted) {
-                        showMessage(context, 'Unable to change alerts.', error: true);
-                      }
-                    })),
-                  if (inbox.alerts.value && !inbox.allowed)
-                    TextButton(onPressed: () => inbox.settings(open: true),
-                      child: const Text('Allow notifications in Android settings')),
-                  TextField(controller: search, onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
-                    decoration: const InputDecoration(prefixIcon: Icon(Icons.search),
-                      hintText: 'Search notices or semester')),
-                  Text(inbox.failed ? 'Offline · Showing saved notices'
-                    : checked == null ? 'Saved BEU notices' :
-                    'Feed checked ${local.formatShortDate(checked)} · ${TimeOfDay.fromDateTime(checked).format(context)}',
-                    style: Theme.of(context).textTheme.bodySmall),
-                ])),
-              SingleChildScrollView(scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(spacing: 8, children: [
-                  for (final name in ['All', 'Exams', 'Results', 'Registration', 'Scholarships', 'Academic', 'Tenders'])
-                    ChoiceChip(label: Text(name), selected: name == category,
-                      onSelected: (_) => setState(() => category = name)),
-                ])),
-              const SizedBox(height: 8),
-            ]);
-            if (rows.isEmpty) return const Center(child: Text('No matching notices'));
-            final n = rows[index - 1];
-            final fresh = inbox.isNew(n);
-            return ListTile(
-              leading: Icon(n.pdf ? Icons.picture_as_pdf_outlined : Icons.open_in_new,
-                color: fresh ? colors.primary : colors.onSurfaceVariant),
-              title: Text(n.title, style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                fontWeight: fresh ? FontWeight.w700 : FontWeight.w500)),
-              subtitle: Text('${fresh ? "Unread · " : ""}${n.revised ? "Revised · " : ""}${n.category} · ${n.date}'),
-              onTap: () => _open(n),
-            );
-          }));
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), children: [
+            if (searching) ...[
+              TextField(controller: search, autofocus: true,
+                onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search),
+                  hintText: 'Search notices or semester')),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(spacing: 8, children: [
+                for (final name in categories)
+                  ChoiceChip(label: Text(name), selected: name == category,
+                    onSelected: (_) => setState(() => category = name)),
+              ])),
+            ],
+            SizedBox(height: 3, child: inbox.loading ? const LinearProgressIndicator() : null),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              child: Text(inbox.failed ? 'Offline · Showing saved notices'
+                : checked == null ? 'Latest notices' :
+                'Checked ${local.formatShortDate(checked)} · ${TimeOfDay.fromDateTime(checked).format(context)}',
+                style: Theme.of(context).textTheme.bodySmall)),
+            if (rows.isEmpty && !inbox.loading)
+              Center(child: Text(inbox.failed && inbox.items.isEmpty
+                ? 'No saved notices. Pull down to retry.' : 'No matching notices')),
+            if (rows.isNotEmpty) Card(clipBehavior: Clip.antiAlias,
+              child: SectionCardRows(dividers: true, children: [
+                for (final n in rows)
+                  ListTile(key: ValueKey(n.key), horizontalTitleGap: 10,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    leading: Badge(isLabelVisible: inbox.isNew(n),
+                      child: Icon(n.pdf ? Icons.picture_as_pdf_outlined : Icons.open_in_new,
+                        color: inbox.isNew(n) ? colors.primary : colors.onSurfaceVariant)),
+                    title: Text(n.title, style: pdfListTitleStyle(context)),
+                    subtitle: Text('${local.formatShortDate(n.published)} · ${n.category}'
+                      '${n.revised ? " · Revised" : ""}${inbox.isNew(n) ? " · Unread" : ""}',
+                      style: Theme.of(context).textTheme.bodySmall),
+                    onTap: () => _open(n)),
+              ])),
+          ]));
     })),
   );
 }

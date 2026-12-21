@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/notices/beu_notices.dart';
 import '../../controllers/settings_controller.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
@@ -66,6 +67,7 @@ class SettingsScreen extends StatelessWidget {
             );
           },
         ),
+        if (BeuInbox.instance.android) const BeuNotificationSettings(),
         OfflineStorageCard(
           key: ObjectKey(offlineService),
           service: offlineService,

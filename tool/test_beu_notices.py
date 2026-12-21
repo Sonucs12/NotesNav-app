@@ -24,6 +24,19 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(merge(new, [a2], "later")[1], [])
         self.assertEqual(len(merge(new, [notice("c", "New", "c.pdf", "date", "4")], "next")[1]), 1)
 
+    def test_latest_five_are_dated_beu_only(self):
+        rows = [notice(str(i), "Exam", f"{i}.pdf", f"2026-01-{i:02}", "1") for i in range(1, 9)]
+        rows.append(notice("aku", "AKU timetable", "aku.pdf", "2026-01-31", "5"))
+        data, _ = merge({}, rows, "now")
+        self.assertEqual([n["id"] for n in data["items"]], ["8", "7", "6", "5", "4"])
+        self.assertEqual(merge(data, rows[::-1], "tomorrow"), (data, []))
+        older = notice("0", "Old", "old.pdf", "2025-12-31", "3")
+        self.assertEqual(merge(data, [older], "later"), (data, []))
+        changed = notice("5", "Corrected", "5.pdf", "2026-01-05", "4")
+        revised, changes = merge(data, [changed], "later")
+        self.assertEqual(revised["items"][0]["id"], "8")
+        self.assertEqual([n["id"] for n in changes], ["5"])
+
     def test_homepage_duplicate_during_partial_outage(self):
         a = notice("board-1", "Notice", "a.pdf", "2026-01-01", "1")
         seed, _ = merge({}, [a], "today")
