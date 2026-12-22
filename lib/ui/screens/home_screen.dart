@@ -35,6 +35,8 @@ import '../../features/library_space/library_store.dart';
 import '../../features/library_space/library_share_sheet.dart';
 import '../../features/library_space/library_pdf_open.dart';
 import '../../features/pdf_studio/services/studio_files.dart';
+import '../../features/pdf_studio/services/studio_share.dart';
+import '../../features/pdf_studio/widgets/studio_share_sheet.dart';
 import '../../features/library_space/library_recent_files_card.dart';
 import 'pdf_reader_screen.dart';
 import 'profile_screen.dart';
@@ -94,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late WebPdfRecents _pdfRecents = WebPdfRecents(_offline.userId);
   int _recentLoad = 0;
   bool _openingRecentPdf = false;
-  bool _receivingShare = false;
+  bool _receivingShare = false, _receivingJson = false;
   User? _user = verifiedAccount(FirebaseAuth.instance.currentUser);
   StreamSubscription<User?>? _authSub;
   Future<void>? _accountLoad;
@@ -134,11 +136,18 @@ class _HomeScreenState extends State<HomeScreen> {
       LibraryShareReceiver.channel.setMethodCallHandler((call) async {
         if (call.method == 'available') unawaited(_receiveSharedPdfs());
       });
+      StudioShareReceiver.channel.setMethodCallHandler((call) async {
+        if (call.method == 'available') unawaited(_receiveSharedJson());
+        if (call.method == 'failed' && mounted) {
+          showMessage(context, call.arguments as String? ?? 'Could not read the shared JSON.', error: true);
+        }
+      });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         unawaited(BeuInbox.instance.start());
         unawaited(_reminders.attach());
         unawaited(_receiveSharedPdfs());
+        unawaited(_receiveSharedJson());
       });
     }
     // Firebase sends the initial session and later sign-in/sign-out changes.
@@ -191,6 +200,33 @@ class _HomeScreenState extends State<HomeScreen> {
       // A missing native channel must not affect normal app startup.
     } finally {
       _receivingShare = false;
+    }
+  }
+
+  Future<void> _receiveSharedJson() async {
+    if (!mounted || _receivingJson) return;
+    _receivingJson = true;
+    try {
+      while (mounted) {
+        final shared = await StudioShareReceiver.take();
+        if (shared == null || !mounted) break;
+        if (_openingStudio) {
+          showMessage(context, 'PDF Studio is already open. Close it and share the file again.', error: true);
+          continue;
+        }
+        final mode = await detectStudioMode(shared.text);
+        if (!mounted) break;
+        if (mode == null) {
+          showMessage(context, 'This JSON is not a NotesNav notes, PYQ or lab file.', error: true);
+          continue;
+        }
+        final replace = await showStudioShareSheet(context, shared, mode);
+        if (replace == true && mounted) unawaited(_openStudio(shared: shared));
+      }
+    } catch (_) {
+      // A missing native channel must not affect normal app startup.
+    } finally {
+      _receivingJson = false;
     }
   }
 
@@ -342,6 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       _reminders.dispose();
       LibraryShareReceiver.channel.setMethodCallHandler(null);
+      StudioShareReceiver.channel.setMethodCallHandler(null);
     }
     _updates.dispose();
     _pdfRecents.revision.removeListener(_recentChanged);
@@ -984,7 +1021,7 @@ class _HomeScreenState extends State<HomeScreen> {
   StudioSession? _studioSession;
   bool _openingStudio = false;
 
-  Future<void> _openStudio() async {
+  Future<void> _openStudio({SharedStudioJson? shared}) async {
     if (_openingStudio) return;
     _openingStudio = true;
     final service = _offline;
@@ -993,7 +1030,7 @@ class _HomeScreenState extends State<HomeScreen> {
       session.prepare();
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => PdfStudioScreen(userId: service.userId,
-          offlineService: service, session: session),
+          offlineService: service, session: session, shared: shared),
       ));
     } finally {
       _openingStudio = false;

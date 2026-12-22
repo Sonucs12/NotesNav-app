@@ -7,6 +7,7 @@ Built with the **DeviceStream** Material 3 UI (`#00897B` Teal seed, `CardThemeDa
 - **My Purchases**: Shows all premium notes granted or purchased for your signed-in NotesNav account (synced with Web).
 - **Offline Library**: Saves unlocked PDFs into **private app storage** (`getApplicationDocumentsDirectory()/offline_notes`) so students can read offline without a shareable `.pdf` file in their Downloads folder.
 - **In-App PDF Reader**: Renders PDFs via `pdfrx`.
+- **Share JSON to PDF Studio**: Share a NotesNav notes, PYQ or lab JSON file from another app and pick NotesNav. A sheet asks before it replaces the JSON in the matching Studio editor; the PDF is generated only when you press Generate.
 - **Premium Unlock Sheet**: Shows UPI payment details, UPI deep-link button, and WhatsApp / Email contact buttons.
 
 ## Install on Android (no ZIP)

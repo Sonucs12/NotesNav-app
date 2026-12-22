@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
     private var pdfEngine: PdfStudioEngine? = null
     private var studioFiles: StudioFiles? = null
     private var libraryShare: LibraryShareImport? = null
+    private var studioShare: StudioJsonShare? = null
     private var verificationChannel: MethodChannel? = null
     private val verificationLinks = ArrayDeque<String>()
 
@@ -57,7 +58,8 @@ class MainActivity : FlutterActivity() {
         reminders.notifyTap(intent, reminderChannel)
         if (intent.action == FocusNotification.OPEN) focusChannel?.invokeMethod("open", null)
         captureVerificationLink(intent)
-        libraryShare?.capture(intent)
+        // A shared JSON file belongs to PDF Studio only; it must never reach the PDF Library.
+        if (studioShare?.capture(intent) != true) libraryShare?.capture(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -111,7 +113,9 @@ class MainActivity : FlutterActivity() {
             }
         libraryShare?.dispose()
         libraryShare = LibraryShareImport(this, flutterEngine.dartExecutor.binaryMessenger)
-        libraryShare?.capture(intent)
+        studioShare?.dispose()
+        studioShare = StudioJsonShare(this, flutterEngine.dartExecutor.binaryMessenger)
+        if (studioShare?.capture(intent) != true) libraryShare?.capture(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
             .setMethodCallHandler { call, result ->
                 try {
@@ -154,6 +158,8 @@ class MainActivity : FlutterActivity() {
         studioFiles = null
         libraryShare?.dispose()
         libraryShare = null
+        studioShare?.dispose()
+        studioShare = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

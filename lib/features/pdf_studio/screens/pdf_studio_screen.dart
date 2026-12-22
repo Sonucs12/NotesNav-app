@@ -23,6 +23,7 @@ import '../widgets/studio_json_panel.dart';
 import '../widgets/studio_issue_card.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
+import '../services/studio_share.dart';
 import '../services/studio_storage.dart';
 import '../widgets/studio_settings.dart';
 import 'generated_pdfs_screen.dart';
@@ -45,7 +46,9 @@ class StudioSession {
 }
 
 class PdfStudioScreen extends StatefulWidget {
-  const PdfStudioScreen({super.key, this.userId, this.session, this.storage, this.engine, this.offlineService});
+  const PdfStudioScreen({super.key, this.userId, this.session, this.storage, this.engine, this.offlineService, this.shared});
+  /// JSON shared from another app; it replaces the editor text once the drafts are loaded.
+  final SharedStudioJson? shared;
   final String? userId;
   final StudioSession? session;
   final StudioStorage? storage;
@@ -103,6 +106,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       _issuesState.value = (_validation, null);
       _loading = false;
       _scheduleValidation();
+      if (widget.shared != null) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_applyShared()));
     } else {
       unawaited(_load());
     }
@@ -115,6 +119,24 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     session?._loading = null;
     setState(() { _drafts.addAll(drafts); _loading = false; });
     _scheduleValidation(delay: const Duration(milliseconds: 850));
+    unawaited(_applyShared());
+  }
+
+  Future<void> _applyShared() async {
+    final shared = widget.shared;
+    if (shared == null) return;
+    final detected = await detectStudioMode(shared.text);
+    if (!mounted) return;
+    _jsonRefreshTimer?.cancel();
+    _validationTimer?.cancel();
+    _validationEpoch++;
+    setState(() {
+      if (detected != null) _mode = detected;
+      _formRevision++;
+      _error = null;
+    });
+    _replaceJson(shared.text);
+    showMessage(context, 'Loaded ${shared.name} into ${_mode.label}.');
   }
 
   void _persist() {
