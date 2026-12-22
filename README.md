@@ -1,4 +1,4 @@
-# NotesNav Mobile App (Flutter — Android)
+# NotesNav Mobile App (Flutter — Android AD IOS)
 
 Built with the **DeviceStream** Material 3 UI (`#00897B` Teal seed, `CardThemeData` 16px rounded cards, `SectionCard`, `PageBody`, `NavigationBar` / `NavigationRail`, and `light`/`dark`/`system` theme) and connected directly to your **existing NotesNav Firebase** (`universities`, `branches`, `semesters`, `subjects`, `pdfNotes`, `purchases`, `users`).
 
