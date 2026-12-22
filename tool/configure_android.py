@@ -63,8 +63,12 @@ if project_id and '/__/auth/links' not in text:
                     android:pathPrefix="/__/auth/links"/>
             </intent-filter>
         </activity>''', 1)
-if 'android.intent.action.SEND_MULTIPLE' not in text:
-    text = text.replace('</activity>', '''
+if 'ShareToStudio' not in text:
+    # Two separate entries in the Android share sheet. The entry the person taps
+    # decides where the file goes, so a JSON file can never land in the Space.
+    text = text.replace('</application>', """
+        <activity-alias android:name=".ShareToSpace" android:targetActivity=".MainActivity"
+            android:exported="true" android:label="NotesNav Space" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -75,10 +79,9 @@ if 'android.intent.action.SEND_MULTIPLE' not in text:
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="application/pdf"/>
             </intent-filter>
-        </activity>''', 1)
-if 'application/json' not in text:
-    # Shared JSON files open in PDF Studio.
-    text = text.replace('</activity>', '''
+        </activity-alias>
+        <activity-alias android:name=".ShareToStudio" android:targetActivity=".MainActivity"
+            android:exported="true" android:label="NotesNav PDF Studio" android:icon="@drawable/ic_pdf_studio">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -89,7 +92,8 @@ if 'application/json' not in text:
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/json"/>
             </intent-filter>
-        </activity>''', 1)
+        </activity-alias>
+    </application>""", 1)
 for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "USE_BIOMETRIC", "RECEIVE_BOOT_COMPLETED"):
     if f'android.permission.{name}"' not in text:
         text = text.replace("<application", f'<uses-permission android:name="android.permission.{name}"/>\n    <application', 1)
@@ -296,6 +300,19 @@ mipmap_v26.mkdir(parents=True, exist_ok=True)
         <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M72,72 L100,72"/>
         <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:pathData="M76,88 L100,88"/>
     </group>
+</vector>
+''',
+    encoding="utf-8",
+)
+
+(drawable / "ic_pdf_studio.xml").write_text(
+    '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#3367CF" android:pathData="M12,0h24a12,12 0 0 1 12,12v24a12,12 0 0 1 -12,12h-24a12,12 0 0 1 -12,-12v-24a12,12 0 0 1 12,-12z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M14,8h13l9,9v23a2,2 0 0 1 -2,2h-20a2,2 0 0 1 -2,-2v-30a2,2 0 0 1 2,-2z"/>
+    <path android:fillColor="#B7C9F2" android:pathData="M27,8l9,9h-7a2,2 0 0 1 -2,-2z"/>
+    <path android:strokeColor="#3367CF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M22,25l-4,4l4,4"/>
+    <path android:strokeColor="#3367CF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M28,25l4,4l-4,4"/>
 </vector>
 ''',
     encoding="utf-8",

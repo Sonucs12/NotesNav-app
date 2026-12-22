@@ -26,10 +26,10 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
 
     /** Returns true when the intent was a shared JSON file, so no other importer should read it. */
     @Suppress("DEPRECATION")
-    fun capture(intent: Intent?): Boolean {
+    fun capture(intent: Intent?, forced: Boolean = false): Boolean {
         if (intent == null || intent.action != Intent.ACTION_SEND) return false
         val type = intent.type?.lowercase()
-        if (type != "application/json" && type != "text/json") return false
+        if (!forced && type != "application/json" && type != "text/json") return false
         val uri = try {
             intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri

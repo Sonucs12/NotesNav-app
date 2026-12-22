@@ -52,14 +52,23 @@ class MainActivity : FlutterActivity() {
         verificationChannel?.invokeMethod("linkAvailable", null)
     }
 
+    /** The share-sheet entry that was tapped decides the target: PDF Studio or the Space. */
+    private fun routeShare(intent: Intent?) {
+        val entry = intent?.component?.className.orEmpty()
+        when {
+            entry.endsWith(".ShareToStudio") -> studioShare?.capture(intent, true)
+            entry.endsWith(".ShareToSpace") -> libraryShare?.capture(intent)
+            else -> if (studioShare?.capture(intent, false) != true) libraryShare?.capture(intent)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         reminders.notifyTap(intent, reminderChannel)
         if (intent.action == FocusNotification.OPEN) focusChannel?.invokeMethod("open", null)
         captureVerificationLink(intent)
-        // A shared JSON file belongs to PDF Studio only; it must never reach the PDF Library.
-        if (studioShare?.capture(intent) != true) libraryShare?.capture(intent)
+        routeShare(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -115,7 +124,7 @@ class MainActivity : FlutterActivity() {
         libraryShare = LibraryShareImport(this, flutterEngine.dartExecutor.binaryMessenger)
         studioShare?.dispose()
         studioShare = StudioJsonShare(this, flutterEngine.dartExecutor.binaryMessenger)
-        if (studioShare?.capture(intent) != true) libraryShare?.capture(intent)
+        routeShare(intent)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "notesnav/update")
             .setMethodCallHandler { call, result ->
                 try {
