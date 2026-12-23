@@ -53,6 +53,7 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
 
     private fun run(path: String, result: MethodChannel.Result) {
         check(pending == null) { "PDF engine is busy." }
+        handler.removeCallbacks(idleStop)
         val file = File(path).canonicalFile
         require(file.parentFile?.parentFile == root && file.name == "request.json" &&
             file.isFile && file.length() <= 64L * 1024 * 1024) { "Invalid or oversized engine request." }
@@ -196,9 +197,20 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
         view?.destroy()
     }
 
-    private fun close() = fail("PDF Studio closed.")
+    // Leaving PDF Studio keeps the engine page for a while, like a web tab that
+    // stays open. Its prepared figures and formulas make the next PDF much faster.
+    private fun close() {
+        if (pending != null) {
+            fail("PDF Studio closed.")
+            return
+        }
+        handler.removeCallbacks(idleStop)
+        handler.postDelayed(idleStop, 600000L)
+    }
+    private val idleStop = Runnable { if (pending == null) destroyWeb() }
     fun dispose() {
-        close()
+        handler.removeCallbacks(idleStop)
+        if (pending != null) fail("PDF Studio closed.") else destroyWeb()
         channel.setMethodCallHandler(null)
     }
 
