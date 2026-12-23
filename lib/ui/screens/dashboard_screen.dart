@@ -20,7 +20,6 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenQuizzes;
   final Widget? recentFiles;
 
-  @override
   static const _side = EdgeInsets.symmetric(horizontal: 12);
 
   @override
