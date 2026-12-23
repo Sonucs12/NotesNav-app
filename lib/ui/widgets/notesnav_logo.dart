@@ -8,7 +8,7 @@ class NotesNavBrand extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
-    spacing: 6,
+    spacing: 0,
     children: [
       const NotesNavLogo(size: 32),
       Flexible(
