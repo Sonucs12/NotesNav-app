@@ -2048,5 +2048,25 @@
       "/static_resources/"
     ],
     "generalNotes": true
+  },
+  {
+    "url": "https://www.placeprep.app/",
+    "publisher": "PlacePrep",
+    "official": false,
+    "type": "pyq",
+    "tags": "beu btech cse placeprep pyq previous year question papers",
+    "paths": [
+      "/"
+    ]
+  },
+  {
+    "url": "https://dl.ojocv.gov.et/",
+    "publisher": "OTVET eLibrary (Oromia Job Creation and Vocational Bureau)",
+    "official": false,
+    "type": "book",
+    "tags": "otvet elibrary ict information technology books",
+    "paths": [
+      "/"
+    ]
   }
 ]

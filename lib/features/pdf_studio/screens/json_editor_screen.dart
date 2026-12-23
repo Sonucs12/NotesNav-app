@@ -124,6 +124,10 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
       switch (action) {
         case 'paste':
           next = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+          if (next == null || next.isEmpty) {
+            if (mounted) showMessage(context, 'Clipboard has no text to paste.', error: true);
+            return;
+          }
           break;
         case 'copy':
           await Clipboard.setData(ClipboardData(text: controller.text));
@@ -145,12 +149,21 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
           next = await showJsonBlocksSheet(context, controller.text);
           break;
       }
-      if (next == null || !mounted || revision != _revision) return;
+      if (next == null || !mounted) return;
+      if (revision != _revision) {
+        if (action == 'paste') showMessage(context, 'The editor changed while pasting. Try again.', error: true);
+        return;
+      }
       final lines = next.length > 24000 ? await compute(_splitJson, next) : _splitJson(next);
-      if (!mounted || revision != _revision) return;
+      if (!mounted) return;
+      if (revision != _revision) {
+        if (action == 'paste') showMessage(context, 'The editor changed while pasting. Try again.', error: true);
+        return;
+      }
       controller.runRevocableOp(() {
         controller.value = CodeLineEditingValue(codeLines: lines);
       });
+      if (action == 'paste') showMessage(context, 'Pasted ${lines.length} lines into the editor.');
     } catch (e) {
       if (mounted) showMessage(context, e is FormatException ? e.message : 'Could not edit JSON.', error: true);
     }
