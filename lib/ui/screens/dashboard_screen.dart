@@ -181,7 +181,7 @@ class _StudyShortcutState extends State<_StudyShortcut> {
     final top = Color.alphaBlend(accent.withValues(alpha: dark ? .42 : .30), surface);
     final bottom = Color.alphaBlend(accent.withValues(alpha: dark ? .16 : .08), surface);
     final ink = theme.colorScheme.onSurface;
-    return SizedBox(width: 160, child: ValueListenableBuilder<bool>(valueListenable: _active, builder: (context, on, card) => AnimatedScale(scale: on ? 1.03 : 1, duration: const Duration(milliseconds: 160), curve: Curves.easeOut, child: card), child: Card(
+    return SizedBox(width: 160, child: Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       color: bottom,
@@ -229,7 +229,7 @@ class _StudyShortcutState extends State<_StudyShortcut> {
           ]),
         ),
       ),
-    )));
+    ));
   }
 }
 
