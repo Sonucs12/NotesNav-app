@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../../ui/widgets/app_scrollbar.dart';
 import '../../../ui/widgets/skeleton.dart';
 import 'package:flutter/foundation.dart' show compute, mapEquals;
 
@@ -624,8 +623,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
 
   Widget _buildForm() => NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
-        child: AppScrollbar(
-        controller: _pageScroll, child: ListView(
+        child: ListView(
         controller: _pageScroll, primary: false,
         padding: const EdgeInsets.all(12), children: [
           RepaintBoundary(child: ValueListenableBuilder<bool>(
@@ -698,5 +696,5 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               onTap: _images),
           ])),
           const SizedBox(height: 16),
-        ])));
+        ]));
 }

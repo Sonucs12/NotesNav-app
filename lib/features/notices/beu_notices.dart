@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
+import '../../ui/widgets/app_segmented_tabs.dart';
+import '../../ui/widgets/app_swipe_tab_pager.dart';
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/list_row_style.dart';
 import '../../ui/widgets/section_card.dart';
@@ -315,9 +317,12 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
   String category = 'All';
   String query = '';
   final search = TextEditingController();
+  final _pages = PageController();
+  final _sourceKeys = _inboxFilters.keys.toList();
 
   @override
   void dispose() {
+    _pages.dispose();
     search.dispose();
     super.dispose();
   }
@@ -361,20 +366,50 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
     ]),
     body: SafeArea(top: false, child: ListenableBuilder(listenable: inbox, builder: (context, _) {
       final colors = Theme.of(context).colorScheme;
-      final rows = inbox.items.where((n) => (source == 'all' || n.source == source) &&
-        (category == 'All' || category == n.category) &&
-        '${n.label} ${n.title}'.toLowerCase().contains(query)).toList();
       final checked = inbox.checked?.toLocal();
       final local = MaterialLocalizations.of(context);
       final categories = {'All', ...inbox.items.map((n) => n.category), category};
-      return RefreshIndicator(onRefresh: () => inbox.refresh(force: true),
-        child: ListView(physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), children: [
-            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(spacing: 8, children: [
-              for (final entry in _inboxFilters.entries)
-                ChoiceChip(label: Text(entry.value), selected: source == entry.key,
-                  onSelected: (_) => setState(() { source = entry.key; category = 'All'; })),
-            ])),
+      Widget page(String key) {
+        final rows = inbox.items.where((n) => (key == 'all' || n.source == key) &&
+          (category == 'All' || category == n.category) &&
+          '${n.label} ${n.title}'.toLowerCase().contains(query)).toList();
+        return RefreshIndicator(onRefresh: () => inbox.refresh(force: true),
+          child: ListView(key: PageStorageKey('notices-$key'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                child: Text(inbox.failed ? 'Offline · Showing saved notices'
+                  : checked == null ? 'Latest notices' :
+                  'Checked ${local.formatShortDate(checked)} · ${TimeOfDay.fromDateTime(checked).format(context)}',
+                  style: Theme.of(context).textTheme.bodySmall)),
+              if (rows.isEmpty && !inbox.loading)
+                Center(child: Text(inbox.failed && inbox.items.isEmpty
+                  ? 'No saved notices. Pull down to retry.' : 'No matching notices')),
+              if (rows.isNotEmpty) Card(clipBehavior: Clip.antiAlias,
+                child: SectionCardRows(dividers: true, children: [
+                  for (final n in rows)
+                    ListTile(key: ValueKey(n.key), horizontalTitleGap: 10,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      leading: Badge(isLabelVisible: inbox.isNew(n),
+                        child: Icon(n.pdf ? Icons.picture_as_pdf_outlined : Icons.open_in_new,
+                          color: inbox.isNew(n) ? colors.primary : colors.onSurfaceVariant)),
+                      title: Text(n.title, style: pdfListTitleStyle(context)),
+                      subtitle: Text('${n.label} · ${n.kind} ${local.formatShortDate(n.published)}'
+                        '${n.deadline == null ? "" : " · Deadline ${local.formatShortDate(n.deadline!)}"}'
+                        '${n.revised ? " · Revised" : ""}${inbox.isNew(n) ? " · Unread" : ""}',
+                        style: Theme.of(context).textTheme.bodySmall),
+                      onTap: () => _open(n)),
+                ])),
+            ]));
+      }
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+            AppSegmentedTabs<String>(
+              selected: source, revealSelected: true,
+              onChanged: (value) => animateAppTabPage(context, _pages, _sourceKeys.indexOf(value)),
+              items: [for (final entry in _inboxFilters.entries)
+                AppTabItem(value: entry.key, label: entry.value)]),
             if (searching) ...[
               TextField(controller: search, autofocus: true,
                 onChanged: (v) => setState(() => query = v.trim().toLowerCase()),
@@ -386,30 +421,12 @@ class _BeuNoticesScreenState extends State<BeuNoticesScreen> {
                     onSelected: (_) => setState(() => category = name)),
               ])),
             ],
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
-              child: Text(inbox.failed ? 'Offline · Showing saved notices'
-                : checked == null ? 'Latest notices' :
-                'Checked ${local.formatShortDate(checked)} · ${TimeOfDay.fromDateTime(checked).format(context)}',
-                style: Theme.of(context).textTheme.bodySmall)),
-            if (rows.isEmpty && !inbox.loading)
-              Center(child: Text(inbox.failed && inbox.items.isEmpty
-                ? 'No saved notices. Pull down to retry.' : 'No matching notices')),
-            if (rows.isNotEmpty) Card(clipBehavior: Clip.antiAlias,
-              child: SectionCardRows(dividers: true, children: [
-                for (final n in rows)
-                  ListTile(key: ValueKey(n.key), horizontalTitleGap: 10,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    leading: Badge(isLabelVisible: inbox.isNew(n),
-                      child: Icon(n.pdf ? Icons.picture_as_pdf_outlined : Icons.open_in_new,
-                        color: inbox.isNew(n) ? colors.primary : colors.onSurfaceVariant)),
-                    title: Text(n.title, style: pdfListTitleStyle(context)),
-                    subtitle: Text('${n.label} · ${n.kind} ${local.formatShortDate(n.published)}'
-                      '${n.deadline == null ? "" : " · Deadline ${local.formatShortDate(n.deadline!)}"}'
-                      '${n.revised ? " · Revised" : ""}${inbox.isNew(n) ? " · Unread" : ""}',
-                      style: Theme.of(context).textTheme.bodySmall),
-                    onTap: () => _open(n)),
-              ])),
-          ]));
+          ])),
+        Expanded(child: AppSwipeTabPager(
+          controller: _pages, itemCount: _sourceKeys.length,
+          onPageChanged: (index) => setState(() { source = _sourceKeys[index]; category = 'All'; }),
+          itemBuilder: (context, index) => page(_sourceKeys[index]))),
+      ]);
     })),
   );
 }

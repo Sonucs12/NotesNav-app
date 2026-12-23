@@ -21,22 +21,33 @@ class DashboardScreen extends StatelessWidget {
   final Widget? recentFiles;
 
   @override
-  Widget build(BuildContext context) => PageBody(
-    title: 'Dashboard',
-    showTitle: false,
-    children: [
-      _WelcomeCard(name: name, university: university),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: UiSpacing.dashboardShortcutGap, children: [
-          _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
-            accent: Theme.of(context).colorScheme.primary, onTap: onOpenMyNotes),
-          _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
-            accent: Theme.of(context).colorScheme.tertiary, onTap: onOpenQuizzes),
-        ],
-      ),
-      if (recentFiles != null) recentFiles!,
-    ],
-  );
+  static const _side = EdgeInsets.symmetric(horizontal: 12);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return PageBody(
+      title: 'Dashboard',
+      showTitle: false,
+      // No outer side padding: the shortcut row scrolls from screen edge to edge.
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      children: [
+        Padding(padding: _side, child: _WelcomeCard(name: name, university: university)),
+        SizedBox(height: 176, child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: _side,
+          children: [
+            _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
+              accent: colors.primary, onTap: onOpenMyNotes),
+            const SizedBox(width: UiSpacing.dashboardShortcutGap),
+            _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
+              accent: colors.tertiary, onTap: onOpenQuizzes),
+          ],
+        )),
+        if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
+      ],
+    );
+  }
 }
 
 class _WelcomeCard extends StatelessWidget {
@@ -143,17 +154,17 @@ class _StudyShortcut extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    return SizedBox(width: 164, child: Card(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,
             children: [
-              Expanded(child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),
               RepaintBoundary(child: SizedBox(width: 76, height: 62,
                 child: Stack(alignment: Alignment.center, children: [
                   Positioned(right: 3, top: 4, child: Transform.rotate(
@@ -169,11 +180,16 @@ class _StudyShortcut extends StatelessWidget {
                       child: Icon(icon, color: accent, size: 28)))),
                 ]),
               )),
-              Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+              const Spacer(),
+              Row(children: [
+                Expanded(child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),
+                Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
+              ]),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }

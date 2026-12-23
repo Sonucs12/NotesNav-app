@@ -11,10 +11,13 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.showTitle = true,
     this.titleTrailing,
+    this.padding = UiSpacing.page,
   });
 
   final String title;
   final bool showTitle;
+  /// Pages with edge-to-edge rows pass zero side padding and pad their own children.
+  final EdgeInsets padding;
   final Widget? titleTrailing;
   final List<Widget> children;
 
@@ -27,7 +30,7 @@ class PageBody extends StatelessWidget {
       child: SmoothScroll(
         builder: (context, controller) => SingleChildScrollView(
           controller: controller,
-          padding: UiSpacing.page,
+          padding: padding,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 640),
