@@ -36,6 +36,7 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
     private var output: FileOutputStream? = null
     private var written = 0L
     private var timeout: Runnable? = null
+    @Volatile private var armedAt = 0L
 
     init {
         channel.setMethodCallHandler { call, result ->
@@ -61,9 +62,7 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
             written = 0L
         }
         pending = result
-        val expiry = Runnable { fail("PDF generation timed out. Try a smaller document.") }
-        timeout = expiry
-        handler.postDelayed(expiry, 180000L)
+        armTimeout()
         try {
             if (web == null) {
                 activity.assets.open("flutter_assets/assets/pdf_engine/index.html").close()
@@ -110,6 +109,24 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
         }
     }
 
+    /**
+     * Only a stuck engine is stopped: there is no fixed time limit, so long notes
+     * can take as long as they need while the engine keeps working.
+     */
+    private fun armTimeout() {
+        timeout?.let { handler.removeCallbacks(it) }
+        val expiry = Runnable { fail("The PDF engine stopped responding. Please try again.") }
+        timeout = expiry
+        armedAt = System.currentTimeMillis()
+        handler.postDelayed(expiry, 300000L)
+    }
+
+    // Progress and saved pieces show the engine is alive; push the check back.
+    private fun alive() {
+        if (System.currentTimeMillis() - armedAt < 5000L) return
+        handler.post { if (pending != null) armTimeout() }
+    }
+
     private fun denied() = WebResourceResponse("text/plain", "UTF-8", 403, "Forbidden",
         emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
@@ -120,10 +137,12 @@ class PdfStudioEngine(private val activity: Activity, messenger: BinaryMessenger
 
     private inner class Bridge {
         @JavascriptInterface fun progress(step: String, percent: Double) {
+            alive()
             handler.post { if (pending != null) channel.invokeMethod("progress",
                 mapOf("step" to step.take(200), "percent" to percent.coerceIn(0.0, 100.0))) }
         }
         @JavascriptInterface fun writePdf(chunk: String) {
+            alive()
             synchronized(this@PdfStudioEngine) {
                 val file = request ?: error("No active PDF request")
                 require(chunk.length <= 70000) { "Invalid PDF chunk" }
