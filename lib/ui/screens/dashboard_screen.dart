@@ -33,14 +33,16 @@ class DashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
         Padding(padding: _side, child: _WelcomeCard(name: name, university: university)),
-        SizedBox(height: 176, child: ListView(
+        SizedBox(height: 188, child: ListView(
           scrollDirection: Axis.horizontal,
           padding: _side,
           children: [
-            _StudyShortcut(title: 'View your notes', icon: Icons.menu_book_outlined,
+            _StudyShortcut(title: 'View your notes', subtitle: 'Notes, PYQs & PDFs',
+              icon: Icons.menu_book_rounded, extra: Icons.bookmark_rounded,
               accent: colors.primary, onTap: onOpenMyNotes),
             const SizedBox(width: UiSpacing.dashboardShortcutGap),
-            _StudyShortcut(title: 'Practice quizzes', icon: Icons.quiz_outlined,
+            _StudyShortcut(title: 'Practice quizzes', subtitle: 'Test and track progress',
+              icon: Icons.emoji_events_rounded, extra: Icons.bolt_rounded,
               accent: colors.tertiary, onTap: onOpenQuizzes),
           ],
         )),
@@ -144,52 +146,69 @@ class _WelcomeNameState extends State<_WelcomeName> with SingleTickerProviderSta
 }
 
 class _StudyShortcut extends StatelessWidget {
-  const _StudyShortcut({required this.title, required this.icon,
-    required this.accent, required this.onTap});
-  final String title;
-  final IconData icon;
+  const _StudyShortcut({required this.title, required this.subtitle, required this.icon,
+    required this.extra, required this.accent, required this.onTap});
+  final String title, subtitle;
+  final IconData icon, extra;
   final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SizedBox(width: 164, child: Card(
+    final dark = theme.brightness == Brightness.dark;
+    final surface = theme.colorScheme.surface;
+    // Colourful in both themes: a strong accent wash in light, a deeper one in dark.
+    final top = Color.alphaBlend(accent.withValues(alpha: dark ? .42 : .30), surface);
+    final bottom = Color.alphaBlend(accent.withValues(alpha: dark ? .16 : .08), surface);
+    final ink = theme.colorScheme.onSurface;
+    return SizedBox(width: 176, child: Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
+      color: bottom,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              RepaintBoundary(child: SizedBox(width: 76, height: 62,
-                child: Stack(alignment: Alignment.center, children: [
-                  Positioned(right: 3, top: 4, child: Transform.rotate(
-                    angle: .15, child: Container(width: 46, height: 50,
-                      decoration: BoxDecoration(color: accent.withValues(alpha: .12),
-                        borderRadius: BorderRadius.circular(12))))),
-                  Positioned(left: 5, bottom: 4, child: Transform.rotate(
-                    angle: -.10, child: Container(width: 48, height: 50,
-                      decoration: BoxDecoration(color: Color.alphaBlend(
-                        accent.withValues(alpha: .18), theme.colorScheme.surfaceContainerHighest),
-                        border: Border.all(color: accent.withValues(alpha: .35)),
-                        borderRadius: BorderRadius.circular(12)),
-                      child: Icon(icon, color: accent, size: 28)))),
+        child: DecoratedBox(
+          decoration: BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom])),
+          child: Stack(children: [
+            Positioned(right: -26, top: -26, child: _Disc(size: 110, color: accent.withValues(alpha: dark ? .22 : .16))),
+            Positioned(right: 30, top: 58, child: _Disc(size: 22, color: accent.withValues(alpha: .20))),
+            Positioned(left: -20, bottom: -34, child: _Disc(size: 84, color: accent.withValues(alpha: dark ? .14 : .10))),
+            Positioned(right: 16, top: 16, child: RepaintBoundary(child: Transform.rotate(
+              angle: .2, child: Icon(extra, size: 30, color: accent.withValues(alpha: .55))))),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(width: 52, height: 52,
+                  decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16),
+                    boxShadow: [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 5))]),
+                  child: Icon(icon, size: 28, color: theme.colorScheme.surface)),
+                const Spacer(),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: ink, height: 1.15)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: ink.withValues(alpha: .7)))),
+                  Container(width: 26, height: 26,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: .18)),
+                    child: Icon(Icons.arrow_forward_rounded, size: 16, color: accent)),
                 ]),
-              )),
-              const Spacer(),
-              Row(children: [
-                Expanded(child: Text(title, style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),
-                Icon(Icons.chevron_right, color: theme.colorScheme.onSurfaceVariant),
               ]),
-            ],
-          ),
+            ),
+          ]),
         ),
       ),
     ));
   }
+}
+
+class _Disc extends StatelessWidget {
+  const _Disc({required this.size, required this.color});
+  final double size;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => SizedBox(width: size, height: size,
+    child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: color)));
 }
