@@ -34,10 +34,20 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
             intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         } catch (_: Exception) { null }
+        // Some apps share the JSON as plain text instead of a file.
+        val sharedText = if (uri == null) intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() else null
         // Prevent replay after activity recreation.
         intent.action = Intent.ACTION_MAIN
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.clipData = null
+        if (uri == null && sharedText != null && sharedText.length <= maxBytes &&
+            (sharedText.startsWith("{") || sharedText.startsWith("["))) {
+            if (queue.size + reading < 4) {
+                queue.addLast(mapOf("name" to "Shared JSON", "text" to sharedText))
+                channel.invokeMethod("available", null)
+            }
+            return true
+        }
         if (uri == null || uri.scheme != "content" ||
             uri.authority?.startsWith(activity.packageName + ".") == true) {
             channel.invokeMethod("failed", "Could not read the shared file.")

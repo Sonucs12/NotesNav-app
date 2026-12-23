@@ -68,7 +68,7 @@ if 'ShareToStudio' not in text:
     # decides where the file goes, so a JSON file can never land in the Space.
     text = text.replace('</application>', """
         <activity-alias android:name=".ShareToSpace" android:targetActivity=".MainActivity"
-            android:exported="true" android:label="NotesNav Space" android:icon="@mipmap/ic_launcher">
+            android:exported="true" android:label="Space" android:icon="@mipmap/ic_launcher">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -81,7 +81,7 @@ if 'ShareToStudio' not in text:
             </intent-filter>
         </activity-alias>
         <activity-alias android:name=".ShareToStudio" android:targetActivity=".MainActivity"
-            android:exported="true" android:label="NotesNav PDF Studio" android:icon="@drawable/ic_pdf_studio">
+            android:exported="true" android:label="PDF Studio" android:icon="@drawable/ic_pdf_studio">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -91,6 +91,26 @@ if 'ShareToStudio' not in text:
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/json"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/x-json"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/x-json"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity-alias>
     </application>""", 1)
