@@ -22,7 +22,9 @@ void main() {
     final cards = find.byType(Card);
     expect(cards, findsNWidgets(3));
     expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
-    expect(tester.getTopLeft(cards.at(2)).dy - tester.getBottomLeft(cards.at(1)).dy, 6);
+    // Shortcuts now sit side by side in a horizontal row.
+    expect(tester.getTopLeft(cards.at(2)).dy, tester.getTopLeft(cards.at(1)).dy);
+    expect(tester.getTopLeft(cards.at(2)).dx - tester.getTopRight(cards.at(1)).dx, 6);
     await tester.pumpWidget(screen());
     expect(tester.widget<SlideTransition>(slide).position.value, Offset.zero);
   });
