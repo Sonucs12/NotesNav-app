@@ -32,7 +32,7 @@ class DashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
         Padding(padding: _side, child: _WelcomeCard(name: name, university: university)),
-        SizedBox(height: 188, child: ListView(
+        SizedBox(height: 168, child: ListView(
           scrollDirection: Axis.horizontal,
           padding: _side,
           children: [
@@ -144,7 +144,7 @@ class _WelcomeNameState extends State<_WelcomeName> with SingleTickerProviderSta
   }
 }
 
-class _StudyShortcut extends StatelessWidget {
+class _StudyShortcut extends StatefulWidget {
   const _StudyShortcut({required this.title, required this.subtitle, required this.icon,
     required this.extra, required this.accent, required this.onTap});
   final String title, subtitle;
@@ -153,7 +153,27 @@ class _StudyShortcut extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_StudyShortcut> createState() => _StudyShortcutState();
+}
+
+class _StudyShortcutState extends State<_StudyShortcut> {
+  // Hover/press only rebuilds the animated bits through this notifier.
+  final _active = ValueNotifier<bool>(false);
+  int _hover = 0;
+  int _press = 0;
+
+  void _set() => _active.value = _hover + _press > 0;
+
+  @override
+  void dispose() {
+    _active.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final title = widget.title, subtitle = widget.subtitle, icon = widget.icon;
+    final extra = widget.extra, accent = widget.accent, onTap = widget.onTap;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final surface = theme.colorScheme.surface;
@@ -161,12 +181,14 @@ class _StudyShortcut extends StatelessWidget {
     final top = Color.alphaBlend(accent.withValues(alpha: dark ? .42 : .30), surface);
     final bottom = Color.alphaBlend(accent.withValues(alpha: dark ? .16 : .08), surface);
     final ink = theme.colorScheme.onSurface;
-    return SizedBox(width: 176, child: Card(
+    return SizedBox(width: 160, child: ValueListenableBuilder<bool>(valueListenable: _active, builder: (context, on, card) => AnimatedScale(scale: on ? 1.03 : 1, duration: const Duration(milliseconds: 160), curve: Curves.easeOut, child: card), child: Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       color: bottom,
       child: InkWell(
         onTap: onTap,
+        onHover: (v) { _hover = v ? 1 : 0; _set(); },
+        onHighlightChanged: (v) { _press = v ? 1 : 0; _set(); },
         child: DecoratedBox(
           decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [top, bottom])),
@@ -174,15 +196,23 @@ class _StudyShortcut extends StatelessWidget {
             Positioned(right: -26, top: -26, child: _Disc(size: 110, color: accent.withValues(alpha: dark ? .22 : .16))),
             Positioned(right: 30, top: 58, child: _Disc(size: 22, color: accent.withValues(alpha: .20))),
             Positioned(left: -20, bottom: -34, child: _Disc(size: 84, color: accent.withValues(alpha: dark ? .14 : .10))),
-            Positioned(right: 16, top: 16, child: RepaintBoundary(child: Transform.rotate(
-              angle: .2, child: Icon(extra, size: 30, color: accent.withValues(alpha: .55))))),
+            Positioned(right: 16, top: 16, child: RepaintBoundary(child: ValueListenableBuilder<bool>(
+              valueListenable: _active,
+              builder: (context, on, _) => AnimatedRotation(turns: on ? .06 : .03,
+                duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack,
+                child: AnimatedScale(scale: on ? 1.2 : 1, duration: const Duration(milliseconds: 220),
+                  child: Icon(extra, size: 28, color: accent.withValues(alpha: .55))))))),
             Padding(
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(width: 52, height: 52,
-                  decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16),
-                    boxShadow: [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 5))]),
-                  child: Icon(icon, size: 28, color: theme.colorScheme.surface)),
+                ValueListenableBuilder<bool>(valueListenable: _active, builder: (context, on, tile) =>
+                  AnimatedScale(scale: on ? 1.12 : 1, duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutBack, child: AnimatedRotation(turns: on ? -.02 : 0,
+                      duration: const Duration(milliseconds: 200), child: tile)),
+                  child: Container(width: 46, height: 46,
+                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14),
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 5))]),
+                    child: Icon(icon, size: 25, color: theme.colorScheme.surface))),
                 const Spacer(),
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: ink, height: 1.15)),
@@ -199,7 +229,7 @@ class _StudyShortcut extends StatelessWidget {
           ]),
         ),
       ),
-    ));
+    )));
   }
 }
 
