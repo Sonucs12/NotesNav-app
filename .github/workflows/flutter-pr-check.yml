@@ -25,3 +25,16 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
+
+  focus-native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Test persisted Android focus rules on the JVM
+        run: |
+          kotlinc tool/tests/focus/*.kt tool/android/FocusSession.kt tool/android/FocusGrove.kt tool/android/FocusAppRestrictions.kt -include-runtime -d "$RUNNER_TEMP/focus-tests.jar"
+          java -jar "$RUNNER_TEMP/focus-tests.jar"

@@ -14,11 +14,16 @@ void main() {
   final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   late List<String> calls;
   late bool enabled;
+  late int activeEnd;
+  late Map<String, dynamic> lastArguments;
 
   setUp(() {
     enabled = true;
     calls = [];
-    var end = 0, pause = 0;
+    activeEnd = 0;
+    lastArguments = {};
+    final breaks = <String, Map<String, int>>{};
+    final exited = <String>{};
     var selected = <String>[];
     var minutes = 25;
     var commitment = false, notifications = true;
@@ -31,6 +36,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(usage, null));
     messenger.setMockMethodCallHandler(FocusSession.channel, (call) async {
       calls.add(call.method);
+      lastArguments = Map<String, dynamic>.from(call.arguments as Map);
       final now = DateTime.now().millisecondsSinceEpoch;
       if (call.method == 'notifications') notifications = (call.arguments as Map)['on'] as bool;
       if (call.method == 'commitment') commitment = (call.arguments as Map)['on'] as bool;
@@ -38,16 +44,31 @@ void main() {
         final args = call.arguments as Map;
         selected = List<String>.from(args['selected'] as List);
         minutes = args['duration'] as int;
-        end = now + minutes * 60000;
+        activeEnd = now + minutes * 60000;
+        breaks.clear();
+        exited.clear();
       }
-      if (call.method == 'break') pause = now + 300000;
-      if (call.method == 'resume') pause = 0;
-      if (call.method == 'end') end = 0;
+      if (call.method == 'appBreak') {
+        final id = lastArguments['appId'] as String;
+        final ms = (lastArguments['breakMinutes'] as int) * 60000;
+        breaks[id] = {'until': now + ms, 'duration': ms};
+      }
+      if (call.method == 'appResume') breaks.remove(lastArguments['appId']);
+      if (call.method == 'appExit') {
+        final id = lastArguments['appId'] as String;
+        exited.add(id);
+        breaks.remove(id);
+        if (exited.containsAll(selected)) activeEnd = 0;
+      }
+      if (call.method == 'end' || call.method == 'exit') activeEnd = 0;
       return {
         'secure': true, 'notifications': notifications, 'commitment': commitment,
-        'locked': commitment && end > now, 'enabled': enabled, 'apps': {'com.instagram.android': 'Instagram'},
+        'locked': commitment && activeEnd > now, 'enabled': enabled,
+        'apps': {'com.instagram.android': 'Instagram', 'com.google.android.youtube': 'YouTube'},
+        'activeApps': selected.where((id) => !exited.contains(id)).toList(),
+        'appBreaks': breaks,
         'selected': selected, 'duration': minutes, 'dailyMinutes': 25,
-        'schedule': -1, 'end': end, 'pause': pause, 'next': 0, 'attempts': 0,
+        'schedule': -1, 'end': activeEnd, 'pause': 0, 'next': 0, 'attempts': 0,
       };
     });
   });
@@ -208,11 +229,77 @@ void main() {
     expect(tester.widget<FocusTree>(find.byType(FocusTree).first), same(tree));
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session')), same(button));
     expect(calls, ['status', 'start']);
-    await tap('5 min break');
+    await tap('Instagram');
+    await tap('Take a 5 min break');
+    expect(lastArguments['appId'], 'com.instagram.android');
+    expect(lastArguments['breakMinutes'], 5);
+    expect(find.byKey(const ValueKey('break-clock-com.instagram.android')), findsOneWidget);
+    await tap('Instagram');
     await tap('Resume now');
     await tap('End session');
     expect(find.text('Start focus'), findsOneWidget);
     expect(find.text('1 selected'), findsOneWidget);
     expect(tester.widget<DurationDial>(find.byType(DurationDial)).minutes.value, 45);
   });
+  testWidgets('app breaks and exits do not change the main deadline or other pills', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tap('Instagram');
+    await tap('YouTube');
+    await tap('Start focus');
+    final original = activeEnd;
+    await tap('Instagram');
+    await tap('Take a 3 min break');
+    expect(activeEnd, original);
+    expect(lastArguments['expectedEnd'], original);
+    expect(find.byKey(const ValueKey('break-clock-com.instagram.android')), findsOneWidget);
+    expect(find.byKey(const ValueKey('break-clock-com.google.android.youtube')), findsNothing);
+    await tap('YouTube');
+    await tap('Emergency exit');
+    await tap('Leave early');
+    expect(lastArguments['appId'], 'com.google.android.youtube');
+    expect(activeEnd, original);
+    final pills = tester.widget<FocusedApps>(find.byType(FocusedApps));
+    expect(pills.selected, {'com.instagram.android'});
+    expect(find.byKey(const ValueKey('break-clock-com.instagram.android')), findsOneWidget);
+    expect(find.text('Study timer'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('strict app sheet has no break option and keeps exit app-specific', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: StudyFocusScreen()));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tap('Instagram');
+    await tap('YouTube');
+    final toggle = find.descendant(of: find.widgetWithText(SettingsDetailRow, 'Strict focus mode'),
+      matching: find.byType(Switch));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    await tap('Start strict focus');
+    await tap('I’m ready');
+    final original = activeEnd;
+    await tap('Instagram');
+    expect(find.text('Take a 1 min break'), findsNothing);
+    expect(find.text('Take a 5 min break'), findsNothing);
+    await tap('Emergency exit');
+    await tap('Leave early');
+    expect(calls.last, 'appExit');
+    expect(activeEnd, original);
+    expect(tester.widget<FocusedApps>(find.byType(FocusedApps)).selected,
+      {'com.google.android.youtube'});
+    expect(find.textContaining('Emergency exit is in Focus settings'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
 }

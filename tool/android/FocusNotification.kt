@@ -54,8 +54,7 @@ internal object FocusNotification {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = System.currentTimeMillis()
         val end = snapshot["end"] as Long
-        val pause = snapshot["pause"] as Long
-        val target = if (pause > now) pause else end
+        val target = end
         val boundary = if (target > now) target else snapshot["next"] as Long
         val pending = PendingIntent.getBroadcast(context, ID,
             Intent(context, FocusAlarm::class.java), FLAGS)
@@ -111,7 +110,7 @@ internal object FocusNotification {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val until = DateFormat.getTimeFormat(context).format(Date(target))
         builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(if (pause > now) "Focus break" else "Focus Mode active")
+            .setContentTitle("Focus Mode active")
             .setContentText("Until $until · Tap to manage")
             .setContentIntent(PendingIntent.getActivity(context, ID, intent, FLAGS))
             .setCategory(Notification.CATEGORY_PROGRESS)
