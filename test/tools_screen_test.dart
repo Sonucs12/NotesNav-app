@@ -25,12 +25,18 @@ void main() {
     await tester.tap(find.text('Web Search'));
     expect(studio, 1);
     expect(search, 1);
-    await tester.ensureVisible(find.text('Workspace'));
+    await tester.scrollUntilVisible(find.text('Workspace'), 150,
+      scrollable: find.byType(Scrollable));
+    await tester.pumpAndSettle();
+    expect(find.text('Workspace').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Workspace'));
     expect(workspace, 1);
     expect(find.byWidgetPredicate((w) =>
       w is ToolIllustration && w.kind == ToolKind.workspace), findsOneWidget);
-    await tester.ensureVisible(find.text('Chat to PDF'));
+    await tester.scrollUntilVisible(find.text('Chat to PDF'), 150,
+      scrollable: find.byType(Scrollable));
+    await tester.pumpAndSettle();
+    expect(find.text('Chat to PDF').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Chat to PDF'));
     await tester.pumpAndSettle();
     expect(find.text('Turn chats into study notes'), findsOneWidget);
@@ -38,7 +44,7 @@ void main() {
     expect(find.text('Firefox on Android'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('PDF Studio'), findsOneWidget);
+    expect(find.text('Tools'), findsOneWidget);
     final messenger = tester.binding.defaultBinaryMessenger;
     const usage = MethodChannel('notesnav/usage');
     messenger.setMockMethodCallHandler(usage, (call) async => null);
@@ -49,7 +55,10 @@ void main() {
       'schedule': -1, 'end': 0, 'pause': 0, 'next': 0, 'attempts': 0,
     });
     addTearDown(() => messenger.setMockMethodCallHandler(FocusSession.channel, null));
-    await tester.ensureVisible(find.text('Focus Mode'));
+    await tester.scrollUntilVisible(find.text('Focus Mode'), 150,
+      scrollable: find.byType(Scrollable));
+    await tester.pumpAndSettle();
+    expect(find.text('Focus Mode').hitTestable(), findsOneWidget);
     await tester.tap(find.text('Focus Mode'));
     await tester.pumpAndSettle();
     expect(find.text('Focus Mode'), findsOneWidget);
