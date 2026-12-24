@@ -643,6 +643,7 @@ class _HomeScreenState extends State<HomeScreen> {
     repo: _repo, onOpenNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
     onOpenFocus: () => unawaited(_openFocus()), onOpenStudio: () => unawaited(_openStudio()),
     isUnlocked: _isUnlocked, onOpenNote: _openNote, onToggleOffline: _toggleOffline,
+    continueReading: _files.continueReading,
     recentFiles: _recentFiles, onOpenRecent: _openRecentPdf, onRecentOptions: _recentOptions,
   );
 

@@ -21,6 +21,8 @@ import '../../pdf_studio/services/studio_files.dart';
 import '../../pdf_studio/services/studio_share.dart';
 import '../../pdf_studio/services/studio_storage.dart';
 import '../../pdf_studio/widgets/studio_share_sheet.dart';
+import '../../reading_progress/continue_reading.dart';
+import '../../reading_progress/reading_position_store.dart';
 
 /// Handles file imports, recent files and their actions for the current account.
 /// Every asynchronous operation captures the session and checks it before use.
@@ -44,19 +46,31 @@ class HomeFileController {
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   ValueListenable<List<LibraryEntry>> get recentFiles => _recentFiles;
   late WebPdfRecents _pdfRecents = WebPdfRecents(_offline.userId);
+  late ReadingPositionStore _readingStore = ReadingPositionStore(_offline.userId);
+  final _continueReading = ValueNotifier<ReadingResume?>(null);
+  ValueListenable<ReadingResume?> get continueReading => _continueReading;
+  List<LibraryEntry> _readingCandidates = const [];
+  int _readingLoad = 0;
   int _recentLoad = 0;
   bool _openingRecentPdf = false;
   bool _receivingShare = false, _receivingJson = false;
 
   void start() {
     _pdfRecents.revision.addListener(_recentChanged);
+    _readingStore.revision.addListener(_readingChanged);
     unawaited(loadRecentFiles());
   }
 
   void changeAccount() {
     _pdfRecents.revision.removeListener(_recentChanged);
+    _readingStore.revision.removeListener(_readingChanged);
     _pdfRecents = WebPdfRecents(_offline.userId);
+    _readingStore = ReadingPositionStore(_offline.userId);
     _pdfRecents.revision.addListener(_recentChanged);
+    _readingStore.revision.addListener(_readingChanged);
+    _readingLoad++;
+    _readingCandidates = const [];
+    _continueReading.value = null;
     _recentFiles.value = const [];
     unawaited(loadRecentFiles());
   }
@@ -64,6 +78,8 @@ class HomeFileController {
   void dispose() {
     _disposed = true;
     _pdfRecents.revision.removeListener(_recentChanged);
+    _readingStore.revision.removeListener(_readingChanged);
+    _continueReading.dispose();
     _recentFiles.dispose();
   }
 
@@ -153,9 +169,39 @@ class HomeFileController {
     try {
       final lists = await Future.wait([LibraryStore(service.userId).load(), _pdfRecents.loadAll()]);
       if (mounted && identical(service, _offline) && service.active.value && generation == _recentLoad) {
-        _updateRecentFiles([...lists[0], ...lists[1]]);
+        final entries = [...lists[0], ...lists[1]];
+        // Use the full recents/library set, not the dashboard's pinned/top-ten list.
+        _readingCandidates = entries.where((e) =>
+          !e.folder && !e.isStudioPdf && e.opened > 0).toList();
+        _updateRecentFiles(entries);
+        unawaited(_refreshContinueReading());
       }
     } catch (_) { /* local library remains accessible for retry */ }
+  }
+
+  void _readingChanged() => unawaited(_refreshContinueReading());
+
+  Future<void> _refreshContinueReading() async {
+    if (!mounted) return;
+    final service = _offline;
+    final store = _readingStore;
+    final generation = ++_readingLoad;
+    final entries = _readingCandidates;
+    try {
+      final positions = await store.readMany(entries.map(ReadingResume.documentId));
+      if (!mounted || !identical(service, _offline) || !service.active.value ||
+          generation != _readingLoad) return;
+      final next = latestReadingResume(entries, positions);
+      final old = _continueReading.value;
+      // An open on the same saved page does not cause a dashboard repaint.
+      if (next == null && old == null) return;
+      if (next != null && old != null &&
+          next.entry.id == old.entry.id && next.entry.name == old.entry.name &&
+          next.entry.uri == old.entry.uri && next.entry.size == old.entry.size &&
+          mapEquals(next.entry.recentNote?.toJson(), old.entry.recentNote?.toJson()) &&
+          next.position.page == old.position.page && next.position.total == old.position.total) return;
+      _continueReading.value = next;
+    } catch (_) { /* Reading history must never block the dashboard. */ }
   }
 
   void _updateRecentFiles(List<LibraryEntry> entries) {

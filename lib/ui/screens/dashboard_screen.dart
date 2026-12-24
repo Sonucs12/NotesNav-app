@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../../features/reading_progress/continue_reading.dart';
 
 import '../widgets/page_body.dart';
 import '../widgets/ui_spacing.dart';
@@ -13,6 +16,8 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenQuizzes,
     required this.onOpenFocus,
     required this.onOpenStudio,
+    this.reading,
+    this.onContinueReading,
     this.recentNotes,
     this.recentFiles,
   });
@@ -22,6 +27,8 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
   final VoidCallback onOpenFocus, onOpenStudio;
+  final ValueListenable<ReadingResume?>? reading;
+  final ValueChanged<ReadingResume>? onContinueReading;
   final Widget? recentNotes;
   final Widget? recentFiles;
 
@@ -70,8 +77,22 @@ class DashboardScreen extends StatelessWidget {
             ],
           )),
         ]),
-        if (recentNotes != null) Padding(padding: _side, child: recentNotes!),
-        if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
+        if (reading != null && onContinueReading != null)
+          ValueListenableBuilder<ReadingResume?>(valueListenable: reading!,
+            builder: (_, resume, __) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch, spacing: UiSpacing.pageGap,
+              children: [
+                if (resume != null) Padding(padding: _side,
+                  child: ContinueReadingCard(resume: resume,
+                    onResume: () => onContinueReading!(resume))),
+                if (recentNotes != null) Padding(padding: _side, child: recentNotes!),
+                if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
+              ],
+            ))
+        else ...[
+          if (recentNotes != null) Padding(padding: _side, child: recentNotes!),
+          if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
+        ],
       ],
     );
   }
