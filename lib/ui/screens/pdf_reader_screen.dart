@@ -468,7 +468,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           interactionEndFrictionCoefficient: 0.000006,
                           verticalCacheExtent: 2,
                           maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
-                          pageDropShadow: const BoxShadow(color: Color(0x22000000), blurRadius: 2, offset: Offset(0, 1)),
+                          // No per-page blurred shadow is painted on every frame.
+                          pageDropShadow: null,
+                          // Quick page previews are drawn at a modest size so scrolling stays
+                          // smooth. The viewer sharpens the visible area once scrolling stops.
+                          getPageRenderingScale: (context, page, controller, estimatedScale) =>
+                            estimatedScale > 1.6 ? 1.6 : estimatedScale,
                           customizeContextMenuItems: (params, items) {
                             if (!params.textSelectionDelegate.hasSelectedText) items.clear();
                           },
