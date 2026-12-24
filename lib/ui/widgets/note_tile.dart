@@ -69,6 +69,7 @@ class PdfDownloadIconButton extends StatefulWidget {
     this.savedTooltip = 'Saved in app',
     this.hideWhenIdle = false,
     this.idleChild,
+    this.savedTapEnabled = false,
   });
 
   final String noteId;
@@ -78,6 +79,8 @@ class PdfDownloadIconButton extends StatefulWidget {
   final String savedTooltip;
   final bool hideWhenIdle;
   final Widget? idleChild;
+  /// A saved (tick) icon is inert by default; removal lives in the options sheet.
+  final bool savedTapEnabled;
 
   @override
   State<PdfDownloadIconButton> createState() => _PdfDownloadIconButtonState();
@@ -161,7 +164,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
         if (widget.idleChild != null) return widget.idleChild!;
         if (widget.hideWhenIdle && !widget.isSavedOffline) return const SizedBox.shrink();
         return IconButton(
-          onPressed: widget.onPressed,
+          onPressed: widget.isSavedOffline && !widget.savedTapEnabled ? () {} : widget.onPressed,
           iconSize: 22,
           padding: EdgeInsets.zero,
           icon: Icon(

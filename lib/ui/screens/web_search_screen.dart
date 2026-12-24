@@ -613,7 +613,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           if (resource.isPdf && widget.offlineService != null)
             ValueListenableBuilder<Set<String>>(valueListenable: widget.offlineService!.savedIds,
               builder: (_, ids, __) => PdfDownloadIconButton(noteId: resource.asNote().id,
-                isSavedOffline: ids.contains(resource.asNote().id), hideWhenIdle: true,
+                isSavedOffline: ids.contains(resource.asNote().id), hideWhenIdle: true, savedTapEnabled: true,
                 onPressed: () => unawaited(_pdfDetails(resource)))),
         ]),
       ),
