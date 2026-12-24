@@ -107,6 +107,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _controlsVisible.value = false;
   }
 
+  final _movedGate = Stopwatch()..start();
+
   void _viewerMoved() {
     if (_activityScheduled || _fullscreen.value || !mounted) return;
     if (_controlsVisible.value) {
@@ -525,7 +527,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             return false;
                           },
                           onInteractionStart: (_) => _showControls(),
-                          onInteractionUpdate: (_) => _viewerMoved(),
+                          onInteractionUpdate: (_) {
+                            // At most a few checks a second while the finger moves.
+                            if (_movedGate.elapsedMilliseconds < 250) return;
+                            _movedGate.reset();
+                            _viewerMoved();
+                          },
                           onInteractionEnd: (_) => _showControls(),
                           viewerOverlayBuilder: (context, size, handleLinkTap) => [
                             Positioned.fill(
