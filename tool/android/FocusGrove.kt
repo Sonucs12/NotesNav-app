@@ -48,10 +48,22 @@ internal class FocusGrove(private val prefs: SharedPreferences) {
 
     fun interrupt(edit: SharedPreferences.Editor) {
         edit.putInt("unfinished", unfinished + 1)
-        if (trees == 0) return
         edit.putInt("strength", maxOf(0, strength - 18))
             .putInt("soilWater", maxOf(0, water - 12))
             .putInt("soilFood", maxOf(0, nutrients - 8))
+    }
+
+    // Individual breaks cost less than releasing an app for the rest of the timer.
+    // Apply even before the first tree, so an interrupted first session has an effect.
+    fun appBreak(edit: SharedPreferences.Editor, minutes: Int) {
+        edit.putInt("strength", maxOf(0, strength - 2 * minutes))
+            .putInt("soilWater", maxOf(0, water - minutes))
+    }
+
+    fun appExit(edit: SharedPreferences.Editor) {
+        edit.putInt("strength", maxOf(0, strength - 18))
+            .putInt("soilWater", maxOf(0, water - 8))
+            .putInt("soilFood", maxOf(0, nutrients - 5))
     }
 
     fun care(watering: Boolean) {

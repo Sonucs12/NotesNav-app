@@ -14,7 +14,7 @@ import 'focus_tree.dart';
 import 'grove_screen.dart';
 import 'grove_state.dart';
 
-const _strictDescription = 'No breaks or early stop. Apps stay blocked until the timer ends.';
+const _strictDescription = 'No breaks. Emergency release requires your phone screen lock.';
 
 class StudyFocusScreen extends StatefulWidget {
   const StudyFocusScreen({super.key});
@@ -58,7 +58,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     if (foreground) _run('status');
   }
 
-  Future<void> _run(String action, {int? schedule, bool? on}) async {
+  Future<void> _run(String action, {int? schedule, bool? on, String? appId,
+      int? breakMinutes, int? expectedEnd}) async {
     if (busy || !mounted) return;
     if ((action == 'start' || action == 'schedule') && selected.isEmpty) {
       showMessage(context, 'Choose at least one app.');
@@ -74,7 +75,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     busy = true;
     try {
       final value = await FocusSession.request(action,
-        apps: selected, minutes: minutes.value, schedule: schedule, on: on);
+        apps: selected, minutes: minutes.value, schedule: schedule, on: on,
+        appId: appId, breakMinutes: breakMinutes, expectedEnd: expectedEnd);
       if (!mounted) return;
       final previous = session;
       grove.value = value.grove;
@@ -99,7 +101,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
         });
       }
       boundary?.cancel();
-      final at = value.active ? (value.resting ? value.pause : value.end) : value.next;
+      final at = value.nextBoundary(DateTime.now().millisecondsSinceEpoch);
       if (foreground) {
         final now = DateTime.now();
         final midnight = DateTime(now.year, now.month, now.day + 1).millisecondsSinceEpoch;
@@ -162,8 +164,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             commitment, 'commitment',
             enabled: !current.active && (current.secure || current.commitment)),
           if (current.locked)
-            AppSheetActionRow(icon: Icons.lock_open_outlined, title: 'Emergency exit',
-              onTap: () => Navigator.pop(sheet, 'exit')),
+            _centerExit(sheet, () => Navigator.pop(sheet, 'exit')),
         ]);
       });
     } finally {
@@ -224,27 +225,58 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     }
   }
 
+  Widget _centerExit(BuildContext context, VoidCallback onTap) => Center(
+    child: Padding(padding: const EdgeInsets.only(top: 8),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+        onPressed: onTap, icon: const Icon(Icons.lock_open_outlined),
+        label: const Text('Emergency exit'))));
+
   Future<void> _appActions(String id) async {
     final current = session;
-    if (current == null || !current.active) return;
+    if (current == null || !current.active || !current.activeApps.contains(id)) return;
+    final name = current.apps[id] ?? id;
     final action = await showAppBottomSheet<String>(context: context,
-      builder: (_) => AppSheetMenu(title: current.apps[id] ?? id, children: [
-        if (!current.locked && !current.resting)
-          AppSheetActionRow(icon: Icons.coffee_outlined, title: 'Take a 5 min break',
-            onTap: () => Navigator.pop(context, 'break')),
-        AppSheetActionRow(icon: current.locked
-          ? Icons.lock_open_outlined : Icons.stop_circle_outlined,
-          title: current.locked ? 'Emergency exit' : 'End session',
-          onTap: () => Navigator.pop(context, 'end')),
-      ]));
-    if (!mounted || session?.end != current.end) return;
-    if (action == 'break') await _run('break');
-    if (action == 'end') {
-      if (current.locked) {
-        await _leaveStrict();
-      } else {
-        await _run('end');
-      }
+      builder: (sheet) => StreamBuilder<int>(
+        stream: Stream.periodic(const Duration(seconds: 1), (_) =>
+          DateTime.now().millisecondsSinceEpoch),
+        builder: (context, snapshot) {
+          final now = snapshot.data ?? DateTime.now().millisecondsSinceEpoch;
+          final rest = current.appBreaks[id];
+          return AppSheetMenu(title: name, children: [
+            if (rest?.activeAt(now) == true)
+              AppSheetActionRow(icon: Icons.play_arrow_rounded, title: 'Resume now',
+                onTap: () => Navigator.pop(sheet, 'resume')),
+            for (final duration in current.availableBreakMinutes(id, now))
+              AppSheetActionRow(icon: Icons.coffee_outlined,
+                title: 'Take a $duration min break',
+                onTap: () => Navigator.pop(sheet, '$duration')),
+            if (current.availableBreakMinutes(id, now).isNotEmpty)
+              const Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                child: Text('Breaks reduce grove health.', textAlign: TextAlign.center)),
+            if (now < current.end)
+              _centerExit(sheet, () => Navigator.pop(sheet, 'exit')),
+          ]);
+        },
+      ));
+    if (!mounted || session?.end != current.end ||
+        session?.activeApps.contains(id) != true) return;
+    final duration = int.tryParse(action ?? '');
+    if (duration != null) {
+      if (!session!.availableBreakMinutes(id, DateTime.now().millisecondsSinceEpoch)
+          .contains(duration)) return;
+      await _run('appBreak', appId: id, breakMinutes: duration, expectedEnd: current.end);
+    } else if (action == 'resume') {
+      if (session!.appBreaks[id]?.activeAt(DateTime.now().millisecondsSinceEpoch) != true) return;
+      await _run('appResume', appId: id, expectedEnd: current.end);
+    } else if (action == 'exit') {
+      final last = current.activeApps.length == 1;
+      if (!await _confirm('Release $name?',
+        last ? 'This is the last focused app. Your session will end without planting a tree, and your grove will lose health.'
+          : 'Only $name will be released for the rest of this session. Your grove will lose some health.',
+        'Leave early', dismiss: 'Keep focusing') || !mounted ||
+        session?.end != current.end || session?.activeApps.contains(id) != true) return;
+      await _run('appExit', appId: id, expectedEnd: current.end);
     }
   }
 
@@ -303,26 +335,20 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             ]),
           if (value.active)
             SectionCard(icon: Icons.timer_outlined, fullWidthRows: true,
-              title: value.resting ? 'On break' : 'Study timer', children: [
-                _Countdown(key: ValueKey(value.resting ? value.pause : value.end),
-                  deadline: value.resting ? value.pause : value.end,
-                  resting: value.resting, duration: value.resting ? 300000 : value.sessionMs),
+              title: 'Study timer', children: [
+                _Countdown(key: ValueKey(value.end), deadline: value.end,
+                  resting: false, duration: value.sessionMs),
                 SectionCardRows(children: [
-                  FocusedApps(apps: value.apps, selected: value.selected,
-                    onTap: _appActions),
+                  FocusedApps(apps: value.apps, selected: value.activeApps,
+                    breaks: value.appBreaks, onTap: _appActions),
                 ]),
-                if (value.resting)
-                  const Text('The study timer continues. Restrictions resume on the next app opening.'),
                 if (value.locked)
                   Text(value.secure
-                    ? 'Strict focus is on. Finish the timer to grow your tree.\nEmergency exit is in Focus settings.'
+                    ? 'Strict focus is on. Finish the timer to grow your tree.'
                     : 'Restore your phone screen lock to leave early, or let the timer finish.',
                     textAlign: TextAlign.start)
-                else Wrap(spacing: 8, children: [
-                  FilledButton.tonal(onPressed: () => _run(value.resting ? 'resume' : 'break'),
-                    child: Text(value.resting ? 'Resume now' : '5 min break')),
-                  TextButton(onPressed: () => _run('end'), child: const Text('End session')),
-                ]),
+                else Center(child: TextButton(onPressed: () => _run('end'),
+                  child: const Text('End session'))),
                 const SizedBox.shrink(),
               ])
           else ...[

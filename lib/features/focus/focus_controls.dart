@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,37 +6,143 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import 'focus_icon.dart';
+import 'focus_session.dart';
 
 class FocusedApps extends StatelessWidget {
-  const FocusedApps({super.key, required this.apps, required this.selected, this.onTap});
+  const FocusedApps({super.key, required this.apps, required this.selected, this.onTap, this.breaks = const {}});
   final Map<String, String> apps;
   final Set<String> selected;
   final ValueChanged<String>? onTap;
+  final Map<String, FocusAppBreak> breaks;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal, padding: EdgeInsets.zero,
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8,
+          children: [
+            for (final id in selected)
+              _FocusAppPill(key: ValueKey(id), id: id, name: apps[id] ?? id,
+                rest: breaks[id], onTap: onTap == null ? null : () => onTap!(id)),
+          ])),
+    ));
+  }
+}
+
+class _FocusAppPill extends StatefulWidget {
+  const _FocusAppPill({super.key, required this.id, required this.name,
+    this.rest, this.onTap});
+  final String id, name;
+  final FocusAppBreak? rest;
+  final VoidCallback? onTap;
+
+  @override
+  State<_FocusAppPill> createState() => _FocusAppPillState();
+}
+
+class _FocusAppPillState extends State<_FocusAppPill> with WidgetsBindingObserver {
+  Timer? tick;
+  int now = DateTime.now().millisecondsSinceEpoch;
+  bool visible = false, resumed = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    visible = TickerMode.of(context);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_FocusAppPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rest?.until != widget.rest?.until) _sync();
+  }
+
+  void _sync() {
+    tick?.cancel();
+    now = DateTime.now().millisecondsSinceEpoch;
+    final left = (widget.rest?.until ?? 0) - now;
+    if (visible && resumed && left > 0) {
+      tick = Timer(Duration(milliseconds: (left - 1) % 1000 + 1), () {
+        if (mounted) setState(_sync);
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    resumed = state == AppLifecycleState.resumed;
+    if (mounted) setState(_sync);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    tick?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Center(child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal, padding: EdgeInsets.zero,
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8,
-      children: [
-        for (final id in selected)
-          InkWell(key: ValueKey(id), onTap: onTap == null ? null : () => onTap!(id),
-            borderRadius: BorderRadius.circular(24), child: DecoratedBox(decoration: BoxDecoration(
-            color: colors.primary.withValues(alpha: .10),
+    final rest = widget.rest;
+    final remaining = rest?.secondsLeft(now) ?? 0;
+    final onBreak = remaining > 0;
+    final clock = '${remaining ~/ 60}:${(remaining % 60).toString().padLeft(2, '0')}';
+    return Semantics(
+      button: widget.onTap != null,
+      label: onBreak ? '${widget.name}, break, $clock remaining' : widget.name,
+      child: InkWell(onTap: widget.onTap, borderRadius: BorderRadius.circular(24),
+        child: CustomPaint(
+          foregroundPainter: onBreak ? _BreakBorder(rest!.fractionLeft(now),
+            colors.tertiary, colors.tertiary.withValues(alpha: .20)) : null,
+          child: DecoratedBox(decoration: BoxDecoration(
+            color: (onBreak ? colors.tertiary : colors.primary).withValues(alpha: .10),
             borderRadius: BorderRadius.circular(24)),
             child: Padding(padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
               child: Row(mainAxisSize: MainAxisSize.min, spacing: 7, children: [
-                FocusIcon(id, size: 26),
-                Text(apps[id] ?? id, maxLines: 1, textAlign: TextAlign.center,
+                FocusIcon(widget.id, size: 26),
+                Text(widget.name, maxLines: 1, textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600, color: colors.primary)),
-              ])))),
-      ])),
-    ));
+                    fontWeight: FontWeight.w600,
+                    color: onBreak ? colors.tertiary : colors.primary)),
+                if (onBreak)
+                  Text(clock, key: ValueKey('break-clock-${widget.id}'),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.tertiary,
+                      fontFeatures: const [FontFeature.tabularFigures()])),
+              ]))))));
   }
+}
+
+class _BreakBorder extends CustomPainter {
+  const _BreakBorder(this.fraction, this.accent, this.track);
+  final double fraction;
+  final Color accent, track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1);
+    final path = Path()..addRRect(RRect.fromRectAndRadius(rect,
+      Radius.circular(rect.height / 2)));
+    final metric = path.computeMetrics().first;
+    final pen = Paint()..style = PaintingStyle.stroke..strokeWidth = 2
+      ..strokeCap = StrokeCap.round..color = track;
+    canvas.drawPath(path, pen);
+    canvas.drawPath(metric.extractPath(0, metric.length * fraction), pen..color = accent);
+  }
+
+  @override
+  bool shouldRepaint(_BreakBorder old) =>
+      old.fraction != fraction || old.accent != accent || old.track != track;
 }
 
 class FocusApps extends StatefulWidget {

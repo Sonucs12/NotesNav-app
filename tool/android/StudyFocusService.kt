@@ -19,10 +19,10 @@ class StudyFocusService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val id = event.packageName?.toString() ?: return
-        if (id !in FocusSession.apps || id !in session.selected) return
+        if (id !in FocusSession.apps) return
         val now = System.currentTimeMillis()
         val end = session.deadline(now)
-        if (end <= now || session.pause > now) return
+        if (!session.isBlocked(id, now)) return
         val tick = SystemClock.elapsedRealtime()
         if (tick - lastRedirect < 500) return
         if (performGlobalAction(GLOBAL_ACTION_HOME)) {
@@ -66,7 +66,7 @@ internal object FocusBridge {
             val initial = System.currentTimeMillis()
             val originalEnd = session.deadline(initial)
             val verifyStart = call.method == "start" && session.commitment
-            val verifyExit = call.method == "exit" && session.locked(initial)
+            val verifyExit = call.method in listOf("exit", "appExit") && session.locked(initial)
 
             fun perform(confirmed: Boolean) {
                 try {
@@ -80,7 +80,7 @@ internal object FocusBridge {
                         "settings" -> activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         "notifications" -> session.notifications = call.argument<Boolean>("on") == true
                         "commitment" -> {
-                            check(!session.locked(now))
+                            check(session.deadline(now) == 0L)
                             session.commitment = call.argument<Boolean>("on") == true && auth.supported
                         }
                         "start", "schedule" -> {
@@ -102,7 +102,11 @@ internal object FocusBridge {
                                 session.stop(now)
                             }
                         }
-                        "break", "resume" -> session.takeBreak(now, call.method == "resume")
+                        "appBreak", "appResume", "appExit" -> session.changeApp(
+                            now, call.argument<Long>("expectedEnd") ?: 0L,
+                            call.argument<String>("appId").orEmpty(), call.method,
+                            call.argument<Int>("breakMinutes") ?: 0, verifyExit
+                        )
                         else -> return result.notImplemented()
                     }
                     if (confirmed &&
@@ -118,7 +122,8 @@ internal object FocusBridge {
             }
             when {
                 verifyStart -> auth.verify("Start strict focus", ::perform)
-                verifyExit -> auth.verify("Leave your focus session early", ::perform)
+                verifyExit -> auth.verify(if (call.method == "appExit") "Release this app early"
+                    else "Leave your focus session early", ::perform)
                 else -> perform(true)
             }
         }
