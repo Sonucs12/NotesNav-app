@@ -515,7 +515,7 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
             builder: (_, __) {
               final view = GrovePresentation(widget.grove.value, projectedMs: widget.growth.value);
               return FocusTree(key: ValueKey(view.trees), progress: view.fraction,
-                health: view.state.health, seed: view.trees + 17, height: 78);
+                health: view.state.health, seed: view.trees + 17, height: 78, showGround: true);
             })),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 30),
             child: RepaintBoundary(child: ValueListenableBuilder<int>(

@@ -48,9 +48,6 @@ class _GroveScreenState extends State<GroveScreen> {
     }
   }
 
-  void _move(int page) => pages.animateToPage(page,
-    duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-
   void _snap(double extent) {
     if (panel.isAttached) {
       panel.animateTo(extent, duration: const Duration(milliseconds: 290),
@@ -116,20 +113,6 @@ class _GroveScreenState extends State<GroveScreen> {
           Widget? cachedScene;
           int? cachedIndex;
           final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
-            if (current.plots > 1)
-              ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  IconButton(tooltip: 'Previous plot', onPressed: index > 0 ? () => _move(index - 1) : null,
-                    icon: const Icon(Icons.chevron_left)),
-                  Text('Plot ${index + 1} of ${current.plots}'),
-                  IconButton(tooltip: 'Next plot', onPressed: index + 1 < current.plots ? () => _move(index + 1) : null,
-                    icon: const Icon(Icons.chevron_right)),
-                ])),
-            if (current.plots > 1)
-              ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
-                index < current.plots - 1 ? Center(child: TextButton(
-                  onPressed: () => _move(current.plots - 1),
-                  child: const Text('Go to growing tree'))) : const SizedBox.shrink()),
             GroveDetails(presentation: current, caring: caring, onCare: _care),
             SizedBox(height: insets.bottom + 16),
           ]);
@@ -147,7 +130,7 @@ class _GroveScreenState extends State<GroveScreen> {
                     onVerticalDragCancel: cancelDrag,
                     child: PageView.builder(
                       controller: pages, itemCount: current.plots,
-                      physics: full ? const NeverScrollableScrollPhysics() : null,
+                      physics: const PageScrollPhysics(),
                       onPageChanged: (index) => plot.value = index,
                       itemBuilder: (_, index) {
                         final art = cachedIndex == index && cachedScene != null
@@ -169,18 +152,6 @@ class _GroveScreenState extends State<GroveScreen> {
                       },
                     ),
                   )),
-                if (full && current.plots > 1)
-                  Positioned(top: top, left: 0, right: 0,
-                    child: ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                        IconButton.filledTonal(tooltip: 'Earlier trees',
-                          onPressed: index > 0 ? () => _move(index - 1) : null,
-                          icon: const Icon(Icons.chevron_left)),
-                        Text('Plot ${index + 1} of ${current.plots}', style: const TextStyle(color: Colors.white)),
-                        IconButton.filledTonal(tooltip: 'Later trees',
-                          onPressed: index + 1 < current.plots ? () => _move(index + 1) : null,
-                          icon: const Icon(Icons.chevron_right)),
-                      ]))),
               ]));
             }),
             DraggableScrollableSheet(

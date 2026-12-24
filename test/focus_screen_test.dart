@@ -223,6 +223,10 @@ void main() {
     expect(label.style?.fontWeight, FontWeight.w600);
     expect(label.textAlign, TextAlign.center);
     final tree = tester.widget<FocusTree>(find.byType(FocusTree).first);
+    expect(tree.showGround, isTrue);
+    final art = find.descendant(of: find.byType(FocusTree).first,
+      matching: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is OakPainter));
+    expect((tester.widget<CustomPaint>(art).painter as OakPainter).showGround, isTrue);
     final button = tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session'));
     await tester.pump(const Duration(seconds: 2));
     expect(tester.widget<FocusedApps>(applied), same(apps));

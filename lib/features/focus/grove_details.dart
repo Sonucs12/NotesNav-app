@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../ui/screens/guide_screen.dart' show GuideStep;
 import 'focus_insights.dart' show usageTime;
 import 'grove_state.dart';
 
@@ -91,36 +92,30 @@ class GroveDetails extends StatelessWidget {
         ]),
       ],
       Text(state.outlook, style: theme.textTheme.bodyMedium),
-      const Divider(height: 1),
-      ExpansionTile(tilePadding: EdgeInsets.zero, childrenPadding: EdgeInsets.zero,
-        title: const Text('How your grove works'), children: [
-          _Rule('Growth', 'Every minute with an active focus timer and no app breaks '
-            'grows your current oak. A tree matures after 300 minutes.'),
-          _Rule('Breaks and exits', 'Breaks pause growth and cost 1–5 health based on '
-            'their chosen length. Releasing an app costs 5 health; ending the timer early costs 8. '
+      Column(
+        key: const ValueKey('grove-how-it-works'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Text('How your grove grows',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          const GuideStep(1, 'Growth', 'Every minute with an active focus timer and no app breaks '
+            'grows your current oak. A tree matures after **300 minutes**.'),
+          const GuideStep(2, 'Breaks and exits', 'A two-minute break pauses growth and costs **1 health**. '
+            'Releasing one of several apps costs 5 health; ending the timer early costs 8. '
             'Previously earned growth and mature trees stay safe.'),
-          _Rule('Recovery', 'Every 30 growth minutes earns a water drop and nutrients, '
+          const GuideStep(3, 'Recovery', 'Every **30 growth minutes** earns a water drop and nutrients, '
             'and restores 2 health. Water restores 6 health; nutrients restore 10.'),
-          _Rule('Daily usage', 'A day with at most 1 hour of tracked social use earns care supplies. '
+          const GuideStep(4, 'Daily usage', 'A day with at most **1 hour** of tracked social use earns care supplies. '
             'Over 2 hours causes a small health loss once that day. Without Usage Access this is skipped.'),
           if (state.legacyTrees > 0)
-            _Rule('Your earlier trees', '${state.legacyTrees} previously earned trees were kept. '
+            GuideStep(5, 'Your earlier trees', '${state.legacyTrees} previously earned trees were kept. '
               'Growth minutes start from the new system because earlier durations were not recorded.'),
-        ]),
+        ],
+      ),
       Text('Your grove stays on this device.', style: theme.textTheme.bodySmall),
     ]);
   }
-}
-
-class _Rule extends StatelessWidget {
-  const _Rule(this.title, this.body);
-  final String title, body;
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 12),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 4, children: [
-      Text(title, style: Theme.of(context).textTheme.titleSmall),
-      Text(body, style: Theme.of(context).textTheme.bodyMedium),
-    ]));
 }
 
 class _Stat extends StatelessWidget {
