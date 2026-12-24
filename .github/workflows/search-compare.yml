@@ -26,7 +26,7 @@ jobs:
       - name: Run the same queries on both versions
         run: |
           for dir in old new; do
-            cp new/test/search_quality_dump_test.dart $dir/test/
+            [ $dir = old ] && cp new/test/search_quality_dump_test.dart old/test/ || true
             (cd $dir && flutter pub get >/dev/null && DUMP_OUT=$PWD/../$dir.txt flutter test test/search_quality_dump_test.dart 2>&1 | grep -E "TOTAL|decode|TIME|FAIL|Error" | tee ../$dir-time.txt)
           done
       - name: Diff of results
