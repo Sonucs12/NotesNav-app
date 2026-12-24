@@ -28,7 +28,8 @@ internal object FocusUsage {
                 }
                 "today", "report" -> {
                     val context = activity.applicationContext
-                    val grove = FocusSession(context).grove
+                    val focus = FocusSession(context)
+                    val grove = focus.grove
                     val now = System.currentTimeMillis()
                     val days = grove.historyDays(now)
                     worker.execute {
@@ -36,6 +37,7 @@ internal object FocusUsage {
                             val report = report(context, days, now)
                             Handler(Looper.getMainLooper()).post {
                                 if (call.method == "report") {
+                                    focus.accountUntil(System.currentTimeMillis())
                                     grove.updateDays(days, report?.scores)
                                     result.success(mapOf("rows" to report?.rows, "grove" to grove.snapshot()))
                                 } else result.success(report?.rows)

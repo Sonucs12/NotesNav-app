@@ -6,6 +6,7 @@ import java.util.Calendar
 internal class FocusSession(context: Context) {
     companion object {
         const val MINUTE = 60000L
+        const val BREAK_MINUTES = 2
         val apps = linkedMapOf(
             "com.instagram.android" to "Instagram",
             "com.facebook.katana" to "Facebook",
@@ -84,6 +85,13 @@ internal class FocusSession(context: Context) {
         return end > now && restrictionsFor(end, now).isBlocked(id, now)
     }
 
+    /** A live per-app deadline, or zero when no break is active. */
+    fun breakDeadline(id: String, now: Long): Long {
+        val end = deadline(now)
+        return if (end > now) restrictionsFor(end, now).liveBreaks(now)[id]?.until ?: 0L
+            else 0L
+    }
+
     private fun saveRestrictions(edit: android.content.SharedPreferences.Editor,
         end: Long, state: FocusAppRestrictions) {
         edit.putLong("overrideEnd", end).putStringSet("exitedApps", state.exited)
@@ -100,6 +108,7 @@ internal class FocusSession(context: Context) {
         require(ids.isNotEmpty() && apps.keys.containsAll(ids))
         require(minutes in 1..300 && daily in -1..1439)
         require(deadline(now) == 0L)
+        accountUntil(now)
         val edit = prefs.edit().putStringSet("apps", ids).putInt("duration", minutes)
             .putLong("pause", 0)
         clearRestrictions(edit)
@@ -115,6 +124,7 @@ internal class FocusSession(context: Context) {
     }
 
     fun stop(now: Long, cancelDaily: Boolean = false) {
+        accountUntil(now)
         val edit = prefs.edit().putLong("end", 0).putLong("pause", 0)
             .putLong("skipThrough", now).putLong("growing", 0).putBoolean("locked", false)
         clearRestrictions(edit)
@@ -128,11 +138,11 @@ internal class FocusSession(context: Context) {
         val end = deadline(now)
         require(end > now && end == expectedEnd)
         val old = restrictionsFor(end, now)
-        val edit = prefs.edit()
+        // Validate first. Settle elapsed time with the old restrictions before mutating them.
         val next = when (action) {
             "appBreak" -> {
                 require(!locked(now))
-                old.takeBreak(id, minutes, now, end).also { grove.appBreak(edit, minutes) }
+                old.takeBreak(id, minutes, now, end)
             }
             "appResume" -> {
                 require(!locked(now))
@@ -140,16 +150,19 @@ internal class FocusSession(context: Context) {
             }
             "appExit" -> {
                 require(!locked(now) || verifiedExit)
-                old.exit(id, now).also {
-                    // If nothing remains to restrict, end without awarding a completion.
-                    if (it.activeApps.isEmpty()) {
-                        stop(now)
-                        return
-                    }
-                    grove.appExit(edit)
-                }
+                old.exit(id, now)
             }
             else -> error("Unknown app action")
+        }
+        if (next.activeApps.isEmpty()) {
+            stop(now)
+            return
+        }
+        accountUntil(now)
+        val edit = prefs.edit()
+        when (action) {
+            "appBreak" -> grove.appBreak(edit, minutes)
+            "appExit" -> grove.appExit(edit)
         }
         saveRestrictions(edit, end, next)
         edit.apply()
@@ -175,8 +188,10 @@ internal class FocusSession(context: Context) {
             .putStringSet("blockedApps", blocked).apply()
     }
 
-    // Settle the previous timer state before changing it. Only today's total is retained.
+    // Settle daily timer totals and lifetime grove growth in the same persisted edit.
     fun accountUntil(now: Long) {
+        if (prefs.getLong("checkpoint", -1) == now &&
+            prefs.getLong("groveCheckpoint", -1) == now) return
         val midnight = Calendar.getInstance().apply {
             timeInMillis = now
             set(Calendar.HOUR_OF_DAY, 0)
@@ -187,6 +202,15 @@ internal class FocusSession(context: Context) {
         val last = prefs.getLong("checkpoint", now)
         val from = maxOf(last, midnight, pause)
         val edit = prefs.edit()
+        val growthFrom = prefs.getLong("groveCheckpoint", now)
+        var growthElapsed = 0L
+        fun accrueGrowth(start: Long, finish: Long) {
+            if (finish <= 0L || finish <= growthFrom || now <= growthFrom) return
+            val fromTime = maxOf(start, growthFrom)
+            val until = minOf(now, finish)
+            val restrictions = restrictionsFor(finish, fromTime)
+            growthElapsed += GroveRules.eligibleMillis(fromTime, until, restrictions.breaks.values)
+        }
         var completed = 0
         var completedEnd = 0L
         val growing = prefs.getLong("growing", 0)
@@ -199,34 +223,35 @@ internal class FocusSession(context: Context) {
         fun elapsed(start: Long, end: Long): Long =
             (minOf(now, end) - maxOf(from, start)).coerceAtLeast(0L)
         total += elapsed(manualEnd - duration * MINUTE, manualEnd)
+        accrueGrowth(manualEnd - duration * MINUTE, manualEnd)
         if (schedule >= 0) {
             // Include elapsed scheduled timers even if the notification was disabled.
             val saved = prefs.getLong("scheduleSaved", Long.MAX_VALUE)
-            val since = maxOf(last, saved, prefs.getLong("skipThrough", 0))
+            val since = maxOf(minOf(last, growthFrom), saved, prefs.getLong("skipThrough", 0))
             val days = ((now - since).coerceAtLeast(0L) / 86400000L + 2).coerceAtMost(36525L)
             for (offset in -days.toInt()..0) {
                 val start = scheduledStart(now, offset)
                 if (start > prefs.getLong("skipThrough", 0)) {
                     val finish = start + dailyMinutes * MINUTE
                     total += elapsed(start, finish)
-                    if (start >= saved && finish > last && finish <= now) {
+                    if (finish > saved) accrueGrowth(maxOf(start, saved), finish)
+                    if (finish > saved && finish > maxOf(last, prefs.getLong("groveCheckpoint", last)) && finish <= now) {
                         completed++
                         completedEnd = maxOf(completedEnd, finish)
                     }
                 }
             }
         }
+        val mature = grove.advance(edit, growthElapsed, completed)
         if (completed > 0) {
             edit.putLong("completionId", now)
                 .putString("completionApps", restrictionsFor(completedEnd, now).activeApps.joinToString(","))
-                .putInt("completionTrees", treesAfterCompletion(completed))
+                .putInt("completionTrees", mature)
         }
-        grove.complete(edit, completed)
-        edit.putLong("checkpoint", now).putLong("studyMs", total).apply()
+        edit.putLong("groveCheckpoint", maxOf(growthFrom, now))
+            .putLong("checkpoint", now).putLong("studyMs", total).apply()
     }
 
-    private fun treesAfterCompletion(count: Int) =
-        prefs.getInt("trees", 0) + count
 
     fun acknowledgeCompletion() {
         prefs.edit().remove("completionId").remove("completionApps")
@@ -249,6 +274,7 @@ internal class FocusSession(context: Context) {
             "notifications" to notifications, "commitment" to commitment,
             "locked" to locked(now),
             "enabled" to enabled, "apps" to apps, "selected" to selected.toList(),
+            "snapshotAt" to now,
             "dailyMinutes" to dailyMinutes, "duration" to duration, "schedule" to schedule, "end" to end,
             "pause" to 0L, "next" to next,
             "activeApps" to restrictions.activeApps.toList(),

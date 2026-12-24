@@ -211,17 +211,17 @@ const _focusGuide = <Widget>[
       'Tap **Start focus**. The ring shows your progress and the clock shows time left. Open the gear and turn on **Countdown notification** to see the timer while reading a PDF.'),
   ]),
   SectionCard(icon: Icons.tune, title: 'Choose how to focus', children: [
-    ReadingParagraph('**Regular focus** lets you take a five-minute break or end early. The countdown continues during a break. Tap **Resume now** to block apps again before the break ends.'),
-    ReadingParagraph('**Strict focus mode** removes breaks and early stop for timers you start yourself. Turn it on, tap **Start strict focus** and confirm with your phone lock. For an emergency, open **Focus settings → Emergency exit** and authenticate. Ending early weakens the grove.'),
+    ReadingParagraph('**Regular focus** lets you tap an individual app pill to take a two-minute break (when more than two minutes remain) or release that app. The main timer continues. Tap **Resume now** to restore that app’s restrictions before its break ends. When the break ends, the app is restricted again, even if it is still open.'),
+    ReadingParagraph('**Strict focus mode** removes breaks and early stop for timers you start yourself. Turn it on, tap **Start strict focus** and confirm with your phone lock. To release a selected app in an emergency, tap its pill and authenticate. Ending early weakens the growing tree.'),
     ReadingParagraph('**Set daily schedule** starts a session at your chosen time each day. Select the apps and duration first. You can update or remove the schedule from Focus Mode.'),
   ]),
   SectionCard(icon: Icons.donut_large_rounded, title: 'Understand your daily totals', children: [
-    ReadingParagraph('**Study time** counts focus sessions excluding breaks. **Blocked today** counts attempts, so opening one paused app three times can add three blocks while showing just one app icon.'),
+    ReadingParagraph('**Study time** shows elapsed focus timer time. Grove growth pauses during app breaks. **Blocked today** counts attempts, so opening one paused app three times can add three blocks while showing just one app icon.'),
     ReadingParagraph('Choose **Enable usage access** to see estimated screen time. The time next to a blocked app is its total use today, including time outside focus. These totals stay on your device.'),
   ]),
   SectionCard(icon: Icons.forest_outlined, title: 'Grow and care for your trees', children: [
-    ReadingParagraph('Complete a timer to **plant a tree**. You’ll receive a completion notification and see your tree when you return. Tap **View your grove** to care for it. Ending early weakens the leaves. With usage access, keeping your social score at **60 points or less** can earn another tree at the end of the day.'),
-    ReadingParagraph('Open **My grove** to check health, water and nutrients. Swipe up for details, swipe down for a wider view and scroll sideways in the full landscape. Use **Water** or **Add nutrients** when supplies are available.'),
+    ReadingParagraph('Every eligible focus minute grows your current oak. At **300 minutes**, it matures and a new seedling begins. Breaks pause growth and slightly dry the leaves; leaving early lowers health without removing earned growth or mature trees. With usage access, at most **1 hour of social use** in a day earns care supplies.'),
+    ReadingParagraph('Open **My grove** to see growth, canopy health and available care supplies. Swipe up for details or down for a wider landscape. Use **Water** or **Nutrients** to restore health when supplies are available.'),
     ReadingParagraph('Your grove is saved **on this device**. Clearing app data or uninstalling NotesNav removes it.'),
   ]),
 ];

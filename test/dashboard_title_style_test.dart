@@ -9,7 +9,8 @@ void main() {
   testWidgets('only shortcut gap is reduced and name entrance settles', (tester) async {
     Widget screen() => MaterialApp(theme: appTheme(Brightness.light),
       home: Scaffold(body: DashboardScreen(name: 'Student',
-        onOpenMyNotes: () {}, onOpenQuizzes: () {})));
+        onOpenMyNotes: () {}, onOpenQuizzes: () {},
+        onOpenFocus: () {}, onOpenStudio: () {})));
     await tester.pumpWidget(screen());
     final name = find.text('Student');
     final slide = find.ancestor(of: name, matching: find.byType(SlideTransition)).first;
@@ -20,8 +21,11 @@ void main() {
     final description = find.text('Your study companion for notes, PYQs and quizzes.');
     expect(tester.getTopLeft(description).dy - tester.getBottomLeft(name).dy, closeTo(2, .5));
     final cards = find.byType(Card);
-    expect(cards, findsNWidgets(3));
-    expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
+    expect(cards, findsAtLeastNWidgets(3));
+    final heading = find.text('Quick access');
+    expect(heading, findsOneWidget);
+    expect(tester.getTopLeft(heading).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
+    expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(heading).dy, 8);
     // Shortcuts now sit side by side in a horizontal row.
     expect(tester.getTopLeft(cards.at(2)).dy, tester.getTopLeft(cards.at(1)).dy);
     expect(tester.getTopLeft(cards.at(2)).dx - tester.getTopRight(cards.at(1)).dx, 6);
@@ -33,7 +37,8 @@ void main() {
   testWidgets('selected university updates the description without restarting the name', (tester) async {
     Widget screen(String university) => MaterialApp(theme: appTheme(Brightness.light),
       home: Scaffold(body: DashboardScreen(name: 'Student', university: university,
-        onOpenMyNotes: () {}, onOpenQuizzes: () {})));
+        onOpenMyNotes: () {}, onOpenQuizzes: () {},
+        onOpenFocus: () {}, onOpenStudio: () {})));
     await tester.pumpWidget(screen('SBTE Bihar'));
     await tester.pumpAndSettle();
     expect(find.text('Your study companion for SBTE Bihar students.'), findsOneWidget);
@@ -50,11 +55,18 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('dashboard welcome and student shortcuts in ${brightness.name}', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       var notes = 0;
       var quizzes = 0;
+      var focus = 0;
+      var studio = 0;
       await tester.pumpWidget(MaterialApp(theme: appTheme(brightness),
         home: Scaffold(body: DashboardScreen(name: 'Sonu',
-          onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++))));
+          onOpenMyNotes: () => notes++, onOpenQuizzes: () => quizzes++,
+          onOpenFocus: () => focus++, onOpenStudio: () => studio++))));
       await tester.pumpAndSettle();
       expect(find.text('Hiii 😊,'), findsOneWidget);
       expect(find.text('Your study companion for notes, PYQs and quizzes.'), findsOneWidget);
@@ -66,6 +78,19 @@ void main() {
       await tester.tap(find.text('Practice quizzes'));
       expect(notes, 1);
       expect(quizzes, 1);
+      final row = find.byKey(const PageStorageKey('dashboard-quick-access'));
+      expect(tester.widget<ListView>(row).scrollDirection, Axis.horizontal);
+      expect(find.descendant(of: row, matching: find.byIcon(Icons.arrow_forward_rounded)), findsNothing);
+      for (final description in ['Notes, PYQs & PDFs', 'Test and track progress',
+        'Stay focused', 'Create study PDFs']) {
+        expect(find.descendant(of: row, matching: find.text(description)), findsNothing);
+      }
+      await tester.drag(row, const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Focus Mode'));
+      await tester.tap(find.text('PDF Studio'));
+      expect(focus, 1);
+      expect(studio, 1);
       expect(tester.takeException(), isNull);
     });
 

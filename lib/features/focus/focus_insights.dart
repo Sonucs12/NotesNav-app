@@ -282,6 +282,6 @@ class _StudyTotalState extends State<_StudyTotal> with WidgetsBindingObserver {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text('Study time · ${usageTime(elapsed)}', style: Theme.of(context).textTheme.titleLarge),
-      const Text('Focus sessions excluding breaks'),
+      const Text('Elapsed focus timer time'),
     ]);
 }

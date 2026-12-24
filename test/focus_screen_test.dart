@@ -230,9 +230,13 @@ void main() {
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'End session')), same(button));
     expect(calls, ['status', 'start']);
     await tap('Instagram');
-    await tap('Take a 5 min break');
+    expect(find.text('Take a 2 min break'), findsOneWidget);
+    expect(find.text('Take a 1 min break'), findsNothing);
+    expect(find.text('Take a 5 min break'), findsNothing);
+    expect(find.textContaining('Growth pauses during breaks'), findsNothing);
+    await tap('Take a 2 min break');
     expect(lastArguments['appId'], 'com.instagram.android');
-    expect(lastArguments['breakMinutes'], 5);
+    expect(lastArguments['breakMinutes'], 2);
     expect(find.byKey(const ValueKey('break-clock-com.instagram.android')), findsOneWidget);
     await tap('Instagram');
     await tap('Resume now');
@@ -254,7 +258,7 @@ void main() {
     await tap('Start focus');
     final original = activeEnd;
     await tap('Instagram');
-    await tap('Take a 3 min break');
+    await tap('Take a 2 min break');
     expect(activeEnd, original);
     expect(lastArguments['expectedEnd'], original);
     expect(find.byKey(const ValueKey('break-clock-com.instagram.android')), findsOneWidget);
@@ -291,6 +295,7 @@ void main() {
     final original = activeEnd;
     await tap('Instagram');
     expect(find.text('Take a 1 min break'), findsNothing);
+    expect(find.text('Take a 2 min break'), findsNothing);
     expect(find.text('Take a 5 min break'), findsNothing);
     await tap('Emergency exit');
     await tap('Leave early');

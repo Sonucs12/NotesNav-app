@@ -36,5 +36,5 @@ jobs:
           java-version: "17"
       - name: Test persisted Android focus rules on the JVM
         run: |
-          kotlinc tool/tests/focus/*.kt tool/android/FocusSession.kt tool/android/FocusGrove.kt tool/android/FocusAppRestrictions.kt -include-runtime -d "$RUNNER_TEMP/focus-tests.jar"
+          kotlinc tool/tests/focus/*.kt tool/android/FocusSession.kt tool/android/FocusGrove.kt tool/android/FocusAppRestrictions.kt tool/android/GroveRules.kt -include-runtime -d "$RUNNER_TEMP/focus-tests.jar"
           java -jar "$RUNNER_TEMP/focus-tests.jar"

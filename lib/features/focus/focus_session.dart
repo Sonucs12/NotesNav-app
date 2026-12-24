@@ -34,6 +34,7 @@ class FocusSession {
         pause = data['pause'] as int,
         next = data['next'] as int,
         studyMs = data['studyMs'] as int? ?? 0,
+        snapshotAt = data['snapshotAt'] as int? ?? 0,
         sessionMs = data['sessionMs'] as int? ?? 1500000,
         blockedApps = Set<String>.from(data['blockedApps'] as List? ?? const []),
         attempts = data['attempts'] as int;
@@ -44,7 +45,7 @@ class FocusSession {
   final Map<String, String> apps;
   final Set<String> selected, activeApps, blockedApps, completionApps;
   final Map<String, FocusAppBreak> appBreaks;
-  static const breakOptions = [1, 3, 5, 10];
+  static const breakOptions = [2];
 
   static Map<String, FocusAppBreak> _parseBreaks(Map<Object?, Object?> data) {
     final raw = data['appBreaks'];
@@ -73,13 +74,26 @@ class FocusSession {
     return breakOptions.where((minutes) => end - now > minutes * 60000).toList();
   }
 
+  // All live breaks in a snapshot have already started. Growth resumes
+  // after the latest one ends; the native checkpoint remains authoritative.
+  int projectedGroveMs(int now) {
+    if (!active || snapshotAt <= 0 || now <= snapshotAt) return grove.growthMs;
+    final start = appBreaks.values.fold(snapshotAt, (at, rest) =>
+      rest.until > at ? rest.until : at);
+    final until = now < end ? now : end;
+    return grove.growthMs + (until - start).clamp(0, sessionMs).toInt();
+  }
+
+  int get growthResumesAt => appBreaks.values.fold(snapshotAt, (at, rest) =>
+    rest.until > at ? rest.until : at);
+
   int nextBoundary(int now) {
     if (!active) return next;
     return appBreaks.values.fold(end, (at, rest) =>
       rest.until > now && rest.until < at ? rest.until : at);
   }
   final int completionId, completionTrees;
-  final int studyMs, sessionMs;
+  final int studyMs, sessionMs, snapshotAt;
   final int minutes, dailyMinutes, schedule, end, pause, next, attempts;
 
   bool get active => end > 0;

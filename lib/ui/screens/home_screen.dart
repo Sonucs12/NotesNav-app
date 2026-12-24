@@ -545,9 +545,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case ReminderTarget.beu:
         unawaited(_openNotices());
       case ReminderTarget.focus:
-        if (PlatformCapabilities.current.focusMode && !StudyFocusScreen.visible) {
-          Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const StudyFocusScreen()));
-        }
+        unawaited(_openFocus());
       case ReminderTarget.quick:
         if (ModalRoute.of(context)?.isCurrent == true) {
           _openSearchTab();
@@ -602,6 +600,21 @@ class _HomeScreenState extends State<HomeScreen> {
     } finally { _navigation.close(HomeRoute.tools); }
   }
 
+  Future<void> _openFocus() async {
+    if (!mounted) return;
+    if (!PlatformCapabilities.current.focusMode) {
+      showMessage(context, PlatformCapabilities.focusUnavailable);
+      return;
+    }
+    if (StudyFocusScreen.visible || !_navigation.tryOpen(HomeRoute.focus)) return;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const StudyFocusScreen()));
+    } finally {
+      _navigation.close(HomeRoute.focus);
+    }
+  }
+
   StudioSession? _studioSession;
 
   Future<void> _openStudio({SharedStudioJson? shared}) async {
@@ -628,6 +641,7 @@ class _HomeScreenState extends State<HomeScreen> {
     name: name, university: _profile.university.trim(), signedIn: _user != null,
     purchasedIds: _purchasedIds, offlineIds: _offlineIds, service: _offline,
     repo: _repo, onOpenNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
+    onOpenFocus: () => unawaited(_openFocus()), onOpenStudio: () => unawaited(_openStudio()),
     isUnlocked: _isUnlocked, onOpenNote: _openNote, onToggleOffline: _toggleOffline,
     recentFiles: _recentFiles, onOpenRecent: _openRecentPdf, onRecentOptions: _recentOptions,
   );

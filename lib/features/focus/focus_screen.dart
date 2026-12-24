@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../ui/widgets/messages.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
@@ -12,6 +13,9 @@ import 'focus_insights.dart';
 import 'focus_session.dart';
 import 'focus_tree.dart';
 import 'grove_screen.dart';
+import 'grove_details.dart';
+import 'grove_growth_clock.dart';
+import 'grove_scene.dart';
 import 'grove_state.dart';
 
 const _strictDescription = 'No breaks. Emergency release requires your phone screen lock.';
@@ -29,6 +33,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
   final selected = <String>{};
   final minutes = ValueNotifier(25);
   final grove = ValueNotifier(GroveState(const {}));
+  final growthClock = GroveGrowthClock();
   Timer? boundary;
   bool busy = false, failed = false, foreground = true;
   int showingCompletion = 0;
@@ -47,6 +52,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     StudyFocusScreen.visible = false;
     boundary?.cancel();
     grove.dispose();
+    growthClock.dispose();
     minutes.dispose();
     super.dispose();
   }
@@ -56,6 +62,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     foreground = state == AppLifecycleState.resumed;
     boundary?.cancel();
     if (foreground) _run('status');
+    else growthClock.suspend();
   }
 
   Future<void> _run(String action, {int? schedule, bool? on, String? appId,
@@ -80,6 +87,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
       if (!mounted) return;
       final previous = session;
       grove.value = value.grove;
+      growthClock.update(value, foreground: foreground);
       if ((action == 'water' || action == 'feed') && previous != null &&
           previous.end == value.end && previous.pause == value.pause &&
           previous.enabled == value.enabled && previous.trees == value.trees) {
@@ -183,7 +191,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     final progress = done > 0 ? 'You’ve focused for ${focusDuration(done)}. ' : '';
     final remaining = left < 60000 ? 'Less than a minute' : focusDuration((left + 59999) ~/ 60000);
     if (await _confirm('Keep growing your tree?',
-        '$progress$remaining left to plant your tree. Leaving early costs your grove some leaves.',
+        '$progress$remaining left in this timer. Leaving early costs your growing tree some health, but earned growth stays.',
         'Leave early', dismiss: 'Keep focusing') && mounted &&
         session?.end == active.end && session?.locked == true) {
       await _run('exit');
@@ -200,12 +208,14 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             curve: Curves.easeOutBack,
             tween: Tween<double>(begin: .1, end: 1),
             builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
-            child: FocusTree(progress: 1, count: done.completionTrees,
-              health: done.grove.health, height: 138),
+            child: FocusTree(progress: GrovePresentation(done.grove).fraction,
+              health: done.grove.health, height: 138,
+              seed: done.grove.trees + 17),
           ),
           const SizedBox(height: 12),
-          Text('Your grove has ${done.completionTrees} trees.',
-            textAlign: TextAlign.center),
+          GroveGrowthSummary(presentation: GrovePresentation(done.grove)),
+          const SizedBox(height: 8),
+          Text('${done.grove.trees} mature trees · Progress saved', textAlign: TextAlign.center),
           const SizedBox(height: 12),
           FocusedApps(apps: done.apps, selected: done.completionApps),
         ]),
@@ -220,7 +230,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     await _run('ackCompletion');
     if (openGrove == true && mounted) {
       Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => GroveScreen(state: grove,
+        builder: (_) => GroveScreen(state: grove, growth: growthClock,
           onCare: (action) => _run(action))));
     }
   }
@@ -251,9 +261,6 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               AppSheetActionRow(icon: Icons.coffee_outlined,
                 title: 'Take a $duration min break',
                 onTap: () => Navigator.pop(sheet, '$duration')),
-            if (current.availableBreakMinutes(id, now).isNotEmpty)
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Text('Breaks reduce grove health.', textAlign: TextAlign.center)),
             if (now < current.end)
               _centerExit(sheet, () => Navigator.pop(sheet, 'exit')),
           ]);
@@ -272,8 +279,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     } else if (action == 'exit') {
       final last = current.activeApps.length == 1;
       if (!await _confirm('Release $name?',
-        last ? 'This is the last focused app. Your session will end without planting a tree, and your grove will lose health.'
-          : 'Only $name will be released for the rest of this session. Your grove will lose some health.',
+        last ? 'This is the last focused app. The focus timer will end.'
+          : 'Only $name will be released for the rest of this session.',
         'Leave early', dismiss: 'Keep focusing') || !mounted ||
         session?.end != current.end || session?.activeApps.contains(id) != true) return;
       await _run('appExit', appId: id, expectedEnd: current.end);
@@ -284,10 +291,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     final agree = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Allow Focus Mode access?'),
       content: const SingleChildScrollView(child: Text(
-        'NotesNav uses Android Accessibility to detect when supported apps open. '
-        'During a session, opening an app you selected sends you back to Home. '
+        'NotesNav uses Android Accessibility to detect which app is in the foreground. '
+        'During a session, opening a restricted app or remaining in it after a break ends sends you back to Home. '
         'It may appear briefly.\n\n'
-        'NotesNav checks the app name only. It does not read messages or screen content. '
+        'NotesNav checks app names from window changes in memory. It does not read messages or screen content. '
         'Your choices, timer and daily count stay on this device.\n\n'
         'Enable NotesNav Focus Mode in Accessibility settings. You can turn it off there anytime.')),
       actions: [
@@ -337,7 +344,7 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
             SectionCard(icon: Icons.timer_outlined, fullWidthRows: true,
               title: 'Study timer', children: [
                 _Countdown(key: ValueKey(value.end), deadline: value.end,
-                  resting: false, duration: value.sessionMs),
+                  resting: false, duration: value.sessionMs, grove: grove, growth: growthClock),
                 SectionCardRows(children: [
                   FocusedApps(apps: value.apps, selected: value.activeApps,
                     breaks: value.appBreaks, onTap: _appActions),
@@ -381,27 +388,23 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               if (!value.active)
                 TextButton(onPressed: () => _run('cancelSchedule'), child: const Text('Remove schedule')),
             ]),
-          ValueListenableBuilder<GroveState>(valueListenable: grove, builder: (_, state, __) {
-            void open() => Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => GroveScreen(state: grove, onCare: (action) => _run(action))));
-            return SectionCard(icon: Icons.forest_outlined, title: 'My grove · ${state.trees}',
+          AnimatedBuilder(animation: Listenable.merge([grove, growthClock]), builder: (_, __) {
+            final view = GrovePresentation(grove.value, projectedMs: growthClock.value);
+            void open() async {
+              await _run('status');
+              if (!mounted) return;
+              Navigator.of(context).push<void>(MaterialPageRoute(
+                builder: (_) => GroveScreen(state: grove, growth: growthClock,
+                  onCare: (action) => _run(action))));
+            }
+            return SectionCard(icon: Icons.forest_outlined, title: 'My grove · ${view.trees}',
               onHeaderTap: open, trailing: const Icon(Icons.chevron_right), children: [
-                InkWell(onTap: open, child: FocusTree(
-                  key: ValueKey((state.trees, state.health)), count: state.trees,
-                  progress: 1, health: state.health, height: 114)),
-                Row(children: [
-                  Container(width: 8, height: 8, decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: state.health < 25 ? Colors.red
-                      : state.health < 45 ? Colors.orange
-                      : state.health < 70 ? Colors.amber : Colors.green,
-                  )),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(state.trees == 0 ? state.advice
-                    : '${state.status} · ${state.health}% health',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600))),
-                ]),
+                InkWell(onTap: open, borderRadius: BorderRadius.circular(14),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(height: 144, child: LayoutBuilder(builder: (_, box) =>
+                      GroveScene(presentation: view, plot: view.plots - 1,
+                        canopy: 144, viewportWidth: box.maxWidth))))),
+                GroveGrowthSummary(presentation: view),
                 TextButton(onPressed: open, child: const Text('View and care for grove')),
               ]);
           }),
@@ -435,9 +438,12 @@ class _FocusBody extends StatelessWidget {
 }
 
 class _Countdown extends StatefulWidget {
-  const _Countdown({super.key, required this.deadline, required this.duration, required this.resting});
+  const _Countdown({super.key, required this.deadline, required this.duration, required this.resting,
+    required this.grove, required this.growth});
   final bool resting;
   final int deadline, duration;
+  final ValueNotifier<GroveState> grove;
+  final ValueListenable<int> growth;
 
   @override
   State<_Countdown> createState() => _CountdownState();
@@ -446,7 +452,6 @@ class _Countdown extends StatefulWidget {
 class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
   Timer? ticker;
   final seconds = ValueNotifier(0);
-  final stage = ValueNotifier(0);
   bool visible = false, resumed = true;
 
   @override
@@ -473,7 +478,6 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
     if (!visible || !resumed) return;
     final ms = widget.deadline - DateTime.now().millisecondsSinceEpoch;
     seconds.value = ms <= 0 ? 0 : (ms + 999) ~/ 1000;
-    stage.value = (20 - (ms * 20 / widget.duration).ceil()).clamp(0, 20).toInt();
     if (ms > 0) ticker = Timer(Duration(milliseconds: (ms - 1) % 1000 + 1), _sync);
   }
 
@@ -488,7 +492,6 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     ticker?.cancel();
     seconds.dispose();
-    stage.dispose();
     super.dispose();
   }
 
@@ -507,9 +510,13 @@ class _CountdownState extends State<_Countdown> with WidgetsBindingObserver {
         ))),
         Column(mainAxisSize: MainAxisSize.min, children: [
           if (widget.resting) Icon(Icons.coffee_rounded, size: 52, color: colors.primary)
-          else SizedBox(width: 160, child: ValueListenableBuilder<int>(
-            valueListenable: stage,
-            builder: (_, step, __) => FocusTree(progress: step / 20, height: 78))),
+          else SizedBox(width: 160, child: AnimatedBuilder(
+            animation: Listenable.merge([widget.grove, widget.growth]),
+            builder: (_, __) {
+              final view = GrovePresentation(widget.grove.value, projectedMs: widget.growth.value);
+              return FocusTree(key: ValueKey(view.trees), progress: view.fraction,
+                health: view.state.health, seed: view.trees + 17, height: 78);
+            })),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 30),
             child: RepaintBoundary(child: ValueListenableBuilder<int>(
               valueListenable: seconds, builder: (context, s, _) => FittedBox(child: Text(

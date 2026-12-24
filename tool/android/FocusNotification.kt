@@ -78,7 +78,7 @@ internal object FocusNotification {
                 else Notification.Builder(context).setPriority(Notification.PRIORITY_DEFAULT)
                 builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle("Focus session complete")
-                    .setContentText("Your tree grew. Tap to see your grove.")
+                    .setContentText("Your focus progress is saved. Tap to see your grove.")
                     .setContentIntent(PendingIntent.getActivity(context, DONE_ID, open, FLAGS))
                     .setAutoCancel(true)
                 manager.notify(DONE_ID, builder.build())
