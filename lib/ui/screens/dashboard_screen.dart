@@ -13,6 +13,7 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenQuizzes,
     required this.onOpenFocus,
     required this.onOpenStudio,
+    this.onOpenWorkspace,
     this.recentNotes,
     this.recentFiles,
   });
@@ -22,6 +23,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
   final VoidCallback onOpenFocus, onOpenStudio;
+  final VoidCallback? onOpenWorkspace;
   final Widget? recentNotes;
   final Widget? recentFiles;
 
@@ -67,6 +69,11 @@ class DashboardScreen extends StatelessWidget {
                 icon: Icons.auto_awesome_rounded, extra: Icons.description_rounded,
                 accent: Theme.of(context).brightness == Brightness.dark
                   ? const Color(0xFFBBA5F4) : const Color(0xFF8665C5), onTap: onOpenStudio),
+              if (onOpenWorkspace != null) ...[
+                const SizedBox(width: UiSpacing.dashboardShortcutGap),
+                _StudyShortcut(title: 'Workspace', icon: Icons.folder_open_rounded,
+                  extra: Icons.school_rounded, accent: colors.secondary, onTap: onOpenWorkspace!),
+              ],
             ],
           )),
         ]),

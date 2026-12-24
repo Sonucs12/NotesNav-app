@@ -10,6 +10,7 @@ import '../../controllers/settings_controller.dart';
 import '../../features/home/controllers/home_account_controller.dart';
 import '../../features/home/controllers/home_file_controller.dart';
 import '../../features/home/controllers/home_dashboard_controller.dart';
+import '../../features/workspace/screens/workspace_screen.dart';
 import '../../features/notices/beu_notices.dart';
 import '../../services/study_reminders.dart';
 import '../../features/focus/focus_screen.dart';
@@ -636,12 +637,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openWorkspace() async {
+    final uid = _user?.uid;
+    if (uid == null) { _openAuth(); return; }
+    final service = _offline;
+    bool active() => mounted && identical(service, _offline) && service.active.value;
+    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+      ValueListenableBuilder<bool>(valueListenable: service.active, builder: (_, valid, __) {
+        if (!valid || !active()) return Scaffold(appBar: AppBar(title: const Text('Workspace')),
+          body: const Center(child: Text('Account changed. Open Workspace again.')));
+        return WorkspaceScreen(uid: uid, initial: _profile, repo: _repo,
+          onOpen: (note) { if (active()) _openNote(note); });
+      })));
+  }
+
   final _dashboard = HomeDashboardController();
   DashboardScreen _dashboardFor(String name) => _dashboard.build(
     name: name, university: _profile.university.trim(), signedIn: _user != null,
     purchasedIds: _purchasedIds, offlineIds: _offlineIds, service: _offline,
     repo: _repo, onOpenNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
     onOpenFocus: () => unawaited(_openFocus()), onOpenStudio: () => unawaited(_openStudio()),
+    onOpenWorkspace: () => unawaited(_openWorkspace()),
     isUnlocked: _isUnlocked, onOpenNote: _openNote, onToggleOffline: _toggleOffline,
     recentFiles: _recentFiles, onOpenRecent: _openRecentPdf, onRecentOptions: _recentOptions,
   );
