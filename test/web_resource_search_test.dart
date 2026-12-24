@@ -559,7 +559,7 @@ void main() {
     expect(service.refreshes, 0);
     final field = find.byType(TextField);
     await tester.enterText(field, 'G');
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.enterText(field, 'GATE');
     await tester.pump();
     expect(find.byType(SkeletonSectionList), findsOneWidget);
