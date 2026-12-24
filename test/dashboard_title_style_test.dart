@@ -81,6 +81,10 @@ void main() {
       final row = find.byKey(const PageStorageKey('dashboard-quick-access'));
       expect(tester.widget<ListView>(row).scrollDirection, Axis.horizontal);
       expect(find.descendant(of: row, matching: find.byIcon(Icons.arrow_forward_rounded)), findsNothing);
+      for (final description in ['Notes, PYQs & PDFs', 'Test and track progress',
+        'Stay focused', 'Create study PDFs']) {
+        expect(find.descendant(of: row, matching: find.text(description)), findsNothing);
+      }
       await tester.drag(row, const Offset(-400, 0));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Focus Mode'));
