@@ -464,7 +464,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                           // Smoother scrolling: glide farther after a fling, and render
                           // pages well ahead of the viewport so fast scrolls land on content.
                           interactionEndFrictionCoefficient: 0.000006,
-                          verticalCacheExtent: 3,
+                          verticalCacheExtent: 2,
                           maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
                           pageDropShadow: const BoxShadow(color: Color(0x22000000), blurRadius: 2, offset: Offset(0, 1)),
                           customizeContextMenuItems: (params, items) {
