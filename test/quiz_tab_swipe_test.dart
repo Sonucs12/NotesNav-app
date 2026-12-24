@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/notes_repository.dart';
 import 'package:notesnav_app/services/quiz_attempt_service.dart';
+import 'package:notesnav_app/services/quiz_attempt_store.dart';
 import 'package:notesnav_app/ui/screens/quizzes_screen.dart';
 import 'package:notesnav_app/ui/widgets/app_segmented_tabs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,16 +25,17 @@ void main() {
     QuizAttemptRecord record(String title) => QuizAttemptRecord(
       quizId: 'q', quizTitle: title, subject: 'CSE', mode: 'test',
       score: 2, total: 1, completedAtIso: '2026-12-17T12:00:00');
-    await QuizAttemptService().saveAttempt(record('Guest result'));
-    await QuizAttemptService(userId: 'a').saveAttempt(record('Account A result'));
-    await QuizAttemptService(userId: 'b').saveAttempt(record('Account B result'));
+    await QuizAttemptService(store: PreferencesQuizAttemptStore()).saveAttempt(record('Guest result'));
+    await QuizAttemptService(userId: 'a', store: PreferencesQuizAttemptStore()).saveAttempt(record('Account A result'));
+    await QuizAttemptService(userId: 'b', store: PreferencesQuizAttemptStore()).saveAttempt(record('Account B result'));
     final repo = _Repo();
+    final attemptStore = PreferencesQuizAttemptStore();
     String? uid;
     late StateSetter update;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: StatefulBuilder(
       builder: (context, setState) {
         update = setState;
-        return QuizzesScreen(repo: repo, profile: const UserProfileData(),
+        return QuizzesScreen(attemptStore: attemptStore, repo: repo, profile: const UserProfileData(),
           userId: uid, isSignedIn: uid != null, onSaveProfile: (_) async {},
           onOpenLogin: () {});
       },
@@ -66,9 +68,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final repo = _Repo();
+    final attemptStore = PreferencesQuizAttemptStore();
     var logins = 0;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: QuizzesScreen(
-      repo: repo, profile: const UserProfileData(), onSaveProfile: (_) async {},
+      attemptStore: attemptStore,      repo: repo, profile: const UserProfileData(), onSaveProfile: (_) async {},
       isSignedIn: false, onOpenLogin: () => logins++,
     ))));
     await tester.pumpAndSettle();

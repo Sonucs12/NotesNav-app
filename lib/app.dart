@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/platform/platform_capabilities.dart';
 import 'package:flutter/services.dart';
 import 'features/focus/focus_screen.dart';
 
@@ -30,7 +31,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
   static const _focus = MethodChannel('notesnav/focus_open');
 
   Future<void> _openFocus() async {
-    if (!mounted || !widget.firebaseReady) return;
+    if (!mounted || !widget.firebaseReady || !PlatformCapabilities.current.focusMode) return;
     try {
       if (await _focus.invokeMethod<bool>('consume') != true || !mounted) return;
       if (StudyFocusScreen.visible) return;
@@ -51,8 +52,10 @@ class _NotesNavAppState extends State<NotesNavApp> {
     super.initState();
     _settings.load();
     if (widget.firebaseReady) {
-      _focus.setMethodCallHandler((_) => _openFocus());
-      WidgetsBinding.instance.addPostFrameCallback((_) => _openFocus());
+      if (PlatformCapabilities.current.focusMode) {
+        _focus.setMethodCallHandler((_) => _openFocus());
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openFocus());
+      }
       _verificationLinks = VerificationLinks.instance;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -68,7 +71,7 @@ class _NotesNavAppState extends State<NotesNavApp> {
 
   @override
   void dispose() {
-    _focus.setMethodCallHandler(null);
+    if (PlatformCapabilities.current.focusMode) _focus.setMethodCallHandler(null);
     _verificationLinks?.stop();
     _settings.dispose();
     super.dispose();

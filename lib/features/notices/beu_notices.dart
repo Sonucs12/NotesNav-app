@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,7 +133,7 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
   final allowed = ValueNotifier(true);
   Future<void>? _setup;
   Future<void>? _fetch;
-  bool get android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get android => PlatformCapabilities.current.nativeNotifications;
   bool isNew(BeuNotice n) => !_seen.contains(n.key);
 
   Future<void> start() => _setup ??= _init();

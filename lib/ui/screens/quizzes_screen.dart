@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../features/quiz/quiz_utils.dart';
+import '../../features/quiz/models/versioned_quiz.dart';
 import '../../features/quiz/screens/quiz_result_screen.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
 import '../../services/quiz_attempt_service.dart';
+import '../../services/quiz_attempt_store.dart';
 import '../widgets/app_search_field.dart';
 import '../widgets/app_segmented_tabs.dart';
 import '../widgets/app_swipe_tab_pager.dart';
@@ -30,6 +32,7 @@ class QuizzesScreen extends StatefulWidget {
     required this.onSaveProfile,
     required this.isSignedIn,
     this.userId,
+    this.attemptStore,
     required this.onOpenLogin,
   });
 
@@ -37,6 +40,7 @@ class QuizzesScreen extends StatefulWidget {
   final UserProfileData profile;
   final bool isSignedIn;
   final String? userId;
+  final QuizAttemptStore? attemptStore;
   final VoidCallback onOpenLogin;
   final Future<void> Function(UserProfileData updated) onSaveProfile;
 
@@ -45,7 +49,7 @@ class QuizzesScreen extends StatefulWidget {
 }
 
 class _QuizzesScreenState extends State<QuizzesScreen> {
-  late QuizAttemptService _attemptService = QuizAttemptService(userId: widget.userId);
+  late QuizAttemptService _attemptService = QuizAttemptService(userId: widget.userId, store: widget.attemptStore);
 
   List<QuizMetadata> _quizzes = const [];
   final _attempts = ValueNotifier<List<QuizAttemptRecord>>(const []);
@@ -78,8 +82,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   @override
   void didUpdateWidget(covariant QuizzesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.userId != widget.userId) {
-      _attemptService = QuizAttemptService(userId: widget.userId);
+    if (oldWidget.userId != widget.userId || oldWidget.attemptStore != widget.attemptStore) {
+      _attemptService = QuizAttemptService(userId: widget.userId, store: widget.attemptStore);
       // Do not retain the old account's history or best-attempt index.
       _attempts.value = const [];
       _bestById = {};
@@ -120,7 +124,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   Future<void> _openAttemptReview(QuizAttemptRecord attempt) async {
     final service = _attemptService;
     try {
-      final questions = await widget.repo.getQuizQuestions(attempt.quizId);
+      // Never reinterpret index-only historical answers against a changed catalog.
+      // A versioned attempt carries the exact submitted question set.
+      final questions = attempt.hasVersionedReview
+          ? attempt.questionSnapshot : const <QuizQuestionItem>[];
       if (!_current(service)) return;
       final quiz = _quizzes.where((q) => q.id == attempt.quizId).firstOrNull;
       Navigator.of(context).push(
@@ -130,6 +137,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
             body: QuizResultScreen(
               attempt: attempt,
               questions: questions,
+              archivedWithoutSnapshot: !attempt.hasVersionedReview,
               quiz: quiz,
               onRetake: quiz == null
                   ? null

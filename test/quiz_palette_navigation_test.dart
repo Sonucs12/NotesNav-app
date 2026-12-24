@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/models/note_models.dart';
 import 'package:notesnav_app/services/notes_repository.dart';
 import 'package:notesnav_app/services/quiz_attempt_service.dart';
+import 'package:notesnav_app/services/quiz_attempt_store.dart';
 import 'package:notesnav_app/ui/screens/quiz_play_screen.dart';
 
 class _Repo implements NotesRepository {
@@ -29,7 +30,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: QuizPlayScreen(
       quiz: const QuizMetadata(id: 'q', title: 'Render test', totalQuestions: 30),
-      mode: 'test', repo: _Repo(), attempts: QuizAttemptService(), onCompleted: () {},
+      mode: 'test', repo: _Repo(), attempts: QuizAttemptService(store: PreferencesQuizAttemptStore()), onCompleted: () {},
     )));
     await tester.pumpAndSettle();
     final cards = find.byType(QuizQuestionCard);
@@ -52,7 +53,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: QuizPlayScreen(
       quiz: const QuizMetadata(id: 'q', title: 'Navigation test', totalQuestions: 30),
-      mode: 'test', repo: _Repo(), attempts: QuizAttemptService(), onCompleted: () {},
+      mode: 'test', repo: _Repo(), attempts: QuizAttemptService(store: PreferencesQuizAttemptStore()), onCompleted: () {},
     )));
     await tester.pumpAndSettle();
     expect(find.textContaining('Unique question 25:', findRichText: true), findsNothing);

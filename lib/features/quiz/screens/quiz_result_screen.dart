@@ -13,6 +13,7 @@ import '../../../ui/widgets/messages.dart';
 import '../../../ui/widgets/page_body.dart';
 import '../../../ui/widgets/section_card.dart';
 import '../quiz_utils.dart';
+import '../models/versioned_quiz.dart';
 import '../widgets/quiz_tags.dart';
 import '../widgets/quiz_ask_ai_button.dart';
 
@@ -23,12 +24,14 @@ class QuizResultScreen extends StatefulWidget {
     required this.questions,
     this.quiz,
     this.onRetake,
+    this.archivedWithoutSnapshot = false,
   });
 
   final QuizAttemptRecord attempt;
   final List<QuizQuestionItem> questions;
   final QuizMetadata? quiz;
   final VoidCallback? onRetake;
+  final bool archivedWithoutSnapshot;
 
   @override
   State<QuizResultScreen> createState() => _QuizResultScreenState();
@@ -40,6 +43,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   final _filter = ValueNotifier(QuizFilterStatus.all);
   final _pages = PageController();
   late Map<QuizFilterStatus, List<_ReviewItem>> _reviews;
+  late List<QuizQuestionItem> _reviewQuestions;
 
   @override
   void initState() {
@@ -51,16 +55,23 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   void didUpdateWidget(covariant QuizResultScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.attempt, widget.attempt) ||
-        !identical(oldWidget.questions, widget.questions)) {
+        !identical(oldWidget.questions, widget.questions) ||
+        oldWidget.archivedWithoutSnapshot != widget.archivedWithoutSnapshot) {
       _indexReview();
     }
   }
 
   void _indexReview() {
     _reviews = {for (final filter in _filters) filter: <_ReviewItem>[]};
-    for (var i = 0; i < widget.questions.length; i++) {
-      final q = widget.questions[i];
-      final pick = widget.attempt.answers['$i'];
+    final attempt = widget.attempt;
+    _reviewQuestions = attempt.hasVersionedReview ? attempt.questionSnapshot
+        : attempt.quizVersion.isNotEmpty || widget.archivedWithoutSnapshot
+            ? const [] : widget.questions;
+    final keys = quizQuestionKeys(_reviewQuestions);
+    for (var i = 0; i < _reviewQuestions.length; i++) {
+      final q = _reviewQuestions[i];
+      final pick = widget.attempt.quizVersion.isNotEmpty
+          ? widget.attempt.questionAnswers[keys[i]] : widget.attempt.answers['$i'];
       final status = pick == null ? QuizFilterStatus.unanswered
           : pick == q.correctIndex ? QuizFilterStatus.correct : QuizFilterStatus.wrong;
       final item = _ReviewItem(question: q, index: i, pickedIndex: pick, status: status);
@@ -116,14 +127,18 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           ]),
         ),
       )),
-      _ScorePresentation(attempt: att, questionCount: widget.questions.length,
+      _ScorePresentation(attempt: att, questionCount: _reviewQuestions.isEmpty ? att.total : _reviewQuestions.length,
         subject: subject, semester: semester, branch: branch, award: award),
       _inset(Padding(
         padding: const EdgeInsets.only(top: UiSpacing.pageGap),
         child: FilledButton.icon(onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back, size: 18), label: const Text('Back to Quizzes')),
       )),
-      if (widget.questions.isNotEmpty)
+      if (widget.archivedWithoutSnapshot || (att.quizVersion.isNotEmpty && _reviewQuestions.isEmpty))
+        _inset(const Padding(padding: EdgeInsets.only(top: 16, bottom: 16),
+          child: Text('Your score is preserved, but this older attempt has no question snapshot. A detailed review might be inaccurate after quiz edits.'),
+        )),
+      if (_reviewQuestions.isNotEmpty)
         _inset(Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 6),
           child: SizedBox(width: double.infinity, child: Text('Detailed Question Review',
@@ -131,7 +146,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         )),
     ]);
 
-    if (widget.questions.isEmpty) {
+    if (_reviewQuestions.isEmpty) {
       return SmoothScroll(builder: (_, controller) => SingleChildScrollView(
         controller: controller, child: header,
       ));

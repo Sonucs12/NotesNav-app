@@ -73,3 +73,12 @@ Open **Search notes → Web search** in the Android app. This feature searches a
 To refresh the index manually, open **Actions → Refresh educational web index → Run workflow**, or run `python tool/crawl_education_search.py` from the repository root. Add additional allowed public sources by reviewing their crawling and access policies first. The crawler indexes link metadata, not the entire internet or the full text of PDF documents.
 
 AKU Bihar is an automated crawl source. Scribd and Studocu are curated, link-only sources: their document pages can appear in results, but the crawler does not access those platforms or extract their restricted PDFs. Users open the original page under the publisher's normal access rules.
+
+## Architecture maintenance
+
+- Home account/session, file actions, dashboard caching and navigation state live in `lib/features/home/controllers/`. The Home screen retains route presentation.
+- The web search public API remains `lib/services/web_resource_search.dart`; model, query normalization, index, ranking, discovery persistence, and catalog refresh are separate modules in the same Dart library.
+- Quiz history uses the `QuizAttemptStore` boundary. Mobile hosts with application support storage use a private, account-scoped, versioned append-only journal, which migrates the existing scoped v2 preference history once. Unsupported storage hosts use the preference compatibility store. No history is silently limited to 50 attempts. A future SQL store can implement the same interface.
+- New attempts save IDs (or deterministic content IDs for legacy question catalogs), a question version fingerprint, and the exact answered question snapshot. Older index-only attempts retain their score and history, but cannot safely show a detailed question review against a mutable catalog.
+- Native feature availability is centralized in `lib/core/platform/platform_capabilities.dart`. Android-only tools explain their limitation on other platforms; ordinary catalog and PDF-reference features remain accessible. This does not claim full iOS or web support.
+- Pull requests run Flutter analysis and tests without signing or publishing release APKs.
