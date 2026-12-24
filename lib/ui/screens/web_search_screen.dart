@@ -787,52 +787,10 @@ class _TabSnapshot {
   final List<WebResource> rows, related;
 }
 
-class _SearchSkeleton extends StatefulWidget {
+class _SearchSkeleton extends StatelessWidget {
   const _SearchSkeleton();
-  @override
-  State<_SearchSkeleton> createState() => _SearchSkeletonState();
-}
-
-class _SearchSkeletonState extends State<_SearchSkeleton> {
-  static const _messages = [
-    'Searching notes, PYQs and books...',
-    'Checking trusted sources...',
-    'Almost there, finding the best files...',
-  ];
-  Timer? _timer;
-  int _index = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 1600), (_) {
-      if (mounted) setState(() => _index = (_index + 1) % _messages.length);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) => Padding(
     padding: UiSpacing.page, child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640), child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: Text(_messages[_index], key: ValueKey(_index),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
-            ),
-          ),
-          const SkeletonSectionList(),
-        ],
-      ))));
+      constraints: const BoxConstraints(maxWidth: 640), child: const SkeletonSectionList())));
 }
