@@ -61,22 +61,30 @@ class _LazyTabStackState extends State<LazyTabStack> {
     }
   }
 
+  // The parent rebuilds once, when a swipe has settled, not on every page crossing.
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n is! ScrollEndNotification) return false;
+    final page = _controller.page?.round();
+    if (page != null && page != widget.index) widget.onIndexChanged?.call(page);
+    return false;
+  }
+
   @override
-  Widget build(BuildContext context) => PageView.builder(
-    controller: _controller,
-    itemCount: widget.children.length,
-    physics: widget.swipe ? const ClampingScrollPhysics() : const NeverScrollableScrollPhysics(),
-    onPageChanged: (i) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      if (i != widget.index) widget.onIndexChanged?.call(i);
-    },
-    itemBuilder: (context, i) {
-      _visited.putIfAbsent(i, () => widget.children[i]);
-      return _KeepAlive(child: TickerMode(
-        enabled: i == widget.index,
-        child: _visited[i]!,
-      ));
-    },
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+    onNotification: _onScroll,
+    child: PageView.builder(
+      controller: _controller,
+      itemCount: widget.children.length,
+      physics: widget.swipe ? const ClampingScrollPhysics() : const NeverScrollableScrollPhysics(),
+      onPageChanged: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      itemBuilder: (context, i) {
+        _visited.putIfAbsent(i, () => widget.children[i]);
+        return _KeepAlive(child: TickerMode(
+          enabled: i == widget.index,
+          child: _visited[i]!,
+        ));
+      },
+    ),
   );
 }
 
