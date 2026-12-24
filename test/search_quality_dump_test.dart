@@ -12,7 +12,7 @@ const _queries = [
   'ese civil', 'wilp bits', 'machine learning book pdf', 'python', 'c++ book',
   'drive google dbms', 'opeating system', 'data minning', 'algorithm cormen',
   'gate aptitude', 'electrical machine 2', 'official syllabus', 'semester 5 cse',
-  'os', 'dsa', 'dbm', 'oper', 'network security', 'microprocessor 8085',
+  'beu engineering mathematics 1', 'mathematics 1', 'engineering mathematics i pyq', 'bihar engineering university maths', 'rrb je', 'previous year question paper', 'os', 'dsa', 'dbm', 'oper', 'network security', 'microprocessor 8085',
 ];
 
 void main() {
@@ -29,9 +29,10 @@ void main() {
         final rows = index.search(query, filter);
         final micros = watch.elapsedMicroseconds;
         total += micros;
-        out.writeln('## $query [${filter.name}] ${rows.length} results');
+        out.writeln('## $query [${filter.name}] ${rows.length} results terms=${WebSearchQuery.parse(query).terms} norm="${normalizeWebQuery(query)}"');
         for (final row in rows.take(5)) {
-          out.writeln('  ${row.type} | ${row.title} | ${row.publisher}');
+          final t = row.title.length > 70 ? row.title.substring(0, 70) : row.title;
+          out.writeln('  ${row.type} | $t | ${row.publisher} | ${row.tags.length > 70 ? row.tags.substring(0, 70) : row.tags}');
         }
         stdout.writeln('TIME ${filter.name} "$query": ${(micros / 1000).toStringAsFixed(1)} ms');
       }

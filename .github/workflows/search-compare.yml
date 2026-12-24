@@ -34,4 +34,4 @@ jobs:
           diff old.txt new.txt && echo "RESULTS IDENTICAL"
           echo "--- old total"; grep TOTAL old-time.txt
           echo "--- new total"; grep TOTAL new-time.txt
-          echo "--- sample"; head -80 new.txt
+          echo "--- sample"; cat new.txt
