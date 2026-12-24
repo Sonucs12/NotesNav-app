@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 
 import '../../features/notices/beu_notices.dart';
 import '../../controllers/settings_controller.dart';
@@ -116,6 +117,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
         ),
+        if (PlatformCapabilities.current.apkUpdates) ...[
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -130,6 +132,8 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         UpdateCard(updates: updates),
+        ] else const SectionCard(icon: Icons.system_update_outlined, title: 'App updates',
+          children: [Text(PlatformCapabilities.updatesUnavailable)]),
       ],
     );
   }

@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 import '../../features/focus/focus_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -19,6 +19,7 @@ class ToolsScreen extends StatelessWidget {
     body: SafeArea(top: false, child: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 664),
       child: Builder(builder: (context) {
+        final capabilities = PlatformCapabilities.current;
         final items = <Widget>[
 
       Text('Study smarter with NotesNav', style: Theme.of(context).textTheme.titleLarge),
@@ -27,7 +28,9 @@ class ToolsScreen extends StatelessWidget {
           color: Theme.of(context).colorScheme.onSurfaceVariant)),
       _ToolCard(kind: ToolKind.studio, title: 'PDF Studio',
         description: 'Create formatted notes, PYQs and lab manuals from JSON.',
-        detail: 'Create and preview PDFs', onTap: onOpenPdfStudio),
+        detail: capabilities.pdfStudio ? 'Create and preview PDFs' : 'Android only',
+        onTap: capabilities.pdfStudio ? onOpenPdfStudio
+          : () => showMessage(context, PlatformCapabilities.studioUnavailable)),
       _ToolCard(kind: ToolKind.search, title: 'Web Search',
         description: 'Find notes, question papers, books and syllabi from educational websites.',
         detail: 'Find study resources', onTap: onOpenWebSearch),
@@ -36,12 +39,17 @@ class ToolsScreen extends StatelessWidget {
         detail: 'Browser extension · Setup guide',
         onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => const ExtensionGuideScreen()))),
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-        _ToolCard(kind: ToolKind.focus, title: 'Focus Mode',
+      _ToolCard(kind: ToolKind.focus, title: 'Focus Mode',
           description: 'Pause distracting apps while you study.',
-          detail: 'Choose apps and set a timer',
-          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-            builder: (_) => const StudyFocusScreen()))),
+          detail: capabilities.focusMode ? 'Choose apps and set a timer' : 'Android only',
+          onTap: () {
+            if (!capabilities.focusMode) {
+              showMessage(context, PlatformCapabilities.focusUnavailable);
+              return;
+            }
+            Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => const StudyFocusScreen()));
+          }),
         ];
         return ListView.builder(
           padding: UiSpacing.page,

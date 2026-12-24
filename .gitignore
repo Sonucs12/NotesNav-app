@@ -5,3 +5,15 @@
 /assets/pdf_engine/app-logo.png
 /assets/pdf_engine/manifest.json
 /assets/pdf_engine/index.html
+
+# Generated build and analysis output
+/build/
+/.flutter-plugins
+/.flutter-plugins-dependencies
+/android/.gradle/
+/android/local.properties
+/ios/Pods/
+/ios/.symlinks/
+*.py[cod]
+__pycache__/
+.pytest_cache/

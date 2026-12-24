@@ -5,6 +5,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../features/quiz/quiz_vibration.dart';
 
 import '../../features/quiz/quiz_utils.dart';
+import '../../features/quiz/models/versioned_quiz.dart';
 import '../../features/quiz/screens/quiz_result_screen.dart';
 import '../../features/quiz/widgets/quiz_palette_sheet.dart';
 import '../../features/quiz/widgets/quiz_clock.dart';
@@ -208,11 +209,12 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
 
     final summary = summarizeQuizAnswers(_questions, _selected);
     final elapsed = DateTime.now().difference(_startedAt).inSeconds.clamp(1, 36000);
+    final questionKeys = quizQuestionKeys(_questions);
     final answersMap = <String, int>{
-      for (final e in _selected.entries) '${e.key}': e.value,
+      for (final e in _selected.entries) questionKeys[e.key]: e.value,
     };
 
-    final record = QuizAttemptRecord(
+    final record = VersionedQuizAttempt(
       quizId: widget.quiz.id,
       quizTitle: widget.quiz.title,
       subject: widget.quiz.subject,
@@ -230,7 +232,9 @@ class _QuizPlayScreenState extends State<QuizPlayScreen> with WidgetsBindingObse
       wrongCount: summary.wrongCount,
       unansweredCount: summary.unansweredCount,
       timeSpentSeconds: elapsed,
-      answers: answersMap,
+      version: quizQuestionVersion(_questions),
+      selectedAnswers: answersMap,
+      questions: _questions,
     );
 
     setState(() => _submittedAttempt = record);

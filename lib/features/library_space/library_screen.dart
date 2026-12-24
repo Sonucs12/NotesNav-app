@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 import '../../ui/widgets/confirm_dialog.dart';
 import 'package:flutter/services.dart';
 import '../../core/utils/file_size.dart';
@@ -300,8 +301,10 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       AppSheetMenu(title: 'Add to Library', icon: Icons.add_circle_outline,
         children: [
         AppSheetActionRow(icon: Icons.create_new_folder_outlined, title: 'New folder', onTap: () => Navigator.pop(ctx, 'folder')),
-        AppSheetActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
-        AppSheetActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),
+        if (PlatformCapabilities.current.deviceFiles) ...[
+          AppSheetActionRow(icon: Icons.note_add_outlined, title: 'Add files', onTap: () => Navigator.pop(ctx, 'files')),
+          AppSheetActionRow(icon: Icons.drive_folder_upload_outlined, title: 'Select folder from device', onTap: () => Navigator.pop(ctx, 'device')),
+        ] else const Text(PlatformCapabilities.filesUnavailable),
       ]));
     if (!_active) return;
     if (action == 'folder') await _newFolder();
@@ -545,6 +548,10 @@ class _LibrarySpaceState extends State<LibrarySpace> {
   }
 
   Future<void> _shareSelected(List<LibraryEntry> entries) => _run(() async {
+    if (!PlatformCapabilities.current.deviceFiles) {
+      showMessage(context, PlatformCapabilities.filesUnavailable);
+      return;
+    }
     await StudioFiles.channel.invokeMethod<void>('shareLinkedPdfs',
       {'uris': entries.map((e) => e.uri!).toSet().toList()});
   });

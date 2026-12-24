@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/note_models.dart';
+import '../features/quiz/models/versioned_quiz.dart';
 import 'swr_cache.dart';
 
 /// Reads NotesNav's existing Firestore collections (`universities`, `branches`,
@@ -462,12 +463,12 @@ class NotesRepository {
           if (raw is! List) return const [];
           return raw
               .whereType<Map<String, dynamic>>()
-              .map(QuizQuestionItem.fromMap)
+              .map(parseQuizQuestion)
               .where((q) => q.question.isNotEmpty)
               .toList();
         },
         toJson: (q) => q.toJson(),
-        fromJson: QuizQuestionItem.fromMap,
+        fromJson: parseQuizQuestion,
       );
 
   Future<void> incrementQuizPlayCount(String quizId) async {

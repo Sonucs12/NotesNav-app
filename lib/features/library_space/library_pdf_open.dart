@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../ui/screens/pdf_reader_screen.dart';
 import '../../ui/widgets/confirm_dialog.dart';
+import '../../ui/widgets/messages.dart';
 import '../pdf_studio/services/studio_files.dart';
 import 'library_store.dart';
 
@@ -19,6 +21,10 @@ Future<void> openLibraryPdf({
 }) async {
   bool active() => context.mounted && service.active.value && isActive();
   if (entry.folder || !active()) return;
+  if (!PlatformCapabilities.current.deviceFiles) {
+    showMessage(context, PlatformCapabilities.filesUnavailable);
+    return;
+  }
   String? path;
   try {
     path = await StudioFiles.channel.invokeMethod<String>('openLinkedPdf', {'uri': entry.uri});

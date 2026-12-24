@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/platform/platform_capabilities.dart';
 import '../../services/offline_pdf_service.dart';
 import '../../core/utils/file_size.dart';
 import '../../ui/widgets/app_bottom_sheet.dart';
@@ -43,7 +44,7 @@ Future<void> showSpaceFileOptions({
           ('rename', 'Rename', Icons.edit_outlined),
           ('move', 'Move to folder', Icons.drive_file_move_outline),
           if (recent) ('recentPin', file.recentPinnedAt > 0 ? 'Unpin' : 'Pin', Icons.push_pin_outlined),
-          if (!file.isPdfReference) ...[
+          if (!file.isPdfReference && PlatformCapabilities.current.deviceFiles) ...[
             ('share', 'Share PDF', Icons.share_outlined),
             ('locate', 'Locate file', Icons.link),
           ],
