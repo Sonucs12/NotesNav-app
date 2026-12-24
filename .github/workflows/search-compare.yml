@@ -35,3 +35,5 @@ jobs:
           echo "--- old total"; grep TOTAL old-time.txt
           echo "--- new total"; grep TOTAL new-time.txt
           echo "--- sample"; cat new.txt
+      - name: Full test suite on the new code
+        run: cd new && flutter test 2>&1 | tail -40

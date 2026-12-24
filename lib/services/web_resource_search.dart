@@ -430,7 +430,11 @@ class WebResourceIndex {
         if ((word.length-term.length).abs() > distance || RegExp(r'\d').hasMatch(word)) continue;
         final next = _distance(term, word);
         if (next < distance) { best = word; distance = next; tied = false; }
-        else if (next == distance && best != term && word != best) { tied = true; }
+        else if (next == distance && best != term && word != best) {
+          // Two equally close words: the one found in more resources is the likelier typo target.
+          final more = (_frequency[word] ?? 0) - (_frequency[best] ?? 0);
+          if (more > 0) { best = word; } else if (more == 0) { tied = true; }
+        }
       }
       return tied ? term : best;
     });
@@ -593,7 +597,11 @@ class WebResourceIndex {
       }
       if (resource.generalNotes && requiredContext.isNotEmpty && subjectTerms.isEmpty) continue;
       if (topicalNotes && !subjectTerms.every((term) => topicalWords.contains(term) || row.words.contains(term))) continue;
-      if (subjectTerms.isNotEmpty && !subjectTerms.any((term) => topicalWords.contains(term) ||
+      // A bare number such as the 1 in "mathematics 1" only narrows a subject;
+      // it must not make an unrelated paper that contains "1" match.
+      final namedSubjects = subjectTerms.where((term) => !RegExp(r'^\d{1,2}$').hasMatch(term)).toSet();
+      final requiredSubjects = namedSubjects.isNotEmpty ? namedSubjects : subjectTerms;
+      if (requiredSubjects.isNotEmpty && !requiredSubjects.any((term) => topicalWords.contains(term) ||
           (RegExp(r'^\d{5,}$').hasMatch(term) && row.words.contains(term))) && !sameGateBranchSyllabus) continue;
       if (referenceBook && subjectTerms.isEmpty && terms.any(_semester) &&
           !terms.where(_semester).every(row.words.contains)) continue;
