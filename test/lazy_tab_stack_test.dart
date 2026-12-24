@@ -15,11 +15,13 @@ void main() {
     ));
     await tester.pumpWidget(screen(0, 0));
     await tester.pumpWidget(screen(1, 1));
+    await tester.pumpAndSettle();
     final hidden = builds.first;
     await tester.pumpWidget(screen(1, 2));
     expect(builds.first, hidden);
     expect(find.text('tab 1 revision 2'), findsOneWidget);
     await tester.pumpWidget(screen(0, 3));
+    await tester.pumpAndSettle();
     expect(find.text('tab 0 revision 3'), findsOneWidget);
   });
 
@@ -37,7 +39,7 @@ void main() {
     await tester.tap(find.text('Tab 0: 0'));
     await tester.pump();
     index.value = 2;
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(mounted, [0, 2]);
     expect(find.text('Tab 2: 0'), findsOneWidget);
     await tester.tap(find.text('Tab 2: 0'));
@@ -52,9 +54,34 @@ void main() {
     expect(find.text('Tab 2: 1'), findsOneWidget);
     expect(mounted, [0, 2]);
     index.value = 0;
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Tab 0: 1'), findsOneWidget);
     expect(mounted, [0, 2]);
+  });
+
+  testWidgets('swiping moves tabs, inner horizontal scrollers keep their swipes', (tester) async {
+    final index = ValueNotifier<int>(0);
+    addTearDown(index.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ValueListenableBuilder<int>(
+      valueListenable: index,
+      builder: (context, value, _) => LazyTabStack(index: value, swipe: true,
+        onIndexChanged: (i) => index.value = i, children: [
+        Column(children: [
+          SizedBox(height: 100, child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (var i = 0; i < 20; i++) SizedBox(width: 120, child: Text('card $i')),
+          ])),
+          const Expanded(child: Center(child: Text('page 0'))),
+        ]),
+        const Center(child: Text('page 1')),
+      ]),
+    ))));
+    await tester.drag(find.text('card 1'), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(index.value, 0);
+    await tester.drag(find.text('page 0'), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(index.value, 1);
+    expect(find.text('page 1'), findsOneWidget);
   });
 }
 

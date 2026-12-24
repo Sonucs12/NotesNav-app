@@ -1173,10 +1173,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       .toList(),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages)),
+                Expanded(child: LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages,
+                  swipe: !wide, onIndexChanged: _selectTab)),
               ],
             )
-          : LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages),
+          : LazyTabStack(key: ValueKey(_accountGeneration), index: _index, children: pages,
+                  swipe: !wide, onIndexChanged: _selectTab),
       bottomNavigationBar: wide
           ? null
           : _ScrollableBottomNav(
