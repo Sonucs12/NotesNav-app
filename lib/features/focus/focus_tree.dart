@@ -7,9 +7,11 @@ import 'package:flutter/material.dart';
 /// Geometry is seeded, so the same branch/leaf survives every repaint.
 class FocusTree extends StatefulWidget {
   const FocusTree({super.key, required this.progress, this.height = 100,
-    this.health = 100, this.seed = 17});
+    this.health = 100, this.seed = 17, this.showGround = false});
   final double progress, height;
   final int health, seed;
+  /// The countdown uses the original small meadow illustration beneath the oak.
+  final bool showGround;
 
   @override
   State<FocusTree> createState() => _FocusTreeState();
@@ -52,7 +54,8 @@ class _FocusTreeState extends State<FocusTree> with SingleTickerProviderStateMix
         child: CustomPaint(painter: OakPainter(
           geometry: OakGeometry.forSeed(widget.seed),
           fromGrowth: fromGrowth, toGrowth: toGrowth,
-          fromHealth: fromHealth, toHealth: toHealth, motion: motion)))),
+          fromHealth: fromHealth, toHealth: toHealth, motion: motion,
+          showGround: widget.showGround)))),
   );
 }
 
@@ -145,11 +148,38 @@ class _Leaf {
 
 class OakPainter extends CustomPainter {
   OakPainter({required this.geometry, required this.fromGrowth, required this.toGrowth,
-    required this.fromHealth, required this.toHealth, required this.motion})
+    required this.fromHealth, required this.toHealth, required this.motion,
+    this.showGround = false})
       : super(repaint: motion);
   final OakGeometry geometry;
   final double fromGrowth, toGrowth, fromHealth, toHealth;
   final Animation<double> motion;
+  final bool showGround;
+
+  /// Original compact illustration's sun, grass islands, and ground flowers.
+  /// Only the countdown enables it; full Grove scenery continues to use MeadowPainter.
+  double _timerGround(Canvas canvas, Size size, double dry) {
+    final scale = math.min(size.width / 210, size.height / 100);
+    final paint = Paint()..isAntiAlias = true;
+    canvas.save();
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.scale(scale);
+    void oval(double x, double y, double w, double h, Color color) {
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: w, height: h),
+        paint..color = color);
+    }
+    Color grass(Color color) => Color.lerp(color, const Color(0xffb57838), dry)!;
+    oval(46, -21, 38, 38, const Color(0x26ffc967));
+    oval(46, -21, 24, 24, const Color(0xffffd486));
+    oval(-39, 25, 115, 25, grass(const Color(0xff408f80)));
+    oval(37, 26, 120, 25, grass(const Color(0xff4ca58a)));
+    oval(0, 32, 172, 24, grass(const Color(0xff206752)));
+    for (final x in [-38.0, -30.0, 29.0, 47.0]) {
+      oval(x, 34 + x % 5, 3, 3, const Color(0xfff5dc8e));
+    }
+    canvas.restore();
+    return size.height / 2 + 35 * scale;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -159,12 +189,14 @@ class OakPainter extends CustomPainter {
     final health = ui.lerpDouble(fromHealth, toHealth, t)!.clamp(0.0, 100.0).toDouble();
     final dry = (1 - health / 100).clamp(0.0, 1.0).toDouble();
     final maturity = .20 + .80 * growth;
-    final scale = math.min(size.width / 205, size.height / 191) *
+    final baseline = showGround ? _timerGround(canvas, size, dry) : size.height * .95;
+    final treeHeight = showGround ? math.max(0.0, baseline - size.height * .06) : size.height;
+    final scale = math.min(size.width / 205, treeHeight / 191) *
       (.55 + .45 * math.sqrt(growth));
     if (scale <= 0) return;
 
     canvas.save();
-    canvas.translate(size.width / 2, size.height * .95);
+    canvas.translate(size.width / 2, baseline);
     canvas.scale(scale);
     final paint = Paint()..isAntiAlias = true;
     final shadow = Rect.fromCenter(center: const Offset(11, -1), width: 90, height: 14);
@@ -276,5 +308,6 @@ class OakPainter extends CustomPainter {
   @override
   bool shouldRepaint(OakPainter old) => old.geometry != geometry ||
       old.fromGrowth != fromGrowth || old.toGrowth != toGrowth ||
-      old.fromHealth != fromHealth || old.toHealth != toHealth || old.motion != motion;
+      old.fromHealth != fromHealth || old.toHealth != toHealth || old.motion != motion ||
+      old.showGround != showGround;
 }

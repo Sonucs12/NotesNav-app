@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/features/focus/grove_screen.dart';
+import 'package:notesnav_app/features/focus/grove_details.dart';
+import 'package:notesnav_app/ui/screens/guide_screen.dart' show GuideStep;
 import 'package:notesnav_app/features/focus/grove_scene.dart';
 import 'package:notesnav_app/features/focus/focus_tree.dart';
 import 'package:notesnav_app/features/focus/grove_state.dart';
@@ -125,6 +127,7 @@ void main() {
     await tester.pump();
     expect(tester.state(find.byType(FocusTree)), same(old));
     expect(tester.widget<FocusTree>(find.byType(FocusTree)).health, 95);
+    expect(tester.widget<FocusTree>(find.byType(FocusTree)).showGround, isFalse);
     await tester.pumpAndSettle();
     expect(find.textContaining('Slightly dry'), findsOneWidget);
     expect(find.byType(Image), findsNothing);
@@ -166,6 +169,33 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     state.dispose();
   });
+  testWidgets('grove instructions reuse the original numbered always-visible guide', (tester) async {
+    final caring = ValueNotifier(false);
+    final state = GroveState({'trees': 2, 'legacyTrees': 2, 'growthMs': 85 * 60000});
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(
+      child: GroveDetails(presentation: GrovePresentation(state), caring: caring, onCare: (_) {}),
+    ))));
+    await tester.pumpAndSettle();
+    final guide = find.byKey(const ValueKey('grove-how-it-works'));
+    expect(guide, findsOneWidget);
+    expect(find.text('How your grove grows'), findsOneWidget);
+    expect(find.descendant(of: guide, matching: find.byType(ExpansionTile)), findsNothing);
+    expect(find.descendant(of: guide, matching: find.byType(Divider)), findsNothing);
+    final steps = tester.widgetList<GuideStep>(
+      find.descendant(of: guide, matching: find.byType(GuideStep))).toList();
+    expect(steps.map((step) => step.number), [1, 2, 3, 4, 5]);
+    expect(steps[0].description, contains('300 minutes'));
+    expect(steps[1].description, contains('1 health'));
+    expect(steps[2].description, contains('30 growth minutes'));
+    expect(steps[3].description, contains('1 hour'));
+    await tester.ensureVisible(find.text('Your earlier trees'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your earlier trees'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    caring.dispose();
+  });
+
   testWidgets('grove fits a narrow phone and retains readable health at large text size', (tester) async {
     tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;
