@@ -24,6 +24,8 @@ class NotesRepository {
       !key.startsWith('user-purchases:v2:'));
   }
 
+  static const recentNotesKey = 'recent-notes:v1';
+  static const _recentTtl = Duration(hours: 2);
   static const _hierarchyTtl = Duration(hours: 24);
   static const _listTtl = Duration(minutes: 5);
   static const _subjectTtl = Duration(minutes: 30);
@@ -56,6 +58,7 @@ class NotesRepository {
         if (key.startsWith('notes:v3:')) {
           return jsonEncode([fields['pdfs'], fields['subject:${key.substring(9)}']]);
         }
+        if (key == recentNotesKey) return jsonEncode([fields['pdfs']]);
         if (key == 'quizzes:published' || key.startsWith('quiz-questions:')) {
           return jsonEncode([fields['quizzes']]);
         }
@@ -265,6 +268,24 @@ class NotesRepository {
     ).map((result) => {for (final entry in result.entries)
       entry.key.substring(prefix.length): entry.value});
   }
+
+  /// The five newest PDFs, like the web dashboard. Cached on disk and shown at
+  /// once; after the TTL it checks the shared catalog version first and reads
+  /// Firestore (five documents) only when a PDF was added or changed.
+  Stream<List<PdfNote>> watchRecentNotes({bool Function()? isActive}) =>
+    _cache.watch<List<PdfNote>>(
+      key: recentNotesKey, ttl: _recentTtl, maxStale: const Duration(days: 7),
+      versions: () => _catalogVersions(const [recentNotesKey]),
+      isActive: isActive,
+      fetcher: () async {
+        final snap = await _db.collection('pdfNotes')
+          .orderBy('createdAt', descending: true).limit(5).get();
+        return snap.docs.map((d) => PdfNote.fromMap(d.id, d.data()).withoutPremiumDelivery()).toList();
+      },
+      encode: (notes) => notes.map((n) => n.toJson()).toList(),
+      decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
+        .map((json) => PdfNote.fromJson(json).withoutPremiumDelivery()).toList(),
+    );
 
   Stream<List<PdfNote>> watchNotesBySubject(String subjectId, {bool Function()? isActive}) =>
     _watchSubjectNotes([subjectId], isActive: isActive)

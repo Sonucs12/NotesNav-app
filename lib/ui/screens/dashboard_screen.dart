@@ -11,6 +11,7 @@ class DashboardScreen extends StatelessWidget {
     this.university = '',
     required this.onOpenMyNotes,
     required this.onOpenQuizzes,
+    this.recentNotes,
     this.recentFiles,
   });
 
@@ -18,6 +19,7 @@ class DashboardScreen extends StatelessWidget {
   final String university;
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
+  final Widget? recentNotes;
   final Widget? recentFiles;
 
   static const _side = EdgeInsets.symmetric(horizontal: 12);
@@ -45,6 +47,7 @@ class DashboardScreen extends StatelessWidget {
               accent: colors.tertiary, onTap: onOpenQuizzes),
           ],
         )),
+        if (recentNotes != null) Padding(padding: _side, child: recentNotes!),
         if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
       ],
     );

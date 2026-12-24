@@ -11,6 +11,7 @@ import '../../services/study_reminders.dart';
 import '../../features/focus/focus_screen.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
 import '../../features/home/widgets/lazy_tab_stack.dart';
+import '../../features/home/widgets/recent_notes_card.dart';
 import '../../controllers/update_controller.dart';
 import '../../models/note_models.dart';
 import '../../services/notes_repository.dart';
@@ -1038,14 +1039,26 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String? _dashboardName, _dashboardUniversity;
+  Set<String>? _dashboardPurchased, _dashboardOffline;
+  OfflinePdfService? _dashboardService;
+  bool? _dashboardSignedIn;
   DashboardScreen? _dashboard;
   DashboardScreen _dashboardFor(String name) {
     final university = _profile.university.trim();
-    if (_dashboardName != name || _dashboardUniversity != university || _dashboard == null) {
+    if (_dashboardName != name || _dashboardUniversity != university || _dashboard == null ||
+        !identical(_dashboardPurchased, _purchasedIds) || !identical(_dashboardOffline, _offlineIds) || !identical(_dashboardService, _offline) ||
+        _dashboardSignedIn != (_user != null)) {
       _dashboardName = name;
       _dashboardUniversity = university;
+      _dashboardPurchased = _purchasedIds;
+      _dashboardOffline = _offlineIds;
+      _dashboardService = _offline;
+      _dashboardSignedIn = _user != null;
       _dashboard = DashboardScreen(name: name, university: university,
         onOpenMyNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
+        recentNotes: _user == null ? null : RecentNotesCard(repo: _repo, offlineService: _offline,
+          isUnlocked: _isUnlocked, offlineIds: _offlineIds,
+          onOpenNote: _openNote, onToggleOffline: (n) => unawaited(_toggleOffline(n))),
         recentFiles: ValueListenableBuilder<List<LibraryEntry>>(
           valueListenable: _recentFiles,
           builder: (_, entries, __) => entries.isEmpty ? const SizedBox.shrink() : LibraryRecentFilesCard(
