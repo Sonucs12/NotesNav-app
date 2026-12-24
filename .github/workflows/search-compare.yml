@@ -1,0 +1,37 @@
+name: Compare web search old vs new
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [perf/web-search-speed]
+    paths:
+      - 'test/search_quality_dump_test.dart'
+      - '.github/workflows/search-compare.yml'
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: new
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: old
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Run the same queries on both versions
+        run: |
+          for dir in old new; do
+            cp new/test/search_quality_dump_test.dart $dir/test/
+            (cd $dir && flutter pub get >/dev/null && DUMP_OUT=$PWD/../$dir.txt flutter test test/search_quality_dump_test.dart 2>&1 | grep -E "TOTAL|decode|TIME|FAIL|Error" | tee ../$dir-time.txt)
+          done
+      - name: Diff of results
+        run: |
+          diff old.txt new.txt && echo "RESULTS IDENTICAL"
+          echo "--- old total"; grep TOTAL old-time.txt
+          echo "--- new total"; grep TOTAL new-time.txt
+          echo "--- sample"; head -80 new.txt
