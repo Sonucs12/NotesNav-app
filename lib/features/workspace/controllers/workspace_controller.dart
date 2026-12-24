@@ -79,7 +79,9 @@ class WorkspaceController {
       if (_closed) return;
       final grouped = <String,List<WorkspaceResource>>{};
       for (final row in rows) {
-        (grouped[row.subjectId] ??= []).add(WorkspaceResource.catalog(row));
+        final subjectId = row.subjectId;
+        if (subjectId == null || subjectId.isEmpty) continue;
+        (grouped[subjectId] ??= []).add(WorkspaceResource.catalog(row));
       }
       for (final s in subjects.values) {
         s.catalog = grouped[s.subject.id] ?? const [];
