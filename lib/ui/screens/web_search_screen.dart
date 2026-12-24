@@ -671,7 +671,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         builder: (context, state, _) => state.failed
           ? _scrollableState(Center(child: TextButton(onPressed: _startSearch,
               child: const Text('Could not load resources. Retry'))), fill: true)
-          : _scrollableState(const _SearchSkeleton()));
+          : _scrollableState(_SearchSkeleton(
+              label: state.loading ? 'Loading resources...' : 'Finding the best matches...')));
       final allRows = snapshot.rows;
       final related = snapshot.related;
       if (allRows.isEmpty && related.isEmpty) {
@@ -788,9 +789,22 @@ class _TabSnapshot {
 }
 
 class _SearchSkeleton extends StatelessWidget {
-  const _SearchSkeleton();
+  const _SearchSkeleton({required this.label});
+  /// Real stage: loading the index, or ranking after it is ready.
+  final String label;
   @override
   Widget build(BuildContext context) => Padding(
     padding: UiSpacing.page, child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 640), child: const SkeletonSectionList())));
+      constraints: const BoxConstraints(maxWidth: 640), child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          ),
+          const SkeletonSectionList(),
+        ],
+      ))));
 }
