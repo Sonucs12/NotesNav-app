@@ -109,7 +109,7 @@ void main() {
     expect(detectPdfHeadings([(page: 1, height: 800.0, lines: <PdfHeadingLine>[])]), isEmpty);
   });
 
-  testWidgets('TOC smoothly moves following headings and lists two levels only', (tester) async {
+  testWidgets('TOC smoothly moves following headings and retains nested collapse state', (tester) async {
     final controller = PdfContentsController();
     controller.state.value = const PdfContentsState(original: true, finished: true, entries: [
       PdfContentsEntry(title: 'Unit 1', page: 1, depth: 0),
@@ -118,21 +118,29 @@ void main() {
       PdfContentsEntry(title: 'Unit 2', page: 4, depth: 0),
     ]);
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: PdfContentsSheet(controller: controller))));
-    expect(find.text('Intelligence'), findsNothing);
     double nextTop() => tester.getTopLeft(find.text('Unit 2')).dy;
     final open = nextTop();
+    await tester.tap(find.byTooltip('Collapse heading').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Intelligence'), findsNothing);
+    final nestedClosed = nextTop();
+    expect(nestedClosed, lessThan(open));
     await tester.tap(find.byTooltip('Collapse heading'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 125));
     final closing = nextTop();
     await tester.pumpAndSettle();
     final closed = nextTop();
-    expect(closing, lessThan(open));
+    expect(closing, lessThan(nestedClosed));
     expect(closing, greaterThan(closed));
     expect(find.text('Overview'), findsNothing);
     await tester.tap(find.byTooltip('Expand heading'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(nextTop(), greaterThan(closed));
+    expect(nextTop(), lessThan(nestedClosed));
     await tester.pumpAndSettle();
-    expect(nextTop(), closeTo(open, .01));
+    expect(nextTop(), closeTo(nestedClosed, .01));
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('Intelligence'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -159,8 +167,8 @@ void main() {
       greaterThan(tester.getCenter(find.text('1')).dx));
     expect(tester.widget<Text>(find.text('Unit 1')).style?.fontWeight, FontWeight.w700);
     expect(tester.widget<Text>(find.text('Subheading')).style?.fontWeight, FontWeight.w600);
-    expect(find.text('Intelligence'), findsNothing);
-    for (final title in ['Unit 1', 'Subheading']) {
+    expect(tester.widget<Text>(find.text('Intelligence')).style?.fontWeight, FontWeight.w400);
+    for (final title in ['Unit 1', 'Subheading', 'Intelligence']) {
       expect(tester.widget<Text>(find.text(title)).style?.letterSpacing, 0);
     }
     await tester.tap(find.byTooltip('Collapse heading').first);
