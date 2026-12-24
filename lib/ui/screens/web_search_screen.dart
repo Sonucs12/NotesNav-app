@@ -288,7 +288,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (immediate) {
       _startSearch();
     } else {
-      _debounce = Timer(const Duration(milliseconds: 250), () => _startSearch());
+      _debounce = Timer(const Duration(milliseconds: 80), () => _startSearch());
     }
   }
 
@@ -328,6 +328,12 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     final due = await _service.liveRefreshDue(effective, WebFilter.all);
     if (!_active || generation != _generation) return;
     if (!due && !insufficient) return;
+    // Good local results are already on screen, so the slow network search
+    // waits until the user has stopped typing; weak results start it at once.
+    if (!insufficient) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!_active || generation != _generation) return;
+    }
     void finish() {
       if (!mounted || generation != _generation) return;
       _liveSubscription = null;
@@ -367,7 +373,9 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     if (index == null || query.isEmpty) return;
     WebRankResult ranked;
     try {
+      final watch = Stopwatch()..start();
       ranked = await _rankWorker.rank(index, Map.of(_liveRows), query, widget.preference);
+      if (kDebugMode) debugPrint('web search "$query": ranked in ${watch.elapsedMilliseconds} ms');
     } catch (_) {
       if (_active && revision == _rankRevision) {
         _loadState.value = (loading: false, failed: true);

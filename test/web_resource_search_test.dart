@@ -564,7 +564,7 @@ void main() {
     await tester.pump();
     expect(find.byType(SkeletonSectionList), findsOneWidget);
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 40));
     expect(service.calls, isEmpty);
     expect(service.loads, 0);
     await tester.pump(const Duration(milliseconds: 60));
@@ -674,6 +674,8 @@ void main() {
     await tester.enterText(find.byType(TextField), 'syllabus');
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pump(const Duration(milliseconds: 600));
+    // Good local results wait 2 s before the network search starts.
+    await tester.pump(const Duration(seconds: 2));
     expect(service.calls, 1);
     service.controller.add([const WebResource(title: 'New syllabus', url: 'https://example.edu/new.pdf',
       sourceUrl: 'https://example.edu/', publisher: 'Example', official: true,

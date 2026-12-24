@@ -118,7 +118,19 @@ class WebResource {
 final _stopWords = {'a','an','the','for','of','in','on','from','and','please','find','get','give','me',
   'download','view','show','latest','free','original','actual','paper','papers','resource','resources','all'};
 
-String normalizeWebQuery(String value) => value.toLowerCase()
+final Map<String, String> _normalizedQueries = <String, String>{};
+
+/// Normalising runs ~40 regexes, and ranking calls it once per result row,
+/// so the last few thousand answers are kept.
+String normalizeWebQuery(String value) {
+  final cached = _normalizedQueries[value];
+  if (cached != null) return cached;
+  final next = _normalizeWebQuery(value);
+  if (_normalizedQueries.length >= 4000) _normalizedQueries.clear();
+  return _normalizedQueries[value] = next;
+}
+
+String _normalizeWebQuery(String value) => value.toLowerCase()
   .replaceAll(RegExp(r'\bsite:\s*(?:https?://)?(?:www\.)?drive\.google\.com/?(?=\s|$)'), ' drivesite ')
   .replaceAll(RegExp(r'\bsite:\s*(?:https?://)?drive\.usercontent\.google\.com/?(?=\s|$)'), ' drivesite ')
   .replaceAll(RegExp(r'\bgoogle\s+drive\b'), ' drivesite ')
