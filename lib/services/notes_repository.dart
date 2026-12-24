@@ -25,6 +25,7 @@ class NotesRepository {
   }
 
   static const recentNotesKey = 'recent-notes:v1';
+  static const _forever = Duration(days: 3650);
   static const _recentTtl = Duration(hours: 2);
   static const _hierarchyTtl = Duration(hours: 24);
   static const _listTtl = Duration(minutes: 5);
@@ -274,8 +275,10 @@ class NotesRepository {
   /// Firestore (five documents) only when a PDF was added or changed.
   Stream<List<PdfNote>> watchRecentNotes({bool Function()? isActive}) =>
     _cache.watch<List<PdfNote>>(
-      key: recentNotesKey, ttl: _recentTtl, maxStale: const Duration(days: 7),
+      key: recentNotesKey, ttl: _recentTtl, maxStale: _forever,
       versions: () => _catalogVersions(const [recentNotesKey]),
+      // Kept until the catalog 'pdfs' version changes; no daily re-read.
+      maxVersionAge: _forever,
       isActive: isActive,
       fetcher: () async {
         final snap = await _db.collection('pdfNotes')
