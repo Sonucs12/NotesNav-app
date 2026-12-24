@@ -13,8 +13,10 @@ FocusSession snapshot({int end = 1000000, bool locked = false,
 void main() {
   test('only breaks shorter than remaining focus time are offered', () {
     final session = snapshot();
-    expect(session.availableBreakMinutes('a', 700000), [1, 3]);
+    expect(session.availableBreakMinutes('a', 700000), [2]);
     expect(session.availableBreakMinutes('a', 940000), isEmpty);
+    expect(session.availableBreakMinutes('a', 880000), isEmpty);
+    expect(session.availableBreakMinutes('a', 879999), [2]);
     expect(snapshot(locked: true).availableBreakMinutes('a', 0), isEmpty);
     expect(snapshot(active: ['a']).availableBreakMinutes('b', 0), isEmpty);
   });
@@ -31,7 +33,7 @@ void main() {
     expect(rest.secondsLeft(500000), 0);
     expect(rest.fractionLeft(500000), 0);
     expect(session.availableBreakMinutes('a', 350000), isEmpty);
-    expect(session.availableBreakMinutes('a', 500000), [1, 3, 5]);
+    expect(session.availableBreakMinutes('a', 500000), [2]);
     expect(session.nextBoundary(350000), 500000);
     expect(session.nextBoundary(500000), 800000);
     expect(session.nextBoundary(800000), session.end);

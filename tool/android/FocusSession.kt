@@ -6,6 +6,7 @@ import java.util.Calendar
 internal class FocusSession(context: Context) {
     companion object {
         const val MINUTE = 60000L
+        const val BREAK_MINUTES = 2
         val apps = linkedMapOf(
             "com.instagram.android" to "Instagram",
             "com.facebook.katana" to "Facebook",
@@ -82,6 +83,13 @@ internal class FocusSession(context: Context) {
     fun isBlocked(id: String, now: Long): Boolean {
         val end = deadline(now)
         return end > now && restrictionsFor(end, now).isBlocked(id, now)
+    }
+
+    /** A live per-app deadline, or zero when no break is active. */
+    fun breakDeadline(id: String, now: Long): Long {
+        val end = deadline(now)
+        return if (end > now) restrictionsFor(end, now).liveBreaks(now)[id]?.until ?: 0L
+            else 0L
     }
 
     private fun saveRestrictions(edit: android.content.SharedPreferences.Editor,

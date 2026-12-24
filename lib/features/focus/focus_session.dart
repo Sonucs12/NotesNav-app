@@ -45,7 +45,7 @@ class FocusSession {
   final Map<String, String> apps;
   final Set<String> selected, activeApps, blockedApps, completionApps;
   final Map<String, FocusAppBreak> appBreaks;
-  static const breakOptions = [1, 3, 5, 10];
+  static const breakOptions = [2];
 
   static Map<String, FocusAppBreak> _parseBreaks(Map<Object?, Object?> data) {
     final raw = data['appBreaks'];

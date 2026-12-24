@@ -211,7 +211,7 @@ const _focusGuide = <Widget>[
       'Tap **Start focus**. The ring shows your progress and the clock shows time left. Open the gear and turn on **Countdown notification** to see the timer while reading a PDF.'),
   ]),
   SectionCard(icon: Icons.tune, title: 'Choose how to focus', children: [
-    ReadingParagraph('**Regular focus** lets you tap an individual app pill to take an available break or release that app. The main timer continues. Tap **Resume now** to restore that app’s restrictions before its break ends.'),
+    ReadingParagraph('**Regular focus** lets you tap an individual app pill to take a two-minute break (when more than two minutes remain) or release that app. The main timer continues. Tap **Resume now** to restore that app’s restrictions before its break ends. When the break ends, the app is restricted again, even if it is still open.'),
     ReadingParagraph('**Strict focus mode** removes breaks and early stop for timers you start yourself. Turn it on, tap **Start strict focus** and confirm with your phone lock. To release a selected app in an emergency, tap its pill and authenticate. Ending early weakens the growing tree.'),
     ReadingParagraph('**Set daily schedule** starts a session at your chosen time each day. Select the apps and duration first. You can update or remove the schedule from Focus Mode.'),
   ]),

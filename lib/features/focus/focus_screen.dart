@@ -261,9 +261,6 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
               AppSheetActionRow(icon: Icons.coffee_outlined,
                 title: 'Take a $duration min break',
                 onTap: () => Navigator.pop(sheet, '$duration')),
-            if (current.availableBreakMinutes(id, now).isNotEmpty)
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                child: Text('Growth pauses during breaks, and leaves dry slightly.', textAlign: TextAlign.center)),
             if (now < current.end)
               _centerExit(sheet, () => Navigator.pop(sheet, 'exit')),
           ]);
@@ -282,8 +279,8 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     } else if (action == 'exit') {
       final last = current.activeApps.length == 1;
       if (!await _confirm('Release $name?',
-        last ? 'This is the last focused app. The timer will end and your tree will lose some health. Earned growth stays.'
-          : 'Only $name will be released for the rest of this session. Your growing tree will lose some health.',
+        last ? 'This is the last focused app. The focus timer will end.'
+          : 'Only $name will be released for the rest of this session.',
         'Leave early', dismiss: 'Keep focusing') || !mounted ||
         session?.end != current.end || session?.activeApps.contains(id) != true) return;
       await _run('appExit', appId: id, expectedEnd: current.end);
@@ -294,10 +291,10 @@ class _StudyFocusScreenState extends State<StudyFocusScreen> with WidgetsBinding
     final agree = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Allow Focus Mode access?'),
       content: const SingleChildScrollView(child: Text(
-        'NotesNav uses Android Accessibility to detect when supported apps open. '
-        'During a session, opening an app you selected sends you back to Home. '
+        'NotesNav uses Android Accessibility to detect which app is in the foreground. '
+        'During a session, opening a restricted app or remaining in it after a break ends sends you back to Home. '
         'It may appear briefly.\n\n'
-        'NotesNav checks the app name only. It does not read messages or screen content. '
+        'NotesNav checks app names from window changes in memory. It does not read messages or screen content. '
         'Your choices, timer and daily count stay on this device.\n\n'
         'Enable NotesNav Focus Mode in Accessibility settings. You can turn it off there anytime.')),
       actions: [

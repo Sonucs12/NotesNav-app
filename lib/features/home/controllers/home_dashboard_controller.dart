@@ -21,6 +21,7 @@ class HomeDashboardController {
     required Set<String> purchasedIds, required Set<String> offlineIds,
     required OfflinePdfService service, required NotesRepository repo,
     required VoidCallback onOpenNotes, required VoidCallback onOpenQuizzes,
+    required VoidCallback onOpenFocus, required VoidCallback onOpenStudio,
     required bool Function(PdfNote) isUnlocked,
     required void Function(PdfNote, {VoidCallback? onOpened}) onOpenNote,
     required Future<void> Function(PdfNote) onToggleOffline,
@@ -39,6 +40,7 @@ class HomeDashboardController {
       _dashboardSignedIn = signedIn;
       _dashboard = DashboardScreen(name: name, university: university,
         onOpenMyNotes: onOpenNotes, onOpenQuizzes: onOpenQuizzes,
+        onOpenFocus: onOpenFocus, onOpenStudio: onOpenStudio,
         recentNotes: !signedIn ? null : RecentNotesCard(repo: repo, offlineService: service,
           isUnlocked: isUnlocked, offlineIds: offlineIds,
           onOpenNote: onOpenNote, onToggleOffline: (n) => unawaited(onToggleOffline(n))),

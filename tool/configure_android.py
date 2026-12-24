@@ -192,7 +192,7 @@ update_xml.mkdir(parents=True, exist_ok=True)
 focus_values = update_xml.parent / "values"
 focus_values.mkdir(exist_ok=True)
 (focus_values / "study_focus.xml").write_text("""<resources>
-    <string name="focus_description">During study sessions NotesNav checks which supported app opens and returns you to Home for apps you chose. It does not read screen content or send activity to a server.</string>
+    <string name="focus_description">During study sessions NotesNav checks foreground app names on window changes and returns you to Home when a selected app is restricted, including when its break ends. It does not read screen content or send activity to a server.</string>
 </resources>""", encoding="utf-8")
 (update_xml / "study_focus.xml").write_text("""<accessibility-service
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -200,7 +200,6 @@ focus_values.mkdir(exist_ok=True)
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
     android:description="@string/focus_description"
-    android:packageNames="com.instagram.android,com.facebook.katana,com.facebook.lite,com.instagram.lite,com.snapchat.android,com.google.android.youtube,com.whatsapp,com.openai.chatgpt,com.twitter.android,org.telegram.messenger,com.reddit.frontpage,com.zhiliaoapp.musically"
     />""", encoding="utf-8")
 (update_xml / "update_paths.xml").write_text(
     '<paths xmlns:android="http://schemas.android.com/apk/res/android">\n'

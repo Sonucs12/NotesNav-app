@@ -65,7 +65,7 @@ internal fun groveRegression(now: Long) {
     check(legacy.grove.snapshot()["health"] == 10)
     check(legacy.grove.snapshot()["trees"] == 7)
     check(GroveRules.damage(3, 8) == 3)
-    check(GroveRules.breakLoss(1) == 1 && GroveRules.breakLoss(10) == 5)
+    check(GroveRules.breakLoss(1) == 1 && GroveRules.breakLoss(2) == 1 && GroveRules.breakLoss(10) == 5)
 
     // Overlapping breaks pause the growth clock once, including clipped ranges.
     check(GroveRules.eligibleMillis(0, 10 * minute, listOf(

@@ -11,6 +11,8 @@ class DashboardScreen extends StatelessWidget {
     this.university = '',
     required this.onOpenMyNotes,
     required this.onOpenQuizzes,
+    required this.onOpenFocus,
+    required this.onOpenStudio,
     this.recentNotes,
     this.recentFiles,
   });
@@ -19,6 +21,7 @@ class DashboardScreen extends StatelessWidget {
   final String university;
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
+  final VoidCallback onOpenFocus, onOpenStudio;
   final Widget? recentNotes;
   final Widget? recentFiles;
 
@@ -34,19 +37,34 @@ class DashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
         Padding(padding: _side, child: _WelcomeCard(name: name, university: university)),
-        SizedBox(height: 168, child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: _side,
-          children: [
-            _StudyShortcut(title: 'View your notes', subtitle: 'Notes, PYQs & PDFs',
-              icon: Icons.menu_book_rounded, extra: Icons.bookmark_rounded,
-              accent: colors.primary, onTap: onOpenMyNotes),
-            const SizedBox(width: UiSpacing.dashboardShortcutGap),
-            _StudyShortcut(title: 'Practice quizzes', subtitle: 'Test and track progress',
-              icon: Icons.emoji_events_rounded, extra: Icons.bolt_rounded,
-              accent: colors.tertiary, onTap: onOpenQuizzes),
-          ],
-        )),
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
+          Padding(padding: _side, child: Text('Quick access',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+          SizedBox(height: 168, child: ListView(
+            key: const PageStorageKey('dashboard-quick-access'),
+            scrollDirection: Axis.horizontal,
+            padding: _side,
+            children: [
+              _StudyShortcut(title: 'View your notes', subtitle: 'Notes, PYQs & PDFs',
+                icon: Icons.menu_book_rounded, extra: Icons.bookmark_rounded,
+                accent: colors.primary, onTap: onOpenMyNotes),
+              const SizedBox(width: UiSpacing.dashboardShortcutGap),
+              _StudyShortcut(title: 'Practice quizzes', subtitle: 'Test and track progress',
+                icon: Icons.emoji_events_rounded, extra: Icons.bolt_rounded,
+                accent: colors.tertiary, onTap: onOpenQuizzes),
+              const SizedBox(width: UiSpacing.dashboardShortcutGap),
+              _StudyShortcut(title: 'Focus Mode', subtitle: 'Stay focused',
+                icon: Icons.timer_rounded, extra: Icons.spa_rounded,
+                accent: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF80CFA3) : const Color(0xFF33845C), onTap: onOpenFocus),
+              const SizedBox(width: UiSpacing.dashboardShortcutGap),
+              _StudyShortcut(title: 'PDF Studio', subtitle: 'Create study PDFs',
+                icon: Icons.auto_awesome_rounded, extra: Icons.description_rounded,
+                accent: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFFBBA5F4) : const Color(0xFF8665C5), onTap: onOpenStudio),
+            ],
+          )),
+        ]),
         if (recentNotes != null) Padding(padding: _side, child: recentNotes!),
         if (recentFiles != null) Padding(padding: _side, child: recentFiles!),
       ],
@@ -220,13 +238,8 @@ class _StudyShortcutState extends State<_StudyShortcut> {
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: ink, height: 1.15)),
                 const SizedBox(height: 2),
-                Row(children: [
-                  Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: ink.withValues(alpha: .7)))),
-                  Container(width: 26, height: 26,
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: accent.withValues(alpha: .18)),
-                    child: Icon(Icons.arrow_forward_rounded, size: 16, color: accent)),
-                ]),
+                Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: ink.withValues(alpha: .7))),
               ]),
             ),
           ]),

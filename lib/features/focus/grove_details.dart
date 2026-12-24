@@ -26,8 +26,7 @@ class GroveGrowthSummary extends StatelessWidget {
       LinearProgressIndicator(
         value: presentation.fraction, minHeight: 7,
         borderRadius: BorderRadius.circular(6),
-        semanticsLabel: 'Growth toward a mature oak',
-        semanticsValue: '${presentation.currentMinutes} of ${GrovePresentation.matureMinutes} minutes'),
+        semanticsLabel: 'Growth toward a mature oak'),
       Text('${presentation.nextStageMinutes - presentation.currentMinutes} min to next growth stage',
         style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
       Row(spacing: 7, children: [
@@ -55,7 +54,7 @@ class GroveDetails extends StatelessWidget {
       GroveGrowthSummary(presentation: presentation),
       LinearProgressIndicator(value: state.health / 100, minHeight: 5,
         borderRadius: BorderRadius.circular(6), color: groveHealthColor(colors, state.health),
-        semanticsLabel: 'Canopy health', semanticsValue: '${state.health}%'),
+        semanticsLabel: 'Canopy health'),
       Text(state.advice, style: theme.textTheme.bodyMedium),
       ValueListenableBuilder<bool>(valueListenable: caring, builder: (_, busy, __) =>
         Wrap(spacing: 8, runSpacing: 8, children: [
