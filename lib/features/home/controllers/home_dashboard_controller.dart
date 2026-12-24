@@ -40,7 +40,7 @@ class HomeDashboardController {
       _dashboardSignedIn = signedIn;
       _dashboard = DashboardScreen(name: name, university: university,
         onOpenMyNotes: onOpenNotes, onOpenQuizzes: onOpenQuizzes,
-        onOpenFocus: onOpenFocus, onOpenStudio: onOpenStudio,
+        onOpenFocus: onOpenFocus, onOpenStudio: onOpenStudio, onOpenWorkspace: onOpenWorkspace,
         recentNotes: !signedIn ? null : RecentNotesCard(repo: repo, offlineService: service,
           isUnlocked: isUnlocked, offlineIds: offlineIds,
           onOpenNote: onOpenNote, onToggleOffline: (n) => unawaited(onToggleOffline(n))),
