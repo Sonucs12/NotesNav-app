@@ -1,18 +1,18 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../ui/widgets/ui_spacing.dart';
 
-import 'focus_insights.dart' show usageTime;
-import 'focus_tree.dart';
-import 'visible_progress.dart';
-import '../../ui/screens/guide_screen.dart' show GuideStep;
+import 'grove_details.dart';
+import 'grove_scene.dart';
 import 'grove_state.dart';
 
 class GroveScreen extends StatefulWidget {
-  const GroveScreen({super.key, required this.state, required this.onCare});
+  const GroveScreen({super.key, required this.state, required this.onCare, this.growth});
   final ValueNotifier<GroveState> state;
   final Future<void> Function(String) onCare;
+  final ValueListenable<int>? growth;
 
   @override
   State<GroveScreen> createState() => _GroveScreenState();
@@ -20,37 +20,31 @@ class GroveScreen extends StatefulWidget {
 
 class _GroveScreenState extends State<GroveScreen> {
   final panel = DraggableScrollableController();
-  late final pages = PageController(initialPage: widget.state.value.plots - 1);
-  late final plot = ValueNotifier<int>(widget.state.value.plots - 1);
+  GrovePresentation get presentation => GrovePresentation(widget.state.value,
+    projectedMs: widget.growth?.value);
+  late final pages = PageController(initialPage: presentation.plots - 1);
+  late final plot = ValueNotifier<int>(presentation.plots - 1);
   double? dragStart;
-  bool busy = false;
-  String? effect;
+  final caring = ValueNotifier(false);
 
   @override
   void dispose() {
     panel.dispose();
     pages.dispose();
     plot.dispose();
+    caring.dispose();
     super.dispose();
   }
 
   Future<void> _care(String action) async {
-    if (busy) return;
-    busy = true;
+    if (caring.value) return;
     final before = widget.state.value;
-    if (action == 'water' ? !before.canWater : !before.canFeed) {
-      busy = false;
-      return;
-    }
+    if (action == 'water' ? !before.canWater : !before.canFeed) return;
+    caring.value = true;
     try {
       await widget.onCare(action);
-      if (!mounted) return;
-      final after = widget.state.value;
-      if (before.drops > after.drops || before.feed > after.feed) {
-        setState(() => effect = action);
-      }
     } finally {
-      busy = false;
+      if (mounted) caring.value = false;
     }
   }
 
@@ -73,14 +67,13 @@ class _GroveScreenState extends State<GroveScreen> {
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
           colors: [Color(0x6604121c), Colors.transparent]),
       )))),
-    body: ValueListenableBuilder<GroveState>(
-      valueListenable: widget.state, builder: (context, grove, _) {
+    body: AnimatedBuilder(
+      animation: Listenable.merge([widget.state, widget.growth]),
+      builder: (context, _) {
+        final current = presentation;
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
-        final trees = grove.trees;
         final insets = MediaQuery.paddingOf(context);
-        Widget heading(String label) => Text(label, textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700));
         return LayoutBuilder(builder: (context, box) {
           final h = box.maxHeight;
           final top = MediaQuery.viewPaddingOf(context).top + kToolbarHeight;
@@ -122,85 +115,23 @@ class _GroveScreenState extends State<GroveScreen> {
           // Reuse the current plot while the sheet changes the clipping height.
           Widget? cachedScene;
           int? cachedIndex;
-          final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (grove.plots > 1)
+          final details = Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 12, children: [
+            if (current.plots > 1)
               ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   IconButton(tooltip: 'Previous plot', onPressed: index > 0 ? () => _move(index - 1) : null,
                     icon: const Icon(Icons.chevron_left)),
-                  Text('Plot ${index + 1} of ${grove.plots}'),
-                  IconButton(tooltip: 'Next plot', onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
+                  Text('Plot ${index + 1} of ${current.plots}'),
+                  IconButton(tooltip: 'Next plot', onPressed: index + 1 < current.plots ? () => _move(index + 1) : null,
                     icon: const Icon(Icons.chevron_right)),
                 ])),
-            Text('${trees == 1 ? '1 tree' : '$trees trees'} · ${grove.status}',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(grove.advice, textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.4, color: colors.onSurfaceVariant)),
-            if (trees > 0) ...[
-              const SizedBox(height: 18),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: _Meter('Health', grove.health, colors.primary, panel)),
-                Expanded(child: _Meter('Water', grove.water, const Color(0xff499fd9), panel)),
-                Expanded(child: _Meter('Nutrients', grove.nutrients, const Color(0xffcc9741), panel)),
-              ]),
-              const SizedBox(height: 16),
-              Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 4, children: [
-                FilledButton.tonalIcon(onPressed: grove.canWater ? () => _care('water') : null,
-                  icon: const Icon(Icons.water_drop_outlined), label: Text('Water · ${grove.drops} left')),
-                FilledButton.tonalIcon(onPressed: grove.canFeed ? () => _care('feed') : null,
-                  icon: const Icon(Icons.grass_rounded), label: Text('Add nutrients · ${grove.feed} left')),
-              ]),
-            ],
-            const Divider(height: 36),
-            heading('Social time today'),
-            const SizedBox(height: 10),
-            if (grove.tracked) ...[
-              Text('${grove.points} points', textAlign: TextAlign.center,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: grove.points > 120 ? colors.error : colors.primary)),
-              const SizedBox(height: 12),
-              VisibleProgress(viewport: panel, value: (grove.points / 120).clamp(0.0, 1.0).toDouble(),
-                builder: (_, value, __) => LinearProgressIndicator(value: value,
-                  borderRadius: BorderRadius.circular(6),
-                  minHeight: 6, color: grove.points > 120 ? colors.error : colors.primary,
-                  semanticsLabel: 'Daily social time score')),
-              const SizedBox(height: 10),
-            ],
-            Text(grove.outlook, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
-            if (grove.tracked) ...[
-              const SizedBox(height: 16),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final (i, name) in ['Instagram', 'Snapchat', 'Facebook', 'Other'].indexed)
-                  Expanded(child: _Stat(name, usageTime(grove.social[i]))),
-              ]),
-            ],
-            const Divider(height: 36),
-            heading('Lifetime progress'),
-            const SizedBox(height: 14),
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: _Stat('Focus trees', '${grove.completed}')),
-              Expanded(child: _Stat('Low-use trees', '${grove.greenDays}')),
-              Expanded(child: _Stat('Ended early', '${grove.unfinished}')),
-            ]),
-            const Divider(height: 36),
-            Text('How your grove grows', textAlign: TextAlign.start,
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 14),
-            const GuideStep(1, 'Plant a tree', 'Finish a focus session to grow one tree. Ending early weakens the leaves.'),
-            const SizedBox(height: 14),
-            const GuideStep(2, 'Track social time', 'Each minute on Instagram, Snapchat or Facebook counts as **2 points**. '
-              'TikTok, X and Reddit count as **1 point** per minute. The daily total rounds up.'),
-            const SizedBox(height: 14),
-            const GuideStep(3, 'Earn a daily tree', 'Stay at **60 points or less** for a day to earn another tree. '
-              'Above **120 points**, leaves dry out once that day. Open Focus Mode to catch up on up to seven days of available history.'),
-            const SizedBox(height: 14),
-            const GuideStep(4, 'Care for your grove', 'Every tree earns water and nutrients. Use either to restore up to **25 points**.'),
-            const SizedBox(height: 14),
-            Text('Your grove is saved on this device. Clearing app data or uninstalling removes it.',
-              style: theme.textTheme.bodySmall),
-            SizedBox(height: insets.bottom + 24),
+            if (current.plots > 1)
+              ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
+                index < current.plots - 1 ? Center(child: TextButton(
+                  onPressed: () => _move(current.plots - 1),
+                  child: const Text('Go to growing tree'))) : const SizedBox.shrink()),
+            GroveDetails(presentation: current, caring: caring, onCare: _care),
+            SizedBox(height: insets.bottom + 16),
           ]);
           return Stack(fit: StackFit.expand, children: [
             AnimatedBuilder(animation: panel, builder: (_, __) {
@@ -215,20 +146,14 @@ class _GroveScreenState extends State<GroveScreen> {
                     onVerticalDragEnd: endDrag,
                     onVerticalDragCancel: cancelDrag,
                     child: PageView.builder(
-                      controller: pages, itemCount: grove.plots,
+                      controller: pages, itemCount: current.plots,
                       physics: full ? const NeverScrollableScrollPhysics() : null,
                       onPageChanged: (index) => plot.value = index,
                       itemBuilder: (_, index) {
                         final art = cachedIndex == index && cachedScene != null
                           ? cachedScene! : RepaintBoundary(child: SizedBox(width: width, height: sceneHeight,
-                          child: Stack(children: [
-                            Positioned.fill(child: CustomPaint(painter: _Meadow(canopy, grove.health))),
-                            Positioned(top: 0, left: 0, right: 0, height: canopy,
-                              child: FocusTree(viewportWidth: box.maxWidth, skyInset: math.min(top, canopy * .5),
-                            key: ValueKey((index, trees, grove.drops, grove.feed, grove.health, effect)),
-                            progress: 1, count: grove.inPlot(index), landscape: true,
-                            health: grove.health, effect: index == plot.value ? effect : null)),
-                          ])));
+                            child: GroveScene(presentation: current, plot: index,
+                              canopy: canopy, viewportWidth: box.maxWidth)));
                         if (index == plot.value) {
                           cachedIndex = index;
                           cachedScene = art;
@@ -244,16 +169,16 @@ class _GroveScreenState extends State<GroveScreen> {
                       },
                     ),
                   )),
-                if (full && grove.plots > 1)
+                if (full && current.plots > 1)
                   Positioned(top: top, left: 0, right: 0,
                     child: ValueListenableBuilder<int>(valueListenable: plot, builder: (_, index, __) =>
                       Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         IconButton.filledTonal(tooltip: 'Earlier trees',
                           onPressed: index > 0 ? () => _move(index - 1) : null,
                           icon: const Icon(Icons.chevron_left)),
-                        Text('Plot ${index + 1} of ${grove.plots}', style: const TextStyle(color: Colors.white)),
+                        Text('Plot ${index + 1} of ${current.plots}', style: const TextStyle(color: Colors.white)),
                         IconButton.filledTonal(tooltip: 'Later trees',
-                          onPressed: index + 1 < grove.plots ? () => _move(index + 1) : null,
+                          onPressed: index + 1 < current.plots ? () => _move(index + 1) : null,
                           icon: const Icon(Icons.chevron_right)),
                       ]))),
               ]));
@@ -288,60 +213,6 @@ class _GroveScreenState extends State<GroveScreen> {
   );
 }
 
-// The sheet uncovers the foreground without changing the scale of the trees.
-class _Meadow extends CustomPainter {
-  const _Meadow(this.top, this.health);
-  final double top;
-  final int health;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height - top;
-    if (h <= 0) return;
-    final dry = ((90 - health) / 75).clamp(0.0, 1.0).toDouble();
-    final paint = Paint();
-    canvas.save();
-    canvas.translate(0, top);
-    canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..shader = LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [
-        Color.lerp(const Color(0xff195643), const Color(0xff966b42), dry)!,
-        Color.lerp(const Color(0xff0b3936), const Color(0xff634933), dry)!,
-      ]).createShader(Rect.fromLTWH(0, 0, w, h)));
-    for (var i = 0; i < 140; i++) {
-      final x = w * ((i * 73) % 149) / 149;
-      final y = h * (.05 + .95 * ((i * 37) % 139) / 139);
-      final r = 2 + 5 * y / h;
-      paint.color = Color.lerp(const Color(0xff398365), const Color(0xffbe9757), dry)!;
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: r * 2, height: r), paint);
-      if (i % 4 == 0 && health > 45) {
-        canvas.drawCircle(Offset(x, y - r), r * .45, paint..color =
-          i % 8 == 0 ? const Color(0xffffd580) : const Color(0xffffb4a1));
-      }
-    }
-    final stream = Path()..moveTo(0, h * .10)
-      ..cubicTo(w * .34, h * .06, w * .85, h * .24, w * .46, h * .52)
-      ..cubicTo(w * .21, h * .70, w * .54, h * .87, w, h * .60)
-      ..lineTo(w, h * .88)
-      ..cubicTo(w * .54, h * 1.12, w * .10, h * .77, w * .40, h * .45)
-      ..cubicTo(w * .69, h * .20, w * .27, h * .16, 0, h * .15)..close();
-    canvas.drawPath(stream, paint..style = PaintingStyle.stroke..strokeWidth = 7
-      ..color = const Color(0x55479678));
-    canvas.drawPath(stream, paint..style = PaintingStyle.fill
-      ..color = Color.lerp(const Color(0xff348a93), const Color(0xff84775d), dry)!);
-    for (var i = 0; i < 5; i++) {
-      canvas.drawOval(Rect.fromCenter(center: Offset(w * (.445 + .027 * i), h * (.79 + .011 * i)),
-        width: 10 + i * 2.0, height: 2), paint..color = const Color(0x88a4e4d2));
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Meadow old) => top != old.top || health != old.health;
-}
-
 class _Panorama extends StatefulWidget {
   const _Panorama({super.key, required this.offset, required this.child});
   final double offset;
@@ -365,34 +236,4 @@ class _PanoramaState extends State<_Panorama> {
     key: const ValueKey('grove-panorama'), controller: scroll,
     scrollDirection: Axis.horizontal, child: widget.child,
   );
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
-  final String label, value;
-  @override
-  Widget build(BuildContext context) => Column(spacing: 4, children: [
-    Text(value, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
-    Text(label, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
-  ]);
-}
-
-class _Meter extends StatelessWidget {
-  const _Meter(this.label, this.amount, this.color, this.viewport);
-  final Listenable viewport;
-  final String label;
-  final int amount;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Column(spacing: 6, children: [
-    SizedBox.square(dimension: 74, child: Stack(alignment: Alignment.center, children: [
-      Positioned.fill(child: VisibleProgress(viewport: viewport, value: amount / 100,
-        builder: (_, value, __) => CircularProgressIndicator(
-          value: value, color: color, strokeWidth: 6, strokeCap: StrokeCap.round,
-          backgroundColor: color.withValues(alpha: .15), semanticsLabel: label))),
-      FittedBox(child: Text('$amount%', style: Theme.of(context).textTheme.titleSmall)),
-    ])),
-    Text(label, textAlign: TextAlign.center),
-  ]);
 }

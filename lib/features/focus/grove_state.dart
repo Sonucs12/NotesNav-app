@@ -1,60 +1,88 @@
 import 'package:flutter/foundation.dart';
 
+/// Immutable persisted native snapshot. Growth is measured in timer milliseconds,
+/// not a weighted score; no UI widget is responsible for granting rewards.
 class GroveState {
   GroveState(Map<Object?, Object?> data)
       : social = List<int>.unmodifiable(data['social'] as List? ?? const []),
-        greenDays = data['greenDays'] as int? ?? 0,
-        trees = data['trees'] as int? ?? 0,
-        health = data['health'] as int? ?? 100,
-        water = data['water'] as int? ?? 85,
-        nutrients = data['nutrients'] as int? ?? 90,
-        drops = data['drops'] as int? ?? 0,
-        feed = data['feed'] as int? ?? 0,
-        unfinished = data['unfinished'] as int? ?? 0;
+        greenDays = _number(data, 'greenDays'),
+        trees = _number(data, 'trees'),
+        legacyTrees = _number(data, 'legacyTrees', _number(data, 'trees')),
+        growthMs = _number(data, 'growthMs'),
+        completed = _number(data, 'focusCompletions',
+          (_number(data, 'trees') - _number(data, 'greenDays')).clamp(0, 1 << 31).toInt()),
+        health = _number(data, 'health', 100).clamp(0, 100).toInt(),
+        drops = _number(data, 'drops'),
+        feed = _number(data, 'feed'),
+        unfinished = _number(data, 'unfinished');
 
-  final int trees, health, water, nutrients, drops, feed, unfinished;
+  static int _number(Map<Object?, Object?> data, String key, [int fallback = 0]) =>
+      ((data[key] as num?)?.toInt() ?? fallback).clamp(0, 0x7fffffffffffffff).toInt();
+
+  final int trees, legacyTrees, growthMs, completed, health, drops, feed, unfinished;
   final List<int> social;
   final int greenDays;
+
   @override
   bool operator ==(Object other) => identical(this, other) || other is GroveState &&
-    other.trees == trees && other.health == health && other.water == water &&
-    other.nutrients == nutrients && other.drops == drops && other.feed == feed &&
-    other.unfinished == unfinished && other.greenDays == greenDays &&
-    listEquals(other.social, social);
+      other.trees == trees && other.legacyTrees == legacyTrees &&
+      other.growthMs == growthMs && other.completed == completed &&
+      other.health == health && other.drops == drops && other.feed == feed &&
+      other.unfinished == unfinished && other.greenDays == greenDays &&
+      listEquals(other.social, social);
 
   @override
-  int get hashCode => Object.hash(trees, health, water, nutrients, drops, feed,
-    unfinished, greenDays, Object.hashAll(social));
+  int get hashCode => Object.hash(trees, legacyTrees, growthMs, completed, health, drops,
+      feed, unfinished, greenDays, Object.hashAll(social));
 
-  int get completed => trees - greenDays;
   bool get tracked => social.length == 4;
-  int get points => tracked
-      ? (2 * (social[0] + social[1] + social[2]) + social[3] + 59999) ~/ 60000 : 0;
+  int get socialMs => tracked ? social.fold(0, (sum, time) => sum + time) : 0;
   String get outlook {
-    if (!tracked) return 'Enable Usage Access in Focus Mode to grow trees from low-use days.';
-    if (points <= 60) return 'On track for a new tree tomorrow.';
-    if (points <= 120) return 'No bonus today. Your leaves are safe through 120 points.';
-    return 'High use today. Water your trees or finish a focus timer to recover.';
+    if (!tracked) return 'Optional Usage Access shows social time and daily care rewards.';
+    if (socialMs <= 60 * 60000) return 'Within the 1-hour daily target. Earn care supplies tomorrow.';
+    if (socialMs <= 120 * 60000) return 'Above the daily target. No extra care supplies today.';
+    return 'Over 2 hours today. Your growing tree loses a little health once per day.';
   }
-  static const plotSize = 9;
-  int get plots => trees == 0 ? 1 : (trees + plotSize - 1) ~/ plotSize;
-  int inPlot(int index) => (trees - index * plotSize).clamp(0, plotSize).toInt();
-  bool get canWater => trees > 0 && water < 100 && drops > 0;
-  bool get canFeed => trees > 0 && nutrients < 100 && feed > 0;
+
+  bool get canWater => health < 100 && drops > 0;
+  bool get canFeed => health < 100 && feed > 0;
   String get status {
-    if (trees == 0) return 'Ready to plant';
-    if (health >= 85) return 'Thriving';
-    if (health >= 65) return 'Healthy';
+    if (health == 100) return 'Thriving';
+    if (health >= 85) return 'Slightly dry';
+    if (health >= 65) return 'Needs care';
     if (health >= 40) return 'Wilting';
     return 'Dry';
   }
 
   String get advice {
-    if (trees == 0) return 'Complete a timer or keep social use low for a day to plant your first tree.';
-    if (water < 65 && canWater) return 'The soil is dry. Water your grove to bring back the leaves.';
-    if (nutrients < 65 && canFeed) return 'Add nutrients to help the canopy fill out.';
-    if (health < 85 && !canWater && !canFeed) return 'Finish a timer to restore growth and earn supplies.';
-    if (health < 85) return 'Tend your trees or finish a focus session to restore their colour.';
-    return 'Your trees are thriving. Finish another session to plant a new one.';
+    if (health < 85 && (canWater || canFeed)) return 'Use your care supplies to help the leaves recover.';
+    if (health < 100) return 'Focus without breaks to gradually restore the leaves.';
+    return 'Keep focusing to grow this tree and earn care supplies.';
   }
+}
+
+/// A local projection may show elapsed minutes since the last native checkpoint,
+/// but never writes rewards, consumes supplies, or alters persisted health.
+class GrovePresentation {
+  GrovePresentation(this.state, {int? projectedMs})
+      : growthMs = (projectedMs ?? state.growthMs) > state.growthMs
+          ? projectedMs! : state.growthMs;
+
+  static const matureMinutes = 300;
+  static const matureMs = matureMinutes * 60000;
+  static const plotSize = 3;
+  final GroveState state;
+  final int growthMs;
+
+  int get trees => state.trees + growthMs ~/ matureMs - state.growthMs ~/ matureMs;
+  int get minutes => growthMs ~/ 60000;
+  int get currentMinutes => (growthMs % matureMs) ~/ 60000;
+  double get fraction => (growthMs % matureMs) / matureMs;
+  String get stage => currentMinutes < 30 ? 'Seedling' :
+      currentMinutes < 120 ? 'Sapling' : 'Growing oak';
+  int get nextStageMinutes => currentMinutes < 30 ? 30 :
+      currentMinutes < 120 ? 120 : matureMinutes;
+  int get plots => (trees + 1 + plotSize - 1) ~/ plotSize;
+  int inPlot(int index) => (trees - index * plotSize).clamp(0, plotSize).toInt();
+  bool growingInPlot(int index) => index == plots - 1;
 }

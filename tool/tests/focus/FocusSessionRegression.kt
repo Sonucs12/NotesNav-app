@@ -48,7 +48,9 @@ fun main() {
     check((restored.grove.snapshot()["health"] as Int) < healthBeforeExit)
     restored.accountUntil(end)
     check((restored.snapshot(end, true)["completionApps"] as List<*>).toSet() == setOf(A, B))
-    check(restored.grove.snapshot()["trees"] == 1)
+    check(restored.grove.snapshot()["trees"] == 0)
+    check(restored.grove.snapshot()["growthMs"] == 20 * MIN)
+    check(restored.grove.snapshot()["focusCompletions"] == 1)
     restored.accountUntil(end + MIN)
     restored.configure(setOf(A, B, C), 25, -1, true, end + MIN)
     check(restored.isBlocked(C, end + MIN))
@@ -80,5 +82,6 @@ fun main() {
         add(Calendar.DATE, 1)
     }.timeInMillis
     check(daily.isBlocked(A, tomorrow) && daily.isBlocked(B, tomorrow))
-    println("Focus native session regression checks passed")
+    groveRegression(now)
+    println("Focus native session and grove regression checks passed")
 }
