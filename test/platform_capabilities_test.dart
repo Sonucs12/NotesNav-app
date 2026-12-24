@@ -27,6 +27,7 @@ void main() {
     var studioCalls = 0;
     await tester.pumpWidget(MaterialApp(home: ToolsScreen(
       onOpenPdfStudio: () => studioCalls++, onOpenWebSearch: () {},
+      onOpenWorkspace: () {},
     )));
     expect(find.text('Android only'), findsWidgets);
     await tester.tap(find.text('PDF Studio'));

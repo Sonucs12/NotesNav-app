@@ -1,6 +1,6 @@
 /// Centralizes tab selection and prevents duplicate pushes of the same route.
 /// The widget still owns BuildContext and performs the actual Navigator calls.
-enum HomeRoute { globalSearch, webSearch, notices, tools, studio, focus }
+enum HomeRoute { globalSearch, webSearch, notices, tools, studio, focus, workspace }
 
 class HomeNavigationController {
   int _index = 0;

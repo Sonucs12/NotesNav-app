@@ -595,7 +595,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ValueListenableBuilder<bool>(valueListenable: service.active,
           builder: (_, isActive, __) => isActive && active()
             ? ToolsScreen(onOpenPdfStudio: () { if (active()) _openStudio(); },
-                onOpenWebSearch: () { if (active()) unawaited(_openWebSearch()); })
+                onOpenWebSearch: () { if (active()) unawaited(_openWebSearch()); },
+                onOpenWorkspace: () { if (active()) unawaited(_openWorkspace()); })
             : Scaffold(appBar: AppBar(title: const Text('Tools')),
                 body: const Center(child: Text('Account changed. Open Tools again.'))))));
     } finally { _navigation.close(HomeRoute.tools); }
@@ -638,17 +639,29 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openWorkspace() async {
-    final uid = _user?.uid;
-    if (uid == null) { _openAuth(); return; }
-    final service = _offline;
-    bool active() => mounted && identical(service, _offline) && service.active.value;
-    await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
-      ValueListenableBuilder<bool>(valueListenable: service.active, builder: (_, valid, __) {
-        if (!valid || !active()) return Scaffold(appBar: AppBar(title: const Text('Workspace')),
-          body: const Center(child: Text('Account changed. Open Workspace again.')));
-        return WorkspaceScreen(uid: uid, initial: _profile, repo: _repo,
-          onOpen: (note) { if (active()) _openNote(note); });
-      })));
+    if (!mounted || !_navigation.tryOpen(HomeRoute.workspace)) return;
+    try {
+      if (_user == null) {
+        await _openAuth();
+        if (!mounted) return;
+      }
+      final uid = _user?.uid;
+      if (uid == null) return;
+      final service = _offline;
+      final profile = _profile;
+      bool active() => mounted && identical(service, _offline) && service.active.value;
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
+        ValueListenableBuilder<bool>(valueListenable: service.active, builder: (_, valid, __) {
+          if (!valid || !active()) {
+            return Scaffold(appBar: AppBar(title: const Text('Workspace')),
+              body: const Center(child: Text('Account changed. Open Workspace again.')));
+          }
+          return WorkspaceScreen(uid: uid, initial: profile, repo: _repo,
+            onOpen: (note) { if (active()) _openNote(note); });
+        })));
+    } finally {
+      _navigation.close(HomeRoute.workspace);
+    }
   }
 
   final _dashboard = HomeDashboardController();
@@ -657,7 +670,6 @@ class _HomeScreenState extends State<HomeScreen> {
     purchasedIds: _purchasedIds, offlineIds: _offlineIds, service: _offline,
     repo: _repo, onOpenNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
     onOpenFocus: () => unawaited(_openFocus()), onOpenStudio: () => unawaited(_openStudio()),
-    onOpenWorkspace: () => unawaited(_openWorkspace()),
     isUnlocked: _isUnlocked, onOpenNote: _openNote, onToggleOffline: _toggleOffline,
     recentFiles: _recentFiles, onOpenRecent: _openRecentPdf, onRecentOptions: _recentOptions,
   );

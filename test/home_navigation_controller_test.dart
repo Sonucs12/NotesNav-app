@@ -14,5 +14,9 @@ void main() {
     navigation.close(HomeRoute.studio);
     expect(navigation.isOpen(HomeRoute.webSearch), isTrue);
     expect(navigation.tryOpen(HomeRoute.studio), isTrue);
+    expect(navigation.tryOpen(HomeRoute.workspace), isTrue);
+    expect(navigation.tryOpen(HomeRoute.workspace), isFalse);
+    navigation.close(HomeRoute.workspace);
+    expect(navigation.tryOpen(HomeRoute.workspace), isTrue);
   });
 }
