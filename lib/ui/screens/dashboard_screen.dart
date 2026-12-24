@@ -29,7 +29,12 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // Compact cards at normal text size, with room for two-line titles at larger sizes.
+    final titleSize = theme.textTheme.titleMedium?.fontSize ?? 16.0;
+    final extraTitleHeight = (MediaQuery.textScalerOf(context).scale(titleSize) - titleSize)
+        .clamp(0.0, double.infinity).toDouble() * 2.3;
     return PageBody(
       title: 'Dashboard',
       showTitle: false,
@@ -40,7 +45,7 @@ class DashboardScreen extends StatelessWidget {
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
           Padding(padding: _side, child: Text('Quick access',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
-          SizedBox(height: 168, child: ListView(
+          SizedBox(height: 144.0 + extraTitleHeight, child: ListView(
             key: const PageStorageKey('dashboard-quick-access'),
             scrollDirection: Axis.horizontal,
             padding: _side,
@@ -230,10 +235,10 @@ class _StudyShortcutState extends State<_StudyShortcut> {
                   AnimatedScale(scale: on ? 1.12 : 1, duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutBack, child: AnimatedRotation(turns: on ? -.02 : 0,
                       duration: const Duration(milliseconds: 200), child: tile)),
-                  child: Container(width: 46, height: 46,
-                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14),
+                  child: Container(width: 56, height: 56,
+                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16),
                       boxShadow: [BoxShadow(color: accent.withValues(alpha: .35), blurRadius: 12, offset: const Offset(0, 5))]),
-                    child: Icon(icon, size: 25, color: theme.colorScheme.surface))),
+                    child: Icon(icon, size: 32, color: theme.colorScheme.surface))),
                 const Spacer(),
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: ink, height: 1.15)),

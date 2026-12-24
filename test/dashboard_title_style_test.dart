@@ -26,6 +26,9 @@ void main() {
     expect(heading, findsOneWidget);
     expect(tester.getTopLeft(heading).dy - tester.getBottomLeft(cards.at(0)).dy, 12);
     expect(tester.getTopLeft(cards.at(1)).dy - tester.getBottomLeft(heading).dy, 8);
+    expect(tester.getSize(cards.at(1)).height, 144);
+    final mainIcon = find.descendant(of: cards.at(1), matching: find.byIcon(Icons.menu_book_rounded));
+    expect(tester.widget<Icon>(mainIcon).size, 32);
     // Shortcuts now sit side by side in a horizontal row.
     expect(tester.getTopLeft(cards.at(2)).dy, tester.getTopLeft(cards.at(1)).dy);
     expect(tester.getTopLeft(cards.at(2)).dx - tester.getTopRight(cards.at(1)).dx, 6);
