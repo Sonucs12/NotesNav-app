@@ -54,7 +54,8 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> with TickerProvider
   Widget build(BuildContext context) => ValueListenableBuilder<PdfContentsState>(
     valueListenable: widget.controller.state,
     builder: (context, state, _) {
-      final entries = state.entries;
+      // Only headings and sub-headings are listed; third-level entries are dropped.
+      final entries = [for (final e in state.entries) if (e.depth <= 1) e];
       final visible = <({int index, List<AnimationController> animations, bool blocked})>[];
       final ancestors = <PdfContentsEntry>[];
       for (var i = 0; i < entries.length; i++) {
