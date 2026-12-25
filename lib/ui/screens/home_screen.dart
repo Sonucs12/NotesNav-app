@@ -13,6 +13,7 @@ import '../../features/home/controllers/home_dashboard_controller.dart';
 import '../../features/notices/beu_notices.dart';
 import '../../services/study_reminders.dart';
 import '../../features/focus/focus_screen.dart';
+import '../../features/chat_capture/chat_to_pdf_screen.dart';
 import '../../features/pdf_studio/screens/pdf_studio_screen.dart';
 import '../../features/home/widgets/lazy_tab_stack.dart';
 import '../../features/home/widgets/home_navigation.dart';
@@ -128,6 +129,12 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(OfflinePdfService.clearLegacyTemporary());
     _loadOffline();
     if (PlatformCapabilities.current.android) {
+      _chatShareChannel.setMethodCallHandler((call) async {
+        if (call.method == 'linkAvailable') unawaited(_receiveSharedChat());
+        if (call.method == 'invalidLink' && mounted) {
+          showMessage(context, 'Share a public ChatGPT conversation link.', error: true);
+        }
+      });
       LibraryShareReceiver.channel.setMethodCallHandler((call) async {
         if (call.method == 'available') unawaited(_receiveSharedPdfs());
       });
@@ -143,10 +150,33 @@ class _HomeScreenState extends State<HomeScreen> {
         unawaited(_reminders.attach());
         unawaited(_receiveSharedPdfs());
         unawaited(_receiveSharedJson());
+        unawaited(_receiveSharedChat());
       });
     }
     // Firebase sends the initial session and later sign-in/sign-out changes.
     _account.start(FirebaseAuth.instance.authStateChanges());
+  }
+
+  static const _chatShareChannel = MethodChannel('notesnav/chat_capture');
+  bool _chatShareOpen = false;
+  Future<void> _receiveSharedChat() async {
+    if (!mounted || _chatShareOpen) return;
+    _chatShareOpen = true;
+    try {
+      final link = await _chatShareChannel.invokeMethod<String>('takeLink');
+      if (!mounted || link == null) return;
+      if (_navigation.isOpen(HomeRoute.studio) || _navigation.isOpen(HomeRoute.tools)) {
+        await Clipboard.setData(ClipboardData(text: link));
+        if (mounted) showMessage(context, 'Chat link copied. Paste it in Chat to PDF.');
+        return;
+      }
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ChatToPdfScreen(initialLink: link)));
+    } on PlatformException catch (_) {
+      if (mounted) showMessage(context, 'Could not import the shared link.', error: true);
+    } on MissingPluginException catch (_) {
+      // Older Android builds may not have the share receiver.
+    } finally { _chatShareOpen = false; }
   }
 
   Future<void> _receiveSharedPdfs() => _files.receiveSharedPdfs();
@@ -165,6 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _account.dispose();
     if (PlatformCapabilities.current.android) {
       _reminders.dispose();
+      _chatShareChannel.setMethodCallHandler(null);
       LibraryShareReceiver.channel.setMethodCallHandler(null);
       StudioShareReceiver.channel.setMethodCallHandler(null);
     }

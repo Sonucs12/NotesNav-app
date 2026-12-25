@@ -2,6 +2,7 @@ package com.example.notesnav_app
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
@@ -33,9 +34,11 @@ class ChatCapture(private val activity: Activity, messenger: BinaryMessenger) {
     private var lastShot = 0
     private var started = 0L
     private var poll: Runnable? = null
+    private var sharedLink: String? = null
 
     init {
         channel.setMethodCallHandler { call, result ->
+            if (call.method == "takeLink") { val link = sharedLink; sharedLink = null; result.success(link); return@setMethodCallHandler }
             if (call.method != "preview") { result.notImplemented(); return@setMethodCallHandler }
             if (pending != null) { result.error("capture", "A preview is already open.", null); return@setMethodCallHandler }
             try {
@@ -54,6 +57,20 @@ class ChatCapture(private val activity: Activity, messenger: BinaryMessenger) {
                 else result.error("capture", e.message, null)
             }
         }
+    }
+
+    fun captureShare(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty().take(16384)
+        val link = Regex("https://chatgpt[.]com/share/[A-Za-z0-9-]{8,128}(?![A-Za-z0-9-])/?").find(text)?.value
+        intent.action = Intent.ACTION_MAIN
+        intent.removeExtra(Intent.EXTRA_TEXT)
+        if (link == null || !allowed(Uri.parse(link))) {
+            channel.invokeMethod("invalidLink", null)
+            return
+        }
+        sharedLink = link
+        channel.invokeMethod("linkAvailable", null)
     }
 
     private fun allowed(uri: Uri): Boolean =
@@ -188,5 +205,5 @@ class ChatCapture(private val activity: Activity, messenger: BinaryMessenger) {
         if (error != null) result?.error("capture", error, null) else result?.success(value)
     }
 
-    fun dispose() { finish(); channel.setMethodCallHandler(null) }
+    fun dispose() { finish(); sharedLink = null; channel.setMethodCallHandler(null) }
 }

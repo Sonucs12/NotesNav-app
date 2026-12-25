@@ -57,6 +57,7 @@ class MainActivity : FlutterActivity() {
     private fun routeShare(intent: Intent?) {
         val entry = intent?.component?.className.orEmpty()
         when {
+            entry.endsWith(".ShareToChatPdf") -> chatCapture?.captureShare(intent)
             entry.endsWith(".ShareToStudio") -> studioShare?.capture(intent, true)
             entry.endsWith(".ShareToSpace") -> libraryShare?.capture(intent)
             else -> if (studioShare?.capture(intent, false) != true) libraryShare?.capture(intent)
