@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/platform/platform_capabilities.dart';
 import '../../features/focus/focus_screen.dart';
+import '../../features/chat_capture/chat_to_pdf_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../widgets/messages.dart';
@@ -37,9 +38,9 @@ class ToolsScreen extends StatelessWidget {
         detail: 'Find study resources', onTap: onOpenWebSearch),
       _ToolCard(kind: ToolKind.extension, title: 'Chat to PDF',
         description: 'Collect ChatGPT answers, diagrams and selected text into your own PDF.',
-        detail: 'Browser extension · Setup guide',
+        detail: capabilities.pdfStudio ? 'Import a shared conversation' : 'Browser extension · Setup guide',
         onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => const ExtensionGuideScreen()))),
+          builder: (_) => capabilities.pdfStudio ? const ChatToPdfScreen() : const ExtensionGuideScreen()))),
       _ToolCard(kind: ToolKind.focus, title: 'Focus Mode',
           description: 'Pause distracting apps while you study.',
           detail: capabilities.focusMode ? 'Choose apps and set a timer' : 'Android only',
