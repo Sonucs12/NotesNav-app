@@ -91,6 +91,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   int _validationEpoch = 0;
   bool _childOpen = false;
 
+  /// PDFs opened from Saved PDFs, per mode; they show a Regenerate button even when unchanged.
+  final Map<StudioMode, StudioPdf> _loadedFromSaved = {};
   bool get _stale => _output?.draft.matches(_draft) == false;
   bool get _editingBlocked => _childOpen || (_busy && !_generating);
 
@@ -459,7 +461,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (mounted && item != null) {
         setState(() { _mode = item.mode; _drafts[_mode] = item.draft.snapshot();
           _formRevision++;
-          _sampleModes.remove(_mode); _modeOutputs[_mode] = item; });
+          _sampleModes.remove(_mode); _modeOutputs[_mode] = item; _loadedFromSaved[_mode] = item; });
         _changed();
       }
       if (mounted && _modeOutputs.isNotEmpty) {
@@ -614,6 +616,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
               hasJson: _draft.json.trim().isNotEmpty, valid: _cachedValidation?['ok'] == true,
               invalid: _cachedValidation?['ok'] == false,
               onGenerate: _generate,
+              canRegenerate: _output != null && identical(_loadedFromSaved[_mode], _output),
               onPreview: (pdf) => previewStudioPdf(context, pdf, offlineService: _readerService),
             ),
           )))),

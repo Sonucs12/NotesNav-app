@@ -51,9 +51,12 @@ String studioReadyLabel(String raw) {
 class StudioGenerationCard extends StatelessWidget {
   const StudioGenerationCard({super.key, required this.output, required this.stale,
     required this.busy, required this.generating, required this.progress,
-    required this.hasJson, required this.valid, required this.invalid, required this.onGenerate, this.onPreview});
+    required this.hasJson, required this.valid, required this.invalid, required this.onGenerate, this.onPreview,
+    this.canRegenerate = false});
   final StudioPdf? output;
   final bool stale, busy, generating, hasJson, valid, invalid;
+  /// True for a PDF loaded from Saved PDFs: it can be rebuilt without editing the JSON.
+  final bool canRegenerate;
   final ValueNotifier<EngineProgress?> progress;
   final VoidCallback onGenerate;
   final ValueChanged<StudioPdf>? onPreview;
@@ -99,20 +102,32 @@ class StudioGenerationCard extends StatelessWidget {
             FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
               child: generating ? const Text('Generating') : const Text('Generate PDF'))
           else
-            Row(spacing: 6, children: [
-              Expanded(child: stale || generating
-                ? FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
-                    child: Text(generating ? 'Regenerating' : 'Regenerate'))
-                : OutlinedButton(onPressed: busy ? null : () {
-                    if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); }
-                  }, child: const Text('Preview'))),
-              AppCircleActionButton(tooltip: 'Download', icon: AppIcons.download,
-                filled: !stale, onPressed: busy ? null : () => exportStudioPdf(context, pdf)),
-              AppCircleActionButton(tooltip: 'Share', icon: Icons.share_outlined,
-                onPressed: busy ? null : () => shareStudioPdf(context, pdf)),
-              AppCircleActionButton(tooltip: 'PDF information', icon: Icons.more_vert,
-                onPressed: busy ? null : () => showStudioPdfInfo(context, pdf)),
-            ]),
+            LayoutBuilder(builder: (context, box) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(constraints: BoxConstraints(minWidth: box.maxWidth),
+                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, spacing: 12, children: [
+                  Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                    if (stale || generating)
+                      FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
+                        child: Text(generating ? 'Regenerating' : 'Regenerate'))
+                    else ...[
+                      OutlinedButton(onPressed: busy ? null : () {
+                        if (onPreview != null) { onPreview!(pdf); } else { previewStudioPdf(context, pdf); }
+                      }, child: const Text('Preview')),
+                      if (canRegenerate)
+                        FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,
+                          child: const Text('Regenerate')),
+                    ],
+                  ]),
+                  Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+                    AppCircleActionButton(tooltip: 'Download', icon: AppIcons.download,
+                      filled: !stale && !canRegenerate, onPressed: busy ? null : () => exportStudioPdf(context, pdf)),
+                    AppCircleActionButton(tooltip: 'Share', icon: Icons.share_outlined,
+                      onPressed: busy ? null : () => shareStudioPdf(context, pdf)),
+                    AppCircleActionButton(tooltip: 'PDF information', icon: Icons.more_vert,
+                      onPressed: busy ? null : () => showStudioPdfInfo(context, pdf)),
+                  ]),
+                ])))),
         ],
       )),
     );
