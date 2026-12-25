@@ -11,8 +11,8 @@ import '../widgets/tool_illustration.dart';
 
 class ToolsScreen extends StatelessWidget {
   const ToolsScreen({super.key, required this.onOpenPdfStudio,
-    required this.onOpenWebSearch, required this.onOpenWorkspace});
-  final VoidCallback onOpenPdfStudio, onOpenWebSearch, onOpenWorkspace;
+    required this.onOpenWebSearch});
+  final VoidCallback onOpenPdfStudio, onOpenWebSearch;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -35,9 +35,6 @@ class ToolsScreen extends StatelessWidget {
       _ToolCard(kind: ToolKind.search, title: 'Web Search',
         description: 'Find notes, question papers, books and syllabi from educational websites.',
         detail: 'Find study resources', onTap: onOpenWebSearch),
-      _ToolCard(kind: ToolKind.workspace, title: 'Workspace',
-        description: 'Organize syllabus, notes, PYQs and books by subject.',
-        detail: 'Open your study collection', onTap: onOpenWorkspace),
       _ToolCard(kind: ToolKind.extension, title: 'Chat to PDF',
         description: 'Collect ChatGPT answers, diagrams and selected text into your own PDF.',
         detail: 'Browser extension · Setup guide',

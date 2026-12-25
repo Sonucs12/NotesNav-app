@@ -8,13 +8,12 @@ import 'package:notesnav_app/ui/widgets/tool_illustration.dart';
 
 void main() {
   testWidgets('Profile opens tools, tools reuse navigation, extension has setup guide', (tester) async {
-    var studio = 0, search = 0, workspace = 0;
+    var studio = 0, search = 0;
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
       SingleChildScrollView(child: ProfileShortcuts(offlineCount: 0, onOpenQuickSearch: () {},
         onOpenQuizzes: () {}, onOpenOffline: () {}, onOpenMyNotes: () {},
         onOpenTools: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
-          ToolsScreen(onOpenPdfStudio: () => studio++, onOpenWebSearch: () => search++,
-            onOpenWorkspace: () => workspace++))),
+          ToolsScreen(onOpenPdfStudio: () => studio++, onOpenWebSearch: () => search++))),
       )),
     ))));
     await tester.ensureVisible(find.text('Tools'));
@@ -25,14 +24,7 @@ void main() {
     await tester.tap(find.text('Web Search'));
     expect(studio, 1);
     expect(search, 1);
-    await tester.scrollUntilVisible(find.text('Workspace'), 150,
-      scrollable: find.byType(Scrollable));
-    await tester.pumpAndSettle();
-    expect(find.text('Workspace').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Workspace'));
-    expect(workspace, 1);
-    expect(find.byWidgetPredicate((w) =>
-      w is ToolIllustration && w.kind == ToolKind.workspace), findsOneWidget);
+    expect(find.text('Workspace'), findsNothing);
     await tester.scrollUntilVisible(find.text('Chat to PDF'), 150,
       scrollable: find.byType(Scrollable));
     await tester.pumpAndSettle();

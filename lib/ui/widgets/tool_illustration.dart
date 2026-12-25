@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum ToolKind { studio, search, extension, focus, workspace }
+enum ToolKind { studio, search, extension, focus }
 
 class ToolIllustration extends StatelessWidget {
   const ToolIllustration({super.key, required this.kind, this.width = 108, this.height = 100});
@@ -30,7 +30,6 @@ class _ToolPainter extends CustomPainter {
       ToolKind.search => colors.tertiary,
       ToolKind.focus => colors.primary,
       ToolKind.extension => colors.secondary,
-      ToolKind.workspace => colors.secondary,
     };
     final ink = colors.onSurface;
     final p = Paint()..isAntiAlias = true;
@@ -107,19 +106,6 @@ class _ToolPainter extends CustomPainter {
         document(const Rect.fromLTWH(70, 39, 38, 53), label: false);
         circle(65, 77, 12, colors.surface); circle(65,77,9,accent,outline:true);
         line(72,84,83,95,accent,4);
-        break;
-      case ToolKind.workspace:
-        // Folder and two documents, using the same theme-aware drawing helpers.
-        fill(const Rect.fromLTWH(15, 24, 39, 20), accent, 6);
-        fill(const Rect.fromLTWH(15, 32, 90, 53), accent, 8);
-        document(const Rect.fromLTWH(29, 17, 40, 55));
-        document(const Rect.fromLTWH(59, 23, 34, 49));
-        fill(const Rect.fromLTWH(15, 51, 90, 36), colors.secondaryContainer, 8);
-        border(const Rect.fromLTWH(15, 51, 90, 36), 8);
-        line(33, 68, 61, 68, colors.onSecondaryContainer, 3);
-        circle(84, 69, 10, accent);
-        line(80, 69, 83, 72, colors.onSecondary, 2);
-        line(83, 72, 88, 66, colors.onSecondary, 2);
         break;
       case ToolKind.extension:
         fill(const Rect.fromLTWH(10, 15, 100, 75), colors.surface, 9);

@@ -10,7 +10,6 @@ import '../../controllers/settings_controller.dart';
 import '../../features/home/controllers/home_account_controller.dart';
 import '../../features/home/controllers/home_file_controller.dart';
 import '../../features/home/controllers/home_dashboard_controller.dart';
-import '../../features/workspace/screens/workspace_screen.dart';
 import '../../features/notices/beu_notices.dart';
 import '../../services/study_reminders.dart';
 import '../../features/focus/focus_screen.dart';
@@ -595,8 +594,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ValueListenableBuilder<bool>(valueListenable: service.active,
           builder: (_, isActive, __) => isActive && active()
             ? ToolsScreen(onOpenPdfStudio: () { if (active()) _openStudio(); },
-                onOpenWebSearch: () { if (active()) unawaited(_openWebSearch()); },
-                onOpenWorkspace: () { if (active()) unawaited(_openWorkspace()); })
+                onOpenWebSearch: () { if (active()) unawaited(_openWebSearch()); })
             : Scaffold(appBar: AppBar(title: const Text('Tools')),
                 body: const Center(child: Text('Account changed. Open Tools again.'))))));
     } finally { _navigation.close(HomeRoute.tools); }
@@ -635,32 +633,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ));
     } finally {
       _navigation.close(HomeRoute.studio);
-    }
-  }
-
-  Future<void> _openWorkspace() async {
-    if (!mounted || !_navigation.tryOpen(HomeRoute.workspace)) return;
-    try {
-      if (_user == null) {
-        await _openAuth();
-        if (!mounted) return;
-      }
-      final uid = _user?.uid;
-      if (uid == null) return;
-      final service = _offline;
-      final profile = _profile;
-      bool active() => mounted && identical(service, _offline) && service.active.value;
-      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) =>
-        ValueListenableBuilder<bool>(valueListenable: service.active, builder: (_, valid, __) {
-          if (!valid || !active()) {
-            return Scaffold(appBar: AppBar(title: const Text('Workspace')),
-              body: const Center(child: Text('Account changed. Open Workspace again.')));
-          }
-          return WorkspaceScreen(uid: uid, initial: profile, repo: _repo,
-            onOpen: (note) { if (active()) _openNote(note); });
-        })));
-    } finally {
-      _navigation.close(HomeRoute.workspace);
     }
   }
 
