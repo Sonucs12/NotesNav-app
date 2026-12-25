@@ -9,7 +9,14 @@ MAX_PAGES = 6
 # Exact public card titles visible in the supplied classroom screenshots.
 SUBJECTS = ("Artificial Intelligence", "Linear Algebra & Optimization",
             "Artificial Neural Networks", "Software Engineering")
-NOTES_BUTTON = re.compile(r"^Notes\s*[·•]\s*p\.?\s*\d+\s*$", re.I)
+NOTES_BUTTON = re.compile(r"^(?:Open\s+Notes|Notes\s*[·•]\s*p\.?\s*\d+)\s*$", re.I)
+AI_ROUTE = "https://classroom.abhishekinfo.com/#subject-ai"
+CLASSROOM_TAGS = "beu btech cse aiml semester5 classroom abhishekinfo notes verifiedpdf"
+
+def note_row(source, page, target, title):
+    return dict(title=title, url=target, sourceUrl=page,
+        publisher=source["publisher"], official=False, type="notes",
+        format="pdf", tags=CLASSROOM_TAGS)
 
 def pdf_name(url, label, subject=""):
     if NOTES_BUTTON.fullmatch(label):
@@ -47,9 +54,7 @@ def candidates(source, page, links, subject=""):
         if target and safe_url(target):
             name = pdf_name(target, label, subject)
             if name and not re.fullmatch(r"(?:download|pdf|view|open|notes|document)", name, re.I):
-                pdfs[target] = dict(title=name, url=target, sourceUrl=source["url"],
-                    publisher=source["publisher"], official=False, type="notes",
-                    format="pdf", tags="classroom abhishekinfo notes verifiedpdf")
+                pdfs[target] = note_row(source, page if u.urlsplit(page).fragment.startswith("subject-") else source["url"], target, name)
             continue
         try:
             p = u.urlsplit(u.urljoin(page, href))
@@ -75,6 +80,7 @@ def capture_notes_button(session, source, button, subject):
     """
     from playwright.sync_api import Error
     captured = {}
+    page = session.page.url
     original_pages = set(session.context.pages)
     def observe(request):
         if request.method != "GET":
@@ -89,9 +95,7 @@ def capture_notes_button(session, source, button, subject):
             return False
         title = pdf_name(url, "Notes · p.1", subject)
         if title:
-            captured[url] = dict(title=title, url=url, sourceUrl=source["url"],
-                publisher=source["publisher"], official=False, type="notes",
-                format="pdf", tags="classroom abhishekinfo notes verifiedpdf")
+            captured[url] = note_row(source, page, url, title)
         return True
     session.capture_request = observe
     try:
@@ -110,6 +114,27 @@ def capture_notes_button(session, source, button, subject):
 
 def run(session, source, known_urls, found):
     session.start()
+    # A user-reviewed subject route may be rendered only after JS navigation.
+    # Try the actual Open Notes download control before the generic subject crawl.
+    if same_host(source, AI_ROUTE):
+        session.action(lambda: session.page.goto(AI_ROUTE, wait_until="domcontentloaded", timeout=15000))
+        session.guard_page()
+        if u.urlsplit(session.page.url).fragment == "subject-ai":
+            links = session.page.locator("a[href]").evaluate_all(LINKS_JS)
+            links = [item for item in links if NOTES_BUTTON.fullmatch(" ".join(item.get("label", "").split()))]
+            pdfs, _ = candidates(source, session.page.url, links, "Artificial Intelligence")
+            publish(session, pdfs, known_urls, found)
+            if not any(url in known_urls or url in found for url in pdfs):
+                controls = session.page.get_by_text(NOTES_BUTTON)
+                for i in range(min(3, controls.count())):
+                    control = controls.nth(i)
+                    if not control.is_visible():
+                        continue
+                    rows = capture_notes_button(session, source, control, "Artificial Intelligence")
+                    publish(session, rows, known_urls, found)
+                    if any(url in known_urls or url in found for url in rows):
+                        break
+        session.action(lambda: session.page.goto(source["url"], wait_until="domcontentloaded", timeout=15000))
     queue = deque([source["url"]])
     visited = set()
     while queue and len(visited) < MAX_PAGES:

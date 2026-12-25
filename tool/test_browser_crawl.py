@@ -76,6 +76,21 @@ class BrowserCrawlerTests(unittest.TestCase):
         self.assertEqual(pdf_name("https://classroom.abhishekinfo.com/download", "Notes · p.2",
                                   "Artificial Neural Networks"), "Artificial Neural Networks Notes")
 
+    def test_classroom_ai_open_notes_download_and_course_tags(self):
+        source = {"url":"https://classroom.abhishekinfo.com/#subject",
+                  "publisher":"AbhishekInfo Classroom"}
+        page = "https://classroom.abhishekinfo.com/#subject-ai"
+        rows, _ = candidates(source, page, [
+            {"href":"/notes/Artificial_Intelligence_Notes.pdf","label":"Open Notes"},
+            {"href":"/notes/Artificial_Intelligence_Notes.pdf#page=2","label":"Notes · p.2"},
+        ], "Artificial Intelligence")
+        self.assertEqual(len(rows), 1)
+        row = next(iter(rows.values()))
+        self.assertEqual(row["title"], "Artificial Intelligence Notes")
+        self.assertEqual(row["sourceUrl"], page)
+        self.assertTrue({"beu","cse","aiml","semester5"}.issubset(row["tags"].split()))
+        self.assertFalse(row["official"])
+
     def test_browser_preflight_skips_recent_and_blocked_sources(self):
         now = 1800000000
         state = {"sources": {SOURCES[0]["url"]: {"lastAttempt":now-86400}}}
