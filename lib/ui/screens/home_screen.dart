@@ -542,6 +542,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openReminder(ReminderTarget target) {
     if (!mounted) return;
     switch (target) {
+      case ReminderTarget.resources:
+        unawaited(_openWebSearch());
       case ReminderTarget.beu:
         unawaited(_openNotices());
       case ReminderTarget.focus:

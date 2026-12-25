@@ -8,6 +8,8 @@ on:
     paths:
       - 'tool/browser_crawl_engine.py'
       - 'tool/crawl_policy.py'
+      - 'tool/resource_alerts.py'
+      - 'tool/test_resource_alerts.py'
       - 'tool/sbte_browser_adapter.py'
       - 'tool/classroom_browser_adapter.py'
       - 'tool/weekly_browser_crawl.py'
@@ -31,6 +33,7 @@ jobs:
           python-version: '3.12'
       - run: python -m unittest discover -s tool -p 'test_*crawl.py'
       - run: python -m unittest discover -s tool -p test_education_search.py
+      - run: python -m unittest discover -s tool -p test_resource_alerts.py
   crawl:
     if: github.event_name != 'push'
     needs: test
@@ -64,12 +67,23 @@ jobs:
       - if: steps.due.outputs.due == 'true'
         run: python tool/index_report.py browser
       - name: Publish additive index
+        id: publish
         if: steps.due.outputs.due == 'true'
         run: |
           git config user.name "notesnav-index[bot]"
           git config user.email "notesnav-index[bot]@users.noreply.github.com"
-          git add assets/education_search/index.json assets/education_search/report.json tool/education_crawl_state.json tool/browser_crawl_state.json
+          python tool/resource_alerts.py
+          if ! git diff --quiet -- assets/education_search/alerts.json; then echo 'alert=yes' >> "$GITHUB_OUTPUT"; fi
+          git add assets/education_search/alerts.json assets/education_search/index.json assets/education_search/report.json tool/education_crawl_state.json tool/browser_crawl_state.json
           git diff --cached --quiet && exit 0
           git commit -m "Refresh public browser educational index"
           git pull --rebase origin main
           git push origin HEAD:main
+      - name: Send new resource alert
+        if: steps.publish.outputs.alert == 'yes'
+        env:
+          BEU_FCM_SERVICE_ACCOUNT: ${{ secrets.BEU_FCM_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$BEU_FCM_SERVICE_ACCOUNT" ]; then echo 'FCM not configured; background feed fallback available'; exit 0; fi
+          python -m pip install -q 'google-auth[requests]>=2.38,<3'
+          python tool/resource_alerts.py push

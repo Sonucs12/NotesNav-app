@@ -75,7 +75,7 @@ internal object BeuNotices {
             manager(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    val sources = listOf("beu", "sbte", "gate", "isro", "bhel", "drdo", "barc", "scholarships")
+    val sources = listOf("beu", "sbte", "gate", "isro", "bhel", "drdo", "barc", "scholarships", "resources")
     private fun key(source: String, field: String) = if (source == "beu") field else "$source.$field"
     private fun enabled(c: Context, source: String) = prefs(c).getBoolean(key(source, "enabled"), false)
     private fun notificationId(source: String) = ID + sources.indexOf(source)
@@ -164,6 +164,8 @@ internal object BeuNotices {
     fun checkFeed(context: Context) {
         val store = prefs(context)
         if (sources.none { enabled(context, it) } || !allowed(context)) return
+        if (enabled(context, "resources")) checkResources(context)
+        if (sources.none { it != "resources" && enabled(context, it) }) return
         val request = URL(FEED).openConnection() as HttpURLConnection
         try {
             request.connectTimeout = 12000
@@ -173,7 +175,7 @@ internal object BeuNotices {
             require(request.responseCode == 200)
             val data = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
             for (source in sources) {
-                if (!enabled(context, source)) continue
+                if (source == "resources" || !enabled(context, source)) continue
                 val feed = if (source == "beu") data else data.optJSONObject("sources")?.optJSONObject(source) ?: continue
                 val version = feed.getLong("version")
                 val rows = feed.getJSONArray("items")
@@ -185,6 +187,21 @@ internal object BeuNotices {
         } finally {
             request.disconnect()
         }
+    }
+
+    private fun checkResources(c: Context) {
+        val request = URL("https://raw.githubusercontent.com/Sonucs12/NotesNav-app/main/assets/education_search/alerts.json").openConnection() as HttpURLConnection
+        try {
+            request.connectTimeout = 12000
+            request.readTimeout = 12000
+            require(request.responseCode == 200)
+            val data = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
+            val version = data.getLong("version")
+            val store = prefs(c)
+            if (!store.contains("resources.baseline")) {
+                store.edit().putBoolean("resources.baseline", true).putLong(key("resources", "version"), maxOf(version, store.getLong(key("resources", "version"), 0L))).apply()
+            } else publish(c, "resources", version, data.getString("title"))
+        } finally { request.disconnect() }
     }
 
     @Synchronized
@@ -199,12 +216,12 @@ internal object BeuNotices {
             Notification.Builder(c, CHANNEL)
         } else Notification.Builder(c)
         val intent = Intent(c, MainActivity::class.java)
-            .setAction("com.example.notesnav_app.REMINDER.beu")
+            .setAction("com.example.notesnav_app.REMINDER." + (if (source == "resources") "resources" else "beu"))
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val tap = PendingIntent.getActivity(c, ID, intent,
+        val tap = PendingIntent.getActivity(c, notificationId(source), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val body = title.take(220)
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("${source.uppercase()} · New notice")
+        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(if (source == "resources") "New study resources" else "${source.uppercase()} · New notice")
             .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(tap)
         manager(c).notify(notificationId(source), builder.build())

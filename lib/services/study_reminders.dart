@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../ui/widgets/settings_detail_row.dart';
 
-enum ReminderTarget { focus, quick, global, beu }
+enum ReminderTarget { focus, quick, global, beu, resources }
 
 class StudyReminders {
   static const channel = MethodChannel('notesnav/study_reminders');

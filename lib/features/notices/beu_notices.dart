@@ -118,7 +118,7 @@ class BeuInbox extends ChangeNotifier with WidgetsBindingObserver {
   BeuInbox._();
   static final instance = BeuInbox._();
   final unread = ValueNotifier(0);
-  final alerts = {for (final source in noticeSources.keys) source: ValueNotifier(false)};
+  final alerts = {for (final source in noticeSources.keys) source: ValueNotifier(false), 'resources': ValueNotifier(false)};
   Map<String, dynamic> health = {};
   int versionFor(String source) => latestVersion(items.where((n) => n.source == source));
 
@@ -280,6 +280,14 @@ class BeuNotificationSettings extends StatelessWidget {
           trailing: SettingsSwitch(valueListenable: inbox.alerts[entry.key]!, onChanged: (on) async {
             await inbox.start();
             if (!await inbox.settings(source: entry.key, enable: on) && context.mounted) {
+              showMessage(context, 'Unable to change alerts.', error: true);
+            }
+          })),
+      if (inbox.android)
+        SettingsDetailRow(title: 'New study resources',
+          trailing: SettingsSwitch(valueListenable: inbox.alerts['resources']!, onChanged: (on) async {
+            await inbox.start();
+            if (!await inbox.settings(source: 'resources', enable: on) && context.mounted) {
               showMessage(context, 'Unable to change alerts.', error: true);
             }
           })),

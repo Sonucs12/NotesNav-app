@@ -140,6 +140,10 @@ internal class StudyReminders(private val context: Context) {
 
     private fun consume(activity: Activity): String? {
         val intent = activity.intent ?: return null
+        if (intent.action == OPEN + "resources") {
+            intent.action = null
+            return "resources"
+        }
         if (intent.action == OPEN + "beu") {
             intent.action = null
             return "beu"
