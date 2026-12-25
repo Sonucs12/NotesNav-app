@@ -5,7 +5,7 @@ from collections import deque
 from crawl_education_search import canonical, title_for
 from direct_pdf_discovery import candidate, safe_url, BAD_LABEL, DENIED
 
-MAX_PAGES = 6
+MAX_PAGES = 12
 # Exact public card titles visible in the supplied classroom screenshots.
 SUBJECTS = ("Artificial Intelligence", "Linear Algebra & Optimization",
             "Artificial Neural Networks", "Software Engineering")
@@ -30,7 +30,7 @@ def pdf_name(url, label, subject=""):
 
 LINKS_JS = """els => els.filter(a => a.getClientRects().length &&
     getComputedStyle(a).visibility !== 'hidden').slice(0, 500).map(a => ({
-      href: a.href, label: [a.innerText, a.title, a.getAttribute('aria-label')].filter(Boolean).join(' ')
+      href: a.href || a.getAttribute('data-href') || a.getAttribute('data-route') || '', label: [a.innerText, a.title, a.getAttribute('aria-label')].filter(Boolean).join(' ')
     }))"""
 
 def same_host(source, url):
@@ -49,22 +49,22 @@ def candidates(source, page, links, subject=""):
         label = " ".join(str(item.get("label") or "").split())[:300]
         if not href or BAD_LABEL.search(label):
             continue
+        # A subject route is navigation, never a PDF even if labelled Open Notes.
+        try:
+            p = u.urlsplit(u.urljoin(page, href))
+        except ValueError:
+            continue
+        if (same_host(source, p.geturl()) and not p.query and p.path in ("", "/")
+                and re.fullmatch(r"subject(?:[/_-][a-zA-Z0-9._/-]{1,100})?", p.fragment)
+                and not DENIED.search("/"+p.fragment)):
+            routes.append(p.geturl())
+            continue
         target = candidate(page, href, 'download' if NOTES_BUTTON.fullmatch(label) else label,
                            canonical, lambda url: same_host(source, url))
         if target and safe_url(target):
             name = pdf_name(target, label, subject)
             if name and not re.fullmatch(r"(?:download|pdf|view|open|notes|document)", name, re.I):
-                pdfs[target] = note_row(source, page if u.urlsplit(page).fragment.startswith("subject-") else source["url"], target, name)
-            continue
-        try:
-            p = u.urlsplit(u.urljoin(page, href))
-        except ValueError:
-            continue
-        # Only visibly linked subject subroutes, not arbitrary actions or endpoints.
-        if (same_host(source, p.geturl()) and not p.query and p.path in ("", "/")
-                and re.fullmatch(r"subject(?:[/_-][a-zA-Z0-9._/-]{1,100})?", p.fragment)
-                and not DENIED.search("/"+p.fragment)):
-            routes.append(p.geturl())
+                pdfs[target] = note_row(source, page if u.urlsplit(page).fragment.startswith(("subject-", "subject/", "subject_")) else source["url"], target, name)
     return pdfs, list(dict.fromkeys(routes))
 
 def publish(session, rows, known_urls, found):
@@ -112,76 +112,98 @@ def capture_notes_button(session, source, button, subject):
                 page.close()
     return captured
 
-def run(session, source, known_urls, found):
-    session.start()
-    # A user-reviewed subject route may be rendered only after JS navigation.
-    # Try the actual Open Notes download control before the generic subject crawl.
-    if same_host(source, AI_ROUTE):
-        session.action(lambda: session.page.goto(AI_ROUTE, wait_until="domcontentloaded", timeout=15000))
-        session.guard_page()
-        if u.urlsplit(session.page.url).fragment == "subject-ai":
-            links = session.page.locator("a[href]").evaluate_all(LINKS_JS)
-            links = [item for item in links if NOTES_BUTTON.fullmatch(" ".join(item.get("label", "").split()))]
-            pdfs, _ = candidates(source, session.page.url, links, "Artificial Intelligence")
-            publish(session, pdfs, known_urls, found)
-            if not any(url in known_urls or url in found for url in pdfs):
-                controls = session.page.get_by_text(NOTES_BUTTON)
-                for i in range(min(3, controls.count())):
-                    control = controls.nth(i)
-                    if not control.is_visible():
-                        continue
-                    rows = capture_notes_button(session, source, control, "Artificial Intelligence")
-                    publish(session, rows, known_urls, found)
-                    if any(url in known_urls or url in found for url in rows):
-                        break
-        session.action(lambda: session.page.goto(source["url"], wait_until="domcontentloaded", timeout=15000))
-    queue = deque([source["url"]])
-    visited = set()
-    while queue and len(visited) < MAX_PAGES:
-        url = queue.popleft()
-        if url in visited:
+def visible_links(session):
+    return session.page.locator("a[href], [data-href], [data-route]").evaluate_all(LINKS_JS)
+
+def visible_headings(session):
+    return session.page.locator("h2,h3,h4,h5,[role=heading]").evaluate_all(
+        """els => els.filter(e => e.getClientRects().length &&
+          getComputedStyle(e).visibility !== 'hidden').map(e => e.innerText.trim()).filter(Boolean).slice(0, 40)""")
+
+def subject_names(headings):
+    """Discover actual rendered subject headings, without guessing URL paths."""
+    names = []
+    for value in headings:
+        name = " ".join(value.split())
+        if (len(name) < 4 or len(name) > 100 or len(name.split()) > 12
+                or re.search(r"^(?:subjects?\s*(?:&\s*notes)?|core subjects|program electives?|electives?|recently opened|today|timetable|labs?|lab manuals?|lectures?|syllabus|semester syllabus|academic calendar|more|notes|choose one|unit\s*\d+|class v|sem(?:ester)?\s+v)\b", name, re.I)
+                or BAD_LABEL.search(name)):
             continue
-        if visited:
+        names.append(name)
+    return list(dict.fromkeys([*SUBJECTS, *names]))[:12]
+
+def collect_subject(session, source, known_urls, found, subject=""):
+    page = session.page.url
+    if not same_host(source, page) or not re.fullmatch(r"subject[/_-][A-Za-z0-9._/-]+", u.urlsplit(page).fragment):
+        return False
+    if not subject:
+        titles = subject_names(visible_headings(session))
+        # Only use a heading actually visible on this page for generic URLs.
+        visible = visible_headings(session)
+        subject = next((name for name in titles if name in visible), "")
+    links = visible_links(session)
+    note_links = [item for item in links if NOTES_BUTTON.fullmatch(" ".join(item.get("label", "").split()))]
+    pdfs, _ = candidates(source, page, note_links, subject)
+    publish(session, pdfs, known_urls, found)
+    if any(url in known_urls or url in found for url in pdfs):
+        return True
+    # A button may trigger a download rather than expose an anchor href.
+    controls = session.page.get_by_text(NOTES_BUTTON)
+    for i in range(min(3, controls.count())):
+        control = controls.nth(i)
+        if not control.is_visible():
+            continue
+        rows = capture_notes_button(session, source, control, subject)
+        publish(session, rows, known_urls, found)
+        if any(url in known_urls or url in found for url in rows):
+            return True
+    return False
+
+def run(session, source, known_urls, found):
+    from playwright.sync_api import Error
+    session.start()
+    root = source["url"]
+    visited = set()
+    # Collect rendered links and subject card headings from the full catalogue.
+    links = visible_links(session)
+    pdfs, routes = candidates(source, session.page.url, links)
+    publish(session, pdfs, known_urls, found)
+    names = subject_names(visible_headings(session))
+    queue = deque(dict.fromkeys([AI_ROUTE, *routes]))
+    def visit(url):
+        if session.page.url != url:
             session.action(lambda: session.page.goto(url, wait_until="domcontentloaded", timeout=15000))
         session.guard_page()
-        if not same_host(source, session.page.url):
-            break
-        if not u.urlsplit(session.page.url).fragment.startswith("subject"):
-            break
+    while queue and len(visited) < MAX_PAGES:
+        url = queue.popleft()
+        if url in visited or url == root or not same_host(source, url):
+            continue
+        visit(url)
         visited.add(url)
-        links = session.page.locator("a[href]").evaluate_all(LINKS_JS)
-        pdfs, routes = candidates(source, session.page.url, links)
-        publish(session, pdfs, known_urls, found)
-        queue.extend(route for route in routes if route not in visited)
-
-    # The rendered classroom may use JS click handlers instead of anchor links.
-    # Reopen the known public subject list and follow only unique visible cards.
-    for subject in SUBJECTS:
-        session.action(lambda: session.page.goto(source["url"], wait_until="domcontentloaded", timeout=15000))
-        card = session.page.get_by_text(subject, exact=True)
-        if card.count() != 1 or not card.is_visible():
-            continue
-        session.action(lambda: card.click(timeout=3000))
-        if not same_host(source, session.page.url):
+        try:
+            collect_subject(session, source, known_urls, found,
+                "Artificial Intelligence" if url == AI_ROUTE else "")
+        except Error as exc:
+            print("Classroom subject could not be read:", url, str(exc)[:150])
+        if same_host(source, session.page.url):
+            _, more = candidates(source, session.page.url, visible_links(session))
+            queue.extend(route for route in more if route not in visited and route != root)
+    # Some subjects are JS-only cards without hrefs. Inspect visible card names.
+    for subject in names:
+        if len(visited) >= MAX_PAGES:
             break
-        # Require the actual unit Notes controls before using this subject label.
-        controls = session.page.get_by_text(NOTES_BUTTON)
-        if not controls.count():
+        visit(root)
+        cards = session.page.get_by_text(subject, exact=True)
+        visible = [cards.nth(i) for i in range(min(cards.count(), 10)) if cards.nth(i).is_visible()]
+        if len(visible) != 1:
             continue
-        links = session.page.locator("a[href]").evaluate_all(LINKS_JS)
-        pdfs, _ = candidates(source, session.page.url, links, subject)
-        publish(session, pdfs, known_urls, found)
-        if pdfs:
-            continue
-        # The screenshot shows page offsets into a subject PDF. Probe the first
-        # two visible Notes controls, never the unrelated Find Lectures links.
-        for i in range(min(2, controls.count())):
-            control = controls.nth(i)
-            if not control.is_visible():
+        try:
+            session.action(lambda: visible[0].click(timeout=3000))
+            page = session.page.url
+            if page in visited or page == root or not same_host(source, page):
                 continue
-            rows = capture_notes_button(session, source, control, subject)
-            publish(session, rows, known_urls, found)
-            if rows:
-                break
-        visited.add("card:" + subject)
+            visited.add(page)
+            collect_subject(session, source, known_urls, found, subject)
+        except Error as exc:
+            print("Classroom card could not be read:", subject, str(exc)[:150])
     return len(visited)

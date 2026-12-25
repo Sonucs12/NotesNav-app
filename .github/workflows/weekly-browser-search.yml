@@ -1,7 +1,8 @@
-name: Weekly browser educational index
+name: Scheduled browser educational index
 on:
   schedule:
-    - cron: '30 2 * * 0'
+    - cron: '30 2 * * 0' # SBTE weekly
+    - cron: '30 2 25 * *' # Classroom monthly
   workflow_dispatch:
   push:
     branches: [main]
@@ -18,7 +19,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.event_name == 'push' && 'educational-browser-tests' || 'educational-web-index' }}
+  group: educational-web-index
   cancel-in-progress: false
 jobs:
   test:
@@ -35,8 +36,10 @@ jobs:
       - run: python -m unittest discover -s tool -p test_education_search.py
       - run: python -m unittest discover -s tool -p test_resource_alerts.py
   crawl:
-    if: github.event_name != 'push'
+    # Source changes can seed Classroom immediately if it is due; never run SBTE on push.
     needs: test
+    env:
+      BROWSER_SOURCE: ${{ github.event_name == 'push' && 'classroom' || github.event_name == 'schedule' && (github.event.schedule == '30 2 25 * *' && 'classroom' || 'sbte') || 'all' }}
     permissions:
       contents: write
     # Playwright 1.51 cannot install Chromium dependencies on Ubuntu 26.04.

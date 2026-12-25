@@ -1,4 +1,5 @@
-"""Weekly browser indexer; additive publication only."""
+"""Scheduled browser indexer; weekly SBTE and monthly Classroom, additive only."""
+import datetime as dt
 import json
 import pathlib
 import sys
@@ -27,13 +28,20 @@ def read_browser_state(path):
         pass
     return {"version":1,"sources":{}}
 
-def due_sources(state, shared, now):
+def cadence_due(source, last, now):
+    if source["adapter"] == "classroom":
+        # Calendar-month cadence, including February; no weekly recrawl.
+        return not last or dt.datetime.fromtimestamp(last, dt.timezone.utc).strftime("%Y-%m") != dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime("%Y-%m")
+    return now - last >= WEEK - 3600
+
+def due_sources(state, shared, now, selection="all"):
     return [source for source in SOURCES
-            if now - state["sources"].get(source["url"], {}).get("lastAttempt", 0) >= WEEK - 3600
+            if selection in ("all", source["adapter"])
+            and cadence_due(source, state["sources"].get(source["url"], {}).get("lastAttempt", 0), now)
             and policy.blocked_until(shared, u.urlsplit(source["url"]).hostname) <= now]
 
 def preflight():
-    due = due_sources(read_browser_state(BROWSER_STATE), policy.read_state(STATE), time.time())
+    due = due_sources(read_browser_state(BROWSER_STATE), policy.read_state(STATE), time.time(), os.environ.get("BROWSER_SOURCE", "all"))
     print("Due browser sources:", len(due))
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
@@ -68,7 +76,7 @@ def main():
     state=read_browser_state(BROWSER_STATE)
     shared=policy.read_state(STATE)
     now=time.time()
-    due=due_sources(state, shared, now)
+    due=due_sources(state, shared, now, os.environ.get("BROWSER_SOURCE", "all"))
     if not due:
         print('No browser sources due; skipping Chromium startup')
         return

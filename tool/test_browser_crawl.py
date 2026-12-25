@@ -91,6 +91,17 @@ class BrowserCrawlerTests(unittest.TestCase):
         self.assertTrue({"beu","cse","aiml","semester5"}.issubset(row["tags"].split()))
         self.assertFalse(row["official"])
 
+    def test_classroom_is_monthly_and_selection_isolated(self):
+        now = dt.datetime(2026, 12, 25, tzinfo=dt.timezone.utc).timestamp()
+        prior = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc).timestamp()
+        state = {"sources": {source["url"]: {"lastAttempt": prior} for source in SOURCES}}
+        shared = {"hosts": {}}
+        self.assertEqual(due_sources(state, shared, now), [SOURCES[0]])
+        self.assertEqual(due_sources(state, shared, now, "classroom"), [])
+        january = dt.datetime(2027, 1, 25, tzinfo=dt.timezone.utc).timestamp()
+        self.assertEqual(due_sources(state, shared, january, "classroom"), [SOURCES[1]])
+        self.assertEqual(due_sources(state, shared, january, "sbte"), [SOURCES[0]])
+
     def test_browser_preflight_skips_recent_and_blocked_sources(self):
         now = 1800000000
         state = {"sources": {SOURCES[0]["url"]: {"lastAttempt":now-86400}}}
