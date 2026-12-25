@@ -114,17 +114,6 @@ if 'ShareToStudio' not in text:
             </intent-filter>
         </activity-alias>
     </application>""", 1)
-if 'ShareToChatPdf' not in text:
-    text = text.replace('</application>', """
-        <activity-alias android:name=".ShareToChatPdf" android:targetActivity=".MainActivity"
-            android:exported="true" android:label="Chat to PDF" android:icon="@drawable/ic_pdf_studio">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="text/plain"/>
-            </intent-filter>
-        </activity-alias>
-    </application>""", 1)
 for name in ("FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "USE_BIOMETRIC", "RECEIVE_BOOT_COMPLETED"):
     if f'android.permission.{name}"' not in text:
         text = text.replace("<application", f'<uses-permission android:name="android.permission.{name}"/>\n    <application', 1)

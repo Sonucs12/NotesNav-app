@@ -31,7 +31,6 @@ class MainActivity : FlutterActivity() {
 
     private var networkMonitor: NetworkMonitor? = null
     private var pdfEngine: PdfStudioEngine? = null
-    private var chatCapture: ChatCapture? = null
     private var studioFiles: StudioFiles? = null
     private var libraryShare: LibraryShareImport? = null
     private var studioShare: StudioJsonShare? = null
@@ -57,7 +56,6 @@ class MainActivity : FlutterActivity() {
     private fun routeShare(intent: Intent?) {
         val entry = intent?.component?.className.orEmpty()
         when {
-            entry.endsWith(".ShareToChatPdf") -> chatCapture?.captureShare(intent)
             entry.endsWith(".ShareToStudio") -> studioShare?.capture(intent, true)
             entry.endsWith(".ShareToSpace") -> libraryShare?.capture(intent)
             else -> if (studioShare?.capture(intent, false) != true) libraryShare?.capture(intent)
@@ -108,8 +106,6 @@ class MainActivity : FlutterActivity() {
         networkMonitor = NetworkMonitor(this, flutterEngine.dartExecutor.binaryMessenger)
         pdfEngine?.dispose()
         pdfEngine = PdfStudioEngine(this, flutterEngine.dartExecutor.binaryMessenger)
-        chatCapture?.dispose()
-        chatCapture = ChatCapture(this, flutterEngine.dartExecutor.binaryMessenger)
         studioFiles?.dispose()
         studioFiles = StudioFiles(this, flutterEngine.dartExecutor.binaryMessenger)
         QuizVibration.register(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -167,8 +163,6 @@ class MainActivity : FlutterActivity() {
         networkMonitor = null
         pdfEngine?.dispose()
         pdfEngine = null
-        chatCapture?.dispose()
-        chatCapture = null
         studioFiles?.dispose()
         studioFiles = null
         libraryShare?.dispose()

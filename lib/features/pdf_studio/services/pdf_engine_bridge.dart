@@ -32,10 +32,10 @@ class PdfEngineBridge {
   int _id = 0;
 
   Future<({Map<String, dynamic> data, Directory directory})> run(
-      StudioMode mode, StudioDraft draft, String op, {bool mcp = false, int maxJsonLength = 1500000}) async {
+      StudioMode mode, StudioDraft draft, String op, {bool mcp = false}) async {
     if (_disposed || _running) throw StateError('PDF engine is busy.');
     if (!Platform.isAndroid) throw StateError('Offline PDF Studio is available on Android.');
-    if (draft.json.length > maxJsonLength.clamp(1, 8500000)) throw const FormatException('Document exceeds the PDF engine size limit.');
+    if (draft.json.length > 1500000) throw const FormatException('JSON exceeds the 1.5 million character limit.');
     _running = true;
     _generating = op == 'generate';
     Directory? dir;

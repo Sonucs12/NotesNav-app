@@ -42,7 +42,6 @@ flutter:
   assets:
     - assets/beu/notices.json
     - assets/pdf_engine/
-    - assets/chat_capture/
     - assets/education_search/index.json
     - assets/education_search/books.json
     - assets/education_search/competitive.json

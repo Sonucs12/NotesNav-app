@@ -34,7 +34,7 @@ class _Engine implements PdfEngineBridge {
   final progress = ValueNotifier<EngineProgress?>(null);
   @override
   Future<({Map<String, dynamic> data, Directory directory})> run(
-      StudioMode mode, StudioDraft draft, String op, {bool mcp = false, int maxJsonLength = 1500000}) async {
+      StudioMode mode, StudioDraft draft, String op, {bool mcp = false}) async {
     if (op == 'validate') validations++;
     if (op == 'generate') {
       generations++;
