@@ -1,3 +1,5 @@
+import '../../features/reading_progress/reading_position_store.dart';
+import '../../features/reading_progress/reading_session.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -53,7 +55,8 @@ class PdfReaderScreen extends StatefulWidget {
   State<PdfReaderScreen> createState() => _PdfReaderScreenState();
 }
 
-class _PdfReaderScreenState extends State<PdfReaderScreen> {
+class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingObserver {
+  late final ReadingSession _reading;
   final PdfViewerController _viewerController = PdfViewerController();
   final _contents = PdfContentsController();
   final _contentsReady = ValueNotifier(false);
@@ -136,13 +139,23 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   @override
   void initState() {
     super.initState();
+    final service = widget.offlineService;
+    _reading = ReadingSession(store: ReadingPositionStore(service.userId),
+      documentId: widget.note.id, active: () => service.active.value);
+    WidgetsBinding.instance.addObserver(this);
     _viewerController.addListener(_viewerMoved);
     widget.offlineService.active.addListener(_accountChanged);
     _initPdf();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) unawaited(_reading.flush());
+  }
+
   void _accountChanged() {
     if (!widget.offlineService.active.value) {
+      _reading.cancel();
       _viewerTransfer?.cancel();
       _contents.reset();
       _contentsReady.value = false;
@@ -152,6 +165,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reading.close();
     widget.offlineService.active.removeListener(_accountChanged);
     _hideControls?.cancel();
     _viewerController.removeListener(_viewerMoved);
@@ -199,6 +214,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   }
 
   void _retryViewer() {
+    _reading.viewerReset();
     _contents.reset();
     _contentsReady.value = false;
     setState(() => _reloadNonce++);
@@ -210,6 +226,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     _progress.value = const (received: 0, total: null, phase: PdfTransferPhase.downloading);
     setState(() { _loadingPdf = true; _errorMsg = null; });
     try {
+      await _reading.prepare();
+      if (!mounted || !widget.offlineService.active.value) return;
       if (widget.linkedDocument) {
         final path = widget.localFilePath;
         if (path == null || !await File(path).exists()) throw const FormatException('Linked PDF unavailable.');
@@ -462,6 +480,8 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                       visible: _controlsVisible,
                       builder: (onReady, onPageChanged) {
                         final params = PdfViewerParams(
+                          calculateInitialPageNumber: (document, _) =>
+                            _reading.initialPage(document.pages.length),
                           backgroundColor: Colors.white,
                           // Smoother scrolling: glide farther after a fling, and render
                           // pages well ahead of the viewport so fast scrolls land on content.
@@ -481,6 +501,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             _doubleTapZoom.reset();
                             onReady(document, controller);
                             if (mounted && widget.offlineService.active.value) {
+                              _reading.ready(document.pages.length);
                               _contents.attach(document);
                               WidgetsBinding.instance.addPostFrameCallback((_) {
                                 if (mounted && widget.offlineService.active.value && _contents.ready) {
@@ -495,7 +516,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                             }
                             _viewerMoved();
                           },
-                          onPageChanged: onPageChanged,
+                          onPageChanged: (page) {
+                            onPageChanged(page);
+                            _reading.pageChanged(page);
+                          },
                           onGeneralTap: (context, controller, details) {
                             final action = pdfReaderTapAction(
                               type: details.type,
