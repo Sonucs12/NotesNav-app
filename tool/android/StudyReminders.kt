@@ -47,7 +47,7 @@ internal class StudyReminders(private val context: Context) {
     private val prefs = context.getSharedPreferences("study_reminders", Context.MODE_PRIVATE)
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val enabled get() = prefs.getBoolean("enabled", true)
+    private val enabled get() = prefs.getBoolean("enabled", false)
     private val pending get() = PendingIntent.getBroadcast(context, ID,
         Intent(context, StudyReminderReceiver::class.java).setAction(DELIVER), FLAGS)
 

@@ -79,21 +79,24 @@ class _ReminderSettingsRowState extends State<_ReminderSettingsRow> with Widgets
   }
 
   Future<void> _refresh([String? action, bool? on]) async {
-    if (busy) return;
-    busy = true;
+    if (!mounted || busy) return;
+    setState(() { busy = true; });
     try {
       if (action != null) await StudyReminders.channel.invokeMethod<dynamic>(action, on);
       final data = await StudyReminders.channel.invokeMapMethod<String, bool>('status');
       if (!mounted) return;
+      if (data == null || !data.containsKey('enabled') || !data.containsKey('allowed')) {
+        throw const FormatException('Missing reminder settings');
+      }
       setState(() {
-        enabled = data?['enabled'] == true;
-        allowed = data?['allowed'] == true;
+        enabled = data['enabled'] == true;
+        allowed = data['allowed'] == true;
         failed = false;
       });
     } catch (_) {
       if (mounted) setState(() => failed = true);
     } finally {
-      busy = false;
+      if (mounted) setState(() { busy = false; });
     }
   }
 
@@ -103,15 +106,19 @@ class _ReminderSettingsRowState extends State<_ReminderSettingsRow> with Widgets
       SettingsDetailRow(
         title: 'Study reminders',
         subtitle: StudyReminders.reminderDescription,
-        trailing: Switch(
-          value: enabled == true,
-          onChanged: enabled == null || busy ? null : (v) => _refresh('set', v),
-        ),
+        trailing: enabled == null
+          ? (busy ? const SizedBox(width: 24, height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2))
+            : const Text('Unavailable'))
+          : Switch(
+              value: enabled!,
+              onChanged: busy || failed ? null : (v) => _refresh('set', v),
+            ),
       ),
       if (failed)
-        TextButton(onPressed: () => _refresh(), child: const Text('Retry notification settings'))
+        TextButton(onPressed: busy ? null : () => _refresh(), child: const Text('Retry notification settings'))
       else if (enabled == true && !allowed)
-        TextButton(onPressed: () => _refresh('permission'),
+        TextButton(onPressed: busy ? null : () => _refresh('permission'),
           child: const Text('Allow notifications in Android settings')),
     ],
   );

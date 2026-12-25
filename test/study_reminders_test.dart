@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,5 +53,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(enabled, isFalse);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+  });
+  testWidgets('loading never displays a false switch and opening settings is read-only', (tester) async {
+    final status = Completer<Map<String, bool>>();
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return status.future;
+    });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: StudyReminders.settingsRow())));
+    await tester.pump();
+    expect(find.byType(Switch), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    status.complete({'enabled': true, 'allowed': true});
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(calls, ['status']);
+  });
+
+  testWidgets('disabled choice survives closing and reopening settings', (tester) async {
+    var enabled = true;
+    var writes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'set') {
+        enabled = call.arguments as bool;
+        writes++;
+        return enabled;
+      }
+      return {'enabled': enabled, 'allowed': true};
+    });
+    Widget settings() => MaterialApp(home: Scaffold(body: StudyReminders.settingsRow()));
+    await tester.pumpWidget(settings());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(enabled, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(settings());
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(writes, 1);
   });
 }
