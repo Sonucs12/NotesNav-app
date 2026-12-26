@@ -459,7 +459,12 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       final item = await showAppBottomSheet<StudioPdf>(context: context,
         builder: (_) => GeneratedPdfsScreen(storage: _storage, offlineService: _readerService));
       if (mounted && item != null) {
-        setState(() { _mode = item.mode; _drafts[_mode] = item.draft.snapshot();
+        // Loading a saved PDF brings back its JSON and form, but the PDF settings
+        // (font, page color, boxes, header name) stay as the user has them now.
+        final keepOptions = Map<String, dynamic>.of((_drafts[item.mode] ?? _draft).options);
+        final loaded = item.draft.snapshot();
+        loaded.options..clear()..addAll(keepOptions);
+        setState(() { _mode = item.mode; _drafts[_mode] = loaded;
           _formRevision++;
           _sampleModes.remove(_mode); _modeOutputs[_mode] = item; _loadedFromSaved[_mode] = item; });
         _changed();
