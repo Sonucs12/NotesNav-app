@@ -115,7 +115,7 @@ class _PdfContentsSheetState extends State<PdfContentsSheet> with TickerProvider
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               title: Text(item.title, style: listRowTitleStyle(context,
                 fontWeight: item.depth == 0 ? FontWeight.w700
-                  : item.depth == 1 ? FontWeight.w600 : FontWeight.w400,
+                  : item.depth == 1 ? FontWeight.w500 : FontWeight.w400,
                 letterSpacing: 0,
                 color: item.depth == 0 ? theme.colorScheme.onSurface
                   : theme.colorScheme.onSurfaceVariant)),

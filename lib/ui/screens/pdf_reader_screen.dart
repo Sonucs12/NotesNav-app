@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/note_models.dart';
 import '../../services/offline_pdf_service.dart';
@@ -76,6 +77,18 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
   Timer? _hideControls;
   final _idleTime = Stopwatch();
   static const _hideDelay = Duration(milliseconds: 1500);
+  void _openPdfLink(PdfLink link) {
+    final url = link.url;
+    if (url != null) {
+      if (url.scheme == 'https' || url.scheme == 'http') {
+        unawaited(launchUrl(url, mode: LaunchMode.externalApplication).catchError((_) => false));
+      }
+      return;
+    }
+    final dest = link.dest;
+    if (dest != null && _viewerController.isReady) unawaited(_viewerController.goToDest(dest));
+  }
+
   final _fullscreen = ValueNotifier(false);
   bool _activityScheduled = false;
   bool _reportedOpened = false;
@@ -490,6 +503,14 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
                           maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
                           // No per-page blurred shadow is painted on every frame.
                           pageDropShadow: null,
+                          // Notes PDFs carry invisible YouTube links on topic headings.
+                          // Transparent so the page looks unchanged; text URLs stay plain text.
+                          linkHandlerParams: PdfLinkHandlerParams(
+                            linkColor: Colors.transparent,
+                            linkHoverColor: Colors.transparent,
+                            enableAutoLinkDetection: false,
+                            onLinkTap: _openPdfLink,
+                          ),
                           // Quick page previews are drawn at a modest size so scrolling stays
                           // smooth. The viewer sharpens the visible area once scrolling stops.
                           getPageRenderingScale: (context, page, controller, estimatedScale) =>
