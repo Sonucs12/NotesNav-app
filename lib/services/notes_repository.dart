@@ -38,13 +38,20 @@ class NotesRepository {
   static const _postTtl = Duration(minutes: 30);
 
   // Shared across catalog pages; only called by the cache for expired entries.
+  /// The version endpoint is cached by the CDN for up to 5 minutes. A pull to
+  /// refresh adds a throwaway query so it reads the live value instead.
+  bool _bypassVersionCdn = false;
+
   Future<Map<String, String>?> _catalogVersions(Iterable<String> keys) async {
     try {
       final fields = await _cache.fetch<Map<String, String>>(
         key: 'catalog-versions:v1', ttl: const Duration(minutes: 30),
         fetcher: () async {
           const base = String.fromEnvironment('NOTESNAV_WEB_URL', defaultValue: 'https://notesnav.vercel.app');
-          final response = await http.get(Uri.parse(base).resolve('/api/catalog-version'))
+          final bust = _bypassVersionCdn;
+          _bypassVersionCdn = false;
+          final response = await http.get(Uri.parse(base).resolve(
+                  bust ? '/api/catalog-version?t=${DateTime.now().millisecondsSinceEpoch}' : '/api/catalog-version'))
               .timeout(const Duration(seconds: 5));
           if (response.statusCode != 200) throw StateError('Catalog versions unavailable');
           final body = jsonDecode(response.body);
@@ -60,7 +67,13 @@ class NotesRepository {
         if (key.startsWith('notes:v3:')) {
           return jsonEncode([fields['pdfs'], fields['subject:${key.substring(9)}']]);
         }
-        if (key == recentNotesKey) return jsonEncode([fields['pdfs']]);
+        if (key == recentNotesKey) {
+          // Adding a PDF bumps only its subject's version, so any subject
+          // change (or the global "pdfs" one) means the newest list may differ.
+          final parts = [for (final e in fields.entries)
+            if (e.key == 'pdfs' || e.key.startsWith('subject:')) '${e.key}=${e.value}']..sort();
+          return jsonEncode(parts);
+        }
         if (key == 'quizzes:published' || key.startsWith('quiz-questions:')) {
           return jsonEncode([fields['quizzes']]);
         }
@@ -286,6 +299,7 @@ class NotesRepository {
     final last = _lastCatalogPull;
     if (last != null && now.difference(last) < const Duration(seconds: 15)) return;
     _lastCatalogPull = now;
+    _bypassVersionCdn = true;
     await _cache.invalidate('catalog-versions:v1');
     await _cache.markStale([for (final id in subjectIds) 'notes:v3:$id'], _subjectTtl);
     await _cache.markStale([recentNotesKey], _recentTtl);
