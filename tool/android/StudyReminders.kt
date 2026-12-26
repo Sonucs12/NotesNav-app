@@ -126,7 +126,7 @@ internal class StudyReminders(private val context: Context) {
                 "Study reminders", NotificationManager.IMPORTANCE_DEFAULT))
             Notification.Builder(context, CHANNEL).setTimeoutAfter(180 * MINUTE)
         } else Notification.Builder(context)
-        manager.notify(ID, builder.setSmallIcon(context.resources.getIdentifier("ic_stat_notesnav", "drawable", context.packageName))
+        manager.notify(ID, builder.setSmallIcon(NotificationLogo.small(context)).setLargeIcon(NotificationLogo.large(context))
             .setContentTitle(prompt.title).setContentText(prompt.body)
             .setStyle(Notification.BigTextStyle().bigText(prompt.body))
             .setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true)
