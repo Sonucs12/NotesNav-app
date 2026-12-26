@@ -220,6 +220,18 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     }
   }
 
+  /// Pull down: fetch the current versions, then re-run the normal load. Lists
+  /// whose version is unchanged keep their cache; changed ones update in place.
+  Future<void> _pullToRefresh() async {
+    if (widget.userEmail == null || !_profileComplete) return;
+    try {
+      await widget.repo.refreshCatalog(_subjects.map((s) => s.id));
+      await _resolveAndLoad(keepVisible: true);
+    } catch (_) {
+      // The cached list stays on screen if the check fails.
+    }
+  }
+
   bool _isUnlocked(PdfNote note) {
     if (!note.isPremium) return true;
     if (widget.purchasedIds.contains(note.id)) return true;
@@ -343,6 +355,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   @override
   Widget build(BuildContext context) => SliverPageBody(
     title: 'Course Material',
+    onRefresh: _pullToRefresh,
     slivers: [
       if (widget.userEmail != null && _profileComplete)
         SliverToBoxAdapter(child: Padding(

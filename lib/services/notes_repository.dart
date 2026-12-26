@@ -274,6 +274,22 @@ class NotesRepository {
   /// The five newest PDFs, like the web dashboard. Cached on disk and shown at
   /// once; after the TTL it checks the shared catalog version first and reads
   /// Firestore (five documents) only when a PDF was added or changed.
+  DateTime? _lastCatalogPull;
+
+  /// Pull-to-refresh: ask the server for the current catalog versions (one
+  /// small request) and mark these subjects' cached lists for a version check.
+  /// Nothing is re-read from Firestore unless a version really changed, and
+  /// pulls within 15 seconds of each other are ignored.
+  Future<void> refreshCatalog(Iterable<String> subjectIds) async {
+    final now = DateTime.now();
+    final last = _lastCatalogPull;
+    if (last != null && now.difference(last) < const Duration(seconds: 15)) return;
+    _lastCatalogPull = now;
+    await _cache.invalidate('catalog-versions:v1');
+    await _cache.markStale([for (final id in subjectIds) 'notes:v3:$id'], _subjectTtl);
+    await _cache.markStale([recentNotesKey], _recentTtl);
+  }
+
   Stream<List<PdfNote>> watchRecentNotes({bool Function()? isActive}) =>
     _cache.watch<List<PdfNote>>(
       key: recentNotesKey, ttl: _recentTtl, maxStale: _forever,

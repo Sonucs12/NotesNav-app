@@ -262,6 +262,28 @@ class SwrCache {
     }
   }
 
+  /// Make entries count as older than [ttl] without dropping their data or
+  /// version. The next watch then shows the cached list at once and runs the
+  /// usual version check: same version reuses the cache, a new one re-reads.
+  Future<void> markStale(Iterable<String> keys, Duration ttl) async {
+    final stamp = _now().millisecondsSinceEpoch - ttl.inMilliseconds - 1000;
+    final prefs = await _getPrefs();
+    for (final key in keys) {
+      final entry = _memory[key];
+      if (entry != null) {
+        _memory[key] = _MemoryEntry<dynamic>(entry.value, stamp,
+            version: entry.version, sourceAtMs: entry.sourceAtMs);
+      }
+      final raw = prefs.getString('$_prefix$key');
+      if (raw == null) continue;
+      try {
+        final map = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+        map['t'] = stamp;
+        await prefs.setString('$_prefix$key', jsonEncode(map));
+      } catch (_) {}
+    }
+  }
+
   Future<void> invalidate(String key) async {
     _memory.remove(key);
     _inflight.remove(key);
