@@ -13,7 +13,7 @@ import zipfile
 BASE = "https://notesnav.vercel.app/mobile-pdf-engine/"
 FILES = ("index.html", "engine.js", "worker.js", "app-logo.png")
 OUT = Path("assets/pdf_engine")
-EXPECTED_REVISION = "62613246436e101ea6fd569dfdf0326b412301f8"
+EXPECTED_REVISION = "b9f218288587e441938787879787dc348348554e"
 RELEASE_REVISION = "e905cd20b7c8b7d2a23b751d96fc61e80265873e"
 # This successful signed APK contains exactly the pinned engine revision.
 # Keep the source and its release-asset SHA-256 fixed. Never use latest.apk.

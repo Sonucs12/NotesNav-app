@@ -32,6 +32,8 @@ class StudioDraft {
     'fontFamily': 'Patrick Hand', 'fontSize': 16, 'boxDefinition': true,
     'boxExample': true, 'showAnswers': true, 'showExplanations': true,
     'showPromoPage': true, 'autoPlaceImages': true,
+    // Shown as "By <name>" in page headers; empty keeps the heart.
+    'authorName': '',
   };
   final Map<String, String> form;
   String json;

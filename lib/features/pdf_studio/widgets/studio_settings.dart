@@ -24,12 +24,14 @@ class _StudioSettingsSheet extends StatefulWidget {
 
 class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
   final _toggles = <String, ValueNotifier<bool>>{};
+  late final _name = TextEditingController(text: widget.draft.options['authorName'] as String? ?? '');
   StudioDraft get draft => widget.draft;
   StudioMode get mode => widget.mode;
 
   @override
   void dispose() {
     for (final notifier in _toggles.values) { notifier.dispose(); }
+    _name.dispose();
     super.dispose();
   }
 
@@ -84,6 +86,22 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
         ]),
         const SizedBox(height: 8),
         SectionCard(title: 'Document options', icon: Icons.tune, children: [
+        Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 8), child: TextField(
+          controller: _name,
+          maxLength: 40,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Name in page header',
+            hintText: 'Heart (default)',
+            helperText: 'Shows "By your name". Leave empty to keep the heart.',
+            counterText: '',
+          ),
+          // No setState: typing must not rebuild the sheet.
+          onChanged: (text) {
+            draft.options['authorName'] = text.trim();
+            widget.changed();
+          },
+        )),
         toggle('removeSvgBackground', 'Remove SVG background'),
         if (mode == StudioMode.pyq) ...[
           toggle('showAnswers', 'Include answer keys'),
@@ -97,6 +115,7 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
         ]),
         TextButton(onPressed: () {
           setState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
+          _name.clear();
           for (final entry in _toggles.entries) {
             entry.value.value = draft.options[entry.key] == true;
           }
