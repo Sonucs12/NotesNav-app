@@ -277,7 +277,8 @@ class NotesRepository {
   DateTime? _lastCatalogPull;
 
   /// Pull-to-refresh: ask the server for the current catalog versions (one
-  /// small request) and mark these subjects' cached lists for a version check.
+  /// small request) and mark the cached course structure and these subjects'
+  /// note lists for a version check.
   /// Nothing is re-read from Firestore unless a version really changed, and
   /// pulls within 15 seconds of each other are ignored.
   Future<void> refreshCatalog(Iterable<String> subjectIds) async {
@@ -288,6 +289,10 @@ class NotesRepository {
     await _cache.invalidate('catalog-versions:v1');
     await _cache.markStale([for (final id in subjectIds) 'notes:v3:$id'], _subjectTtl);
     await _cache.markStale([recentNotesKey], _recentTtl);
+    // New subjects, semesters or branches live in the hierarchy lists.
+    await _cache.markStaleMatching((key) => key == 'universities' ||
+        key.startsWith('branches:') || key.startsWith('semesters:') ||
+        key.startsWith('subjects:'), _hierarchyTtl);
   }
 
   Stream<List<PdfNote>> watchRecentNotes({bool Function()? isActive}) =>

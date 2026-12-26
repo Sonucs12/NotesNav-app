@@ -284,6 +284,17 @@ class SwrCache {
     }
   }
 
+  /// [markStale] for every cached key (memory or disk) that matches.
+  Future<void> markStaleMatching(bool Function(String) matches, Duration ttl) async {
+    final prefs = await _getPrefs();
+    final keys = <String>{
+      ..._memory.keys.where(matches),
+      ...prefs.getKeys().where((key) => key.startsWith(_prefix))
+        .map((key) => key.substring(_prefix.length)).where(matches),
+    };
+    await markStale(keys, ttl);
+  }
+
   Future<void> invalidate(String key) async {
     _memory.remove(key);
     _inflight.remove(key);
