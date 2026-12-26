@@ -221,7 +221,7 @@ internal object BeuNotices {
         val tap = PendingIntent.getActivity(c, notificationId(source), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val body = title.take(220)
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(if (source == "resources") "New study resources" else "${source.uppercase()} · New notice")
+        builder.setSmallIcon(c.resources.getIdentifier("ic_stat_notesnav", "drawable", c.packageName)).setContentTitle(if (source == "resources") "New study resources" else "${source.uppercase()} · New notice")
             .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(tap)
         manager(c).notify(notificationId(source), builder.build())

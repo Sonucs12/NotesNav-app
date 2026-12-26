@@ -324,6 +324,18 @@ mipmap_v26.mkdir(parents=True, exist_ok=True)
     encoding="utf-8",
 )
 
+(drawable / "ic_stat_notesnav.xml").write_text(
+    '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M3,8Q3,5 6,5L11,5L11,20L6,20Q3,20 3,17Z M5,7.5h4.5v1h-4.5z M5,10.5h4v1h-4z M5,13.5h4.5v1h-4.5z M5,16.5h4v1h-4z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M21,8Q21,5 18,5L13,5L13,20L18,20Q21,20 21,17Z M14.5,7.5h4.5v1h-4.5z M15,10.5h4v1h-4z M14.5,13.5h4.5v1h-4.5z M15,16.5h4v1h-4z"/>
+</vector>
+''',
+    encoding="utf-8",
+)
+
 (drawable / "ic_pdf_studio.xml").write_text(
     '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
