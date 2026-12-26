@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/note_models.dart';
@@ -289,6 +290,10 @@ class NotesRepository {
   /// Firestore (five documents) only when a PDF was added or changed.
   DateTime? _lastCatalogPull;
 
+  /// Bumped after every pull-to-refresh. Screens that are already open (such as
+  /// the dashboard's Recently added card) listen and re-run their cached watch.
+  final ValueNotifier<int> catalogRevision = ValueNotifier(0);
+
   /// Pull-to-refresh: ask the server for the current catalog versions (one
   /// small request) and mark the cached course structure and these subjects'
   /// note lists for a version check.
@@ -301,12 +306,15 @@ class NotesRepository {
     _lastCatalogPull = now;
     _bypassVersionCdn = true;
     await _cache.invalidate('catalog-versions:v1');
-    await _cache.markStale([for (final id in subjectIds) 'notes:v3:$id'], _subjectTtl);
+    // Every cached subject list (My Notes, Quick Search), not only the open ones:
+    // each does its normal version check the next time it loads.
+    await _cache.markStaleMatching((key) => key.startsWith('notes:v3:'), _subjectTtl);
     await _cache.markStale([recentNotesKey], _recentTtl);
     // New subjects, semesters or branches live in the hierarchy lists.
     await _cache.markStaleMatching((key) => key == 'universities' ||
         key.startsWith('branches:') || key.startsWith('semesters:') ||
         key.startsWith('subjects:'), _hierarchyTtl);
+    catalogRevision.value++;
   }
 
   Stream<List<PdfNote>> watchRecentNotes({bool Function()? isActive}) =>

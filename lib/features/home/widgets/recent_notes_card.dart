@@ -34,7 +34,14 @@ class _RecentNotesCardState extends State<RecentNotesCard> {
   @override
   void initState() {
     super.initState();
-    // Cached list first, then a version-checked refresh; no listener on Firestore.
+    _listen();
+    widget.repo.catalogRevision.addListener(_listen);
+  }
+
+  /// Cached list first, then a version-checked refresh; no listener on Firestore.
+  /// Runs again after a pull-to-refresh so this open card picks up new PDFs.
+  void _listen() {
+    _sub?.cancel();
     _sub = widget.repo.watchRecentNotes(isActive: () => mounted).listen((notes) {
       if (mounted) setState(() => _notes = notes);
     }, onError: (_) {});
@@ -42,6 +49,7 @@ class _RecentNotesCardState extends State<RecentNotesCard> {
 
   @override
   void dispose() {
+    widget.repo.catalogRevision.removeListener(_listen);
     _sub?.cancel();
     super.dispose();
   }
