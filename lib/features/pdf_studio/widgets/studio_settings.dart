@@ -4,6 +4,7 @@ import '../../../ui/widgets/app_bottom_sheet.dart';
 import '../../../ui/widgets/app_select.dart';
 import '../../../ui/widgets/section_card.dart';
 import '../../../ui/widgets/settings_detail_row.dart';
+import '../../../ui/widgets/ui_spacing.dart';
 
 import '../models/studio_models.dart';
 
@@ -53,10 +54,10 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
       return MergeSemantics(child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => update(key, !value.value),
-        child: SettingsDetailRow(
+        child: Padding(padding: const EdgeInsets.all(UiSpacing.sheetMenuInset), child: SettingsDetailRow(
           title: title,
           trailing: SettingsSwitch(valueListenable: value, onChanged: (next) => update(key, next)),
-        ),
+        )),
       ));
     }
     return SafeArea(child: SingleChildScrollView(primary: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -86,22 +87,26 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
         ]),
         const SizedBox(height: 8),
         SectionCard(title: 'Document options', icon: Icons.tune, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 8), child: TextField(
-          controller: _name,
-          maxLength: 40,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'Name in page header',
-            hintText: 'Heart (default)',
-            helperText: 'Shows "By your name". Leave empty to keep the heart.',
-            counterText: '',
+        Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 8), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+          TextField(
+            controller: _name,
+            maxLength: 40,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Name in page header',
+              hintText: 'Heart (default)',
+              counterText: '',
+            ),
+            // No setState: typing must not rebuild the sheet.
+            onChanged: (text) {
+              draft.options['authorName'] = text.trim();
+              widget.changed();
+            },
           ),
-          // No setState: typing must not rebuild the sheet.
-          onChanged: (text) {
-            draft.options['authorName'] = text.trim();
-            widget.changed();
-          },
-        )),
+          Text('Shows "By your name" in the page header. Leave empty to keep the heart.',
+            style: Theme.of(context).textTheme.bodySmall),
+        ])),
         toggle('removeSvgBackground', 'Remove SVG background'),
         if (mode == StudioMode.pyq) ...[
           toggle('showAnswers', 'Include answer keys'),
