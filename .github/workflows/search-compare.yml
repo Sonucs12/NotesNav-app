@@ -36,4 +36,4 @@ jobs:
           echo "--- new total"; grep TOTAL new-time.txt
           echo "--- sample"; cat new.txt
       - name: Full test suite on the new code
-        run: cd new && flutter test 2>&1 | tail -40
+        run: cd new && flutter test 2>&1 | grep -v "✅" | tail -60
