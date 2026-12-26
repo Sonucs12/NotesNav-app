@@ -6,11 +6,11 @@ import android.graphics.Canvas
 
 /** NotesNav logo for notifications: one-color status bar icon plus the full-color logo shown in the shade. */
 internal object NotificationLogo {
-    fun small(c: Context): Int = c.resources.getIdentifier("ic_stat_notesnav", "drawable", c.packageName)
+    // Direct references keep both drawables from being stripped in release builds.
+    fun small(@Suppress("UNUSED_PARAMETER") c: Context): Int = R.drawable.ic_stat_notesnav
 
     fun large(c: Context): Bitmap? = try {
-        val id = c.resources.getIdentifier("ic_launcher_foreground", "drawable", c.packageName)
-        val d = c.getDrawable(id)?.mutate()
+        val d = c.getDrawable(R.drawable.ic_launcher_foreground)?.mutate()
         if (d == null) null else {
             val px = (48 * c.resources.displayMetrics.density).toInt()
             val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
