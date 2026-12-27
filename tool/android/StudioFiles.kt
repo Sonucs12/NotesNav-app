@@ -19,7 +19,8 @@ import java.util.UUID
 class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "notesnav/studio_files")
     private data class Request(val code: Int, val result: MethodChannel.Result,
-        val images: Boolean = false, val multiple: Boolean = false, val pdf: File? = null)
+        val images: Boolean = false, val multiple: Boolean = false, val pdf: File? = null,
+        val offline: List<Pair<File, String>> = emptyList())
     private var pending: Request? = null
     private var disposed = false
     private val libraryCache = File(activity.cacheDir, "library_preview")
@@ -147,6 +148,17 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                         val name = entry.optString("title", "PDF").replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(100).trim().ifBlank { "PDF" }
                         share(listOf(file), result, if (name.endsWith(".pdf", true)) name else "$name.pdf")
                     }
+                    "shareOfflinePdfs" -> {
+                        val files = offlinePdfs(call)
+                        share(files.map { it.first }, result, titles = files.map { it.second })
+                    }
+                    "saveOfflinePdfs" -> {
+                        val files = offlinePdfs(call)
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        launch(Request(SAVE_OFFLINE, result, offline = files), intent)
+                    }
                     "sharePdf" -> share(listOf(generatedPdf(call.argument<String>("path"))), result)
                     "sharePdfs" -> {
                         val paths = call.argument<List<String>>("paths") ?: emptyList()
@@ -159,6 +171,42 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                 result.error("studio_files", e.message, null)
             }
         }
+    }
+
+    /** Saved free PDFs of this account that the app itself downloaded, with a clean file name each. */
+    private fun offlinePdfs(call: io.flutter.plugin.common.MethodCall): List<Pair<File, String>> {
+        val scope = call.argument<String>("scope") ?: error("Missing account")
+        require(Regex("guest|uid-[a-f0-9]{64}").matches(scope))
+        val paths = call.argument<List<String>>("paths") ?: emptyList()
+        require(paths.isNotEmpty() && paths.size <= 100) { "Select up to 100 PDFs." }
+        val root = File(activity.getDir("flutter", Context.MODE_PRIVATE), "offline_notes/$scope").canonicalFile
+        val index = org.json.JSONArray(File(root, "index.json").readText())
+        val entries = (0 until index.length()).map { index.getJSONObject(it) }
+        return paths.distinct().map { path ->
+            val file = File(path).canonicalFile
+            require(file.parentFile == root && Regex("[a-f0-9]{64}\\.pdf").matches(file.name) &&
+                file.isFile && file.length() > 5) { "Not a saved PDF." }
+            val entry = entries.firstOrNull {
+                !it.optBoolean("isPremium", true) && File(it.optString("filePath")).canonicalFile == file
+            } ?: error("Saved PDF not found in this account.")
+            val title = entry.optString("title", "PDF").replace(Regex("[^\\p{L}\\p{N} ._-]"), "_").take(100).trim().ifBlank { "PDF" }
+            Pair(file, if (title.endsWith(".pdf", true)) title else "$title.pdf")
+        }
+    }
+
+    private fun saveOffline(request: Request, data: Intent): Int {
+        val tree = data.data ?: error("No folder selected.")
+        require(tree.scheme == "content")
+        val resolver = activity.contentResolver
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        for ((file, name) in request.offline) {
+            val target = DocumentsContract.createDocument(resolver, parent, "application/pdf", name)
+                ?: error("Could not create $name.")
+            resolver.openOutputStream(target, "wt")?.use { output ->
+                file.inputStream().use { input -> copyLimited(input, output, MAX_PDF) }
+            } ?: error("Could not write $name.")
+        }
+        return request.offline.size
     }
 
     private fun generatedPdf(path: String?): File {
@@ -188,7 +236,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
         }
         Thread {
             try {
-                val value: Any = if (code == PICK) importFiles(request, data) else if (code == LINK_PDF || code == LINK_FOLDER) linkFiles(data, code == LINK_FOLDER) else {
+                val value: Any = if (code == PICK) importFiles(request, data) else if (code == SAVE_OFFLINE) saveOffline(request, data) else if (code == LINK_PDF || code == LINK_FOLDER) linkFiles(data, code == LINK_FOLDER) else {
                     val uri = data.data ?: error("No output location selected.")
                     require(uri.scheme == "content")
                     val source = request.pdf ?: error("Missing source PDF.")
@@ -319,7 +367,8 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
         return raw.substringAfterLast('/').substringAfterLast('\\').take(240)
     }
 
-    private fun share(pdfs: List<File>, result: MethodChannel.Result, nameOverride: String? = null) {
+    private fun share(pdfs: List<File>, result: MethodChannel.Result, nameOverride: String? = null,
+                      titles: List<String>? = null) {
         Thread {
             try {
                 require(pdfs.sumOf { it.length() } <= 512L * MB) { "Selected PDFs exceed 512 MB." }
@@ -328,10 +377,11 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                 try {
                     val uris = ArrayList<Uri>()
                     val names = mutableSetOf<String>()
-                    for (pdf in pdfs) {
-                        var name = nameOverride ?: pdf.name
+                    for ((position, pdf) in pdfs.withIndex()) {
+                        var name = titles?.get(position) ?: nameOverride ?: pdf.name
                         var index = 2
-                        while (!names.add(name)) { name = "${pdf.nameWithoutExtension} (${index++}).pdf" }
+                        val base = name.removeSuffix(".pdf")
+                        while (!names.add(name)) { name = "$base (${index++}).pdf" }
                         val copy = File(dir, name)
                         pdf.inputStream().use { input -> copy.outputStream().use { out -> copyLimited(input, out, MAX_PDF) } }
                         uris.add(FileProvider.getUriForFile(activity, "${activity.packageName}.share", copy))
@@ -372,6 +422,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
         private const val EXPORT = 49302
         private const val LINK_PDF = 49303
         private const val LINK_FOLDER = 49304
+        private const val SAVE_OFFLINE = 49305
         private const val MB = 1024L * 1024
         private const val MAX_PDF = 100L * MB
 

@@ -20,6 +20,8 @@ import '../../ui/widgets/note_type_icon.dart';
 import '../../ui/widgets/app_scrollbar.dart';
 import 'library_recent_files_card.dart';
 import '../../ui/widgets/ui_spacing.dart';
+import '../../ui/widgets/select_circle.dart';
+import '../../ui/widgets/selection_bar.dart';
 import '../pdf_studio/services/studio_files.dart';
 import 'library_store.dart';
 
@@ -43,9 +45,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _spaceCanBack = false;
   final _selection = ValueNotifier<(int, int)>((0, 0));
   int get _selectionCount => _selection.value.$1;
-  bool get _selecting => _index == 1 && _selectionCount > 0;
+  bool get _selecting => _selectionCount > 0;
 
   void _back() {
+    if (_index == 0 && _selecting) { _offlineKey.currentState?.clearSelection(); return; }
     if (_index == 1 && _spaceKey.currentState?.backWithinSpace() == true) return;
     Navigator.of(context).maybePop();
   }
@@ -54,9 +57,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void dispose() { _selection.dispose(); _pages.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) => PopScope<void>(
-    canPop: _index != 1 || !_spaceCanBack,
+    canPop: _index == 1 ? !_spaceCanBack : !_selecting,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _index == 1) _spaceKey.currentState?.backWithinSpace();
+      if (didPop) return;
+      if (_index == 1) { _spaceKey.currentState?.backWithinSpace(); }
+      else { _offlineKey.currentState?.clearSelection(); }
     },
     child: Scaffold(
       appBar: AppBar(
@@ -72,8 +77,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           if (_selecting)
             ValueListenableBuilder<(int, int)>(
               valueListenable: _selection,
-              builder: (_, counts, __) => Checkbox(value: counts.$1 == counts.$2,
-                onChanged: (_) => _spaceKey.currentState?.toggleAll(),
+              builder: (_, counts, __) => SelectCircle(value: counts.$1 == counts.$2,
+                onChanged: (_) => _index == 0 ? _offlineKey.currentState?.toggleAll() : _spaceKey.currentState?.toggleAll(),
                 semanticLabel: 'Select all'))
           else ...[
           IconButton(tooltip: 'Search files', icon: const Icon(Icons.search),
@@ -101,7 +106,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
           children:[
             _KeepPage(child: OfflineScreen(key: _offlineKey, items: widget.offline.items,
               onOpenOffline: widget.offline.onOpenOffline, onRemoveOffline: widget.offline.onRemoveOffline,
-              reload: widget.offline.reload, active: widget.service.active, service: widget.service)),
+              reload: widget.offline.reload, active: widget.service.active, service: widget.service,
+              onSelectionChanged: (count, total) {
+                if (!mounted) return;
+                final previous = _selecting;
+                _selection.value = (count, total);
+                if (previous != _selecting) setState(() {});
+              })),
             _KeepPage(child: LibrarySpace(key: _spaceKey, service:widget.service,
               onOpenReference: widget.onOpenReference,
               initialEntry: widget.initialEntry, initialOptions: widget.initialOptions,
@@ -524,7 +535,7 @@ class _LibrarySpaceState extends State<LibrarySpace> {
       trailing: !search && _selected.isNotEmpty
         ? ValueListenableBuilder<bool>(
           valueListenable: _checks.putIfAbsent(e.id, () => ValueNotifier(selected)),
-          builder: (_, checked, __) => Checkbox(value: checked,
+          builder: (_, checked, __) => SelectCircle(value: checked,
             onChanged: _busy ? null : (_) => select(), semanticLabel: 'Select ${e.name}'))
         : IconButton(tooltip:'File options',icon:Icon(e.pinned?Icons.push_pin_outlined:Icons.more_vert),
           onPressed: _busy ? null : onOptions ?? ()=>_options(e)),
@@ -609,61 +620,21 @@ class _LibrarySpaceState extends State<LibrarySpace> {
           builder: (_, __, ___) {
             final selected = _selected.map((id) => _byId[id]).whereType<LibraryEntry>().toList();
             if (selected.isEmpty) return const SizedBox.shrink();
-            return Material(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              child: SafeArea(top: false, child: LayoutBuilder(builder: (context, constraints) {
-                final style = Theme.of(context).textTheme.labelMedium;
-                final measure = TextPainter(
-                  text: TextSpan(text: 'Delete', style: style),
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                )..layout();
-                final labels = measure.width + 4 <= constraints.maxWidth / 5;
-                measure.dispose();
-                return Row(children: [
-                  _LibrarySelectionAction(labels: labels, icon: Icons.share_outlined, title: 'Share',
-                    onTap: _busy || selected.any((e) => e.folder) ? null : () => _shareSelected(selected)),
-                  _LibrarySelectionAction(labels: labels, icon: Icons.copy_outlined, title: 'Copy',
-                    onTap: _busy ? null : () => _move(selected, copy: true)),
-                  _LibrarySelectionAction(labels: labels, icon: Icons.delete_outline, title: 'Delete', destructive: true,
-                    onTap: _busy ? null : () => _remove(selected)),
-                  _LibrarySelectionAction(labels: labels, icon: Icons.drive_file_move_outline, title: 'Move',
-                    onTap: _busy ? null : () => _move(selected)),
-                  _LibrarySelectionAction(labels: labels, icon: Icons.more_vert, title: 'More',
-                    onTap: _busy ? null : () => _selectionMore(selected)),
-                ]);
-              })),
-            );
+            return SelectionBar(actions: [
+              SelectionBarAction(icon: Icons.share_outlined, title: 'Share',
+                onTap: _busy || selected.any((e) => e.folder) ? null : () => _shareSelected(selected)),
+              SelectionBarAction(icon: Icons.copy_outlined, title: 'Copy',
+                onTap: _busy ? null : () => _move(selected, copy: true)),
+              SelectionBarAction(icon: Icons.delete_outline, title: 'Delete', destructive: true,
+                onTap: _busy ? null : () => _remove(selected)),
+              SelectionBarAction(icon: Icons.drive_file_move_outline, title: 'Move',
+                onTap: _busy ? null : () => _move(selected)),
+              SelectionBarAction(icon: Icons.more_vert, title: 'More',
+                onTap: _busy ? null : () => _selectionMore(selected)),
+            ]);
           },
         ),
       ),
     ]);
-  }
-}
-
-class _LibrarySelectionAction extends StatelessWidget {
-  const _LibrarySelectionAction({required this.labels, required this.icon, required this.title, required this.onTap, this.destructive = false});
-  final bool labels, destructive;
-  final IconData icon;
-  final String title;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = (destructive ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant)
-        .withValues(alpha: onTap == null ? .38 : 1);
-    return Expanded(child: Tooltip(message: title, excludeFromSemantics: true,
-      child: Semantics(button: true, label: title, enabled: onTap != null,
-        child: InkWell(onTap: onTap, child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Center(child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-            Icon(icon, color: color, size: 23),
-            if (labels) ExcludeSemantics(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelMedium?.copyWith(color: color))),
-          ]))),
-        )),
-      ),
-    ));
   }
 }

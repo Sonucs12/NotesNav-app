@@ -1,5 +1,6 @@
 import '../widgets/app_icons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/utils/file_size.dart';
 
@@ -20,6 +21,11 @@ import '../widgets/ui_spacing.dart';
 import '../widgets/active_pdf_downloads.dart';
 import '../widgets/web_pdf_options_sheet.dart';
 import '../../services/offline_pdf_service.dart';
+import '../../core/platform/platform_capabilities.dart';
+import '../../features/pdf_studio/services/studio_files.dart';
+import '../widgets/messages.dart';
+import '../widgets/select_circle.dart';
+import '../widgets/selection_bar.dart';
 
 String shortSemester(String? value) {
   final text = value?.trim() ?? '';
@@ -38,12 +44,13 @@ class OfflineScreen extends StatefulWidget {
     required this.onOpenOffline,
     required this.onRemoveOffline,
     required this.reload,
-    this.active, this.service,
+    this.active, this.service, this.onSelectionChanged,
   });
 
   final List<OfflineNoteMeta> items;
   final ValueListenable<bool>? active;
   final OfflinePdfService? service;
+  final void Function(int selected, int total)? onSelectionChanged;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onOpenOffline;
   final Future<List<OfflineNoteMeta>> Function(OfflineNoteMeta) onRemoveOffline;
   final Future<List<OfflineNoteMeta>> Function() reload;
@@ -130,6 +137,103 @@ class OfflineScreenState extends State<OfflineScreen> {
     });
   }
 
+
+  // ---- Selection (press and hold a file) ----
+  final _selected = <String>{};
+  int _selectionRevision = 0;
+  bool get selecting => _selected.isNotEmpty;
+
+  void _selectionChanged() {
+    _selectionRevision++;
+    widget.onSelectionChanged?.call(_selected.length, _items.length);
+  }
+
+  void _toggle(OfflineNoteMeta item) {
+    if (_working) return;
+    setState(() { if (!_selected.add(item.id)) _selected.remove(item.id); });
+    _selectionChanged();
+  }
+
+  void toggleAll() {
+    setState(() {
+      if (_selected.length == _items.length) { _selected.clear(); }
+      else { _selected..clear()..addAll(_items.map((e) => e.id)); }
+    });
+    _selectionChanged();
+  }
+
+  void clearSelection() {
+    if (_selected.isEmpty) return;
+    setState(_selected.clear);
+    _selectionChanged();
+  }
+
+  List<OfflineNoteMeta> get _chosen => [for (final e in _items) if (_selected.contains(e.id)) e];
+
+  Future<void> _removeSelected() async {
+    final chosen = _chosen;
+    if (_working || chosen.isEmpty || widget.active?.value == false) return;
+    await _run(() async {
+      final yes = await showConfirmDialog(context: context,
+        title: chosen.length == 1 ? 'Delete offline file?' : 'Delete ${chosen.length} offline files?',
+        message: 'Remove the downloaded copies from this device? You can download them again later.',
+        confirmLabel: 'Delete', destructive: true);
+      if (!yes || !mounted || widget.active?.value == false) return _items;
+      var items = _items;
+      for (final item in chosen) { items = await widget.onRemoveOffline(item); }
+      if (mounted) { setState(_selected.clear); _selectionChanged(); }
+      return items;
+    });
+  }
+
+  /// Share and save-to-device send the plain PDF files; premium copies stay inside the app.
+  Future<List<OfflineNoteMeta>?> _plainFiles() async {
+    final service = widget.service;
+    if (service == null || widget.active?.value == false) return null;
+    if (!PlatformCapabilities.current.deviceFiles) {
+      showMessage(context, PlatformCapabilities.filesUnavailable);
+      return null;
+    }
+    final chosen = _chosen;
+    final plain = chosen.where((e) => !e.isPremium).toList();
+    if (plain.isEmpty) {
+      showMessage(context, 'Premium files can only be opened inside NotesNav.');
+      return null;
+    }
+    if (plain.length < chosen.length && mounted) {
+      showMessage(context, 'Premium files were skipped.');
+    }
+    return plain;
+  }
+
+  Future<void> _shareSelected() async {
+    if (_working) return;
+    final files = await _plainFiles();
+    if (files == null) return;
+    try {
+      await StudioFiles.channel.invokeMethod<void>('shareOfflinePdfs',
+        {'scope': widget.service!.scope, 'paths': [for (final f in files) f.filePath]});
+    } catch (_) {
+      if (mounted) showMessage(context, 'Could not share these PDFs.', error: true);
+    }
+  }
+
+  Future<void> _saveSelected() async {
+    if (_working) return;
+    final files = await _plainFiles();
+    if (files == null) return;
+    try {
+      final saved = await StudioFiles.channel.invokeMethod<Object?>('saveOfflinePdfs',
+        {'scope': widget.service!.scope, 'paths': [for (final f in files) f.filePath]});
+      if (mounted && saved is int) {
+        showMessage(context, saved == 1 ? 'Saved 1 PDF to your device.' : 'Saved $saved PDFs to your device.');
+        clearSelection();
+      }
+    } catch (_) {
+      if (mounted) showMessage(context, 'Could not save these PDFs.', error: true);
+    }
+  }
+
   Future<void> openSearch({ValueListenable<bool>? active}) async {
     if (_working || active?.value == false) return;
     final result = await Navigator.of(context).push<({OfflineNoteMeta item, bool options})>(
@@ -152,11 +256,19 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   List<OfflineNoteMeta>? _groupedItems;
+  int _cardsRevision = -1;
   List<Widget> _cards = const [];
 
   List<Widget> _savedCards() {
-    if (identical(_groupedItems, _items)) return _cards;
+    if (identical(_groupedItems, _items) && _cardsRevision == _selectionRevision) return _cards;
     _groupedItems = _items;
+    _cardsRevision = _selectionRevision;
+    // Files deleted elsewhere leave the selection.
+    final ids = {for (final e in _items) e.id};
+    if (_selected.any((id) => !ids.contains(id))) {
+      _selected.retainAll(ids);
+      WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onSelectionChanged?.call(_selected.length, _items.length); });
+    }
     final groups = <(String, String), List<OfflineNoteMeta>>{};
     for (final item in _items) {
       if (item.id.startsWith('web-')) continue;
@@ -183,6 +295,7 @@ class OfflineScreenState extends State<OfflineScreen> {
                   items: group.value,
                   onOpen: (item) => _run(() => widget.onOpenOffline(item)),
                   onRemove: _confirmRemove, service: widget.service,
+                  selected: _selected, onToggle: _toggle,
                 ),
             ],
           ),
@@ -191,7 +304,7 @@ class OfflineScreenState extends State<OfflineScreen> {
             icon: Icons.language,
             items: _items.where((item) => item.id.startsWith('web-')).toList(),
             onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
-            service: widget.service),
+            service: widget.service, selected: _selected, onToggle: _toggle),
     ];
   }
 
@@ -199,7 +312,8 @@ class OfflineScreenState extends State<OfflineScreen> {
   Widget build(BuildContext context) {
     final downloads = widget.service?.active.value == true
       ? widget.service!.activeDownloads.value : const <PdfNote>[];
-    return PageBody(
+    final chosen = _chosen;
+    final body = PageBody(
       title: 'Offline Library',
       showTitle: false,
       children: [
@@ -224,6 +338,16 @@ class OfflineScreenState extends State<OfflineScreen> {
         ..._savedCards(),
       ],
     );
+    return Column(children: [
+      Expanded(child: body),
+      if (chosen.isNotEmpty)
+        SelectionBar(actions: [
+          SelectionBarAction(icon: Icons.share_outlined, title: 'Share', onTap: _working ? null : _shareSelected),
+          SelectionBarAction(icon: Icons.save_alt, title: 'Save to device', onTap: _working ? null : _saveSelected),
+          SelectionBarAction(icon: Icons.delete_outline, title: 'Delete', destructive: true,
+            onTap: _working ? null : _removeSelected),
+        ]),
+    ]);
   }
 }
 
@@ -232,7 +356,10 @@ class _OfflineSubjectCard extends StatefulWidget {
     super.key, required this.subject, required this.semester,
     required this.items, required this.onOpen, required this.onRemove, this.service,
     this.icon = Icons.book_outlined,
+    this.selected = const {}, this.onToggle,
   });
+  final Set<String> selected;
+  final ValueChanged<OfflineNoteMeta>? onToggle;
   final String subject;
   final String semester;
   final IconData icon;
@@ -277,9 +404,11 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
         SectionCardRows(topPadding: 4, children: [
           for (final item in visible)
             _offlineRow(context, item,
-              onOpen: () => widget.onOpen(item),
+              onOpen: () => widget.selected.isNotEmpty ? widget.onToggle?.call(item) : widget.onOpen(item),
               onOptions: () => _offlineOptions(context, item,
-                () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service)),
+                () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service),
+              selecting: widget.selected.isNotEmpty, checked: widget.selected.contains(item.id),
+              onSelect: () => widget.onToggle?.call(item)),
         ]),
       ],
     );
@@ -288,14 +417,18 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
 
 Widget _offlineRow(BuildContext context, OfflineNoteMeta item, {
   required VoidCallback onOpen, required VoidCallback onOptions,
+  bool selecting = false, bool checked = false, VoidCallback? onSelect,
 }) => CompactNoteRow(
   leading: item.isPyq == null ? const NoteTypeIcon.pdf()
       : item.isPyq! ? const NoteTypeIcon.pyq() : const NoteTypeIcon.notes(),
   title: item.title,
   subtitle: '${item.isPremium ? "Premium" : "Free"} • ${formatFileSize(item.sizeBytes)}',
-  trailing: IconButton(onPressed: onOptions, icon: const Icon(Icons.more_vert),
-    iconSize: 22, padding: EdgeInsets.zero, tooltip: 'File options'),
+  trailing: selecting
+    ? SelectCircle(value: checked, onChanged: (_) => onSelect?.call(), semanticLabel: 'Select ${item.title}')
+    : IconButton(onPressed: onOptions, icon: const Icon(Icons.more_vert),
+        iconSize: 22, padding: EdgeInsets.zero, tooltip: 'File options'),
   onTap: onOpen,
+  onLongPress: onSelect,
 );
 
 void _offlineOptions(BuildContext context, OfflineNoteMeta item, VoidCallback open, VoidCallback remove,

@@ -1,3 +1,4 @@
+import '../../../ui/widgets/select_circle.dart';
 import '../../../ui/widgets/app_icons.dart';
 import 'package:flutter/material.dart';
 import '../../../ui/widgets/confirm_dialog.dart';
@@ -174,7 +175,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
                 trailing: _selecting ? Row(mainAxisSize: MainAxisSize.min, children: [
                   IconButton(tooltip: 'Cancel selection', icon: const Icon(Icons.close),
                     onPressed: () => setState(_selected.clear)),
-                  Checkbox(semanticLabel: 'Select all', value: _selected.length == files.length,
+                  SelectCircle(semanticLabel: 'Select all', value: _selected.length == files.length,
                     onChanged: (checked) => setState(() {
                       _selected.clear();
                       if (checked == true) _selected.addAll(files.map((e) => e.id));
@@ -200,7 +201,7 @@ class _GeneratedPdfsScreenState extends State<GeneratedPdfsScreen> {
                     leading: const NoteTypeIcon.pdf(),
                     title: pdf.fileName, subtitle: '${pdf.mode.label} · ${formatFileSize(pdf.size)} · ${pdf.pages} pages',
                     trailing: _selecting
-                      ? Checkbox(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))
+                      ? SelectCircle(value: _selected.contains(pdf.id), onChanged: (_) => _toggle(pdf))
                       : IconButton(tooltip: 'File options', icon: const Icon(Icons.more_vert), onPressed: () => _options(pdf)),
                     onTap: () { if (_selecting) { _toggle(pdf); } else { previewStudioPdf(context, pdf, offlineService: widget.offlineService); } },
                     onLongPress: () => _toggle(pdf),
