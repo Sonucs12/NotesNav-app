@@ -21,6 +21,9 @@ if "REQUEST_INSTALL_PACKAGES" not in text:
 if 'android.permission.VIBRATE' not in text:
     text = text.replace('<application', '<uses-permission android:name="android.permission.VIBRATE"/>\n    <application', 1)
 text = re.sub(r'android:label="[^"]*"', 'android:label="NotesNav"', text, count=1)
+# One app instance: sharing a file or tapping a notification brings the running app forward
+# (onNewIntent) instead of starting a second copy of the app in memory.
+text = text.replace('android:launchMode="singleTop"', 'android:launchMode="singleTask"')
 # The encrypted files and secure-storage keys are device-local.
 text = re.sub(r'\s+android:allowBackup="[^"]*"', '', text)
 text = text.replace("<application", '<application android:allowBackup="false"', 1)

@@ -36,12 +36,13 @@ class _StudioShareSheet extends StatelessWidget {
           subtitle: Text('${mode?.label ?? 'JSON'} · ${formatFileSize(shared.text.length)}'),
         ),
         const SizedBox(height: 4),
-        Text('Replace the JSON in the $target editor with this file? You can review it and generate the PDF yourself.',
+        Text('This replaces the JSON in the $target editor. You can review it before generating the PDF.',
           style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Replace and open')),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        Row(spacing: 12, children: [
+          Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel'))),
+          Expanded(child: FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Insert'))),
+        ]),
       ],
     );
   }

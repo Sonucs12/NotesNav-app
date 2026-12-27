@@ -599,7 +599,11 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   Widget build(BuildContext context) {
     if (!_loading && _builtRevision != _formRevision) {
       _builtRevision = _formRevision;
-      _formBody = RepaintBoundary(child: _buildForm());
+      _formBody = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: _swipeMode,
+        child: RepaintBoundary(child: _buildForm()),
+      );
     }
     return Scaffold(
       appBar: AppBar(title: const Text('PDF Studio'), actions: [
@@ -629,6 +633,27 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     );
   }
 
+  void _changeMode(StudioMode value) {
+    _jsonRefreshTimer?.cancel();
+    if (_busy || _childOpen || _mode == value) return;
+    _validationTimer?.cancel();
+    _validationEpoch++;
+    setState(() { _mode = value; _formRevision++; _validation = _cachedValidation; _error = null; });
+    _issuesState.value = (_validation, _error);
+    _scheduleValidation();
+  }
+
+  /// Swipe left or right to move between Notes, PYQ and Lab. It only reacts when the finger lifts,
+  /// so nothing rebuilds while dragging.
+  void _swipeMode(DragEndDetails details) {
+    final speed = details.primaryVelocity ?? 0;
+    if (speed.abs() < 350) return;
+    final next = _mode.index + (speed < 0 ? 1 : -1);
+    if (next < 0 || next >= StudioMode.values.length) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    _changeMode(StudioMode.values[next]);
+  }
+
   Widget _buildForm() => NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: ListView(
@@ -639,15 +664,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             builder: (_, locked, child) => IgnorePointer(ignoring: locked, child: child),
             child: AppSegmentedTabs<StudioMode>(
             items: [for (final mode in StudioMode.values) AppTabItem(value: mode, label: mode.label)],
-            selected: _mode, onChanged: (value) {
-              _jsonRefreshTimer?.cancel();
-              if (_busy || _childOpen || _mode == value) return;
-              _validationTimer?.cancel();
-              _validationEpoch++;
-              setState(() { _mode = value; _formRevision++; _validation = _cachedValidation; _error = null; });
-              _issuesState.value = (_validation, _error);
-              _scheduleValidation();
-            }))),
+            selected: _mode, onChanged: _changeMode))),
           const SizedBox(height: 12),
           RepaintBoundary(child: ValueListenableBuilder<bool>(
             valueListenable: _visualBusy,

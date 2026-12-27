@@ -34,7 +34,10 @@ StudioMode? studioModeOf(String raw) {
     if (sections is! List) return null;
     for (final section in sections) {
       if (section is! Map) continue;
-      if (section['type'] == 'unitdivider') return StudioMode.lab;
+      // Multi-unit notes use unit dividers too ("Unit 1"), so only an experiment divider means a lab manual.
+      if (section['type'] == 'unitdivider' &&
+          RegExp(r'^\s*(experiment|exp\b|practical|lab)', caseSensitive: false)
+              .hasMatch(section['label']?.toString() ?? '')) return StudioMode.lab;
       final blocks = section['blocks'];
       if (blocks is List && blocks.any((b) => b is Map && (b.containsKey('p') || b.containsKey('h2')))) {
         return StudioMode.lab;

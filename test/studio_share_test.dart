@@ -11,6 +11,8 @@ void main() {
     expect(studioModeOf('{"meta":{},"sections":[{"type":"unitdivider","label":"EXPERIMENT 1"}]}'),
       StudioMode.lab);
     expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"p":"Aim"}]}]}'), StudioMode.lab);
+    // Notes for several units also contain unit dividers and must stay notes.
+    expect(studioModeOf('{"meta":{},"sections":[{"type":"unitdivider","label":"Unit 1","title":"A"},{"heading":"H","blocks":[{"type":"paragraph","text":"x"}]}]}'), StudioMode.notes);
   });
 
   test('shared JSON that is not a NotesNav file has no mode', () {
