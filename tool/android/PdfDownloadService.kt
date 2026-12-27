@@ -22,9 +22,9 @@ class PdfDownloadService : Service() {
         }
         val state: String get() = when (phase) {
             "paused" -> "Paused"
-            "waiting" -> "Waiting for internet or retry"
+            "waiting" -> "Waiting for network"
             "retrying" -> "Retrying"
-            "finishing" -> "Saving PDF"
+            "finishing" -> "Saving"
             else -> "Downloading"
         }
     }
@@ -113,8 +113,9 @@ class PdfDownloadService : Service() {
         val amount = if (row.total != null) "${size(row.received)} / ${size(row.total)}"
             else size(row.received)
         val percent = row.percent
-        val text = listOfNotNull(row.state, amount, percent?.let { "$it%" }).joinToString(" · ")
-        val result = builder().setContentTitle(row.title).setContentText(text)
+        // Short text stays on one line; the size goes in the header line.
+        val text = listOfNotNull(row.state, percent?.let { "$it%" }).joinToString(" · ")
+        val result = builder().setContentTitle(row.title).setContentText(text).setSubText(amount)
             .setProgress(100, percent ?: 0, percent == null && row.phase == "downloading")
         if (grouped) result.setGroup(GROUP)
         return result.build()
