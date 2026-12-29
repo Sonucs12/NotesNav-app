@@ -63,24 +63,29 @@ class BeuNoticeJob : JobService() {
 internal object BeuNotices {
     const val ID = 5860
     private const val CHANNEL = "beu_notices"
+    private const val NOTES_CHANNEL = "notesnav_notes"
     private const val FEED = "https://raw.githubusercontent.com/Sonucs12/NotesNav-app/main/assets/beu/notices.json"
     private fun prefs(c: Context) = c.getSharedPreferences(CHANNEL, Context.MODE_PRIVATE)
     private fun manager(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-    private fun allowed(c: Context): Boolean {
+    private fun allowed(c: Context, channel: String = CHANNEL): Boolean {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED) return false
         if (Build.VERSION.SDK_INT >= 24 && !manager(c).areNotificationsEnabled()) return false
         return Build.VERSION.SDK_INT < 26 ||
-            manager(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+            manager(c).getNotificationChannel(channel)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    val sources = listOf("beu", "sbte", "gate", "isro", "bhel", "drdo", "barc", "scholarships", "resources")
+    val sources = listOf("beu", "sbte", "gate", "isro", "bhel", "drdo", "barc", "scholarships", "resources", "notesnav")
+    // New NotesNav notes arrive only as a topic push from the web app. They are on for everyone (mute the
+    // "New notes" channel in Android settings) and need no two-hourly background check.
+    private val pushOnly = setOf("notesnav")
+    private fun polled(c: Context) = sources.any { it !in pushOnly && enabled(c, it) }
     private fun key(source: String, field: String) = if (source == "beu") field else "$source.$field"
-    private fun enabled(c: Context, source: String) = prefs(c).getBoolean(key(source, "enabled"), false)
+    private fun enabled(c: Context, source: String) = prefs(c).getBoolean(key(source, "enabled"), source in pushOnly)
     private fun notificationId(source: String) = ID + sources.indexOf(source)
     private fun configure(c: Context) {
-        val active = sources.any { enabled(c, it) }
+        val active = polled(c)
         val jobs = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
         if (active) {
             if (jobs.allPendingJobs.none { it.id == ID }) {
@@ -114,6 +119,7 @@ internal object BeuNotices {
 
     fun bind(activity: Activity, messenger: BinaryMessenger) {
         val store = prefs(activity)
+        configure(activity)   // joins the new-notes topic on first start
         MethodChannel(messenger, "notesnav/beu").setMethodCallHandler { call, result ->
             try {
                 val source = call.argument<String>("source") ?: "beu"
@@ -163,9 +169,9 @@ internal object BeuNotices {
 
     fun checkFeed(context: Context) {
         val store = prefs(context)
-        if (sources.none { enabled(context, it) } || !allowed(context)) return
+        if (!polled(context) || !allowed(context)) return
         if (enabled(context, "resources")) checkResources(context)
-        if (sources.none { it != "resources" && enabled(context, it) }) return
+        if (sources.none { it != "resources" && it !in pushOnly && enabled(context, it) }) return
         val request = URL(FEED).openConnection() as HttpURLConnection
         try {
             request.connectTimeout = 12000
@@ -175,7 +181,7 @@ internal object BeuNotices {
             require(request.responseCode == 200)
             val data = JSONObject(request.inputStream.bufferedReader().use { it.readText() })
             for (source in sources) {
-                if (source == "resources" || !enabled(context, source)) continue
+                if (source == "resources" || source in pushOnly || !enabled(context, source)) continue
                 val feed = if (source == "beu") data else data.optJSONObject("sources")?.optJSONObject(source) ?: continue
                 val version = feed.getLong("version")
                 val rows = feed.getJSONArray("items")
@@ -209,19 +215,25 @@ internal object BeuNotices {
     fun publish(c: Context, source: String, version: Long, title: String) {
         val store = prefs(c)
         val field = key(source, "version")
-        if (!enabled(c, source) || !allowed(c) || version <= store.getLong(field, 0L)) return
+        val channel = if (source == "notesnav") NOTES_CHANNEL else CHANNEL
+        if (!enabled(c, source) || !allowed(c, channel) || version <= store.getLong(field, 0L)) return
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            manager(c).createNotificationChannel(NotificationChannel(CHANNEL,
-                "Official notices", NotificationManager.IMPORTANCE_DEFAULT))
-            Notification.Builder(c, CHANNEL)
+            manager(c).createNotificationChannel(NotificationChannel(channel,
+                if (source == "notesnav") "New notes" else "Official notices", NotificationManager.IMPORTANCE_DEFAULT))
+            Notification.Builder(c, channel)
         } else Notification.Builder(c)
+        // "notes" opens the app on its normal start screen.
         val intent = Intent(c, MainActivity::class.java)
-            .setAction("com.example.notesnav_app.REMINDER." + (if (source == "resources") "resources" else "beu"))
+            .setAction("com.example.notesnav_app.REMINDER." + when (source) { "resources" -> "resources"; "notesnav" -> "notes"; else -> "beu" })
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(c, notificationId(source), intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val body = title.take(220)
-        builder.setSmallIcon(NotificationLogo.small(c)).setLargeIcon(NotificationLogo.large(c)).setContentTitle(if (source == "resources") "New study resources" else "${source.uppercase()} · New notice")
+        builder.setSmallIcon(NotificationLogo.small(c)).setLargeIcon(NotificationLogo.large(c)).setContentTitle(when (source) {
+                "resources" -> "New study resources"
+                "notesnav" -> "New notes on NotesNav"
+                else -> "${source.uppercase()} · New notice"
+            })
             .setContentText(body).setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(tap)
         manager(c).notify(notificationId(source), builder.build())
