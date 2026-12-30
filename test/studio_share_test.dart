@@ -10,9 +10,26 @@ void main() {
       StudioMode.pyq);
     expect(studioModeOf('{"meta":{},"sections":[{"type":"unitdivider","label":"EXPERIMENT 1"}]}'),
       StudioMode.lab);
-    expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"p":"Aim"}]}]}'), StudioMode.lab);
+    expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"p":"Aim"}]}]}'), StudioMode.notes);
     // Notes for several units also contain unit dividers and must stay notes.
     expect(studioModeOf('{"meta":{},"sections":[{"type":"unitdivider","label":"Unit 1","title":"A"},{"heading":"H","blocks":[{"type":"paragraph","text":"x"}]}]}'), StudioMode.notes);
+  });
+
+  test('compact notes and nested unit dividers stay in Notes', () {
+    expect(studioModeOf('{"meta":{"unit":"All Units"},"sections":[{"blocks":[{"type":"unitdivider","label":"Unit 1"},{"h2":"Introduction"},{"p":"Theory"}]}]}'), StudioMode.notes);
+    expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"h2":"Introduction"},{"p":"Explanation"}]}]}'), StudioMode.notes);
+    expect(studioModeOf('{"meta":{"unit":2},"sections":[{"blocks":[{"h2":"Aim"},{"h2":"Procedure"},{"h2":"Conclusion"}]}]}'), StudioMode.notes);
+    expect(studioModeOf('{"meta":{},"sections":[{"type":"unitdivider","label":"Labelling techniques"}]}'), StudioMode.notes);
+  });
+
+  test('real experiment dividers and lab document structure select Lab Manual', () {
+    expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"type":"unitdivider","label":"Experiment 2"},{"h2":"Aim"}]}]}'), StudioMode.lab);
+    expect(studioModeOf('{"meta":{"subject":"DBMS Lab"},"sections":[{"blocks":[{"p":"Aim"}]}]}'), StudioMode.lab);
+    expect(studioModeOf('{"meta":{},"sections":[{"blocks":[{"h2":"Aim"},{"h2":"Procedure"},{"h2":"Observation / Result"}]}]}'), StudioMode.lab);
+  });
+
+  test('shared JSON code fences and BOM are accepted', () {
+    expect(studioModeOf('\uFEFF\x60\x60\x60json\n{"meta":{"unit":1},"sections":[{"blocks":[{"p":"Notes"}]}]}\n\x60\x60\x60'), StudioMode.notes);
   });
 
   test('shared JSON that is not a NotesNav file has no mode', () {
