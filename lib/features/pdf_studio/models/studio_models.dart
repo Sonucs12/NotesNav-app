@@ -34,6 +34,7 @@ class StudioDraft {
     'showPromoPage': true, 'autoPlaceImages': true,
     // Shown as "By <name>" in page headers; empty keeps the heart.
     'authorName': '',
+    'session': '',
   };
   final Map<String, String> form;
   String json;

@@ -26,6 +26,7 @@ class _StudioSettingsSheet extends StatefulWidget {
 class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
   final _toggles = <String, ValueNotifier<bool>>{};
   late final _name = TextEditingController(text: widget.draft.options['authorName'] as String? ?? '');
+  late final _session = TextEditingController(text: widget.draft.options['session'] as String? ?? '');
   StudioDraft get draft => widget.draft;
   StudioMode get mode => widget.mode;
 
@@ -33,6 +34,7 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
   void dispose() {
     for (final notifier in _toggles.values) { notifier.dispose(); }
     _name.dispose();
+    _session.dispose();
     super.dispose();
   }
 
@@ -107,6 +109,21 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
           Text('Shows "By your name" in the page header. Leave empty to keep the heart.',
             style: Theme.of(context).textTheme.bodySmall),
         ])),
+        if (mode != StudioMode.pyq)
+          Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 8), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, spacing: 6, children: [
+              TextField(
+                controller: _session,
+                maxLength: 40,
+                decoration: const InputDecoration(labelText: 'Session', hintText: '2024-28', counterText: ''),
+                onChanged: (text) {
+                  draft.options['session'] = text.trim();
+                  widget.changed();
+                },
+              ),
+              Text('Used if JSON has no session. Leave empty to hide it.', style: Theme.of(context).textTheme.bodySmall),
+            ],
+          )),
         toggle('removeSvgBackground', 'Remove SVG background'),
         if (mode == StudioMode.pyq) ...[
           toggle('showAnswers', 'Include answer keys'),
@@ -121,6 +138,7 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
         TextButton(onPressed: () {
           setState(() { draft.options..clear()..addAll(StudioDraft.defaultOptions); });
           _name.clear();
+          _session.clear();
           for (final entry in _toggles.entries) {
             entry.value.value = draft.options[entry.key] == true;
           }
