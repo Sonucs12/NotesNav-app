@@ -1,0 +1,11 @@
+{
+  "meta": {
+    "subject": "Data Mining",
+    "unit": "5",
+    "semester": "5th Semester",
+    "session": "2024-28",
+    "branch": "CSE",
+    "university": "Bihar Engineering University"
+  },
+  "markdown": "# Cluster analysis\nA free-form explanation with **bold keywords**.\n\n## Working\n- Choose centers.\n- Assign observations.\n\n$$\nJ=\\sum_{i=1}^{n}\\|x_i-\\mu\\|^2\n$$\n\n| Concept | Meaning |\n| --- | --- |\n| Center | Representative point |\n\n```svg Two clusters\n<svg viewBox=\"0 0 320 140\" xmlns=\"http://www.w3.org/2000/svg\"><g fill=\"#4f46e5\"><circle cx=\"40\" cy=\"40\" r=\"8\"/><circle cx=\"90\" cy=\"65\" r=\"8\"/><circle cx=\"70\" cy=\"90\" r=\"8\"/></g><g fill=\"#0d9488\"><circle cx=\"200\" cy=\"40\" r=\"8\"/><circle cx=\"240\" cy=\"65\" r=\"8\"/><circle cx=\"215\" cy=\"90\" r=\"8\"/></g><text x=\"40\" y=\"120\" font-size=\"14\">Group A</text><text x=\"200\" y=\"120\" font-size=\"14\">Group B</text></svg>\n```\n\n```python\nprint('clusters')\n```"
+}

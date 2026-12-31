@@ -43,6 +43,8 @@ jobs:
           cd "$RUNNER_TEMP/kit"
           python render.py sample.json demo.pdf --settings settings.json
           test -s demo.pdf
+          python render.py sample-flexible.json flexible.pdf --mode flexible --settings settings.json
+          test -s flexible.pdf
       - uses: actions/upload-artifact@v4
         with:
           name: NotesNav-PDF-Engine-Kit

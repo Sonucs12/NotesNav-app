@@ -140,7 +140,7 @@ def main():
     parser.add_argument("json_file", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--engine", type=Path, default=Path(__file__).resolve().parent / "engine")
-    parser.add_argument("--mode", choices=["notes", "pyq", "lab"], default="notes")
+    parser.add_argument("--mode", choices=["notes", "pyq", "lab", "flexible"], default="notes")
     parser.add_argument("--settings", type=Path)
     parser.add_argument("--revision", help="Require an exact engine Git revision")
     parser.add_argument("--chromium", help="Existing Chromium executable; otherwise use Playwright")
