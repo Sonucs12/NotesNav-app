@@ -1,0 +1,14 @@
+{
+  "fontFamily": "Patrick Hand",
+  "fontSize": 16,
+  "paper": "white",
+  "removeSvgBackground": true,
+  "boxDefinition": true,
+  "boxExample": true,
+  "showAnswers": true,
+  "showExplanations": true,
+  "authorName": "",
+  "session": "",
+  "showPromoPage": true,
+  "autoPlaceImages": true
+}

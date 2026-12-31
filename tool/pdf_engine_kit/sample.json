@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "subject": "Data Mining",
+    "code": "3003",
+    "unit": 5,
+    "semester": "5th",
+    "university": "Bihar Engineering University",
+    "branch": "Computer Science & Engineering",
+    "session": "2024-28",
+    "title": "PDF Engine Demonstration"
+  },
+  "sections": [
+    {
+      "heading": "Cluster Analysis",
+      "blocks": [
+        {
+          "type": "definition",
+          "text": "**Cluster analysis** groups similar data objects without predefined labels.",
+          "points": [
+            "Objects in the same cluster have similar characteristics."
+          ]
+        },
+        {
+          "type": "formula",
+          "title": "Distance",
+          "lines": [
+            "d(x,y) = \\sqrt{(x-y)^{2}}"
+          ]
+        },
+        {
+          "type": "example",
+          "text": "Group students by similar marks."
+        },
+        {
+          "type": "image",
+          "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMjAwIDEwMCI+PGNpcmNsZSBjeD0iNTAiIGN5PSI1MCIgcj0iMjAiIGZpbGw9IiMzYjgyZjYiLz48Y2lyY2xlIGN4PSIxNTAiIGN5PSI1MCIgcj0iMjAiIGZpbGw9IiMyMmM1NWUiLz48L3N2Zz4=",
+          "caption": "Two example clusters",
+          "width": 0.6
+        }
+      ]
+    }
+  ]
+}

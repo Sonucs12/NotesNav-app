@@ -1,0 +1,63 @@
+name: Publish NotesNav PDF Engine Kit
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tool/fetch_pdf_engine.py'
+      - 'tool/pdf_engine_kit/**'
+      - '.github/workflows/pdf-engine-kit.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: notesnav-pdf-engine-kit
+  cancel-in-progress: false
+
+jobs:
+  kit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache/restore@v4
+        with:
+          path: assets/pdf_engine
+          key: pdf-engine-${{ hashFiles('tool/fetch_pdf_engine.py') }}
+      - name: Retrieve and verify pinned engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tool/fetch_pdf_engine.py
+      - name: Package verified engine
+        run: python tool/pdf_engine_kit/package_kit.py
+      - name: Install smoke test browser
+        run: |
+          python -m pip install -r tool/pdf_engine_kit/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Test extracted kit
+        run: |
+          python -m zipfile -e dist/NotesNav-PDF-Engine-Kit.zip "$RUNNER_TEMP/kit"
+          cd "$RUNNER_TEMP/kit"
+          python render.py sample.json demo.pdf --settings settings.json
+          test -s demo.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NotesNav-PDF-Engine-Kit
+          path: dist/NotesNav-PDF-Engine-Kit.zip
+          if-no-files-found: error
+      - name: Publish standalone kit without affecting Android updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=pdf-engine-kit-v1
+          asset=dist/NotesNav-PDF-Engine-Kit.zip
+          revision=$(python -c 'import json; print(json.load(open("assets/pdf_engine/manifest.json"))["revision"])')
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --prerelease --latest=false --notes "Offline PDF engine revision: $revision. Not an Android APK." --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "$asset" --target "$GITHUB_SHA" --prerelease --latest=false --title "NotesNav PDF Engine Kit" --notes "Offline PDF engine revision: $revision. Not an Android APK." --repo "$GITHUB_REPOSITORY"
+          fi

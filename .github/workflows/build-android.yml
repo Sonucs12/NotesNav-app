@@ -25,6 +25,8 @@ on:
       - 'tool/PUBLIC_RESOURCES.md'
       - '.github/workflows/education-search.yml'
       - '.github/workflows/weekly-browser-search.yml'
+      - 'tool/pdf_engine_kit/**'
+      - '.github/workflows/pdf-engine-kit.yml'
   workflow_dispatch:
 
 # A newer push replaces a build that is still running on this branch.
