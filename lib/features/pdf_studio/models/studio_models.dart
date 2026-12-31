@@ -18,7 +18,7 @@ class StudioDraft {
   static const fontFamilies = ['Patrick Hand', 'Kalam', 'Carlito', 'helvetica'];
   String get fontFamily {
     final family = options['fontFamily'];
-    return fontFamilies.contains(family) ? family as String : 'Patrick Hand';
+    return fontFamilies.contains(family) ? family as String : 'Carlito';
   }
 
   static const paperColors = ['white', 'gray', 'yellow'];
@@ -29,7 +29,7 @@ class StudioDraft {
 
   static const defaultOptions = <String, dynamic>{
     'paper': 'white', 'removeSvgBackground': true,
-    'fontFamily': 'Patrick Hand', 'fontSize': 16, 'boxDefinition': true,
+    'fontFamily': 'Carlito', 'fontSize': 16, 'boxDefinition': true,
     'boxExample': true, 'showAnswers': true, 'showExplanations': true,
     'showPromoPage': true, 'autoPlaceImages': true,
     // Shown as "By <name>" in page headers; empty keeps the heart.

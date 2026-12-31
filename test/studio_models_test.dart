@@ -38,14 +38,14 @@ void main() {
     expect(restored.options['boxDefinition'], true);
   });
 
-  test('Patrick Hand defaults and explicit font choices are preserved', () {
-    expect(StudioDraft().fontFamily, 'Patrick Hand');
-    expect(StudioDraft.fromJson({}).fontFamily, 'Patrick Hand');
+  test('Carlito defaults and explicit font choices are preserved', () {
+    expect(StudioDraft().fontFamily, 'Carlito');
+    expect(StudioDraft.fromJson({}).fontFamily, 'Carlito');
     for (final family in StudioDraft.fontFamilies) {
       final draft = StudioDraft(options: {'fontFamily': family});
       expect(StudioDraft.fromJson(draft.toJson()).fontFamily, family);
     }
-    expect(StudioDraft(options: {'fontFamily': 'invalid'}).fontFamily, 'Patrick Hand');
+    expect(StudioDraft(options: {'fontFamily': 'invalid'}).fontFamily, 'Carlito');
   });
 
   test('page colors persist across draft reload and default to white', () {

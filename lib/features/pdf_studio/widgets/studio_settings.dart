@@ -70,9 +70,9 @@ class _StudioSettingsSheetState extends State<_StudioSettingsSheet> {
           AppSelectRow<String>(label: 'Font family',
             value: draft.fontFamily,
             options: const [
-              SelectOption(value: 'Patrick Hand', label: 'Patrick Hand (Default)'),
+              SelectOption(value: 'Patrick Hand', label: 'Patrick Hand'),
               SelectOption(value: 'Kalam', label: 'Kalam'),
-              SelectOption(value: 'Carlito', label: 'Carlito'),
+              SelectOption(value: 'Carlito', label: 'Carlito (Default)'),
               SelectOption(value: 'helvetica', label: 'Helvetica'),
             ], onChanged: (v) => update('fontFamily', v)),
           AppSelectRow<int>(label: 'Base font size',

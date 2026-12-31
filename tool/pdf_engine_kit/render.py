@@ -14,7 +14,7 @@ FILES = ("index.html", "engine.js", "worker.js", "app-logo.png")
 MAX_ASSET = 30 * 1024 * 1024
 MAX_PDF = 100 * 1024 * 1024
 DEFAULTS = {
-    "fontFamily": "Patrick Hand", "fontSize": 16, "paper": "white",
+    "fontFamily": "Carlito", "fontSize": 16, "paper": "white",
     "removeSvgBackground": True, "boxDefinition": True, "boxExample": True,
     "showAnswers": True, "showExplanations": True, "authorName": "",
     "session": "", "showPromoPage": True, "autoPlaceImages": True,
