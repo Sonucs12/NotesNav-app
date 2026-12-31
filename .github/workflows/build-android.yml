@@ -229,7 +229,7 @@ jobs:
           path: android
       - name: Publish GitHub Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || github.token }}
         run: |
           # Publish all variants together; clients download only one.
           if ! gh release create "build-${{ github.run_number }}" android/NotesNav.apk android/NotesNav-arm64.apk android/NotesNav-armv7.apk android/NotesNav-x64.apk \
