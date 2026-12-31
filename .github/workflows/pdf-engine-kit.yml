@@ -45,6 +45,16 @@ jobs:
           test -s demo.pdf
           python render.py sample-flexible.json flexible.pdf --mode flexible --settings settings.json
           test -s flexible.pdf
+          python render.py sample-math.json maths-test.pdf --mode flexible --settings settings.json | tee maths-test.log
+          test -s maths-test.pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NotesNav-maths-rendering-test
+          path: |
+            ${{ runner.temp }}/kit/maths-test.pdf
+            ${{ runner.temp }}/kit/maths-test.log
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: NotesNav-PDF-Engine-Kit

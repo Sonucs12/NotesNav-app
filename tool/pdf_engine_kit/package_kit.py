@@ -16,7 +16,7 @@ def main():
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for name in ("manifest.json", "index.html", "engine.js", "worker.js", "app-logo.png"):
             z.write(ENGINE / name, "engine/" + name)
-        for name in ("render.py", "requirements.txt", "settings.json", "README.md", "sample.json", "sample-flexible.json"):
+        for name in ("render.py", "requirements.txt", "settings.json", "README.md", "sample.json", "sample-flexible.json", "sample-math.json"):
             z.write(HERE / name, name)
     digest = hashlib.sha256(OUT.read_bytes()).hexdigest()
     print(json.dumps({"revision": manifest["revision"], "size": OUT.stat().st_size, "sha256": digest}))
