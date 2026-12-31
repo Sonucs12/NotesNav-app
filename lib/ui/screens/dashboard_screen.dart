@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../features/notices/beu_notices.dart';
 import '../widgets/page_body.dart';
 import '../widgets/ui_spacing.dart';
 import 'onboarding/onboarding_graphics.dart';
@@ -13,6 +14,7 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenQuizzes,
     required this.onOpenFocus,
     required this.onOpenStudio,
+    this.onOpenNotices,
     this.recentNotes,
     this.recentFiles,
   });
@@ -22,6 +24,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenMyNotes;
   final VoidCallback onOpenQuizzes;
   final VoidCallback onOpenFocus, onOpenStudio;
+  final VoidCallback? onOpenNotices;
   final Widget? recentNotes;
   final Widget? recentFiles;
 
@@ -41,7 +44,8 @@ class DashboardScreen extends StatelessWidget {
       // No outer side padding: the shortcut row scrolls from screen edge to edge.
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
-        Padding(padding: _side, child: _WelcomeCard(name: name, university: university)),
+        Padding(padding: _side, child: _WelcomeCard(name: name, university: university,
+          onOpenNotices: onOpenNotices)),
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
           Padding(padding: _side, child: Text('Quick access',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
@@ -78,8 +82,9 @@ class DashboardScreen extends StatelessWidget {
 }
 
 class _WelcomeCard extends StatelessWidget {
-  const _WelcomeCard({required this.name, required this.university});
+  const _WelcomeCard({required this.name, required this.university, this.onOpenNotices});
   final String name, university;
+  final VoidCallback? onOpenNotices;
 
   static const _features = [
     TourFeature(Icons.description_outlined, 'Notes', Color(0xFFEF7777)),
@@ -98,8 +103,15 @@ class _WelcomeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: UiSpacing.cardGap,
           children: [
-            Text('Hiii 😊,', style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: Text('Hiii 😊,', style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant))),
+                if (onOpenNotices != null)
+                  BeuBell(onTap: onOpenNotices!),
+              ],
+            ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 2,

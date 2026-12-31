@@ -644,6 +644,7 @@ class _HomeScreenState extends State<HomeScreen> {
     purchasedIds: _purchasedIds, offlineIds: _offlineIds, service: _offline,
     repo: _repo, onOpenNotes: _openNotesTab, onOpenQuizzes: _openQuizTab,
     onOpenFocus: () => unawaited(_openFocus()), onOpenStudio: () => unawaited(_openStudio()),
+    onOpenNotices: () => unawaited(_openNotices()),
     isUnlocked: _isUnlocked, onOpenNote: _openNote, onToggleOffline: _toggleOffline,
     recentFiles: _recentFiles, onOpenRecent: _openRecentPdf, onRecentOptions: _recentOptions,
   );

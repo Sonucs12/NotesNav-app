@@ -1,11 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notesnav_app/ui/screens/dashboard_screen.dart';
+import 'package:notesnav_app/features/notices/beu_notices.dart';
 import 'package:notesnav_app/ui/theme.dart';
 import 'package:notesnav_app/ui/widgets/profile_shortcuts.dart';
 import 'package:notesnav_app/ui/widgets/settings_detail_row.dart';
 
 void main() {
+  testWidgets('welcome card reuses the shared notices bell and unread count', (tester) async {
+    final inbox = BeuInbox.instance;
+    final oldCount = inbox.unread.value;
+    addTearDown(() => inbox.unread.value = oldCount);
+    inbox.unread.value = 3;
+    var opened = 0;
+    await tester.pumpWidget(MaterialApp(theme: appTheme(Brightness.light),
+      home: Scaffold(body: DashboardScreen(name: 'Student',
+        onOpenMyNotes: () {}, onOpenQuizzes: () {},
+        onOpenFocus: () {}, onOpenStudio: () {},
+        onOpenNotices: () => opened++))));
+    await tester.pumpAndSettle();
+    final bell = find.byType(BeuBell);
+    final welcome = find.byType(Card).first;
+    expect(find.descendant(of: welcome, matching: bell), findsOneWidget);
+    expect(tester.getCenter(bell).dx, greaterThan(tester.getCenter(welcome).dx));
+    expect(find.descendant(of: bell, matching: find.text('3')), findsOneWidget);
+    await tester.tap(find.byTooltip('Official notices'));
+    expect(opened, 1);
+    inbox.unread.value = 0;
+    await tester.pump();
+    expect(find.descendant(of: bell, matching: find.text('3')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('only shortcut gap is reduced and name entrance settles', (tester) async {
     Widget screen() => MaterialApp(theme: appTheme(Brightness.light),
       home: Scaffold(body: DashboardScreen(name: 'Student',
