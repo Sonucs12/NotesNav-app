@@ -26,11 +26,11 @@ class MyNotesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Notes & Posts')),
-      body: PageBody(
+      body: SliverPageBody(
         title: 'My Notes',
-        children: [
+        slivers: [
           if (userEmail == null)
-            SectionCard(
+            SliverToBoxAdapter(child: SectionCard(
               icon: Icons.login,
               title: 'Sign in required',
               children: [
@@ -41,9 +41,9 @@ class MyNotesScreen extends StatelessWidget {
                   label: const Text('Sign In'),
                 ),
               ],
-            )
-          else
-            SectionCard(
+            ))
+          else if (loading || posts.isEmpty)
+            SliverToBoxAdapter(child: SectionCard(
               icon: Icons.article_outlined,
               title: 'Your Posts (${posts.length})',
               children: [
@@ -54,34 +54,32 @@ class MyNotesScreen extends StatelessWidget {
                     Icons.article_outlined,
                     'You have not created any NotesNav posts yet.',
                   )
-                else
-                  Column(
-                    children: posts
-                        .map(
-                          (post) => ListTile(
-                            leading: const Icon(Icons.description_outlined),
-                            title: Text(
-                              post.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              [
-                                if (post.category.isNotEmpty) post.category,
-                                '${post.views} views',
-                                '${post.likes} likes',
-                              ].join(' • '),
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              tooltip: 'Delete post',
-                              onPressed: () => onDeletePost(post),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
               ],
+            ))
+          else
+            SliverSectionRows(
+              header: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Row(spacing: 8, children: [
+                  Icon(Icons.article_outlined, color: Theme.of(context).colorScheme.primary),
+                  Expanded(child: Text('Your Posts (${posts.length})',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+                ]),
+              ),
+              itemCount: posts.length,
+              itemBuilder: (_, index) {
+                final post = posts[index];
+                return ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([
+                    if (post.category.isNotEmpty) post.category,
+                    '${post.views} views', '${post.likes} likes',
+                  ].join(' • ')),
+                  trailing: IconButton(icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Delete post', onPressed: () => onDeletePost(post)),
+                );
+              },
             ),
         ],
       ),

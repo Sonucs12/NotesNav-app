@@ -520,11 +520,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
                           calculateInitialPageNumber: (document, _) =>
                             _reading.initialPage(document.pages.length),
                           backgroundColor: Colors.white,
-                          // Smoother scrolling: glide farther after a fling, and render
-                          // pages well ahead of the viewport so fast scrolls land on content.
+                          // Avoid excessive PDF raster jobs and memory pressure on
+                          // smaller Android devices while keeping visible pages sharp.
                           interactionEndFrictionCoefficient: 0.000006,
-                          verticalCacheExtent: 2,
-                          maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
+                          verticalCacheExtent: Theme.of(context).platform == TargetPlatform.android ? 1.0 : 1.5,
+                          maxImageBytesCachedOnMemory: Theme.of(context).platform == TargetPlatform.android
+                            ? 96 * 1024 * 1024 : 128 * 1024 * 1024,
                           // No per-page blurred shadow is painted on every frame.
                           pageDropShadow: null,
                           // Notes PDFs carry invisible YouTube links on topic headings.
@@ -620,7 +621,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
                                     child: child,
                                   ),
                                 ),
-                                child: Stack(children: [
+                                child: RepaintBoundary(child: Stack(children: [
                             PdfViewerScrollThumb(
                               controller: _viewerController,
                               orientation: ScrollbarOrientation.right,
@@ -664,7 +665,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
                                 ),
                               ),
                             ),
-                                ]),
+                                ])),
                               ),
                             ),
                           ],
