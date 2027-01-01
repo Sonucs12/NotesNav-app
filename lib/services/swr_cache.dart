@@ -45,6 +45,13 @@ class SwrCache {
     return age >= 0 && age < duration.inMilliseconds;
   }
 
+  /// Read fresh cached metadata without starting a request. Never treat this
+  /// as a new authorization result.
+  Future<T?> peekFresh<T>(String key, Duration ttl, T Function(Object?) decode) async {
+    final entry = await _read<T>(key, decode);
+    return _within(entry, ttl) ? entry!.value : null;
+  }
+
   Future<T> fetch<T>({
     required String key,
     required Duration ttl,

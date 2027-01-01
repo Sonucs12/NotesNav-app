@@ -37,6 +37,75 @@ String shortSemester(String? value) {
   return '$n$suffix sem';
 }
 
+/// Group by academic identity, independent of whether a PDF is free or paid.
+List<({String subject, String semester, List<OfflineNoteMeta> items})> groupOfflineSubjects(
+    Iterable<OfflineNoteMeta> source) {
+  final items = source.where((item) => !item.id.startsWith('web-')).toList();
+  String norm(String? value) => (value ?? '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  final names = <(String, String), String>{};
+  final ids = <String, Set<(String, String)>>{};
+  final groups = <(String, String), List<OfflineNoteMeta>>{};
+  const unknown = ('', '');
+  // Build the known identities first, so download order has no effect.
+  for (final item in items) {
+    final name = norm(item.subjectName);
+    final sem = norm(shortSemester(item.semesterName));
+    if (name.isEmpty || sem.isEmpty) continue;
+    final key = (name, sem);
+    names[key] = item.subjectName!.trim();
+    final id = item.subjectId?.trim() ?? '';
+    if (id.isNotEmpty) (ids[id] ??= {}).add(key);
+  }
+  for (final item in items) {
+    final name = norm(item.subjectName);
+    final sem = norm(shortSemester(item.semesterName));
+    if (name.isEmpty) continue;
+    final candidates = names.keys.where((key) => key.$1 == name &&
+        (sem.isEmpty || key.$2 == sem)).toList();
+    if (candidates.isEmpty) names[(name, sem)] = item.subjectName!.trim();
+    final key = candidates.length == 1 ? candidates.single : (name, sem);
+    final id = item.subjectId?.trim() ?? '';
+    if (id.isNotEmpty && (candidates.length <= 1 || sem.isNotEmpty)) {
+      (ids[id] ??= {}).add(key);
+    }
+  }
+  for (final item in items) {
+    final name = norm(item.subjectName);
+    final sem = norm(shortSemester(item.semesterName));
+    final id = item.subjectId?.trim() ?? '';
+    final compatible = names.keys.where((key) => sem.isEmpty || key.$2.isEmpty || key.$2 == sem).toList();
+    final byId = (ids[id] ?? const <(String, String)>{}).where(compatible.contains).toList();
+    final byName = compatible.where((key) => name.isNotEmpty && key.$1 == name).toList();
+    var key = unknown;
+    if (name.isNotEmpty && sem.isNotEmpty) {
+      key = (name, sem);
+    } else if (byId.length == 1 && (name.isEmpty || byId.single.$1 == name)) {
+      key = byId.single;
+    } else if (byName.length == 1) {
+      key = byName.single;
+    } else if (name.isEmpty && byId.isEmpty) {
+      // Older purchased records may have no subject name. Only use a known
+      // subject's exact title prefix with a study-file suffix; ambiguous
+      // matches stay in the one fallback card.
+      final title = norm(item.title);
+      final candidates = compatible.where((k) {
+        if (!title.startsWith('${k.$1} ')) return false;
+        final suffix = title.substring(k.$1.length).trim();
+        return RegExp(r'^(unit\s*\d|short notes\b|pyq\b|previous year\b|notes\b)').hasMatch(suffix);
+      }).toList();
+      if (candidates.length == 1) key = candidates.single;
+    }
+    (groups[key] ??= []).add(item);
+  }
+  return [
+    for (final entry in groups.entries.where((entry) => entry.key != unknown))
+      (subject: names[entry.key] ?? entry.key.$1,
+       semester: shortSemester(entry.key.$2), items: entry.value),
+    if (groups.containsKey(unknown))
+      (subject: 'Other saved PDFs', semester: '', items: groups[unknown]!),
+  ];
+}
+
 class OfflineScreen extends StatefulWidget {
   const OfflineScreen({
     super.key,
@@ -269,30 +338,19 @@ class OfflineScreenState extends State<OfflineScreen> {
       _selected.retainAll(ids);
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onSelectionChanged?.call(_selected.length, _items.length); });
     }
-    final groups = <(String, String), List<OfflineNoteMeta>>{};
-    for (final item in _items) {
-      if (item.id.startsWith('web-')) continue;
-      final name = item.subjectName?.trim() ?? '';
-      final semester = shortSemester(item.semesterName);
-      // Different course branches can have separate IDs for the same subject.
-      // Group by the visible subject and semester, not by database document ID.
-      final key = (name.isEmpty ? 'unknown:${item.subjectId ?? ''}'
-          : name.toLowerCase().replaceAll(RegExp(r'\s+'), ' '), semester.toLowerCase());
-      (groups[key] ??= []).add(item);
-    }
+    final groups = groupOfflineSubjects(_items);
     return _cards = [
         if (groups.isNotEmpty)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: UiSpacing.pageGap / 2,
             children: [
-              for (final group in groups.entries)
+              for (final group in groups)
                 _OfflineSubjectCard(
-                  key: ValueKey(group.key),
-                  subject: (group.value.first.subjectName?.trim().isNotEmpty ?? false)
-                      ? group.value.first.subjectName!.trim() : 'Other saved PDFs',
-                  semester: shortSemester(group.value.first.semesterName),
-                  items: group.value,
+                  key: ValueKey((group.subject, group.semester)),
+                  subject: group.subject,
+                  semester: group.semester,
+                  items: group.items,
                   onOpen: (item) => _run(() => widget.onOpenOffline(item)),
                   onRemove: _confirmRemove, service: widget.service,
                   selected: _selected, onToggle: _toggle,

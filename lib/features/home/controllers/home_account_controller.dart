@@ -187,6 +187,7 @@ class HomeAccountController {
       _offline = OfflinePdfService(userId: user?.uid, previousCleanup: cleanup);
       _offline.savedRevision.addListener(_savedChanged);
       _catalogSync = null;
+      _lastPurchasePull = null;
     }
     _update(() {
       if (changed) {
@@ -272,7 +273,30 @@ class HomeAccountController {
     }
   }
 
-  Future<void> _loadPurchases() async {
+  Future<void>? _purchaseSync;
+  String? _purchaseSyncUid;
+  DateTime? _lastPurchasePull;
+
+  Future<void> refreshPurchases({bool force = true}) => _loadPurchases(refresh: force);
+
+  Future<void> _loadPurchases({bool refresh = false}) {
+    final uid = _user?.uid;
+    if (_purchaseSync != null && _purchaseSyncUid == uid) return _purchaseSync!;
+    final now = DateTime.now();
+    if (refresh && _lastPurchasePull != null &&
+        now.difference(_lastPurchasePull!) < const Duration(seconds: 15)) {
+      return Future.value();
+    }
+    if (refresh) _lastPurchasePull = now;
+    _purchaseSyncUid = uid;
+    late final Future<void> task;
+    task = _fetchPurchases(refresh: refresh).whenComplete(() {
+      if (identical(_purchaseSync, task)) _purchaseSync = null;
+    });
+    return _purchaseSync = task;
+  }
+
+  Future<void> _fetchPurchases({required bool refresh}) async {
     final uid = _user?.uid;
     if (uid == null) {
       _update(() {
@@ -283,9 +307,9 @@ class HomeAccountController {
     }
     final generation = _accountGeneration;
     bool current() => mounted && _user?.uid == uid && generation == _accountGeneration;
-    _update(() => _loadingPurchases = true);
+    if (_purchasedNotes.isEmpty) _update(() => _loadingPurchases = true);
     try {
-      final notes = await _repo.getPurchasedNotes(uid);
+      final notes = await _repo.getPurchasedNotes(uid, refresh: refresh);
       if (current()) {
         _offline.setEntitlements(notes);
         _update(() {
@@ -296,7 +320,10 @@ class HomeAccountController {
         await loadOffline();
       }
     } catch (e) {
-      if (current()) onError(e, 'Could not load purchases. Try again.');
+      if (current()) {
+        if (refresh) _lastPurchasePull = null;
+        onError(e, 'Could not load purchases. Try again.');
+      }
     } finally {
       if (current()) _update(() => _loadingPurchases = false);
     }

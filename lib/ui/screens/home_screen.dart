@@ -564,7 +564,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openNotesTab() => _selectTab(2);
   void _openQuizTab() => _selectTab(3);
   void _selectTab(int index) {
-    if (_navigation.select(index)) setState(() {});
+    if (_navigation.select(index)) {
+      setState(() {});
+      if (index == 4) unawaited(_account.refreshPurchases(force: false));
+    }
   }
 
   // Root Back should behave like Home on Android: keep the current activity
@@ -677,6 +680,7 @@ class _HomeScreenState extends State<HomeScreen> {
         userEmail: _user?.email,
         notes: _purchasedNotes,
         loading: _loadingPurchases,
+        onRefresh: () => _account.refreshPurchases(),
         offlineIds: _offlineIds,
         onOpenLogin: () => _openAuth(),
         onOpenNote: _openNote,

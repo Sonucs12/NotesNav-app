@@ -21,12 +21,14 @@ class PurchasesScreen extends StatelessWidget {
     required this.onOpenNote,
     required this.onSaveOffline,
     this.offlineService,
+    this.onRefresh,
   });
 
   final String? userEmail;
   final OfflinePdfService? offlineService;
   final List<PdfNote> notes;
   final bool loading;
+  final Future<void> Function()? onRefresh;
   final Set<String> offlineIds;
   final VoidCallback onOpenLogin;
   final void Function(PdfNote note) onOpenNote;
@@ -36,6 +38,7 @@ class PurchasesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return PageBody(
       title: 'My Purchases',
+      onRefresh: userEmail == null ? null : onRefresh,
       children: [
         if (userEmail == null)
           SectionCard(

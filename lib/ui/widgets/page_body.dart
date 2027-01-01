@@ -11,6 +11,7 @@ class PageBody extends StatelessWidget {
     required this.children,
     this.showTitle = true,
     this.titleTrailing,
+    this.onRefresh,
     this.padding = UiSpacing.page,
   });
 
@@ -19,6 +20,7 @@ class PageBody extends StatelessWidget {
   /// Pages with edge-to-edge rows pass zero side padding and pad their own children.
   final EdgeInsets padding;
   final Widget? titleTrailing;
+  final Future<void> Function()? onRefresh;
   final List<Widget> children;
 
   @override
@@ -28,8 +30,10 @@ class PageBody extends StatelessWidget {
     // when bouncing beyond its natural content height.
     return SizedBox.expand(
       child: SmoothScroll(
-        builder: (context, controller) => SingleChildScrollView(
+        builder: (context, controller) {
+          final scroll = SingleChildScrollView(
           controller: controller,
+          physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
           padding: padding,
           child: Center(
             child: ConstrainedBox(
@@ -44,7 +48,10 @@ class PageBody extends StatelessWidget {
               ),
             ),
           ),
-        ),
+        );
+        final refresh = onRefresh;
+        return refresh == null ? scroll : RefreshIndicator(onRefresh: refresh, child: scroll);
+        },
       ),
     );
   }

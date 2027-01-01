@@ -452,9 +452,16 @@ class NotesRepository {
   Future<List<PdfNote>> getPurchasedNotes(
     String userId, {
     bool refresh = false,
-  }) =>
-      _swrList<PdfNote>(
-        key: 'user-purchases:v2:$userId',
+  }) async {
+    final key = 'user-purchases:v2:$userId';
+    // The server query supplies the current granted ID set. Cached PDF
+    // metadata is reused only for IDs still present in that set.
+    final previous = refresh ? await _cache.peekFresh<List<PdfNote>>(
+      key, _listTtl, (raw) => (raw as List).whereType<Map<String, dynamic>>()
+        .map((json) => PdfNote.fromJson(json).withoutPremiumDelivery()).toList(),
+    ) : null;
+    return _swrList<PdfNote>(
+        key: key,
         ttl: _listTtl,
         refresh: refresh,
         fetcher: () async {
@@ -462,7 +469,7 @@ class NotesRepository {
               .collection('purchases')
               .where('userId', isEqualTo: userId)
               .where('status', isEqualTo: 'granted')
-              .get();
+              .get(const GetOptions(source: Source.server));
           final ids = purchaseSnap.docs
               .map((d) => (d.data()['noteId'] as String?)?.trim() ?? '')
               .where((id) => id.isNotEmpty)
@@ -470,13 +477,19 @@ class NotesRepository {
               .toList();
           if (ids.isEmpty) return const [];
 
-          final notes = <PdfNote>[];
-          for (var i = 0; i < ids.length; i += 30) {
-            final chunk = ids.sublist(i, (i + 30).clamp(0, ids.length));
+          final granted = ids.toSet();
+          final notes = <PdfNote>[
+            for (final note in previous ?? const <PdfNote>[])
+              if (granted.contains(note.id)) note,
+          ];
+          final known = notes.map((note) => note.id).toSet();
+          final missing = ids.where((id) => !known.contains(id)).toList();
+          for (var i = 0; i < missing.length; i += 30) {
+            final chunk = missing.sublist(i, (i + 30).clamp(0, missing.length));
             final snap = await _db
                 .collection('pdfNotes')
                 .where(FieldPath.documentId, whereIn: chunk)
-                .get();
+                .get(const GetOptions(source: Source.server));
             for (final doc in snap.docs) {
               notes.add(PdfNote.fromMap(doc.id, doc.data()).withoutPremiumDelivery());
             }
@@ -487,6 +500,7 @@ class NotesRepository {
         toJson: (n) => n.toJson(),
         fromJson: (json) => PdfNote.fromJson(json).withoutPremiumDelivery(),
       );
+  }
 
   /// Seller details use a one-day cache.
   Future<SellerPaymentInfo> getSellerPaymentInfo(
