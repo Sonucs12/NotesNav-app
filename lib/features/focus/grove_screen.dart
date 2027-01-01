@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -18,7 +19,7 @@ class GroveScreen extends StatefulWidget {
   State<GroveScreen> createState() => _GroveScreenState();
 }
 
-class _GroveScreenState extends State<GroveScreen> {
+class _GroveScreenState extends State<GroveScreen> with WidgetsBindingObserver {
   final panel = DraggableScrollableController();
   GrovePresentation get presentation => GrovePresentation(widget.state.value,
     projectedMs: widget.growth?.value);
@@ -26,9 +27,46 @@ class _GroveScreenState extends State<GroveScreen> {
   late final plot = ValueNotifier<int>(presentation.plots - 1);
   double? dragStart;
   final caring = ValueNotifier(false);
+  DateTime _localTime = DateTime.now();
+  Timer? _lightTimer;
+  bool _zoomed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleLight();
+  }
+
+  void _scheduleLight() {
+    _lightTimer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day, now.hour + 1);
+    _lightTimer = Timer(next.difference(now), () {
+      if (!mounted) return;
+      setState(() => _localTime = DateTime.now());
+      _scheduleLight();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lightTimer?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      setState(() => _localTime = DateTime.now());
+      _scheduleLight();
+    }
+  }
+
+  void _zoomChanged(bool zoomed) {
+    if (!mounted || _zoomed == zoomed) return;
+    setState(() => _zoomed = zoomed);
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _lightTimer?.cancel();
     panel.dispose();
     pages.dispose();
     plot.dispose();
@@ -50,6 +88,7 @@ class _GroveScreenState extends State<GroveScreen> {
 
   void _snap(double extent) {
     if (panel.isAttached) {
+      if (_zoomed) _zoomChanged(false);
       panel.animateTo(extent, duration: const Duration(milliseconds: 290),
         curve: Curves.easeOutCubic);
     }
@@ -124,19 +163,19 @@ class _GroveScreenState extends State<GroveScreen> {
               return ColoredBox(color: const Color(0xff123443), child: Stack(children: [
                 Positioned(left: 0, right: 0, top: 0, height: visible,
                   child: GestureDetector(
-                    onVerticalDragStart: startDrag,
-                    onVerticalDragUpdate: dragPanel,
-                    onVerticalDragEnd: endDrag,
-                    onVerticalDragCancel: cancelDrag,
+                    onVerticalDragStart: full ? null : startDrag,
+                    onVerticalDragUpdate: full ? null : dragPanel,
+                    onVerticalDragEnd: full ? null : endDrag,
+                    onVerticalDragCancel: full ? null : cancelDrag,
                     child: PageView.builder(
                       controller: pages, itemCount: current.plots,
-                      physics: const PageScrollPhysics(),
-                      onPageChanged: (index) => plot.value = index,
+                      physics: _zoomed && full ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
+                      onPageChanged: (index) { plot.value = index; _zoomChanged(false); },
                       itemBuilder: (_, index) {
                         final art = cachedIndex == index && cachedScene != null
                           ? cachedScene! : RepaintBoundary(child: SizedBox(width: width, height: sceneHeight,
                             child: GroveScene(presentation: current, plot: index,
-                              canopy: canopy, viewportWidth: box.maxWidth)));
+                              canopy: canopy, viewportWidth: box.maxWidth, localTime: _localTime)));
                         if (index == plot.value) {
                           cachedIndex = index;
                           cachedScene = art;
@@ -148,7 +187,8 @@ class _GroveScreenState extends State<GroveScreen> {
                           minWidth: full ? box.maxWidth : width,
                           maxWidth: full ? box.maxWidth : width,
                           child: full ? _Panorama(key: ValueKey((index, box.maxWidth)),
-                            offset: (width - box.maxWidth) / 2, child: art) : art));
+                            offset: (width - box.maxWidth) / 2, onZoomChanged: _zoomChanged,
+                            onRestore: () => _snap(initial), child: art) : art));
                       },
                     ),
                   )),
@@ -185,26 +225,73 @@ class _GroveScreenState extends State<GroveScreen> {
 }
 
 class _Panorama extends StatefulWidget {
-  const _Panorama({super.key, required this.offset, required this.child});
+  const _Panorama({super.key, required this.offset, required this.child,
+    required this.onZoomChanged, required this.onRestore});
   final double offset;
   final Widget child;
+  final ValueChanged<bool> onZoomChanged;
+  final VoidCallback onRestore;
 
   @override
   State<_Panorama> createState() => _PanoramaState();
 }
 
 class _PanoramaState extends State<_Panorama> {
-  late final scroll = ScrollController(initialScrollOffset: widget.offset, keepScrollOffset: false);
+  late final transform = TransformationController(
+    Matrix4.identity()..setTranslationRaw(-widget.offset, 0, 0));
+  bool zoomed = false;
+  Offset? _gestureStart, _gestureEnd;
+  bool _pinching = false;
+
+  void _updateZoom() {
+    final next = transform.value.getMaxScaleOnAxis() > 1.01;
+    if (next == zoomed) return;
+    zoomed = next;
+    widget.onZoomChanged(next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    transform.addListener(_updateZoom);
+  }
 
   @override
   void dispose() {
-    scroll.dispose();
+    transform.removeListener(_updateZoom);
+    transform.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    key: const ValueKey('grove-panorama'), controller: scroll,
-    scrollDirection: Axis.horizontal, child: widget.child,
+  Widget build(BuildContext context) => InteractiveViewer(
+    key: const ValueKey('grove-panorama'),
+    transformationController: transform,
+    constrained: false,
+    alignment: Alignment.topLeft,
+    minScale: 1,
+    maxScale: 3.5,
+    panEnabled: true,
+    scaleEnabled: true,
+    onInteractionStart: (details) {
+      _gestureStart = _gestureEnd = details.localFocalPoint;
+      _pinching = details.pointerCount > 1 || zoomed;
+    },
+    onInteractionUpdate: (details) {
+      _gestureEnd = details.localFocalPoint;
+      if (details.pointerCount > 1 || zoomed) _pinching = true;
+    },
+    onInteractionEnd: (_) {
+      final start = _gestureStart;
+      final end = _gestureEnd;
+      if (!_pinching && !zoomed && start != null && end != null) {
+        final delta = end - start;
+        if (delta.dy < -60 && delta.dy.abs() > delta.dx.abs() * 1.4) {
+          widget.onRestore();
+        }
+      }
+    },
+    clipBehavior: Clip.hardEdge,
+    child: widget.child,
   );
 }
