@@ -74,9 +74,10 @@ class PageBodyHeading extends StatelessWidget {
 
 /// Same page insets and scrolling as PageBody, with one viewport for long lists.
 class SliverPageBody extends StatelessWidget {
-  const SliverPageBody({super.key, required this.title, required this.slivers, this.onRefresh});
+  const SliverPageBody({super.key, required this.title, required this.slivers, this.onRefresh, this.showTitle = true});
   final String title;
   final List<Widget> slivers;
+  final bool showTitle;
   /// When set, pulling down at the top runs this and shows the refresh spinner.
   final Future<void> Function()? onRefresh;
 
@@ -88,8 +89,9 @@ class SliverPageBody extends StatelessWidget {
       controller: controller,
       physics: onRefresh == null ? null : const AlwaysScrollableScrollPhysics(),
       slivers: [
-        SliverPadding(padding: UiSpacing.page,
-          sliver: SliverToBoxAdapter(child: PageBodyHeading(title: title))),
+        if (showTitle) SliverPadding(padding: UiSpacing.page,
+          sliver: SliverToBoxAdapter(child: PageBodyHeading(title: title)))
+        else const SliverToBoxAdapter(child: SizedBox(height: 12)),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           sliver: SliverMainAxisGroup(slivers: slivers),

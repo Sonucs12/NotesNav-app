@@ -19,6 +19,8 @@ class PdfPageCounter extends StatefulWidget {
 
 class _PdfPageCounterState extends State<PdfPageCounter> {
   final _pages = ValueNotifier<({int current, int total})?>(null);
+  int? _pendingPage;
+  bool _pageScheduled = false;
 
   void _onReady(PdfDocument document, PdfViewerController controller) {
     final total = document.pages.length;
@@ -31,14 +33,20 @@ class _PdfPageCounterState extends State<PdfPageCounter> {
 
   void _onPageChanged(int? page) {
     if (page == null) return;
+    _pendingPage = page;
+    if (_pageScheduled) return;
+    _pageScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pageScheduled = false;
       if (!mounted) return;
       final previous = _pages.value;
-      if (previous == null) return;
-      _pages.value = (
-        current: page.clamp(1, previous.total).toInt(),
-        total: previous.total,
-      );
+      final latest = _pendingPage;
+      _pendingPage = null;
+      if (previous == null || latest == null) return;
+      final current = latest.clamp(1, previous.total).toInt();
+      if (current != previous.current) {
+        _pages.value = (current: current, total: previous.total);
+      }
     });
   }
 

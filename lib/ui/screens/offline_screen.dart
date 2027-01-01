@@ -140,13 +140,19 @@ class OfflineScreenState extends State<OfflineScreen> {
   void initState() {
     super.initState();
     widget.service?.savedRevision.addListener(_savedChanged);
+    widget.service?.activeDownloads.addListener(_downloadsChanged);
     _refresh(recoverMetadata: true);
   }
 
   @override
   void dispose() {
     widget.service?.savedRevision.removeListener(_savedChanged);
+    widget.service?.activeDownloads.removeListener(_downloadsChanged);
     super.dispose();
+  }
+
+  void _downloadsChanged() {
+    if (mounted) setState(() {});
   }
 
   void _savedChanged() {
@@ -319,12 +325,18 @@ class OfflineScreenState extends State<OfflineScreen> {
   }
 
   List<OfflineNoteMeta>? _groupedItems;
+  List<({String subject, String semester, List<OfflineNoteMeta> items})> _groups = const [];
+  List<OfflineNoteMeta> _web = const [];
   int _cardsRevision = -1;
   List<Widget> _cards = const [];
 
   List<Widget> _savedCards() {
     if (identical(_groupedItems, _items) && _cardsRevision == _selectionRevision) return _cards;
-    _groupedItems = _items;
+    if (!identical(_groupedItems, _items)) {
+      _groupedItems = _items;
+      _groups = groupOfflineSubjects(_items);
+      _web = _items.where((item) => item.id.startsWith('web-')).toList();
+    }
     _cardsRevision = _selectionRevision;
     // Files deleted elsewhere leave the selection.
     final ids = {for (final e in _items) e.id};
@@ -332,67 +344,64 @@ class OfflineScreenState extends State<OfflineScreen> {
       _selected.retainAll(ids);
       WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) widget.onSelectionChanged?.call(_selected.length, _items.length); });
     }
-    final groups = groupOfflineSubjects(_items);
+    final groups = _groups;
+    final web = _web;
     return _cards = [
-        for (final group in groups)
-                _OfflineSubjectCard(
-                  key: ValueKey((group.subject, group.semester)),
-                  subject: group.subject,
-                  semester: group.semester,
-                  items: group.items,
-                  onOpen: (item) => _run(() => widget.onOpenOffline(item)),
-                  onRemove: _confirmRemove, service: widget.service,
-                  selected: _selected, onToggle: _toggle,
-                ),
-        if (_items.any((item) => item.id.startsWith('web-')))
-          _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
-            icon: Icons.language,
-            items: _items.where((item) => item.id.startsWith('web-')).toList(),
+      for (var i = 0; i < groups.length; i++)
+        SliverPadding(
+          key: ValueKey((groups[i].subject, groups[i].semester)),
+          padding: EdgeInsets.only(bottom: i + 1 == groups.length ? (web.isNotEmpty ? UiSpacing.pageGap : 0) : UiSpacing.pageGap / 2),
+          sliver: _OfflineSubjectCard(
+            subject: groups[i].subject, semester: groups[i].semester, items: groups[i].items,
+            onOpen: (item) => _run(() => widget.onOpenOffline(item)),
+            onRemove: _confirmRemove, service: widget.service,
+            selected: _selected, onToggle: _toggle,
+          ),
+        ),
+      if (web.isNotEmpty)
+        SliverPadding(key: const ValueKey('external-web'),
+          padding: EdgeInsets.zero,
+          sliver: _OfflineSubjectCard(subject: 'Web resource downloads', semester: '',
+            icon: Icons.language, items: web,
             onOpen: (item) => _run(() => widget.onOpenOffline(item)), onRemove: _confirmRemove,
-            service: widget.service, selected: _selected, onToggle: _toggle),
+            service: widget.service, selected: _selected, onToggle: _toggle)),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
+    final downloads = widget.service?.active.value == true
+      ? widget.service!.activeDownloads.value : const <PdfNote>[];
     final chosen = _chosen;
-    final savedCards = _savedCards();
-    final slivers = <Widget>[
-      if (widget.service != null)
-        SliverToBoxAdapter(child: ValueListenableBuilder<List<PdfNote>>(
-          valueListenable: widget.service!.activeDownloads,
-          builder: (context, downloads, _) => downloads.isEmpty ||
-              !widget.service!.active.value
-            ? const SizedBox.shrink()
-            : ActivePdfDownloads(service: widget.service!, notes: downloads),
-        )),
-      if (_items.isEmpty && _initialLoading)
-        const SliverToBoxAdapter(child: SkeletonOfflineLibrary())
-      else if (_items.isEmpty && _initialFailed)
-        SliverToBoxAdapter(child: TextButton(onPressed: () {
-          setState(() => _initialLoading = true);
-          _refresh(recoverMetadata: true);
-        }, child: const Text('Could not load saved PDFs. Retry')))
-      else if (_items.isEmpty)
-        const SliverToBoxAdapter(child: SectionCard(
-          icon: Icons.offline_pin_outlined,
-          title: 'Saved in App',
-          children: [EmptyState(AppIcons.download,
-            'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.')],
-        )),
-      if (savedCards.isNotEmpty)
-        SliverList(delegate: SliverChildListDelegate([
-          for (var i = 0; i < savedCards.length; i++)
-            Padding(
-              padding: EdgeInsets.only(bottom: i == savedCards.length - 2 &&
-                  _items.any((item) => item.id.startsWith('web-'))
-                ? UiSpacing.pageGap : UiSpacing.pageGap / 2),
-              child: savedCards[i],
-            ),
-        ], addAutomaticKeepAlives: false, addRepaintBoundaries: true)),
-    ];
+    final body = SliverPageBody(
+      title: 'Offline Library',
+      showTitle: false,
+      slivers: [
+        if (downloads.isNotEmpty)
+          SliverToBoxAdapter(child: Padding(
+            padding: const EdgeInsets.only(bottom: UiSpacing.pageGap),
+            child: ActivePdfDownloads(service: widget.service!, notes: downloads))),
+        if (_items.isEmpty && downloads.isEmpty && _initialLoading)
+          const SliverToBoxAdapter(child: SkeletonOfflineLibrary())
+        else if (_items.isEmpty && downloads.isEmpty && _initialFailed)
+          SliverToBoxAdapter(child: TextButton(onPressed: () {
+            setState(() => _initialLoading = true);
+            _refresh(recoverMetadata: true);
+          }, child: const Text('Could not load saved PDFs. Retry')))
+        else if (_items.isEmpty && downloads.isEmpty)
+          const SliverToBoxAdapter(child: SectionCard(
+            icon: Icons.offline_pin_outlined,
+            title: 'Saved in App',
+            children: [
+              EmptyState(AppIcons.download,
+                'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
+            ],
+          )),
+        ..._savedCards(),
+      ],
+    );
     return Column(children: [
-      Expanded(child: SliverPageBody(title: 'Offline Library', slivers: slivers)),
+      Expanded(child: body),
       if (chosen.isNotEmpty)
         SelectionBar(actions: [
           SelectionBarAction(icon: Icons.share_outlined, title: 'Share', onTap: _working ? null : _shareSelected),
@@ -442,28 +451,33 @@ class _OfflineSubjectCardState extends State<_OfflineSubjectCard> {
     }
     final both = notes.isNotEmpty && pyqs.isNotEmpty;
     final visible = both ? (_tab == 'notes' ? notes : pyqs) : ordered;
-    return SectionCard(
-      icon: widget.icon,
-      title: widget.subject,
-      trailing: widget.semester.isEmpty ? null : Text(
-        widget.semester, maxLines: 1, style: theme.textTheme.bodyMedium,
+    return SliverSectionRows(
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: UiSpacing.cardGap,
+          children: [
+            Row(spacing: 8, children: [
+              Icon(widget.icon, color: theme.colorScheme.primary),
+              Expanded(child: Text(widget.subject,
+                maxLines: widget.semester.isEmpty ? null : 1, overflow: widget.semester.isEmpty ? null : TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.3))),
+              if (widget.semester.isNotEmpty) Text(widget.semester, maxLines: 1, style: theme.textTheme.bodyMedium),
+            ]),
+            if (both) NotesPyqTabs(
+              selected: _tab, notesCount: notes.length, pyqsCount: pyqs.length,
+              onChanged: (value) => setState(() => _tab = value)),
+          ]),
       ),
-      children: [
-        if (both)
-          NotesPyqTabs(
-            selected: _tab, notesCount: notes.length, pyqsCount: pyqs.length,
-            onChanged: (value) => setState(() => _tab = value),
-          ),
-        SectionCardRows(topPadding: 4, children: [
-          for (final item in visible)
-            _offlineRow(context, item,
-              onOpen: () => widget.selected.isNotEmpty ? widget.onToggle?.call(item) : widget.onOpen(item),
-              onOptions: () => _offlineOptions(context, item,
-                () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service),
-              selecting: widget.selected.isNotEmpty, checked: widget.selected.contains(item.id),
-              onSelect: () => widget.onToggle?.call(item)),
-        ]),
-      ],
+      itemCount: visible.length,
+      itemBuilder: (context, index) {
+        final item = visible[index];
+        return KeyedSubtree(key: ValueKey(item.id), child: _offlineRow(context, item,
+          onOpen: () => widget.selected.isNotEmpty ? widget.onToggle?.call(item) : widget.onOpen(item),
+          onOptions: () => _offlineOptions(context, item,
+            () => widget.onOpen(item), () => widget.onRemove(item), service: widget.service),
+          selecting: widget.selected.isNotEmpty, checked: widget.selected.contains(item.id),
+          onSelect: () => widget.onToggle?.call(item)));
+      },
     );
   }
 }

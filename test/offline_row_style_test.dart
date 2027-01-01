@@ -29,7 +29,7 @@ void main() {
     ))));
     await tester.pumpAndSettle();
     expect(find.byType(CompactNoteRow), findsOneWidget);
-    expect(find.byType(SectionCardRows), findsOneWidget);
+    expect(find.byType(SliverSectionRows), findsOneWidget);
     final tile = tester.widget<ListTile>(find.byType(ListTile));
     expect(tile.contentPadding, const EdgeInsets.only(left: UiSpacing.rowInner));
     expect(tile.minVerticalPadding, UiSpacing.rowInner.toDouble());

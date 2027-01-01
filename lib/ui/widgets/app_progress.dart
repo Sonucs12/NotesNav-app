@@ -22,9 +22,10 @@ class AppLoadingIndicator extends StatelessWidget {
 
 /// Animate from the currently painted value to each real progress update.
 class AppLinearProgress extends StatelessWidget {
-  const AppLinearProgress({super.key, required this.value, this.height = 6});
+  const AppLinearProgress({super.key, required this.value, this.height = 6, this.animate = true});
   final double? value;
   final double height;
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +36,7 @@ class AppLinearProgress extends StatelessWidget {
         borderRadius: BorderRadius.circular(height / 2),
         trackGap: 0, stopIndicatorRadius: 0),
     );
-    return RepaintBoundary(child: target == null ? bar(null) :
+    return RepaintBoundary(child: target == null || !animate ? bar(target) :
       TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
@@ -48,10 +49,11 @@ class AppLinearProgress extends StatelessWidget {
 /// Same smooth determinate progress for circular download controls.
 class AppCircularProgress extends StatelessWidget {
   const AppCircularProgress({super.key, required this.value,
-    this.strokeWidth = 2, this.backgroundColor});
+    this.strokeWidth = 2, this.backgroundColor, this.animate = true});
   final double? value;
   final double strokeWidth;
   final Color? backgroundColor;
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
@@ -62,9 +64,13 @@ class AppCircularProgress extends StatelessWidget {
     );
     if (target == null) return AppLoadingIndicator(strokeWidth: strokeWidth,
       backgroundColor: backgroundColor, strokeCap: StrokeCap.round);
-    // Progress is already throttled by the transfer service. Paint the
-    // latest fraction directly; restarting an implicit tween on every network
-    // chunk made the ring appear to stutter and never catch up.
-    return RepaintBoundary(child: ring(target.clamp(0.0, 1.0).toDouble()));
+    if (!animate) return RepaintBoundary(child: ring(target.clamp(0.0, 1.0).toDouble()));
+    return RepaintBoundary(child:
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        builder: (context, fraction, child) => ring(fraction),
+      ));
   }
 }

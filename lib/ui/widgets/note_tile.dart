@@ -146,6 +146,7 @@ class _PdfDownloadIconButtonState extends State<PdfDownloadIconButton> {
                   AppCircularProgress(
                     value: progress ?? (paused || waiting || retrying ? 0 : null),
                     strokeWidth: 2,
+                    animate: false,
                     backgroundColor:
                         colors.outlineVariant.withValues(alpha: 0.4),
                   ),

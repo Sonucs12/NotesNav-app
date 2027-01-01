@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 import '../../models/note_models.dart';
@@ -119,6 +119,15 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
   static String _courseKey(String? email, UserProfileData p) =>
       '${email ?? ""}|${p.university}|${p.branch}|${p.semester}';
 
+  static bool _sameRows<T>(List<T> a, List<T> b, Map<String, dynamic> Function(T) json) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!identical(a[i], b[i]) && !mapEquals(json(a[i]), json(b[i]))) return false;
+    }
+    return true;
+  }
+
   static bool _sameName(String a, String b) =>
       a.trim().isNotEmpty &&
       b.trim().isNotEmpty &&
@@ -197,6 +206,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
 
       final subjects = await widget.repo.getSubjects(sem.id);
       if (!_isCurrent(generation)) return;
+      final names = {for (final subject in subjects) subject.id: subject.name};
       await for (final notes in widget.repo.watchCourseNotesAndPyqs(
         sem.id, subjects.map((s) => s.id).toList(),
         isActive: () => _isCurrent(generation),
@@ -204,13 +214,13 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
         if (!_isCurrent(generation)) return;
         final next = notes.map((note) => PdfNote.fromJson({
             ...note.toJson(),
-            'subjectName': subjects.where((s) => s.id == note.subjectId).firstOrNull?.name ?? note.subjectName,
+            'subjectName': names[note.subjectId] ?? note.subjectName,
             'semesterId': sem.id,
             'semesterName': sem.name,
         })).toList();
         if (!_loading && !_courseNotFound &&
-            jsonEncode(_subjects.map((s) => s.toJson()).toList()) == jsonEncode(subjects.map((s) => s.toJson()).toList()) &&
-            jsonEncode(_items.map((n) => n.toJson()).toList()) == jsonEncode(next.map((n) => n.toJson()).toList())) continue;
+            _sameRows(_subjects, subjects, (s) => s.toJson()) &&
+            _sameRows(_items, next, (n) => n.toJson())) continue;
         setState(() { _subjects = subjects; _items = next; _loading = false; _courseNotFound = false; });
       }
     } catch (e) {
@@ -374,6 +384,7 @@ class _CourseNotesScreenState extends State<CourseNotesScreen> {
     final unlocked = _isUnlocked(note);
     final saved = widget.offlineIds.contains(note.id);
     return NoteTile(
+      key: ValueKey(note.id),
       note: note,
       isUnlocked: unlocked,
       isSavedOffline: saved,

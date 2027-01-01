@@ -9,6 +9,23 @@ import 'package:notesnav_app/ui/widgets/note_type_icon.dart';
 import 'package:notesnav_app/ui/widgets/ui_spacing.dart';
 
 void main() {
+  testWidgets('download ring immediately reflects real progress after remount', (tester) async {
+    addTearDown(() => OfflinePdfService.downloadProgress.value = const {});
+    OfflinePdfService.downloadProgress.value = const {'a': .6};
+    Widget screen() => MaterialApp(home: Scaffold(body: PdfDownloadIconButton(
+      noteId: 'a', isSavedOffline: false, onPressed: () {},
+    )));
+    await tester.pumpWidget(screen());
+    expect(tester.widget<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).value, .6);
+    OfflinePdfService.downloadProgress.value = const {'a': .8};
+    await tester.pump();
+    expect(tester.widget<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).value, .8);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(screen());
+    expect(tester.widget<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).value, .8);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('download updates skip idle note rows and include completion', () {
     var active = 0, idle = 0;
     void countActive() { active++; }

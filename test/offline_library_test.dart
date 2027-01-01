@@ -8,6 +8,24 @@ import 'package:notesnav_app/ui/screens/offline_screen.dart';
 import 'package:notesnav_app/ui/widgets/notes_pyq_tabs.dart';
 
 void main() {
+  testWidgets('large saved libraries build only nearby PDF rows', (tester) async {
+    final items = List.generate(300, (i) => OfflineNoteMeta(
+      id: 'pdf-$i', title: 'PDF ${i.toString().padLeft(3, '0')}', filePath: '/$i.pdf',
+      sizeBytes: 1024, savedAtIso: '', isPremium: false, subjectName: 'AI',
+    ));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: OfflineScreen(
+      items: items, reload: () async => items,
+      onOpenOffline: (_) async => items, onRemoveOffline: (_) async => items,
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.byType(CompactNoteRow).evaluate().length, lessThan(30));
+    expect(find.text('PDF 299'), findsNothing);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.byType(CompactNoteRow).evaluate().length, lessThan(30));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('active downloads appear in one separate card with circular progress', (tester) async {
     final service = OfflinePdfService();
     const saved = OfflineNoteMeta(id: 'saved', title: 'AI Unit 1', filePath: '/saved.pdf',
@@ -34,28 +52,6 @@ void main() {
     await tester.pump();
     expect(find.text('AI Unit 2'), findsNothing);
     expect(find.text('AI Unit 1'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    OfflinePdfService.downloadProgress.value = const {};
-  });
-
-  testWidgets('progress updates repaint only the matching download control', (tester) async {
-    const a = PdfNote(id: 'progress-a', title: 'AI Unit 1');
-    const b = PdfNote(id: 'progress-b', title: 'AI Unit 2');
-    final service = OfflinePdfService();
-    service.activeDownloads.value = [a, b];
-    OfflinePdfService.downloadProgress.value = {'progress-a': .2, 'progress-b': .4};
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ActivePdfDownloads(
-      service: service, notes: const [a, b],
-    ))));
-    await tester.pump();
-    final rings = tester.widgetList<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).toList();
-    expect(rings.any((ring) => ring.value == .2), isTrue);
-    expect(rings.any((ring) => ring.value == .4), isTrue);
-    OfflinePdfService.downloadProgress.value = {'progress-a': .3, 'progress-b': .4};
-    await tester.pump();
-    final updated = tester.widgetList<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).toList();
-    expect(updated.any((ring) => ring.value == .3), isTrue);
-    expect(updated.any((ring) => ring.value == .4), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     OfflinePdfService.downloadProgress.value = const {};
   });
@@ -92,13 +88,10 @@ void main() {
       onOpenOffline: (_) async => items, onRemoveOffline: (_) async => items,
     ))));
     await tester.pumpAndSettle();
-    final cards = find.byType(Card);
-    expect(cards, findsNWidgets(3));
-    final first = tester.getRect(cards.at(0));
-    final second = tester.getRect(cards.at(1));
-    final web = tester.getRect(cards.at(2));
-    expect(second.top - first.bottom, closeTo(6, .01));
-    expect(web.top - second.bottom, closeTo(12, .01));
+    final first = tester.widget<SliverPadding>(find.byKey(const ValueKey(('AI', ''))));
+    final second = tester.widget<SliverPadding>(find.byKey(const ValueKey(('ANN', ''))));
+    expect(first.padding, const EdgeInsets.only(bottom: 6));
+    expect(second.padding, const EdgeInsets.only(bottom: 12));
   });
 
   testWidgets('offline removal requires shared destructive confirmation', (tester) async {

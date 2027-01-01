@@ -35,6 +35,7 @@ class PdfLoadingProgress extends StatelessWidget {
               if (fraction != null || received > 0)
                 SizedBox(width: 240, child: AppLinearProgress(
                   value: fraction ?? (waiting || retrying ? 0.0 : null),
+                  animate: false,
                 ))
               else if (waiting)
                 Icon(Icons.wifi_off_outlined, size: 32, color: colors.primary)
