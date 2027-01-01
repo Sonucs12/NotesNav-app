@@ -31,16 +31,16 @@ void main() {
     final state = GroveState({'trees': 4, 'growthMs': 299 * 60000, 'health': 93});
     final before = GrovePresentation(state);
     expect(before.currentMinutes, 299);
-    expect(before.stage, 'Growing oak');
+    expect(before.stage, 'Growing tree');
     final after = GrovePresentation(state, projectedMs: 300 * 60000);
     expect(after.trees, 5);
     expect(after.currentMinutes, 0);
-    expect(after.stage, 'Seedling');
+    expect(after.stage, 'Small tree');
     expect(after.state.health, 93);
     expect(state.trees, 4);
     expect(state.growthMs, 299 * 60000);
-    expect(GrovePresentation(GroveState({'growthMs': 30 * 60000})).stage, 'Sapling');
-    expect(GrovePresentation(GroveState({'growthMs': 120 * 60000})).stage, 'Growing oak');
+    expect(GrovePresentation(GroveState({'growthMs': 30 * 60000})).stage, 'Young tree');
+    expect(GrovePresentation(GroveState({'growthMs': 120 * 60000})).stage, 'Growing tree');
   });
 
   testWidgets('grove art spans the viewport and shows actual social minutes, not points', (tester) async {
@@ -136,10 +136,10 @@ void main() {
   });
 
   test('health and supply limits are independent of mature tree count', () {
-    expect(GroveState(const {}).status, 'Thriving');
+    expect(GroveState(const {}).status, 'Healthy');
     expect(GroveState({'health': 30}).status, 'Dry');
-    expect(GroveState({'health': 50}).status, 'Wilting');
-    expect(GroveState({'health': 70}).status, 'Needs care');
+    expect(GroveState({'health': 50}).status, 'Very dry');
+    expect(GroveState({'health': 70}).status, 'Needs water');
     expect(GroveState({'health': 98, 'drops': 2}).canWater, isTrue);
     expect(GroveState({'health': 100, 'drops': 2}).canWater, isFalse);
     expect(GroveState({'health': 70, 'feed': 0}).canFeed, isFalse);
@@ -186,7 +186,7 @@ void main() {
     expect(steps.map((step) => step.number), [1, 2, 3, 4, 5]);
     expect(steps[0].description, contains('300 minutes'));
     expect(steps[1].description, contains('1 health'));
-    expect(steps[2].description, contains('30 growth minutes'));
+    expect(steps[2].description, contains('30 minutes of focus'));
     expect(steps[3].description, contains('1 hour'));
     await tester.ensureVisible(find.text('Your earlier trees'));
     await tester.pumpAndSettle();

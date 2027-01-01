@@ -31,6 +31,7 @@ internal class FocusGrove(private val prefs: SharedPreferences) {
     private val trees get() = prefs.getInt("trees", 0).coerceAtLeast(0)
     private val health get() = prefs.getInt("groveHealth", 100).coerceIn(0, 100)
     private val growthMs get() = prefs.getLong("groveGrowthMs", 0).coerceAtLeast(0)
+    private val socialGrowthMs get() = prefs.getLong("groveSocialGrowthMs", 0).coerceIn(0, growthMs)
     private val completions get() = prefs.getInt("focusCompletions", 0).coerceAtLeast(0)
     private val drops get() = prefs.getInt("drops", if (trees > 0) 1 else 0).coerceAtLeast(0)
     private val feed get() = prefs.getInt("feed", if (trees > 0) 1 else 0).coerceAtLeast(0)
@@ -61,12 +62,15 @@ internal class FocusGrove(private val prefs: SharedPreferences) {
     // Growth, rewards and session accounting share one edit, including on restart.
     fun advance(edit: SharedPreferences.Editor, elapsed: Long, completed: Int): Int {
         val growth = GroveRules.advance(growthMs, elapsed)
+        // Social bonus minutes grow the tree but do not count as focus
+        // minutes toward the 30-minute focus care reward.
+        val supplies = GroveRules.advance(growthMs - socialGrowthMs, elapsed).supplies
         val mature = plus(trees, growth.mature)
         if (elapsed > 0) {
             edit.putLong("groveGrowthMs", growth.total).putInt("trees", mature)
-                .putInt("drops", plus(drops, growth.supplies))
-                .putInt("feed", plus(feed, growth.supplies))
-                .putInt("groveHealth", GroveRules.recover(health, minOf(growth.supplies, 50) * 2))
+                .putInt("drops", plus(drops, supplies))
+                .putInt("feed", plus(feed, supplies))
+                .putInt("groveHealth", GroveRules.recover(health, minOf(supplies, 50) * 2))
         }
         if (completed > 0) edit.putInt("focusCompletions", plus(completions, completed))
         return mature
@@ -135,15 +139,28 @@ internal class FocusGrove(private val prefs: SharedPreferences) {
             val key = dayKey(days[i])
             if (!score.observed || key <= prefs.getInt("socialSettled", 0)) continue
             val closed = i < days.lastIndex
-            if (!closed && score.socialMs <= 120 * GroveRules.MINUTE) continue
-            val edit = prefs.edit().putInt("socialSettled", key)
-            if (closed && score.socialMs <= 60 * GroveRules.MINUTE) {
-                // Daily low-use rewards support care, never conjure a mature tree.
-                edit.putInt("greenDays", plus(bonus, 1))
+            // A high-use day can cross both thresholds. Apply only the
+            // difference, never charge the same threshold twice.
+            val previousLoss = if (prefs.getInt("socialPenaltyDay", 0) == key)
+                prefs.getInt("socialPenaltyAmount", 0) else 0
+            val loss = GroveRules.socialHealthLoss(score.socialMs)
+            val extraLoss = (loss - previousLoss).coerceAtLeast(0)
+            if (!closed && extraLoss == 0) continue
+            val edit = prefs.edit()
+            if (closed) edit.putInt("socialSettled", key)
+            if (extraLoss > 0) {
+                if (!closed) edit.putInt("socialPenaltyDay", key).putInt("socialPenaltyAmount", loss)
+                edit.putInt("groveHealth", GroveRules.damage(health, extraLoss))
+            }
+            val minutes = if (closed && previousLoss == 0) GroveRules.socialRewardMinutes(score.socialMs) else 0
+            if (minutes > 0) {
+                val growth = GroveRules.advance(growthMs, minutes * GroveRules.MINUTE)
+                edit.putLong("groveGrowthMs", growth.total)
+                    .putLong("groveSocialGrowthMs", socialGrowthMs + (growth.total - growthMs))
+                    .putInt("trees", plus(trees, growth.mature))
+                    .putInt("greenDays", plus(bonus, 1))
                     .putInt("groveHealth", GroveRules.recover(health, 2))
                     .putInt("drops", plus(drops, 1)).putInt("feed", plus(feed, 1))
-            } else if (score.socialMs > 120 * GroveRules.MINUTE) {
-                edit.putInt("groveHealth", GroveRules.damage(health, 4))
             }
             edit.apply()
         }
@@ -157,7 +174,7 @@ internal class FocusGrove(private val prefs: SharedPreferences) {
             ?.mapNotNull { it.toLongOrNull() } ?: emptyList<Long>()),
         "groveVersion" to 2,
         "trees" to trees, "legacyTrees" to prefs.getInt("legacyTrees", 0),
-        "growthMs" to growthMs, "focusCompletions" to completions,
+        "growthMs" to growthMs, "socialGrowthMs" to socialGrowthMs, "focusCompletions" to completions,
         "drops" to drops, "feed" to feed, "unfinished" to unfinished,
         "health" to health
     )

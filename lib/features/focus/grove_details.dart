@@ -19,7 +19,7 @@ class GroveGrowthSummary extends StatelessWidget {
     final state = presentation.state;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 8, children: [
       Row(children: [
-        Expanded(child: Text(presentation.stage,
+        Expanded(child: Text('Tree growth',
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
         Text('${presentation.currentMinutes} / ${GrovePresentation.matureMinutes} min',
           style: theme.textTheme.labelLarge?.copyWith(color: colors.primary)),
@@ -27,8 +27,8 @@ class GroveGrowthSummary extends StatelessWidget {
       LinearProgressIndicator(
         value: presentation.fraction, minHeight: 7,
         borderRadius: BorderRadius.circular(6),
-        semanticsLabel: 'Growth toward a mature oak'),
-      Text('${presentation.nextStageMinutes - presentation.currentMinutes} min to next growth stage',
+        semanticsLabel: 'Growth toward a full tree'),
+      Text('${usageTime((GrovePresentation.matureMinutes - presentation.currentMinutes) * 60000)} more to grow a full tree',
         style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
       Row(spacing: 7, children: [
         Icon(Icons.spa_outlined, size: 17, color: groveHealthColor(colors, state.health)),
@@ -66,17 +66,20 @@ class GroveDetails extends StatelessWidget {
           FilledButton.tonalIcon(
             onPressed: !busy && state.canFeed ? () => onCare('feed') : null,
             icon: const Icon(Icons.grass_rounded),
-            label: Text('Nutrients · ${state.feed} left')),
+            label: Text('Plant food · ${state.feed} left')),
         ])),
-      const Divider(height: 1),
+      Text('Water restores 6% health · Plant food restores 10%',
+        style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _Stat('Mature trees', '${presentation.trees}')),
-        Expanded(child: _Stat('Growth time', usageTime(presentation.growthMs))),
-        Expanded(child: _Stat('Completed', '${state.completed}')),
+        Expanded(child: _Stat('Full trees', '${presentation.trees}')),
+        Expanded(child: _Stat('Focus time', usageTime((presentation.growthMs - state.socialGrowthMs).clamp(0, presentation.growthMs).toInt()))),
+        Expanded(child: _Stat('Sessions done', '${state.completed}')),
       ]),
-      const Divider(height: 1),
+      if (state.socialGrowthMs > 0)
+        Text('Extra growth from less social media: ${usageTime(state.socialGrowthMs)}',
+          style: theme.textTheme.bodySmall),
       Row(children: [
-        Expanded(child: Text('Social time today', style: theme.textTheme.titleMedium)),
+        Expanded(child: Text('Social media today', style: theme.textTheme.titleMedium)),
         if (state.tracked) Text(usageTime(state.socialMs), style: theme.textTheme.titleMedium),
       ]),
       if (state.tracked) ...[
@@ -99,15 +102,16 @@ class GroveDetails extends StatelessWidget {
         children: [
           Text('How your grove grows',
             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          const GuideStep(1, 'Growth', 'Every minute with an active focus timer and no app breaks '
-            'grows your current oak. A tree matures after **300 minutes**.'),
-          const GuideStep(2, 'Breaks and exits', 'A two-minute break pauses growth and costs **1 health**. '
-            'Releasing one of several apps costs 5 health; ending the timer early costs 8. '
-            'Previously earned growth and mature trees stay safe.'),
-          const GuideStep(3, 'Recovery', 'Every **30 growth minutes** earns a water drop and nutrients, '
-            'and restores 2 health. Water restores 6 health; nutrients restore 10.'),
-          const GuideStep(4, 'Daily usage', 'A day with at most **1 hour** of tracked social use earns care supplies. '
-            'Over 2 hours causes a small health loss once that day. Without Usage Access this is skipped.'),
+          const GuideStep(1, 'Growth', 'Every minute of focus adds one minute of tree growth. Growth pauses during app breaks. '
+            'A full tree needs **300 minutes** of growth, including daily social media bonuses.'),
+          const GuideStep(2, 'Breaks and exits', 'A two-minute app break costs **1 health**. '
+            'Releasing a restricted app costs 5 health; ending the timer early costs 8. '
+            'Your earned growth and full trees stay safe.'),
+          const GuideStep(3, 'Recovery', 'Every **30 minutes of focus** earns one water and one plant food, and restores 2% health. '
+            'Water restores 6% health; plant food restores 10%.'),
+          const GuideStep(4, 'Daily usage', 'Under 30 minutes of social media earns **30 growth minutes** tomorrow; 30 minutes to **1 hour** earns 15. '
+            'Both earn one water, one plant food and 2% health. Over 2 hours costs 5% health, over 3 hours costs 10% total. '
+            'Usage Access is required.'),
           if (state.legacyTrees > 0)
             GuideStep(5, 'Your earlier trees', '${state.legacyTrees} previously earned trees were kept. '
               'Growth minutes start from the new system because earlier durations were not recorded.'),

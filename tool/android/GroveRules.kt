@@ -15,6 +15,18 @@ internal object GroveRules {
     fun damage(health: Int, loss: Int) = (health - loss).coerceAtLeast(minOf(health, MIN_HEALTH))
     fun recover(health: Int, amount: Int) = (health + amount).coerceAtMost(100)
 
+    fun socialRewardMinutes(ms: Long): Int = when {
+        ms < 30 * MINUTE -> 30
+        ms <= 60 * MINUTE -> 15
+        else -> 0
+    }
+
+    fun socialHealthLoss(ms: Long): Int = when {
+        ms > 180 * MINUTE -> 10
+        ms > 120 * MINUTE -> 5
+        else -> 0
+    }
+
     data class Growth(val total: Long, val mature: Int, val supplies: Int)
 
     fun advance(previous: Long, elapsed: Long): Growth {

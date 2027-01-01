@@ -19,7 +19,7 @@ class FocusTree extends StatefulWidget {
 
 class _FocusTreeState extends State<FocusTree> with SingleTickerProviderStateMixin {
   late final motion = AnimationController(vsync: this,
-    duration: const Duration(milliseconds: 900), value: 1);
+    duration: const Duration(milliseconds: 1350), value: 1);
   late double fromGrowth = widget.progress, toGrowth = widget.progress;
   late double fromHealth = widget.health.toDouble(), toHealth = widget.health.toDouble();
   double get phase => Curves.easeOutCubic.transform(motion.value);
@@ -106,6 +106,14 @@ class OakGeometry {
     // The very first pair of leaves gives an empty new plot a living seedling.
     clumps.add(_Foliage(const Offset(-10, -29), 7, .04, random));
     clumps.add(_Foliage(const Offset(9, -25), 6, .02, random));
+    // The trunk and lower branches have living foliage from the beginning,
+    // rather than looking bare until the final branch-tip clumps appear.
+    clumps.add(_Foliage(const Offset(-16, -38), 12, .13, random));
+    clumps.add(_Foliage(const Offset(14, -43), 12, .14, random));
+    clumps.add(_Foliage(const Offset(-23, -55), 13, .18, random));
+    clumps.add(_Foliage(const Offset(21, -61), 13, .20, random));
+    clumps.add(_Foliage(const Offset(-8, -66), 12, .22, random));
+    clumps.add(_Foliage(const Offset(7, -82), 12, .27, random));
     clumps.sort((a, b) => a.center.dy.compareTo(b.center.dy));
   }
 
@@ -285,21 +293,48 @@ class OakPainter extends CustomPainter {
       }
     }
 
-    // One short falling-leaf effect on actual health loss; not an idle loop.
-    final loss = (fromHealth - toHealth).clamp(0.0, 100.0);
-    if (loss > 0 && motion.value < 1) {
-      final count = (loss / 2).ceil().clamp(1, 12).toInt();
-      for (var i = 0; i < count; i++) {
-        final a = ((motion.value - i * .025) / (1 - i * .025)).clamp(0.0, 1.0).toDouble();
-        if (a <= 0) continue;
-        final x = math.sin(i * 2.37) * 30 + math.sin(a * 7 + i) * 7;
-        final y = -38 - (i * 13 % 61) + 96 * a * a;
+    // The same seeded leaves that disappear from the canopy fall to the
+    // ground. Their resting positions are deterministic, so reopening the
+    // screen shows the fallen leaves without a perpetual animation or writes.
+    final previousDry = (1 - fromHealth / 100).clamp(0.0, 1.0).toDouble();
+    final targetDry = (1 - toHealth / 100).clamp(0.0, 1.0).toDouble();
+    var landed = 0;
+    var leafIndex = 0;
+    for (final clump in geometry.clumps) {
+      final grown = ((maturity - clump.birth) / .17).clamp(0.0, 1.0).toDouble();
+      for (final leaf in clump.leaves) {
+        final index = leafIndex++;
+        if (grown <= .16 || landed >= 48) continue;
+        final threshold = math.min(clump.survival / .42, leaf.survival / .68);
+        if (dry <= threshold) continue;
+        // Spread around the roots and vary depth/rotation without randomness
+        // inside paint. Keep all leaves inside the available ground area.
+        final x = math.sin(index * 2.399963) * (15 + index % 39);
+        final y = 1.0 + (index * 7 % 8);
+        final rest = Offset(x, y);
+        final start = clump.center + leaf.offset * grown;
+        var fall = 1.0;
+        if (targetDry > previousDry && threshold >= previousDry && motion.value < 1) {
+          final detach = ((threshold - previousDry) / (targetDry - previousDry)).clamp(0.0, .98).toDouble();
+          fall = ((t - detach) / (1 - detach)).clamp(0.0, 1.0).toDouble();
+        }
+        final at = Offset(
+          ui.lerpDouble(start.dx, rest.dx, fall)! + math.sin(fall * math.pi * 3) * 5 * (1 - fall),
+          ui.lerpDouble(start.dy, rest.dy, fall * fall)!,
+        );
         canvas.save();
-        canvas.translate(x, math.min(y, 0.0));
-        canvas.rotate(i * .71 + a * 3);
-        canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 5, height: 2.5),
-          paint..color = const Color(0xffb58a43).withValues(alpha: 1 - a * .8));
+        canvas.translate(at.dx, at.dy);
+        canvas.rotate(leaf.angle + fall * (index.isEven ? 3.2 : -3.2));
+        final h = (leaf.size * grown).clamp(1.5, 4.0).toDouble();
+        final shape = Path()..moveTo(-h, 0)
+          ..quadraticBezierTo(0, -h * .8, h, 0)
+          ..quadraticBezierTo(0, h * .6, -h, 0)..close();
+        canvas.drawPath(shape, paint..color = Color.lerp(
+          const Color(0xffbb934d), const Color(0xff80552e), leaf.tint)!);
+        canvas.drawLine(Offset(-h * .65, 0), Offset(h * .65, 0),
+          paint..color = const Color(0xff684c2f)..strokeWidth = .35);
         canvas.restore();
+        landed++;
       }
     }
     canvas.restore();
