@@ -38,6 +38,28 @@ void main() {
     OfflinePdfService.downloadProgress.value = const {};
   });
 
+  testWidgets('progress updates repaint only the matching download control', (tester) async {
+    const a = PdfNote(id: 'progress-a', title: 'AI Unit 1');
+    const b = PdfNote(id: 'progress-b', title: 'AI Unit 2');
+    final service = OfflinePdfService();
+    service.activeDownloads.value = [a, b];
+    OfflinePdfService.downloadProgress.value = {'progress-a': .2, 'progress-b': .4};
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ActivePdfDownloads(
+      service: service, notes: const [a, b],
+    ))));
+    await tester.pump();
+    final rings = tester.widgetList<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).toList();
+    expect(rings.any((ring) => ring.value == .2), isTrue);
+    expect(rings.any((ring) => ring.value == .4), isTrue);
+    OfflinePdfService.downloadProgress.value = {'progress-a': .3, 'progress-b': .4};
+    await tester.pump();
+    final updated = tester.widgetList<CircularProgressIndicator>(find.byType(CircularProgressIndicator)).toList();
+    expect(updated.any((ring) => ring.value == .3), isTrue);
+    expect(updated.any((ring) => ring.value == .4), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    OfflinePdfService.downloadProgress.value = const {};
+  });
+
   testWidgets('saved web resources use the globe icon and downloads title', (tester) async {
     const items = [
       OfflineNoteMeta(id: 'web-saved', title: 'GATE syllabus', filePath: '/web.pdf',

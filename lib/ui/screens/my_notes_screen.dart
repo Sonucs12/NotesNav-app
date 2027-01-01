@@ -26,63 +26,51 @@ class MyNotesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Notes & Posts')),
-      body: PageBody(
+      body: SliverPageBody(
         title: 'My Notes',
-        children: [
+        slivers: [
           if (userEmail == null)
-            SectionCard(
-              icon: Icons.login,
-              title: 'Sign in required',
+            const SliverToBoxAdapter(child: SectionCard(
+              icon: Icons.login, title: 'Sign in required',
               children: [
-                const Text('Sign in to view your NotesNav posts.'),
-                FilledButton.icon(
-                  onPressed: onOpenLogin,
-                  icon: const Icon(Icons.login),
-                  label: const Text('Sign In'),
-                ),
+                Text('Sign in to view your NotesNav posts.'),
+                FilledButton.icon(onPressed: onOpenLogin, icon: const Icon(Icons.login), label: const Text('Sign In')),
               ],
-            )
-          else
-            SectionCard(
-              icon: Icons.article_outlined,
-              title: 'Your Posts (${posts.length})',
-              children: [
-                if (loading)
-                  const SkeletonSectionList()
-                else if (posts.isEmpty)
-                  const EmptyState(
-                    Icons.article_outlined,
-                    'You have not created any NotesNav posts yet.',
-                  )
-                else
-                  Column(
-                    children: posts
-                        .map(
-                          (post) => ListTile(
-                            leading: const Icon(Icons.description_outlined),
-                            title: Text(
-                              post.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: Text(
-                              [
-                                if (post.category.isNotEmpty) post.category,
-                                '${post.views} views',
-                                '${post.likes} likes',
-                              ].join(' • '),
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              tooltip: 'Delete post',
-                              onPressed: () => onDeletePost(post),
-                            ),
-                          ),
-                        )
-                        .toList(),
+            ))
+          else if (loading)
+            const SliverToBoxAdapter(child: SkeletonSectionList())
+          else if (posts.isEmpty)
+            const SliverToBoxAdapter(child: SectionCard(
+              icon: Icons.article_outlined, title: 'Your Posts (0)',
+              children: [EmptyState(Icons.article_outlined,
+                'You have not created any NotesNav posts yet.')],
+            ))
+          else ...[
+            SliverToBoxAdapter(child: SectionCard(
+              icon: Icons.article_outlined, title: 'Your Posts (${posts.length})',
+            )),
+            SliverList(delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final post = posts[index];
+                return ListTile(
+                  key: ValueKey(post.id),
+                  leading: const Icon(Icons.description_outlined),
+                  title: Text(post.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text([
+                    if (post.category.isNotEmpty) post.category,
+                    '${post.views} views', '${post.likes} likes',
+                  ].join(' • ')),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline), tooltip: 'Delete post',
+                    onPressed: () => onDeletePost(post),
                   ),
-              ],
-            ),
+                );
+              },
+              childCount: posts.length,
+              addAutomaticKeepAlives: false,
+              addRepaintBoundaries: true,
+            )),
+          ],
         ],
       ),
     );

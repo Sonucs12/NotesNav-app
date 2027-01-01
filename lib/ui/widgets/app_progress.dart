@@ -62,12 +62,9 @@ class AppCircularProgress extends StatelessWidget {
     );
     if (target == null) return AppLoadingIndicator(strokeWidth: strokeWidth,
       backgroundColor: backgroundColor, strokeCap: StrokeCap.round);
-    return RepaintBoundary(child:
-      TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: target.clamp(0.0, 1.0).toDouble()),
-        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        builder: (context, fraction, child) => ring(fraction),
-      ));
+    // Progress is already throttled by the transfer service. Paint the
+    // latest fraction directly; restarting an implicit tween on every network
+    // chunk made the ring appear to stutter and never catch up.
+    return RepaintBoundary(child: ring(target.clamp(0.0, 1.0).toDouble()));
   }
 }

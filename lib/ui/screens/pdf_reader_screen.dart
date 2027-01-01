@@ -523,8 +523,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
                           // Smoother scrolling: glide farther after a fling, and render
                           // pages well ahead of the viewport so fast scrolls land on content.
                           interactionEndFrictionCoefficient: 0.000006,
-                          verticalCacheExtent: 2,
-                          maxImageBytesCachedOnMemory: 160 * 1024 * 1024,
+                          // Keep one neighbouring page warm on either side. Large
+                          // prefetch windows multiplied memory use on long PDFs.
+                          verticalCacheExtent: 1,
+                          maxImageBytesCachedOnMemory: 64 * 1024 * 1024,
                           // No per-page blurred shadow is painted on every frame.
                           pageDropShadow: null,
                           // Notes PDFs carry invisible YouTube links on topic headings.

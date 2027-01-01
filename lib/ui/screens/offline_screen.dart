@@ -140,19 +140,13 @@ class OfflineScreenState extends State<OfflineScreen> {
   void initState() {
     super.initState();
     widget.service?.savedRevision.addListener(_savedChanged);
-    widget.service?.activeDownloads.addListener(_downloadsChanged);
     _refresh(recoverMetadata: true);
   }
 
   @override
   void dispose() {
     widget.service?.savedRevision.removeListener(_savedChanged);
-    widget.service?.activeDownloads.removeListener(_downloadsChanged);
     super.dispose();
-  }
-
-  void _downloadsChanged() {
-    if (mounted) setState(() {});
   }
 
   void _savedChanged() {
@@ -340,12 +334,7 @@ class OfflineScreenState extends State<OfflineScreen> {
     }
     final groups = groupOfflineSubjects(_items);
     return _cards = [
-        if (groups.isNotEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: UiSpacing.pageGap / 2,
-            children: [
-              for (final group in groups)
+        for (final group in groups)
                 _OfflineSubjectCard(
                   key: ValueKey((group.subject, group.semester)),
                   subject: group.subject,
@@ -355,8 +344,6 @@ class OfflineScreenState extends State<OfflineScreen> {
                   onRemove: _confirmRemove, service: widget.service,
                   selected: _selected, onToggle: _toggle,
                 ),
-            ],
-          ),
         if (_items.any((item) => item.id.startsWith('web-')))
           _OfflineSubjectCard(key: const ValueKey('external-web'), subject: 'Web resource downloads', semester: '',
             icon: Icons.language,
@@ -368,36 +355,38 @@ class OfflineScreenState extends State<OfflineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final downloads = widget.service?.active.value == true
-      ? widget.service!.activeDownloads.value : const <PdfNote>[];
     final chosen = _chosen;
-    final body = PageBody(
-      title: 'Offline Library',
-      showTitle: false,
-      children: [
-        if (downloads.isNotEmpty)
-          ActivePdfDownloads(service: widget.service!, notes: downloads),
-        if (_items.isEmpty && downloads.isEmpty && _initialLoading)
-          const SkeletonOfflineLibrary()
-        else if (_items.isEmpty && downloads.isEmpty && _initialFailed)
-          TextButton(onPressed: () {
-            setState(() => _initialLoading = true);
-            _refresh(recoverMetadata: true);
-          }, child: const Text('Could not load saved PDFs. Retry'))
-        else if (_items.isEmpty && downloads.isEmpty)
-          const SectionCard(
-            icon: Icons.offline_pin_outlined,
-            title: 'Saved in App',
-            children: [
-              EmptyState(AppIcons.download,
-                'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.'),
-            ],
-          ),
-        ..._savedCards(),
-      ],
-    );
+    final savedCards = _savedCards();
+    final slivers = <Widget>[
+      if (widget.service != null)
+        SliverToBoxAdapter(child: ValueListenableBuilder<List<PdfNote>>(
+          valueListenable: widget.service!.activeDownloads,
+          builder: (context, downloads, _) => downloads.isEmpty ||
+              !widget.service!.active.value
+            ? const SizedBox.shrink()
+            : ActivePdfDownloads(service: widget.service!, notes: downloads),
+        )),
+      if (_items.isEmpty && _initialLoading)
+        const SliverToBoxAdapter(child: SkeletonOfflineLibrary())
+      else if (_items.isEmpty && _initialFailed)
+        SliverToBoxAdapter(child: TextButton(onPressed: () {
+          setState(() => _initialLoading = true);
+          _refresh(recoverMetadata: true);
+        }, child: const Text('Could not load saved PDFs. Retry')))
+      else if (_items.isEmpty)
+        const SliverToBoxAdapter(child: SectionCard(
+          icon: Icons.offline_pin_outlined,
+          title: 'Saved in App',
+          children: [EmptyState(AppIcons.download,
+            'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.')],
+        )),
+      if (savedCards.isNotEmpty)
+        SliverList(delegate: SliverChildListDelegate(
+          savedCards, addAutomaticKeepAlives: false, addRepaintBoundaries: true,
+        )),
+    ];
     return Column(children: [
-      Expanded(child: body),
+      Expanded(child: SliverPageBody(title: 'Offline Library', slivers: slivers)),
       if (chosen.isNotEmpty)
         SelectionBar(actions: [
           SelectionBarAction(icon: Icons.share_outlined, title: 'Share', onTap: _working ? null : _shareSelected),
