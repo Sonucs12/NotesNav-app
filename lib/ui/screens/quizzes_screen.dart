@@ -23,6 +23,7 @@ import '../widgets/section_card.dart';
 import '../widgets/skeleton.dart';
 import '../widgets/ui_spacing.dart';
 import 'quiz_play_screen.dart';
+import 'quiz_subject_screen.dart';
 
 class QuizzesScreen extends StatefulWidget {
   const QuizzesScreen({
@@ -119,6 +120,30 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     }
   }
 
+  void _openQuiz(BuildContext sheetContext, QuizMetadata q) {
+    final service = _attemptService;
+    showQuizDetailSheet(
+      context: sheetContext, quiz: q, bestAttempt: _bestById[q.id],
+      onStartQuiz: (mode) {
+        if (!_current(service)) return;
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => QuizPlayScreen(
+            quiz: q, mode: mode, repo: widget.repo,
+            attempts: service, onCompleted: () => _reloadAttempts(service),
+          ),
+        ));
+      },
+    );
+  }
+
+  void _openSubject(QuizSubjectGroup group) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => QuizSubjectScreen(
+        subject: group.name, quizzes: group.quizzes, onOpenQuiz: _openQuiz,
+      ),
+    ));
+  }
+
   bool _matchesProfile(QuizMetadata q) => matchesQuizProfile(q, widget.profile);
 
   Future<void> _openAttemptReview(QuizAttemptRecord attempt) async {
@@ -174,6 +199,8 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   ({String query, String semester, String branch, String difficulty})? _indexedFilters;
   List<QuizMetadata> _all = const [];
   List<QuizMetadata> _forYou = const [];
+  List<QuizSubjectGroup> _allGroups = const [];
+  List<QuizSubjectGroup> _forYouGroups = const [];
 
   void _indexResults() {
     final filters = _filters.value;
@@ -193,11 +220,13 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         (filters.difficulty == 'all' || q.difficulty == filters.difficulty) &&
         (query.isEmpty || q.title.toLowerCase().contains(query) ||
           q.subject.toLowerCase().contains(query))).toList();
+      _allGroups = groupQuizzesBySubject(_all);
       _profileKey = null;
     }
     if (profileKey != _profileKey) {
       _profileKey = profileKey;
       _forYou = _all.where(_matchesProfile).toList();
+      _forYouGroups = groupQuizzesBySubject(_forYou);
     }
   }
 
@@ -294,9 +323,12 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
         builder: (context, filters, _) {
           _indexResults();
           final filtered = tab == 'for_you' ? _forYou : _all;
+          final groups = tab == 'for_you' ? _forYouGroups : _allGroups;
+          // Grouped by subject; while searching show matching quizzes directly.
+          final searching = filters.query.trim().isNotEmpty;
           return SectionCard(
             icon: Icons.quiz_outlined,
-            title: 'Quizzes (${filtered.length})',
+            title: searching ? 'Quizzes (${filtered.length})' : 'Subjects (${groups.length})',
             children: [
               Row(spacing: 8, children: [
                 Expanded(child: AppSearchField(
@@ -331,25 +363,15 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 const EmptyState(Icons.quiz_outlined, 'No matching quizzes found.')
               else
                 SectionCardRows(rowGap: 6, children: [
-                  for (final q in filtered)
-                    QuizListRow(
-                      quiz: q,
-                      onTap: () {
-                        final service = _attemptService;
-                        showQuizDetailSheet(
-                        context: context, quiz: q, bestAttempt: _bestById[q.id],
-                        onStartQuiz: (mode) {
-                          if (!_current(service)) return;
-                          Navigator.of(this.context).push(MaterialPageRoute(
-                            builder: (_) => QuizPlayScreen(
-                              quiz: q, mode: mode, repo: widget.repo,
-                              attempts: service, onCompleted: () => _reloadAttempts(service),
-                            ),
-                          ));
-                        },
-                      );
-                      },
-                    ),
+                  if (searching)
+                    for (final q in filtered)
+                      QuizListRow(quiz: q, onTap: () => _openQuiz(context, q))
+                  else
+                    for (final g in groups)
+                      QuizListRow.subject(
+                        name: g.name, count: g.quizzes.length,
+                        onTap: () => _openSubject(g),
+                      ),
                 ]),
             ],
           );

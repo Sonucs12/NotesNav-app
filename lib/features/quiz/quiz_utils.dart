@@ -189,3 +189,46 @@ String formatAttemptDate(String iso) {
   final ampm = dt.hour >= 12 ? 'PM' : 'AM';
   return '${months[dt.month - 1]} ${dt.day}, ${dt.year} • $hour12:$min $ampm';
 }
+
+/// One subject with all its quizzes, for the grouped quiz list.
+class QuizSubjectGroup {
+  const QuizSubjectGroup({required this.name, required this.quizzes});
+  final String name;
+  final List<QuizMetadata> quizzes;
+}
+
+const quizOtherSubject = 'Other';
+
+// "Computer Network" and "Computer Networks" are one subject.
+String _subjectKey(String subject) {
+  final key = subject.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  return key.length > 3 && key.endsWith('s') ? key.substring(0, key.length - 1) : key;
+}
+
+/// Groups already-loaded quizzes by subject (no extra query). Subjects are
+/// sorted A-Z, quizzes without a subject go last under "Other". The shown name
+/// is the spelling most quizzes use.
+List<QuizSubjectGroup> groupQuizzesBySubject(Iterable<QuizMetadata> quizzes) {
+  final byKey = <String, List<QuizMetadata>>{};
+  for (final q in quizzes) {
+    byKey.putIfAbsent(_subjectKey(q.subject), () => []).add(q);
+  }
+  final groups = <QuizSubjectGroup>[];
+  byKey.forEach((key, list) {
+    final counts = <String, int>{};
+    for (final q in list) {
+      final s = q.subject.trim();
+      if (s.isNotEmpty) counts[s] = (counts[s] ?? 0) + 1;
+    }
+    final name = key.isEmpty
+        ? quizOtherSubject
+        : (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
+    groups.add(QuizSubjectGroup(name: name, quizzes: list));
+  });
+  groups.sort((a, b) {
+    if (a.name == quizOtherSubject) return 1;
+    if (b.name == quizOtherSubject) return -1;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+  return groups;
+}
