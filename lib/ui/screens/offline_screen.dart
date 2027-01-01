@@ -387,7 +387,7 @@ class OfflineScreenState extends State<OfflineScreen> {
           SliverToBoxAdapter(child: TextButton(onPressed: () {
             setState(() => _initialLoading = true);
             _refresh(recoverMetadata: true);
-          }, child: const Text('Could not load saved PDFs. Retry'))),
+          }, child: const Text('Could not load saved PDFs. Retry')))
         else if (_items.isEmpty && downloads.isEmpty)
           const SliverToBoxAdapter(child: SectionCard(
             icon: Icons.offline_pin_outlined,
