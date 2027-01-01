@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../services/offline_pdf_service.dart';
 import '../services/studio_sample.dart';
+import '../services/studio_markdown_prompt.dart';
 import '../../../ui/widgets/app_action_row.dart';
 import '../../../ui/widgets/app_select.dart';
 import '../../../ui/widgets/app_form_field.dart';
@@ -73,6 +74,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   final _modeOutputs = <StudioMode, StudioPdf>{};
   final _drafts = {for (final mode in StudioMode.values) mode: StudioDraft()};
   StudioMode _mode = StudioMode.notes;
+  bool _markdownPrompt = false;
   StudioDraft get _draft => _drafts[_mode]!;
   bool _loading = true, _busy = false, _generating = false;
   Timer? _saveTimer, _validationTimer, _jsonRefreshTimer;
@@ -413,8 +415,9 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       return;
     }
     await _run(() async {
-    final data = await _engineData('prompt', mcp: mcp, draft: draft);
-    final text = data['text'] as String;
+    final text = _mode == StudioMode.notes && _markdownPrompt
+        ? studioMarkdownPrompt(draft.form, mcp: mcp, session: _draft.options['session']?.toString() ?? '')
+        : (await _engineData('prompt', mcp: mcp, draft: draft))['text'] as String;
     if (!mounted) return;
     if (show) {
       await showAppBottomSheet<void>(context: context,
@@ -737,7 +740,21 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-            child: Builder(builder: (context) => Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium)),
+            child: Row(children: [
+              Expanded(child: Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium)),
+              if (_mode == StudioMode.notes)
+                DropdownButton<bool>(
+                  value: _markdownPrompt,
+                  isDense: true,
+                  items: const [
+                    DropdownMenuItem(value: false, child: Text('JSON')),
+                    DropdownMenuItem(value: true, child: Text('Markdown')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null && !_busy && !_childOpen) setState(() => _markdownPrompt = value);
+                  },
+                ),
+            ]),
           ),
           RepaintBoundary(child: ValueListenableBuilder<bool>(
             valueListenable: _operationLock,
