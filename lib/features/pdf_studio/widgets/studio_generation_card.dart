@@ -1,3 +1,4 @@
+import '../services/studio_share.dart';
 import '../../../ui/widgets/app_icons.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import '../services/pdf_engine_bridge.dart';
 import '../screens/generated_pdfs_screen.dart';
 
 String studioReadyLabel(String raw) {
+  if (isStudioMarkdown(raw)) return 'Ready: Markdown validated';
   try {
     final root = jsonDecode(raw);
     if (root is! Map) return 'Ready: JSON validated';
@@ -95,8 +97,8 @@ class StudioGenerationCard extends StatelessWidget {
               ])),
             ])
           else
-            Text(!hasJson ? 'Paste your JSON to continue.' : invalid ? 'Fix the errors above, then generate.'
-              : valid ? 'Everything looks good. Generate your PDF.' : 'Validate your JSON before generating.',
+            Text(!hasJson ? 'Paste your document to continue.' : invalid ? 'Fix the errors above, then generate.'
+              : valid ? 'Everything looks good. Generate your PDF.' : 'Validate your document before generating.',
               style: theme.textTheme.bodyMedium),
           if (pdf == null)
             FilledButton(onPressed: busy || !hasJson || !valid ? null : onGenerate,

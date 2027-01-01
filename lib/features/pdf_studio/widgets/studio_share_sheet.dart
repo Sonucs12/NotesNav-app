@@ -36,7 +36,7 @@ class _StudioShareSheet extends StatelessWidget {
           subtitle: Text('${mode?.label ?? 'JSON'} · ${formatFileSize(shared.text.length)}'),
         ),
         const SizedBox(height: 4),
-        Text('This replaces the JSON in the $target editor. You can review it before generating the PDF.',
+        Text('This replaces the current text in the $target editor, including unsaved edits. You can review it before generating the PDF.',
           style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
         Row(spacing: 12, children: [

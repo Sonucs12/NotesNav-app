@@ -43,7 +43,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                             type = if (images) "image/*" else "*/*"
                             putExtra(Intent.EXTRA_MIME_TYPES, if (images)
                                 arrayOf("image/png", "image/jpeg", "image/svg+xml")
-                                else arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                else arrayOf("application/json", "text/json", "text/markdown", "text/x-markdown", "application/markdown", "text/plain", "application/octet-stream"))
                             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
@@ -339,7 +339,7 @@ class StudioFiles(private val activity: Activity, messenger: BinaryMessenger) {
                 require(uri.scheme == "content") { "Unsupported file location." }
                 val name = displayName(uri)
                 val extension = name.substringAfterLast('.', "").lowercase()
-                require(extension in if (request.images) listOf("png", "jpg", "jpeg", "svg") else listOf("json", "txt")) {
+                require(extension in if (request.images) listOf("png", "jpg", "jpeg", "svg") else listOf("json", "txt", "md", "markdown")) {
                     "Unsupported file: $name"
                 }
                 val dir = File(imports, UUID.randomUUID().toString())

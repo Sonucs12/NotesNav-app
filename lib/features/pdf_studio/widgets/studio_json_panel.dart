@@ -1,3 +1,4 @@
+import '../services/studio_share.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show compute;
 import '../../../ui/widgets/messages.dart';
@@ -12,7 +13,8 @@ class StudioJsonPanel extends StatefulWidget {
   const StudioJsonPanel({super.key, required this.value, required this.busy,
     required this.onChanged, required this.onPaste, required this.onImport,
     required this.onSample, required this.onPrompt, required this.onBlocks,
-    required this.onExpand});
+    required this.onExpand, this.allowMarkdown = false});
+  final bool allowMarkdown;
   final String value;
   final bool busy;
   final ValueChanged<String> onChanged;
@@ -28,6 +30,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
   late final _controller = TextEditingController(text: widget.value);
   String? _undo;
   late bool _empty = widget.value.trim().isEmpty;
+  late bool _markdown = widget.allowMarkdown && isStudioMarkdown(widget.value);
   late bool _large = widget.value.length > 24000;
 
   @override
@@ -37,6 +40,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
       _controller.value = TextEditingValue(text: widget.value,
         selection: TextSelection.collapsed(offset: widget.value.length));
       _empty = widget.value.trim().isEmpty;
+      _markdown = widget.allowMarkdown && isStudioMarkdown(widget.value);
       _large = widget.value.length > 24000;
       _undo = null;
     }
@@ -48,8 +52,9 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
   void _typed(String value) {
     final empty = value.trim().isEmpty;
     final large = value.length > 24000;
-    if (empty != _empty || large != _large) {
-      setState(() { _empty = empty; _large = large; });
+    final markdown = widget.allowMarkdown && isStudioMarkdown(value);
+    if (empty != _empty || large != _large || markdown != _markdown) {
+      setState(() { _empty = empty; _large = large; _markdown = markdown; });
     }
     widget.onChanged(value);
   }
@@ -61,6 +66,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
       _controller.value = TextEditingValue(text: value,
         selection: TextSelection.collapsed(offset: value.length));
       _empty = value.trim().isEmpty;
+      _markdown = widget.allowMarkdown && isStudioMarkdown(value);
       _large = value.length > 24000;
     });
     widget.onChanged(value);
@@ -103,17 +109,17 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
                 child: Column(spacing: 8, children: [
                   Icon(Icons.add_circle_outline, color: colors.primary, size: 42),
-                  Text('Tap to paste JSON', style: text.titleSmall, textAlign: TextAlign.center),
-                  Text('Upload a JSON file or load an example.',
+                  Text(widget.allowMarkdown ? 'Tap to paste JSON or Markdown' : 'Tap to paste JSON', style: text.titleSmall, textAlign: TextAlign.center),
+                  Text(widget.allowMarkdown ? 'Upload a .json, .md or .markdown file.' : 'Upload a JSON file or load an example.',
                     textAlign: TextAlign.center, style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
                 ])),
             )),
             const Divider(height: 1),
             Wrap(alignment: WrapAlignment.center, spacing: 2, children: [
-              _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
+              _tool(widget.allowMarkdown ? 'Upload file' : 'Upload JSON', Icons.upload_file_outlined, widget.onImport),
               _tool('See example', Icons.description_outlined, widget.onSample),
               _tool('Copy AI prompt', Icons.auto_awesome, widget.onPrompt),
-              _tool('Type JSON', Icons.edit_outlined, widget.onExpand),
+              _tool(widget.allowMarkdown ? 'Open editor' : 'Type JSON', Icons.edit_outlined, widget.onExpand),
               if (_undo != null) _tool('Undo clear', Icons.undo, () => _replace(_undo!, keepUndo: false)),
             ]),
           ] else ...[
@@ -122,15 +128,15 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               child: Row(children: [
                 Icon(Icons.data_object, color: colors.primary, size: 18),
                 const SizedBox(width: 6),
-                Text('JSON', style: text.titleSmall),
+                Text(_markdown ? 'Markdown' : 'JSON', style: text.titleSmall),
                 Expanded(child: SingleChildScrollView(scrollDirection: Axis.horizontal,
                   child: Row(children: [
-                    _tool('Paste JSON', Icons.content_paste, widget.onPaste),
-                    _tool('Upload JSON', Icons.upload_file_outlined, widget.onImport),
-                    _tool('Format JSON', Icons.format_align_left, _format),
-                    _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
-                    _tool('Edit raw JSON', Icons.open_in_full, widget.onExpand),
-                    _tool('Clear JSON', Icons.delete_outline, () => _replace('')),
+                    _tool(_markdown ? 'Paste Markdown' : 'Paste JSON', Icons.content_paste, widget.onPaste),
+                    _tool(widget.allowMarkdown ? 'Upload file' : 'Upload JSON', Icons.upload_file_outlined, widget.onImport),
+                    if (!_markdown) _tool('Format JSON', Icons.format_align_left, _format),
+                    if (!_markdown) _tool('Edit blocks', Icons.edit_outlined, widget.onBlocks),
+                    _tool(_markdown ? 'Edit Markdown' : 'Edit raw JSON', Icons.open_in_full, widget.onExpand),
+                    _tool(_markdown ? 'Clear Markdown' : 'Clear JSON', Icons.delete_outline, () => _replace('')),
                     if (_undo != null) _tool('Undo', Icons.undo, () => _replace(_undo!, keepUndo: false)),
                   ]))),
               ]),

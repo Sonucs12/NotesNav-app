@@ -3,6 +3,15 @@ import 'package:notesnav_app/features/pdf_studio/models/studio_models.dart';
 import 'package:notesnav_app/features/pdf_studio/services/studio_share.dart';
 
 void main() {
+  test('Markdown shares accept metadata, equations and plain .md files', () async {
+    expect(studioModeOf('---\nsubject: Mathematics\n---\n# Vectors'), StudioMode.notes);
+    expect(studioModeOf(r'$$x^2$$'), StudioMode.notes);
+    const file = SharedStudioJson(name: 'UNIT.MD', text: 'Linear algebra');
+    expect(await file.detectMode(), StudioMode.notes);
+    const invalid = SharedStudioJson(name: 'bad.json', text: '{"other":1}');
+    expect(await invalid.detectMode(), isNull);
+  });
+
   test('shared JSON picks the matching Studio mode', () {
     expect(studioModeOf('{"meta":{"unit":2},"sections":[{"heading":"A","blocks":[{"type":"paragraph","text":"x"}]}]}'),
       StudioMode.notes);

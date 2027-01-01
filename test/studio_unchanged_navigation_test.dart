@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:notesnav_app/features/pdf_studio/services/studio_share.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -83,6 +84,27 @@ class _Storage implements StudioStorage {
 }
 
 void main() {
+  testWidgets('active Studio accepts successive Markdown and JSON shares', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final session = StudioSession(null);
+    await tester.pumpWidget(MaterialApp(home: PdfStudioScreen(
+      session: session, storage: _Storage(), engine: _Engine())));
+    await tester.pumpAndSettle();
+    final panel = find.byType(StudioJsonPanel);
+    const md = SharedStudioJson(name: 'a.md', text: '# Vectors');
+    session.insertShare(md);
+    await tester.pumpAndSettle();
+    expect(tester.widget<StudioJsonPanel>(panel).value, md.text);
+    expect(find.text('Markdown'), findsOneWidget);
+    const json = SharedStudioJson(name: 'b.json', text: '{"sections":[]}');
+    session.insertShare(json);
+    await tester.pumpAndSettle();
+    expect(tester.widget<StudioJsonPanel>(panel).value, json.text);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('editing during generation keeps progress local and saves the original snapshot', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));

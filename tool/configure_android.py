@@ -99,6 +99,9 @@ if 'ShareToStudio' not in text:
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:mimeType="text/x-json"/>
+                <data android:mimeType="text/markdown"/>
+                <data android:mimeType="text/x-markdown"/>
+                <data android:mimeType="application/markdown"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>

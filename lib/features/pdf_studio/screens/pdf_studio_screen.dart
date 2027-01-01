@@ -39,6 +39,14 @@ class StudioSession {
   Map<StudioMode, StudioDraft>? _drafts;
   final _validated = <StudioMode, _Validation>{};
 
+  final _incoming = <SharedStudioJson>[];
+  VoidCallback? _notifyStudio;
+
+  void insertShare(SharedStudioJson file) {
+    _incoming.add(file);
+    _notifyStudio?.call();
+  }
+
   void prepare() {
     if (_drafts == null) _loading ??= StudioStorage(userId).loadDrafts();
   }
@@ -90,6 +98,14 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   int _formRevision = 0;
   int _validationEpoch = 0;
   bool _childOpen = false;
+  bool _applyingShare = false;
+  bool _editingSource = false;
+
+  void _resumeShares() {
+    if (mounted && widget.session?._incoming.isNotEmpty == true) {
+      scheduleMicrotask(_applyShared);
+    }
+  }
 
   /// PDFs opened from Saved PDFs, per mode; they show a Regenerate button even when unchanged.
   final Map<StudioMode, StudioPdf> _loadedFromSaved = {};
@@ -100,6 +116,8 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
   void initState() {
     super.initState();
     final session = widget.session;
+    session?._notifyStudio = _resumeShares;
+    if (widget.shared != null) _initialShare = widget.shared;
     if (session != null && session._drafts != null) {
       _drafts.addAll(session._drafts!);
       _validationCache.addAll(session._validated);
@@ -107,7 +125,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       _issuesState.value = (_validation, null);
       _loading = false;
       _scheduleValidation();
-      if (widget.shared != null) WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_applyShared()));
+      WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_applyShared()));
     } else {
       unawaited(_load());
     }
@@ -123,21 +141,51 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     unawaited(_applyShared());
   }
 
+  SharedStudioJson? _initialShare;
+
   Future<void> _applyShared() async {
-    final shared = widget.shared;
-    if (shared == null) return;
-    final detected = await detectStudioMode(shared.text);
-    if (!mounted) return;
-    _jsonRefreshTimer?.cancel();
-    _validationTimer?.cancel();
-    _validationEpoch++;
-    setState(() {
-      if (detected != null) _mode = detected;
-      _formRevision++;
-      _error = null;
-    });
-    _replaceJson(shared.text);
-    showMessage(context, 'Loaded ${shared.name} into ${_mode.label}.');
+    if (!mounted || _loading || _busy || _applyingShare) return;
+    _applyingShare = true;
+    try {
+      final queue = widget.session?._incoming;
+      while (mounted && !_busy) {
+        final file = _initialShare ?? (queue != null && queue.isNotEmpty ? queue.first : null);
+        if (file == null) return;
+        final mode = await file.detectMode();
+        if (!mounted || _busy) return;
+        if (_childOpen) {
+          // A confirmed replacement can close the matching raw editor. Let other
+          // editors finish saving their own changes before switching modes.
+          final route = ModalRoute.of(context);
+          if (_editingSource && mode == _mode && route != null && route.isActive) {
+            Navigator.of(context).popUntil((current) => current == route);
+          } else {
+            showMessage(context, 'The shared file will load when you return to PDF Studio.');
+          }
+          return;
+        }
+        if (_initialShare != null) {
+          _initialShare = null;
+        } else {
+          queue!.removeAt(0);
+        }
+        if (mode == null) continue;
+        _jsonRefreshTimer?.cancel();
+        _validationTimer?.cancel();
+        setState(() {
+          _mode = mode;
+          _formRevision++;
+          _sampleModes.remove(mode);
+          _loadedFromSaved.remove(mode);
+          _draft.json = file.text;
+        });
+        _jsonRevision.value++;
+        _changed();
+        showMessage(context, 'Loaded ${file.name} into ${mode.label}.');
+      }
+    } finally {
+      _applyingShare = false;
+    }
   }
 
   void _persist() {
@@ -185,6 +233,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     _saveTimer?.cancel(); _validationTimer?.cancel(); _jsonRefreshTimer?.cancel();
     if (!_loading && _draftDirty) unawaited(_storage.saveDrafts(_drafts).catchError((Object _) {}));
     final session = widget.session;
+    session?._notifyStudio = null;
     if (!_loading && session != null) {
       session._drafts = _drafts;
       session._validated
@@ -225,6 +274,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
     } finally {
       if (mounted) {
         _busy = false;
+        _resumeShares();
         _generating = false;
         _operationLock.value = false;
         if (!quiet) {
@@ -313,9 +363,10 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       final text = await importStudioJson();
       if (mounted && text != null && before == _draft.json) _replaceJson(text);
     } catch (error) {
-      if (mounted) showError(context, error, fallback: 'Could not import JSON.');
+      if (mounted) showError(context, error, fallback: 'Could not import document.');
     } finally {
       _childOpen = false;
+      _resumeShares();
       if (mounted) _scheduleValidation();
     }
   }
@@ -389,12 +440,15 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (blocks) {
         text = await showJsonBlocksSheet(context, initial);
       } else {
+        _editingSource = true;
         final editor = JsonEditorScreen(initial: initial);
         text = await Navigator.push<String>(context, MaterialPageRoute<String>(
           builder: (_) => editor));
       }
     } finally {
       _childOpen = false;
+      _resumeShares();
+      _editingSource = false;
       final result = text;
       if (mounted && _draft.json == initial && result != null && result != initial) {
         _replaceJson(result);
@@ -434,6 +488,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       }
     } finally {
       _childOpen = false;
+      _resumeShares();
       _scrolling = false;
       if (mounted && _error == null) _scheduleValidation();
     }
@@ -476,7 +531,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
         for (final mode in removed) { _modeOutputs.remove(mode); }
         if (removed.contains(_mode)) _publishStatus();
       }
-    } finally { _childOpen = false; if (mounted && _error == null) _scheduleValidation(); }
+    } finally { _childOpen = false; _resumeShares(); if (mounted && _error == null) _scheduleValidation(); }
   }
 
   Future<void> _generate() async {
@@ -520,6 +575,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       try { await previewStudioPdf(context, pdf, offlineService: _readerService); }
       finally {
         _childOpen = false;
+        _resumeShares();
         if (mounted && _error == null) _scheduleValidation();
       }
     }
@@ -535,6 +591,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (mounted && !mapEquals(before, _draft.options)) _changed(validate: false);
     } finally {
       _childOpen = false;
+      _resumeShares();
       if (mounted && _error == null) _scheduleValidation();
     }
   }
@@ -566,7 +623,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
       if (_error != null) _error!,
       for (final error in (data?['errors'] as List? ?? [])) error.toString(),
       if (data?['ok'] == false && (data?['errors'] as List? ?? []).isEmpty)
-        'Fix JSON errors before generating.',
+        'Fix the document errors before generating.',
     }.toList();
     final warnings = (data?['warnings'] as List? ?? []).map((e) => e.toString()).toList();
     if (data == null && errors.isEmpty) return const SizedBox.shrink();
@@ -703,6 +760,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             builder: (_, __) => StudioJsonPanel(
             key: ValueKey(_mode),
             value: _draft.json,
+            allowMarkdown: _mode == StudioMode.notes,
             busy: _visualBusy.value,
             onChanged: _jsonTyped,
             onPaste: _paste,

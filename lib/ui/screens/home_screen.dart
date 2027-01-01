@@ -103,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _files = HomeFileController(
     repository: _repo, currentService: () => _offline,
     currentContext: () => context, isMounted: () => mounted,
-    onOpenNote: _openNote, isStudioOpen: () => _navigation.isOpen(HomeRoute.studio),
+    onOpenNote: _openNote,
     onOpenStudio: (shared) => _openStudio(shared: shared),
   );
   ValueListenable<List<LibraryEntry>> get _recentFiles => _files.recentFiles;
@@ -616,7 +616,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) showMessage(context, PlatformCapabilities.studioUnavailable);
       return;
     }
-    if (!_navigation.tryOpen(HomeRoute.studio)) return;
+    if (!_navigation.tryOpen(HomeRoute.studio)) {
+      if (shared != null) _studioSession?.insertShare(shared);
+      return;
+    }
     final service = _offline;
     final session = _studioSession ??= StudioSession(service.userId);
     try {

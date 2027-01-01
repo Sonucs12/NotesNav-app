@@ -28,19 +28,18 @@ class HomeFileController {
   HomeFileController({required NotesRepository repository,
     required this.currentService, required this.currentContext,
     required this.isMounted, required this.onOpenNote,
-    required this.isStudioOpen, required this.onOpenStudio}) : _repo = repository;
+    required this.onOpenStudio}) : _repo = repository;
 
   final NotesRepository _repo;
   final OfflinePdfService Function() currentService;
   final BuildContext Function() currentContext;
-  final bool Function() isMounted, isStudioOpen;
+  final bool Function() isMounted;
   final void Function(PdfNote) onOpenNote;
   final Future<void> Function(SharedStudioJson) onOpenStudio;
   bool _disposed = false;
   bool get mounted => !_disposed && isMounted();
   BuildContext get context => currentContext();
   OfflinePdfService get _offline => currentService();
-  bool get _openingStudio => isStudioOpen();
   final _recentFiles = ValueNotifier<List<LibraryEntry>>(const []);
   ValueListenable<List<LibraryEntry>> get recentFiles => _recentFiles;
   late WebPdfRecents _pdfRecents = WebPdfRecents(_offline.userId);
@@ -124,14 +123,10 @@ class HomeFileController {
         final shared = await StudioShareReceiver.take();
         if (shared == null || !mounted) break;
         if (!active()) continue;
-        if (_openingStudio) {
-          showMessage(context, 'PDF Studio is already open. Close it and share the file again.', error: true);
-          continue;
-        }
-        final mode = await detectStudioMode(shared.text);
+        final mode = await shared.detectMode();
         if (!active()) continue;
         if (mode == null) {
-          showMessage(context, 'This JSON is not a NotesNav notes, PYQ or lab file.', error: true);
+          showMessage(context, 'Share a Markdown document or NotesNav JSON file.', error: true);
           continue;
         }
         final replace = await showStudioShareSheet(context, shared, mode);

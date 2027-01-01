@@ -1,3 +1,4 @@
+import '../services/studio_share.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show compute;
 import 'dart:convert';
@@ -22,7 +23,7 @@ Future<String?> importStudioJson() async {
   final item = picked.single;
   try {
     final file = File(item.path);
-    if (await file.length() > 6 * 1024 * 1024) throw const FormatException('JSON file is too large.');
+    if (await file.length() > 6 * 1024 * 1024) throw const FormatException('Document is too large.');
     return await file.readAsString();
   } finally {
     await StudioFiles.release(item);
@@ -121,6 +122,10 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
     final revision = _revision;
     try {
       String? next;
+      if ((action == 'format' || action == 'blocks') && isStudioMarkdown(controller.text)) {
+        showMessage(context, 'Markdown can be edited directly. Format and Blocks are for JSON.');
+        return;
+      }
       switch (action) {
         case 'paste':
           next = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
@@ -165,7 +170,7 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
       });
       if (action == 'paste') showMessage(context, 'Pasted ${lines.length} lines into the editor.');
     } catch (e) {
-      if (mounted) showMessage(context, e is FormatException ? e.message : 'Could not edit JSON.', error: true);
+      if (mounted) showMessage(context, e is FormatException ? e.message : 'Could not edit the document.', error: true);
     }
   }
 
@@ -174,7 +179,7 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
     final controller = _controller;
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('JSON Editor'), actions: [
+      appBar: AppBar(title: const Text('Source editor'), actions: [
         ValueListenableBuilder<bool>(valueListenable: _dirty, builder: (_, changed, child) =>
           changed && controller != null
             ? TextButton(onPressed: () => Navigator.pop(context, controller.text), child: const Text('Save'))
@@ -193,7 +198,7 @@ class _JsonEditorScreenState extends State<JsonEditorScreen> {
           const Divider(height: 1),
           Expanded(child: RepaintBoundary(child: CodeEditor(
             controller: controller,
-            hint: 'Paste NotesNav JSON',
+            hint: 'Paste JSON or Markdown',
             wordWrap: false,
             padding: const EdgeInsets.symmetric(vertical: 8),
             style: CodeEditorStyle(fontFamily: 'monospace', fontSize: 13, fontHeight: 1.45,

@@ -7,8 +7,17 @@ import '../models/studio_models.dart';
 
 /// A JSON file shared from another app.
 class SharedStudioJson {
-  const SharedStudioJson({required this.name, required this.text});
+  const SharedStudioJson({required this.name, required this.text, this.markdown = false});
   final String name, text;
+  final bool markdown;
+
+  Future<StudioMode?> detectMode() async {
+    final mode = await detectStudioMode(text);
+    if (mode != null) return mode;
+    if ((markdown || RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(name) ||
+        name == 'Shared text') && isStudioMarkdown(text)) return StudioMode.notes;
+    return null;
+  }
 }
 
 class StudioShareReceiver {
@@ -20,14 +29,23 @@ class StudioShareReceiver {
     return SharedStudioJson(
       name: value['name'] as String? ?? 'Shared JSON',
       text: value['text'] as String? ?? '',
+      markdown: value['markdown'] == 'true',
     );
   }
+}
+
+bool isStudioMarkdown(String raw) {
+  final text = raw.trimLeft();
+  return text.isNotEmpty && !RegExp(r'^(?:\{|\[\s*(?:\{|\d|\])|\x60{3,}json\b)', caseSensitive: false).hasMatch(text);
 }
 
 /// The Studio mode that fits this JSON, or null when it cannot tell.
 StudioMode? studioModeOf(String raw) {
   try {
     final text = raw.trim().replaceFirst(RegExp(r'^\uFEFF'), '').trim();
+    if (RegExp(r'^(?:---\s*\n|#{1,6}\s|\x60{3,}(?:md|markdown)\s|\$\$|\\\[)', caseSensitive: false).hasMatch(text)) {
+      return StudioMode.notes;
+    }
     final unfenced = text
         .replaceFirst(RegExp(r'^\x60\x60\x60(?:json)?\s*', caseSensitive: false), '')
         .replaceFirst(RegExp(r'\x60\x60\x60\s*$'), '')

@@ -29,21 +29,23 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
     fun capture(intent: Intent?, forced: Boolean = false): Boolean {
         if (intent == null || intent.action != Intent.ACTION_SEND) return false
         val type = intent.type?.lowercase()
-        if (!forced && type != "application/json" && type != "text/json") return false
+        val markdown = type in listOf("text/markdown", "text/x-markdown", "application/markdown")
+        if (!forced && !markdown && type != "application/json" && type != "text/json") return false
         val uri = try {
             intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
                 ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         } catch (_: Exception) { null }
         // Some apps share the JSON as plain text instead of a file.
-        val sharedText = if (uri == null) intent.getStringExtra(Intent.EXTRA_TEXT)?.trim() else null
+        val sharedText = if (uri == null) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim() else null
         // Prevent replay after activity recreation.
         intent.action = Intent.ACTION_MAIN
         intent.removeExtra(Intent.EXTRA_STREAM)
         intent.clipData = null
         if (uri == null && sharedText != null && sharedText.length <= maxBytes &&
-            (sharedText.startsWith("{") || sharedText.startsWith("["))) {
+            sharedText.isNotBlank()) {
             if (queue.size + reading < 4) {
-                queue.addLast(mapOf("name" to "Shared JSON", "text" to sharedText))
+                val name = if (markdown) "Shared.md" else "Shared text"
+                queue.addLast(mapOf("name" to name, "text" to sharedText))
                 channel.invokeMethod("available", null)
             }
             return true
@@ -56,12 +58,12 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
         if (queue.size + reading >= 4) return true
         reading++
         Thread {
-            val row = try { read(uri) } catch (_: Exception) { null }
+            val row = try { read(uri, markdown) } catch (_: Exception) { null }
             activity.runOnUiThread {
                 reading--
                 if (disposed) return@runOnUiThread
                 if (row == null) {
-                    channel.invokeMethod("failed", "Could not read the shared JSON. Use a UTF-8 file under 32 MB.")
+                    channel.invokeMethod("failed", "Could not read the shared document. Use a UTF-8 file under 32 MB.")
                 } else {
                     queue.addLast(row)
                     channel.invokeMethod("available", null)
@@ -71,7 +73,7 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
         return true
     }
 
-    private fun read(uri: Uri): Map<String, String> {
+    private fun read(uri: Uri, markdown: Boolean): Map<String, String> {
         val resolver = activity.contentResolver
         var name = "Shared JSON"
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -96,7 +98,7 @@ class StudioJsonShare(private val activity: Activity, messenger: BinaryMessenger
             .onUnmappableCharacter(CodingErrorAction.REPORT)
             .decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
         require(text.isNotBlank())
-        return mapOf("name" to name, "text" to text)
+        return mapOf("name" to name, "text" to text, "markdown" to markdown.toString())
     }
 
     fun dispose() {

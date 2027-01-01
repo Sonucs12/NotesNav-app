@@ -199,6 +199,18 @@ Map<String, dynamic> _decodeEntry(String raw) => Map<String, dynamic>.from(jsonD
 
 String studioDocumentTitle(({StudioMode mode, String json}) input) {
   try {
+    if (input.mode == StudioMode.notes && input.json.trimLeft().startsWith('---')) {
+      final fields = <String, String>{};
+      for (final line in const LineSplitter().convert(input.json.trimLeft()).skip(1)) {
+        if (line.trim() == '---') break;
+        final colon = line.indexOf(':');
+        if (colon < 1) continue;
+        final key = line.substring(0, colon).trim().toLowerCase().replaceAll(RegExp(r'[ _-]'), '');
+        fields[key] = line.substring(colon+1).trim().replaceAll(RegExp(r'''^['"]|['"]$'''), '');
+      }
+      if ((fields['subject'] ?? '').isEmpty) return '';
+      return "${fields['subject']}|${fields['unit'] ?? ''}|${fields['title'] ?? fields['unittitle'] ?? ''}";
+    }
     final root = jsonDecode(input.json) as Map;
     final m = root['meta'] as Map;
     final subject = m['subject']?.toString().trim() ?? '';
