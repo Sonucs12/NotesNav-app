@@ -104,6 +104,7 @@ class SearchPdfResult {
 class GlobalPdfSearch {
   GlobalPdfSearch({Future<http.Response> Function(Uri)? get, SwrCache? cache,
     String? userId,
+    this.onRefreshed,
     String baseUrl = const String.fromEnvironment('NOTESNAV_WEB_URL', defaultValue: 'https://notesnav.vercel.app')})
     : _get = get ?? ((uri) => http.get(uri)),
       _cache = cache ?? SwrCache.instance,
@@ -112,6 +113,7 @@ class GlobalPdfSearch {
 
   final Future<http.Response> Function(Uri) _get;
   final SwrCache _cache;
+  final void Function(List<PdfNote>)? onRefreshed;
   final String _prefix, _baseUrl;
   static const ttl = Duration(minutes: 30);
   static const maxStale = Duration(days: 7);
@@ -160,6 +162,7 @@ class GlobalPdfSearch {
   }
 
   Future<List<SearchPdfResult>> _fetch(String query) async {
+    final generation = _generation;
     final url = Uri.parse(_baseUrl).resolve('/api/search').replace(queryParameters: {
       'q': query, 'scope': 'pdfs',
     });
@@ -174,6 +177,9 @@ class GlobalPdfSearch {
       final id = row['id'];
       if (id is! String || id.isEmpty || !seen.add(id)) continue;
       results.add(SearchPdfResult.fromJson(row));
+    }
+    if (generation == _generation && results.isNotEmpty) {
+      onRefreshed?.call(results.map((r) => r.note).toList());
     }
     return List.unmodifiable(results);
   }

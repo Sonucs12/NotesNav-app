@@ -158,12 +158,31 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _viewerController.addListener(_viewerMoved);
     widget.offlineService.active.addListener(_accountChanged);
+    widget.offlineService.accessRevision.addListener(_accessChanged);
     _initPdf();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) unawaited(_reading.flush());
+  }
+
+  bool get _hasNoteAccess => widget.linkedDocument ||
+      widget.offlineService.canUseNote(widget.note);
+
+  void _accessChanged() {
+    if (_hasNoteAccess) return;
+    _reading.cancel();
+    _viewerTransfer?.cancel();
+    _contents.reset();
+    _contentsReady.value = false;
+    if (mounted) setState(() {
+      _localPath = null;
+      _tempPath = null;
+      _premiumBytes = null;
+      _loadingPdf = false;
+      _errorMsg = 'PDF access has changed. Reopen it from the notes list.';
+    });
   }
 
   void _accountChanged() {
@@ -181,6 +200,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     _reading.close();
     widget.offlineService.active.removeListener(_accountChanged);
+    widget.offlineService.accessRevision.removeListener(_accessChanged);
     _hideControls?.cancel();
     _viewerController.removeListener(_viewerMoved);
     _controlsVisible.dispose();
@@ -234,13 +254,13 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
   }
 
   Future<void> _initPdf() async {
-    if (_opening || !mounted || !widget.offlineService.active.value) return;
+    if (_opening || !mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
     _opening = true;
     _progress.value = const (received: 0, total: null, phase: PdfTransferPhase.downloading);
     setState(() { _loadingPdf = true; _errorMsg = null; });
     try {
       await _reading.prepare();
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       if (widget.linkedDocument) {
         final path = widget.localFilePath;
         if (path == null || !await File(path).exists()) throw const FormatException('Linked PDF unavailable.');
@@ -250,13 +270,13 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
         return;
       }
       final meta = await widget.offlineService.getOfflineNote(widget.note.id);
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       if (meta != null) {
         if (meta.isPremium || widget.note.isPremium) {
           final bytes = await widget.offlineService.readPremiumFile(
             File(meta.filePath), meta.id, migrateLegacy: true,
           );
-          if (!mounted || !widget.offlineService.active.value) return;
+          if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
           setState(() {
             _premiumBytes = bytes;
             _localPath = meta.filePath;
@@ -269,7 +289,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
       }
       await _fetchToTempCache();
     } catch (e) {
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       setState(() {
         _loadingPdf = false;
         _errorMsg = widget.linkedDocument ? 'Linked PDF unavailable. Return to Library Space and locate the file again.' : 'Could not open the saved PDF. Its device key or file may be unavailable. Remove the offline copy and download it again if retry fails.';
@@ -280,7 +300,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
   }
 
   Future<void> _fetchToTempCache() async {
-    if (!mounted || !widget.offlineService.active.value) return;
+    if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
 
     _viewerTransfer?.cancel();
     PdfTransfer? transfer;
@@ -295,7 +315,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
       if (premium && cacheFile.existsSync()) {
         try {
           final bytes = await widget.offlineService.readPremiumFile(cacheFile, widget.note.id);
-          if (!mounted || !widget.offlineService.active.value) return;
+          if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
           setState(() { _premiumBytes = bytes; _tempPath = cacheFile.path; _loadingPdf = false; });
           return;
         } catch (_) {
@@ -318,18 +338,18 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
         }
       }
 
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       await widget.offlineService.requireDownloadNetwork();
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       final url = await widget.offlineService.resolveDownloadUrl(widget.note);
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       final partFile = File('${cacheFile.path}.${widget.offlineService.sessionTag}.${identityHashCode(this)}.part');
       partial = partFile;
       late final PdfTransfer job;
       job = PdfTransfer(
         openClient: widget.offlineService.openClient,
         closeClient: widget.offlineService.closeClient,
-        requireActive: widget.offlineService.requireActive,
+        requireActive: () => widget.offlineService.requireNoteAccess(widget.note),
         onChanged: () {
           if (mounted && widget.offlineService.active.value &&
               identical(_viewerTransfer, job)) {
@@ -340,7 +360,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
       transfer = job;
       _viewerTransfer = job;
       final result = await job.download(url, partial: partFile, premium: premium);
-      widget.offlineService.requireActive();
+      widget.offlineService.requireNoteAccess(widget.note);
       if (!mounted) return;
       final bytes = result.bytes;
       if (bytes != null) {
@@ -349,10 +369,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
         if (cacheFile.existsSync()) cacheFile.deleteSync();
         partFile.renameSync(cacheFile.path);
       }
-      widget.offlineService.requireActive();
+      widget.offlineService.requireNoteAccess(widget.note);
       await widget.offlineService.pruneTemporary(cacheDir, keep: cacheFile.path);
 
-      if (mounted) {
+      if (mounted && _hasNoteAccess) {
         setState(() {
           _premiumBytes = bytes;
           _tempPath = cacheFile.path;
@@ -360,7 +380,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
         });
       }
     } catch (e) {
-      if (!mounted || !widget.offlineService.active.value) return;
+      if (!mounted || !widget.offlineService.active.value || !_hasNoteAccess) return;
       final msg = _friendlyError(e);
       setState(() {
         _loadingPdf = false;
@@ -420,6 +440,10 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingOb
     if (!widget.offlineService.active.value) {
       return Scaffold(appBar: AppBar(title: const Text('PDF')),
         body: const Center(child: Text('Account changed. Open the PDF again.')));
+    }
+    if (!_hasNoteAccess) {
+      return Scaffold(appBar: AppBar(title: const Text('PDF')),
+        body: const Center(child: Text('PDF access has changed. Reopen it from the notes list.')));
     }
     final activePath = _tempPath ?? _localPath;
     final hasDocument = _premiumBytes != null || activePath != null;

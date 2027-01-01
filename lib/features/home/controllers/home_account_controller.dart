@@ -21,7 +21,7 @@ class HomeAccountController {
     required this.onProfileReady, required this.onError,
   }) : _repo = repository, _user = verifiedAccount(initialUser) {
     _offline = OfflinePdfService(userId: _user?.uid);
-    _globalSearch = GlobalPdfSearch(userId: _user?.uid);
+    _globalSearch = GlobalPdfSearch(userId: _user?.uid, onRefreshed: _applyCatalogNotes);
     _searchHistory = GlobalSearchHistory(userId: _user?.uid);
     _webSearchHistory = GlobalSearchHistory(userId: _user?.uid, web: true);
   }
@@ -78,12 +78,19 @@ class HomeAccountController {
   }
 
   void start(Stream<User?> authChanges) {
+    _repo.refreshedPdfNotes.addListener(_catalogChanged);
+    _repo.catalogRevision.addListener(_catalogRefreshRequested);
+    _offline.savedRevision.addListener(_savedChanged);
     _authSub ??= authChanges.listen((user) => unawaited(syncAccount(user)));
+    unawaited(reconcileOfflineCatalog());
   }
 
   void dispose() {
     _disposed = true;
     _authSub?.cancel();
+    _repo.refreshedPdfNotes.removeListener(_catalogChanged);
+    _repo.catalogRevision.removeListener(_catalogRefreshRequested);
+    _offline.savedRevision.removeListener(_savedChanged);
     _searchAccessRevision.dispose();
     _postsRevision.dispose();
   }
@@ -99,6 +106,49 @@ class HomeAccountController {
     _myPosts = _myPosts.where((p) => p.id != post.id).toList();
     _postsRevision.value++;
     await loadPosts();
+  }
+
+  Future<void>? _catalogSync;
+  void _savedChanged() {
+    if (mounted) unawaited(loadOffline().catchError((Object _) {}));
+  }
+
+  void _catalogChanged() => _applyCatalogNotes(_repo.refreshedPdfNotes.value);
+  void _catalogRefreshRequested() {
+    if (mounted) unawaited(reconcileOfflineCatalog());
+  }
+
+  void _applyCatalogNotes(List<PdfNote> notes) {
+    if (!mounted || notes.isEmpty) return;
+    final service = _offline;
+    unawaited(service.updateOfflineMetadata({for (final note in notes) note.id: note})
+      .catchError((Object _) {}));
+  }
+
+  /// Runs only at startup/account change, existing catalog refresh, and
+  /// library entry. Concurrent calls share the same operation; the repository
+  /// reuses the normal subject/version cache, not per-file network checks.
+  Future<void> reconcileOfflineCatalog() {
+    if (!mounted) return Future.value();
+    final pending = _catalogSync;
+    if (pending != null) return pending;
+    final service = _offline;
+    late final Future<void> task;
+    task = () async {
+      try {
+        final items = await service.listOfflineNotes();
+        if (!mounted || !identical(service, _offline) || !service.active.value) return;
+        final notes = await _repo.reconcileOfflineNotes(items);
+        if (!mounted || !identical(service, _offline) || !service.active.value) return;
+        await service.updateOfflineMetadata(notes);
+        await loadOffline();
+      } catch (_) {
+        // Offline/failed refresh: preserve previously saved files.
+      } finally {
+        if (identical(_catalogSync, task)) _catalogSync = null;
+      }
+    }();
+    return _catalogSync = task;
   }
 
   Future<void> loadOffline() async {
@@ -132,8 +182,11 @@ class HomeAccountController {
       unawaited(ProfilePhotoCache.instance.clear());
     }
     if (changed) {
+      _offline.savedRevision.removeListener(_savedChanged);
       final cleanup = _offline.deactivate();
       _offline = OfflinePdfService(userId: user?.uid, previousCleanup: cleanup);
+      _offline.savedRevision.addListener(_savedChanged);
+      _catalogSync = null;
     }
     _update(() {
       if (changed) {
@@ -153,13 +206,14 @@ class HomeAccountController {
     _postsRevision.value++;
     if (changed) {
       unawaited(_globalSearch.clear().catchError((Object _) {}));
-      _globalSearch = GlobalPdfSearch(userId: user?.uid);
+      _globalSearch = GlobalPdfSearch(userId: user?.uid, onRefreshed: _applyCatalogNotes);
       unawaited(_searchHistory.retire());
       _searchHistory = GlobalSearchHistory(userId: user?.uid);
       unawaited(_webSearchHistory.retire());
       _webSearchHistory = GlobalSearchHistory(userId: user?.uid, web: true);
       onScopeChanged();
       unawaited(loadOffline());
+      unawaited(reconcileOfflineCatalog());
     }
     return _accountLoad = _loadUserData();
   }
@@ -279,6 +333,7 @@ class HomeAccountController {
   }
 
   bool isUnlocked(PdfNote note) {
+    note = _offline.currentNote(note);
     if (!note.isPremium) return true;
     if (_purchasedIds.contains(note.id)) return true;
     if (note.originalPdfId != null && _purchasedIds.contains(note.originalPdfId)) {

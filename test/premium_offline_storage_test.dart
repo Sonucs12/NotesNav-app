@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,6 +10,50 @@ import 'package:notesnav_app/services/premium_pdf_cipher.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('free to premium removes saved and cached plaintext, blocks stale access and preserves unrelated files', () async {
+    final root = await Directory.systemTemp.createTemp('offline-revoke-');
+    addTearDown(() => root.delete(recursive: true));
+    final service = OfflinePdfService(userId: 'alice', documents: () async => root,
+      temporary: () async => root, checkNetwork: () async => false);
+    const free = PdfNote(id: 'a', title: 'Notes');
+    const premium = PdfNote(id: 'a', title: 'Notes', isPremium: true);
+    final dir = await Directory(p.join(root.path, 'offline_notes', service.scope)).create(recursive: true);
+    final cache = await service.temporaryDirectory();
+    final rows = <OfflineNoteMeta>[];
+    final cached = <String, File>{};
+    for (final id in ['a', 'b']) {
+      final file = await File(p.join(dir.path, '$id.pdf')).writeAsString('%PDF-1.7');
+      rows.add(OfflineNoteMeta(id: id, title: id, isPremium: false,
+        filePath: file.path, sizeBytes: 8, savedAtIso: ''));
+      final hash = sha256.convert(utf8.encode(id)).toString();
+      cached[id] = await File(p.join(cache.path, '$hash.pdf')).writeAsString('%PDF-1.7');
+    }
+    await File(p.join(dir.path, 'index.json')).writeAsString(jsonEncode(rows.map((e) => e.toJson()).toList()));
+    expect(await service.listOfflineNotes(), hasLength(2));
+    expect(service.canUseNote(free), isTrue);
+    service.setEntitlements([]);
+    final task = service.updateOfflineMetadata({'a': premium});
+    expect(service.canUseNote(free), isFalse);
+    expect(service.canUseNote(premium), isFalse);
+    await task;
+    expect(await service.getOfflineNote('a'), isNull);
+    expect(File(rows.first.filePath).existsSync(), isFalse);
+    expect(cached['a']!.existsSync(), isFalse);
+    expect(cached['b']!.existsSync(), isTrue);
+    expect(File(rows.last.filePath).existsSync(), isTrue);
+    expect(service.savedIds.value, {'b'});
+    await expectLater(service.saveNoteOffline(free), throwsA(anything));
+    await expectLater(service.resolveDownloadUrl(free), throwsA(anything));
+    final revision = service.savedRevision.value;
+    await service.updateOfflineMetadata({'a': premium});
+    expect(service.savedRevision.value, revision);
+    service.setEntitlements([premium]);
+    expect(service.canUseNote(premium), isTrue);
+    expect(service.canUseNote(free), isFalse);
+    await service.updateOfflineMetadata({'a': free});
+    expect(service.canUseNote(free), isTrue);
+  });
+
   test('reuse the offline index and serialize metadata edits with deletion', () async {
     final root = await Directory.systemTemp.createTemp('offline-index-');
     addTearDown(() => root.delete(recursive: true));

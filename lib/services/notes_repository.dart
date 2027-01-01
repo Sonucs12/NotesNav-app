@@ -18,6 +18,8 @@ class NotesRepository {
 
   final FirebaseFirestore _db;
   final SwrCache _cache;
+  // Only fetched catalog metadata is published, never stale display emissions.
+  final refreshedPdfNotes = ValueNotifier<List<PdfNote>>(const []);
 
   Future<void> clearLegacyPremiumMetadata() async {
     await _cache.invalidatePrefix('notes:v2:');
@@ -68,7 +70,7 @@ class NotesRepository {
         if (key.startsWith('notes:v3:')) {
           return jsonEncode([fields['pdfs'], fields['subject:${key.substring(9)}']]);
         }
-        if (key == recentNotesKey) {
+        if (key == recentNotesKey || key.startsWith('offline-note:v1:')) {
           // Adding a PDF bumps only its subject's version, so any subject
           // change (or the global "pdfs" one) means the newest list may differ.
           final parts = [for (final e in fields.entries)
@@ -213,7 +215,7 @@ class NotesRepository {
   /// The complete subject list is the canonical cache entry, regardless of
   /// whether it was requested from Quick Search or a semester-wide page.
   Future<Map<String, List<PdfNote>>> _subjectNotes(List<String> subjectIds, {
-    bool refresh = false,
+    bool refresh = false, bool allowStale = true,
   }) async {
     const prefix = 'notes:v3:';
     final keys = subjectIds.where((id) => id.isNotEmpty).toSet()
@@ -224,7 +226,7 @@ class NotesRepository {
       versions: () => _catalogVersions(keys),
       forceRefresh: refresh,
       // Metadata can still be browsed offline. PDF access remains gated.
-      staleIfError: const Duration(days: 7),
+      staleIfError: allowStale ? const Duration(days: 7) : null,
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
           .map((json) => PdfNote.fromJson(json).withoutPremiumDelivery()).toList(),
@@ -247,7 +249,7 @@ class NotesRepository {
         batch.length == 1
           ? Filter('subjectIds', arrayContains: batch.single)
           : Filter('subjectIds', arrayContainsAny: batch),
-      )).get()];
+      )).get(const GetOptions(source: Source.server))];
       for (final snap in results) {
         for (final doc in snap.docs) {
           final data = doc.data();
@@ -262,6 +264,9 @@ class NotesRepository {
         }
       }
     }
+    final fetched = <String, PdfNote>{};
+    for (final group in bySubject.values) { fetched.addAll(group); }
+    if (fetched.isNotEmpty) refreshedPdfNotes.value = List.unmodifiable(fetched.values);
     return {
       for (final entry in bySubject.entries)
         '$prefix${entry.key}': entry.value.values.toList()
@@ -308,7 +313,8 @@ class NotesRepository {
     await _cache.invalidate('catalog-versions:v1');
     // Every cached subject list (My Notes, Quick Search), not only the open ones:
     // each does its normal version check the next time it loads.
-    await _cache.markStaleMatching((key) => key.startsWith('notes:v3:'), _subjectTtl);
+    await _cache.markStaleMatching((key) => key.startsWith('notes:v3:') ||
+        key.startsWith('offline-note:v1:'), _subjectTtl);
     await _cache.markStale([recentNotesKey], _recentTtl);
     // New subjects, semesters or branches live in the hierarchy lists.
     await _cache.markStaleMatching((key) => key == 'universities' ||
@@ -326,8 +332,11 @@ class NotesRepository {
       isActive: isActive,
       fetcher: () async {
         final snap = await _db.collection('pdfNotes')
-          .orderBy('createdAt', descending: true).limit(5).get();
-        return snap.docs.map((d) => PdfNote.fromMap(d.id, d.data()).withoutPremiumDelivery()).toList();
+          .orderBy('createdAt', descending: true).limit(5)
+          .get(const GetOptions(source: Source.server));
+        final notes = snap.docs.map((d) => PdfNote.fromMap(d.id, d.data()).withoutPremiumDelivery()).toList();
+        if (notes.isNotEmpty) refreshedPdfNotes.value = List.unmodifiable(notes);
+        return notes;
       },
       encode: (notes) => notes.map((n) => n.toJson()).toList(),
       decode: (raw) => (raw as List).whereType<Map<String, dynamic>>()
@@ -364,6 +373,53 @@ class NotesRepository {
       }
     }
     return byId.values.toList()..sort((a, b) => a.title.compareTo(b.title));
+  }
+
+  /// Reconcile saved catalog PDFs through the same versioned subject cache.
+  /// Only legacy/moved documents absent from those lists need a batched
+  /// ID lookup; those results share SWR TTL/version checks as well.
+  Future<Map<String, PdfNote>> reconcileOfflineNotes(List<OfflineNoteMeta> items) async {
+    final catalog = items.where((item) => !item.id.startsWith('web-') &&
+        !item.id.startsWith('studio-')).toList();
+    if (catalog.isEmpty) return {};
+    final subjects = catalog.map((item) => item.subjectId ?? '')
+        .where((id) => id.isNotEmpty).toSet().toList();
+    final resolved = <String, PdfNote>{};
+    if (subjects.isNotEmpty) {
+      final lists = await _subjectNotes(subjects, allowStale: false);
+      for (final notes in lists.values) {
+        for (final note in notes) { resolved[note.id] = note; }
+      }
+    }
+    const prefix = 'offline-note:v1:';
+    final missing = catalog.where((item) => !resolved.containsKey(item.id))
+        .map((item) => '$prefix${item.id}').toSet();
+    if (missing.isNotEmpty) {
+      final legacy = await _cache.fetchMany<PdfNote?>(
+        keys: missing, ttl: _subjectTtl, versions: () => _catalogVersions(missing),
+        encode: (note) => note?.toJson(),
+        decode: (raw) => raw is Map<String, dynamic> ? PdfNote.fromJson(raw).withoutPremiumDelivery() : null,
+        fetcher: (keys) async {
+          final values = <String, PdfNote?>{for (final key in keys) key: null};
+          final ids = keys.map((key) => key.substring(prefix.length)).toList();
+          for (var i = 0; i < ids.length; i += 30) {
+            final chunk = ids.sublist(i, (i + 30).clamp(0, ids.length));
+            final snapshot = await _db.collection('pdfNotes')
+              .where(FieldPath.documentId, whereIn: chunk)
+              .get(const GetOptions(source: Source.server));
+            for (final doc in snapshot.docs) {
+              values['$prefix${doc.id}'] = PdfNote.fromMap(doc.id, doc.data()).withoutPremiumDelivery();
+            }
+          }
+          return values;
+        },
+      );
+      for (final note in legacy.values) {
+        if (note != null) resolved[note.id] = note;
+      }
+    }
+    return {for (final item in catalog)
+      if (resolved[item.id] != null) item.id: resolved[item.id]!};
   }
 
   /// Recover metadata for a previously saved PDF without downloading its bytes.

@@ -252,6 +252,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openNote(PdfNote note, {VoidCallback? onOpened}) {
+    note = _offline.currentNote(note);
     if (!_isUnlocked(note)) {
       showPremiumLockSheet(
         context: context,
@@ -313,6 +314,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _toggleOffline(PdfNote note) async {
     final service = _offline;
+    note = service.currentNote(note);
     if (OfflinePdfService.isDownloading(note.id)) return;
     if (!_isUnlocked(note)) {
       _openNote(note);
@@ -360,18 +362,8 @@ class _HomeScreenState extends State<HomeScreen> {
             items: initialItems,
             reload: () async {
               if (!service.active.value) return <OfflineNoteMeta>[];
-              final items = await service.listOfflineNotes();
-              final resolved = <String, PdfNote>{};
-              // Best effort: older downloads never depend on the network.
-              await Future.wait(items.where((item) => item.needsMetadata).map((item) async {
-                try {
-                  final note = await _repo.resolveOfflineNote(item.id)
-                      .timeout(const Duration(seconds: 5));
-                  if (note != null) resolved[item.id] = note;
-                } catch (_) {}
-              }));
+              await _account.reconcileOfflineCatalog();
               if (!service.active.value) return <OfflineNoteMeta>[];
-              if (resolved.isNotEmpty) await service.updateOfflineMetadata(resolved);
               final current = await service.listOfflineNotes();
               if (mounted && identical(service, _offline) && service.active.value) _applyOffline(current);
               return current;
@@ -382,11 +374,11 @@ class _HomeScreenState extends State<HomeScreen> {
               await Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => PdfReaderScreen(
                   note: PdfNote(
-                    id: item.id, title: item.title, isPremium: item.isPremium,
-                    subjectId: item.subjectId, subjectName: item.subjectName,
-                    semesterId: item.semesterId, semesterName: item.semesterName,
-                    isPyq: item.isPyq ?? false,
-                    originalPdfId: item.originalPdfId,
+                    id: current.id, title: current.title, isPremium: current.isPremium,
+                    subjectId: current.subjectId, subjectName: current.subjectName,
+                    semesterId: current.semesterId, semesterName: current.semesterName,
+                    isPyq: current.isPyq ?? false,
+                    originalPdfId: current.originalPdfId,
                   ),
                   offlineService: service,
                   localFilePath: current.filePath,

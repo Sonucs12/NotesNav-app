@@ -44,7 +44,7 @@ class OfflinePdfService {
 
   /// Resolve only when a real transfer is needed. Do not persist access URLs.
   Future<String> resolveDownloadUrl(PdfNote note) async {
-    requireActive();
+    requireNoteAccess(note);
     if (!note.isPremium) {
       final url = note.resolvedPdfUrl;
       if (url == null || url.isEmpty) throw const AppFailure('This note has no downloadable PDF.');
@@ -54,14 +54,14 @@ class OfflinePdfService {
     final pending = _accessInFlight[note.id];
     if (pending != null) {
       final url = await pending;
-      requireActive();
+      requireNoteAccess(note);
       return url;
     }
     final request = (_authorizePremium ?? _requestPremiumAccess)(note);
     _accessInFlight[note.id] = request;
     try {
       final url = await request;
-      requireActive();
+      requireNoteAccess(note);
       return url;
     } finally {
       if (identical(_accessInFlight[note.id], request)) _accessInFlight.remove(note.id);
@@ -150,6 +150,33 @@ class OfflinePdfService {
   }
   static final _transfers = <String, PdfTransfer>{};
   Set<String>? _entitled;
+  // Account-scoped catalog metadata, supplied by the existing shared cache.
+  // No requests or timers are created by the offline service.
+  final _catalogNotes = <String, PdfNote>{};
+  final accessRevision = ValueNotifier<int>(0);
+
+  PdfNote currentNote(PdfNote note) =>
+      _catalogNotes[note.id] ?? _catalogNotes[note.originalPdfId] ?? note;
+
+  bool _hasEntitlement(String id, String? originalId) =>
+      userId != null && (_entitled == null ||
+        _entitled!.contains(id) || _entitled!.contains(originalId));
+
+  bool canUseNote(PdfNote note) {
+    if (!active.value) return false;
+    final current = currentNote(note);
+    // Never use a stale free reader/download for a now-premium PDF, even
+    // for purchasers: its next copy must use the encrypted premium path.
+    if (current.isPremium && !note.isPremium) return false;
+    return !note.isPremium || _hasEntitlement(note.id, current.originalPdfId ?? note.originalPdfId);
+  }
+
+  void requireNoteAccess(PdfNote note) {
+    requireActive();
+    if (!canUseNote(note)) {
+      throw const AppFailure('PDF access has changed. Reopen it from the notes list.');
+    }
+  }
   static const _folderName = 'offline_notes';
   static const _tempLimit = 100 * 1024 * 1024;
   static const _tempLifetime = Duration(days: 7);
@@ -160,15 +187,24 @@ class OfflinePdfService {
   }
 
   void setEntitlements(Iterable<PdfNote> notes) {
-    _visibleIndex = null;
-    _entitled = {for (final note in notes) ...[
+    final next = {for (final note in notes) ...[
       note.id, if (note.originalPdfId != null) note.originalPdfId!,
     ]};
+    if (setEquals(_entitled, next)) return;
+    _entitled = next;
+    _visibleIndex = null;
+    accessRevision.value++;
+    savedRevision.value++;
   }
 
-  bool _allowed(OfflineNoteMeta item) => !item.isPremium ||
-      (userId != null && (_entitled == null || _entitled!.contains(item.id) ||
-        _entitled!.contains(item.originalPdfId)));
+  PdfNote? _catalogFor(OfflineNoteMeta item) =>
+      _catalogNotes[item.id] ?? _catalogNotes[item.originalPdfId];
+
+  bool _allowed(OfflineNoteMeta item) {
+    final current = _catalogFor(item);
+    if (!item.isPremium && current?.isPremium == true) return false;
+    return !item.isPremium || _hasEntitlement(item.id, current?.originalPdfId ?? item.originalPdfId);
+  }
 
   http.Client openClient() {
     requireActive();
@@ -215,7 +251,7 @@ class OfflinePdfService {
 
   /// Read the existing viewer cache without a network request or new copy.
   Future<int> cachedPdfSize(PdfNote note) async {
-    if (!active.value || note.isPremium) return 0;
+    if (!canUseNote(note) || note.isPremium) return 0;
     try {
       final saved = await getOfflineNote(note.id);
       if (!active.value) return 0;
@@ -526,7 +562,7 @@ class OfflinePdfService {
   }
 
   Future<OfflineNoteMeta> saveNoteOffline(PdfNote note, {Uint8List? premiumBytes}) async {
-    requireActive();
+    requireNoteAccess(note);
     if (note.isPremium && (userId == null || _entitled == null ||
         !(_entitled!.contains(note.id) || _entitled!.contains(note.originalPdfId)))) {
       throw const AppFailure('Sign in with the account that purchased this PDF.');
@@ -569,7 +605,7 @@ class OfflinePdfService {
     transfer = PdfTransfer(
       openClient: openClient,
       closeClient: closeClient,
-      requireActive: requireActive,
+      requireActive: () => requireNoteAccess(note),
       onChanged: () {
         if (active.value && identical(_transfers[note.id], transfer)) {
           _setProgress(note.id, transfer.progress);
@@ -589,7 +625,7 @@ class OfflinePdfService {
       final partFile = File('${outFile.path}.$sessionTag.part');
       partial = partFile;
       final result = await transfer.download(url, partial: partFile, premium: note.isPremium);
-      requireActive();
+      requireNoteAccess(note);
       if (result.bytes != null) {
         await writePremiumFile(outFile, note.id, result.bytes!);
       } else {
@@ -640,7 +676,7 @@ class OfflinePdfService {
       }
       requireActive();
       await cached.copy(part.path);
-      requireActive();
+      requireNoteAccess(note);
       part.renameSync(out.path);
       return await _recordSaved(note, out, size);
     } finally {
@@ -652,6 +688,10 @@ class OfflinePdfService {
     requireActive();
     final idx = File(p.join(outFile.parent.path, _indexName));
     final previous = await _readIndex(idx);
+    if (!canUseNote(note)) {
+      if (await outFile.exists()) await outFile.delete();
+      requireNoteAccess(note);
+    }
     final meta = OfflineNoteMeta(
       id: note.id, title: note.title, isPremium: note.isPremium,
       filePath: outFile.path, sizeBytes: size,
@@ -667,18 +707,68 @@ class OfflinePdfService {
     return meta;
   });
 
-  /// Enrich only existing index records; never redownload or resurrect files.
-  Future<void> updateOfflineMetadata(Map<String, PdfNote> notes) => _serial(() async {
-    if (notes.isEmpty) return;
-    final idx = await _indexFile();
-    requireActive();
-    final existing = await _readIndex(idx);
-    final updated = [
-      for (final item in existing)
-        notes.containsKey(item.id) ? item.withNote(notes[item.id]!) : item,
-    ];
-    await _writeIndex(idx, updated);
-  });
+  /// Consume a shared catalog result. Hide stale free entries immediately,
+  /// cancel transfers, then serialize file/index cleanup with existing saves.
+  /// Approved users can download the new encrypted premium copy normally.
+  Future<void> updateOfflineMetadata(Map<String, PdfNote> notes) {
+    if (!active.value || notes.isEmpty) return Future.value();
+    final changed = <String>{};
+    final newlyPremium = <String>{};
+    for (final entry in notes.entries) {
+      final note = entry.value.withoutPremiumDelivery();
+      for (final id in {entry.key, note.id, if (note.originalPdfId != null) note.originalPdfId!}) {
+        final previous = _catalogNotes[id];
+        if (previous?.isPremium != note.isPremium) {
+          changed.add(id);
+          if (note.isPremium) newlyPremium.add(id);
+        }
+        _catalogNotes[id] = note;
+      }
+    }
+    if (changed.isNotEmpty) {
+      _visibleIndex = null;
+      for (final note in activeDownloads.value) {
+        if (!canUseNote(note)) cancelDownload(note.id);
+      }
+      accessRevision.value++;
+    }
+    return _serial(() async {
+      if (!active.value) return;
+      final idx = await _indexFile();
+      final existing = await _readIndex(idx);
+      final updated = <OfflineNoteMeta>[];
+      final purge = <String>{...newlyPremium};
+      var modified = false;
+      for (final item in existing) {
+        final note = _catalogFor(item);
+        if (!item.isPremium && note?.isPremium == true) {
+          // Keep no plaintext saved copy of a now-premium note.
+          purge.add(item.id);
+          if (item.originalPdfId != null) purge.add(item.originalPdfId!);
+          final file = File(item.filePath);
+          if (await file.exists()) await file.delete();
+          modified = true;
+          continue;
+        }
+        final next = note == null ? item : item.withNote(note);
+        if (jsonEncode(next.toJson()) != jsonEncode(item.toJson())) modified = true;
+        updated.add(next);
+      }
+      if (purge.isNotEmpty) {
+        final root = await _temporary();
+        requireActive();
+        final folder = Directory(p.join(root.path, 'pdf_cache_v3', scope));
+        for (final id in purge) {
+          final hash = sha256.convert(utf8.encode(id)).toString();
+          final file = File(p.join(folder.path, '$hash.pdf'));
+          if (await file.exists()) await file.delete();
+        }
+      }
+      if (modified) await _writeIndex(idx, updated);
+      _publishSavedIds(updated.where(_allowed).toList());
+      if (modified || changed.isNotEmpty) savedRevision.value++;
+    });
+  }
 
   /// Count the actual saved PDF bytes for this account only, including
   /// encrypted files and any orphaned PDFs. Viewer cache is separate.
