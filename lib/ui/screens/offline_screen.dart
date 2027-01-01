@@ -381,9 +381,15 @@ class OfflineScreenState extends State<OfflineScreen> {
             'No offline notes yet. Tap the save icon on any unlocked note to read it without internet.')],
         )),
       if (savedCards.isNotEmpty)
-        SliverList(delegate: SliverChildListDelegate(
-          savedCards, addAutomaticKeepAlives: false, addRepaintBoundaries: true,
-        )),
+        SliverList(delegate: SliverChildListDelegate([
+          for (var i = 0; i < savedCards.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == savedCards.length - 2 &&
+                  _items.any((item) => item.id.startsWith('web-'))
+                ? UiSpacing.pageGap : UiSpacing.pageGap / 2),
+              child: savedCards[i],
+            ),
+        ], addAutomaticKeepAlives: false, addRepaintBoundaries: true)),
     ];
     return Column(children: [
       Expanded(child: SliverPageBody(title: 'Offline Library', slivers: slivers)),
