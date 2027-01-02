@@ -58,15 +58,17 @@ class GroveDetails extends StatelessWidget {
         semanticsLabel: 'Canopy health'),
       Text(state.advice, style: theme.textTheme.bodyMedium),
       ValueListenableBuilder<bool>(valueListenable: caring, builder: (_, busy, __) =>
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.tonalIcon(
-            onPressed: !busy && state.canWater ? () => onCare('water') : null,
-            icon: const Icon(Icons.water_drop_outlined),
-            label: Text('Water · ${state.drops} left')),
-          FilledButton.tonalIcon(
-            onPressed: !busy && state.canFeed ? () => onCare('feed') : null,
-            icon: const Icon(Icons.grass_rounded),
-            label: Text('Plant food · ${state.feed} left')),
+        // One line on every phone width: each button takes half, the label shrinks if needed.
+        Row(spacing: 8, children: [
+          for (final (action, icon, text, enabled) in [
+            ('water', Icons.water_drop_outlined, 'Water · ${state.drops} left', state.canWater),
+            ('feed', Icons.grass_rounded, 'Plant food · ${state.feed} left', state.canFeed),
+          ])
+            Expanded(child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10)),
+              onPressed: !busy && enabled ? () => onCare(action) : null,
+              icon: Icon(icon, size: 20),
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false)))),
         ])),
       Text('Water restores 6% health · Plant food restores 10%',
         style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
