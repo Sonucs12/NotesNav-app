@@ -36,12 +36,16 @@ Worked example
 
 ~~~formula Formula title
 y = mx + c
+\textbf{Where,}
+\mathbf{m} = \text{slope}
+\mathbf{c} = \text{intercept}
 ~~~
 
 ~~~examPoint
 - A concise fact to remember
 ~~~''',
     r'Use $x$ inline and $$ on separate lines around display equations. For multi-step derivations use \begin{aligned} with \\ between rows and \end{aligned}.',
+    r'Inside a formula fence, put each equation or explanation on its own line with raw LaTeX (no $ or $$). Use \textbf{Where,} for the bold label, \mathbf{x_{old}} or \boldsymbol{\alpha} for bold symbols, and \text{current point} for ordinary words. Keep matrix, aligned and cases environments together; use \frac{a}{b} for fractions.',
     'Use pipe tables with a separator row and ~~~python or another language for code. For diagrams, circuits and algorithms use ~~~svg Optional caption followed by one complete self-contained static SVG. PNG, JPEG or WebP data images also work. Avoid remote images, scripts and Mermaid.',
     if (mcp) 'If a PDF is requested, use get_pdf_engine and render notes.md with --mode notes.',
   ].join('\n\n');
