@@ -8,7 +8,7 @@ void main() {
     final prompt = studioMarkdownPrompt(form, mcp: false, session: '2024-28');
     for (final part in ['---\nsubject: Linear Algebra', 'unit: 6', 'session: 2024-28',
       'semester: 5', 'branch: CSE', 'Least squares\nRegression', '~~~definition',
-      '~~~examPoint', '~~~label', '~~~formula', r'\begin{aligned}', r'$$']) {
+      '~~~examPoint', '~~~label', '~~~formula', r'\begin{aligned}', r'$$', '~~~svg Optional caption', 'Avoid remote images, scripts and Mermaid']) {
       expect(prompt, contains(part));
     }
     expect(prompt, isNot(contains('validate_markdown')));

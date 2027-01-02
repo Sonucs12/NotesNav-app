@@ -12,6 +12,7 @@ import '../../../ui/widgets/section_card.dart';
 import '../widgets/studio_figure_assets.dart';
 import '../models/studio_models.dart';
 import '../services/pdf_engine_bridge.dart';
+import '../services/studio_share.dart';
 import '../services/studio_storage.dart';
 import '../services/studio_files.dart';
 import '../services/studio_clipboard.dart';
@@ -225,10 +226,11 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
           ]),
           Text.rich(TextSpan(children: [
             if (figure.section.isNotEmpty) TextSpan(text: '${figure.section} · '),
-            TextSpan(text: attached ? '✓ Ready' : 'Missing', style: TextStyle(color: status)),
+            TextSpan(text: figure.embedded ? '✓ In Markdown' : attached ? '✓ Ready' : 'Missing', style: TextStyle(color: status)),
           ]), maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
         ])),
-        Row(mainAxisSize: MainAxisSize.min, spacing: 0, children: [
+        // Diagrams written in Markdown are part of the text, so they are shown but not replaced here.
+        if (!figure.embedded) Row(mainAxisSize: MainAxisSize.min, spacing: 0, children: [
           _action('Paste image', Icons.content_paste, () => _paste(figure: figure)),
           _action(attached ? 'Replace' : 'Browse', Icons.upload_outlined, () => _pick(figure: figure)),
         ]),
@@ -285,9 +287,11 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
           // Detection uses a fixed status area; image actions never insert a progress row.
           if (figures.isNotEmpty) ...[
             Row(children: [
-              Expanded(child: Text('Figure Placeholders (${figures.length})',
+              Expanded(child: Text(figures.every((f) => f.embedded)
+                  ? 'Diagrams in Markdown (${figures.length})' : 'Figure Placeholders (${figures.length})',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall)),
-              Text('$attached/${figures.length} attached', style: theme.textTheme.bodySmall),
+              if (!figures.every((f) => f.embedded))
+                Text('$attached/${figures.length} attached', style: theme.textTheme.bodySmall),
             ]),
             SectionCardRows(children: [
               const Divider(height: 1),
@@ -305,7 +309,9 @@ class _StudioImagesScreenState extends State<StudioImagesScreen> with AutomaticK
               const Divider(height: 1),
             ]),
           ] else if (_detecting) const Text('Detecting figure placeholders…')
-          else const Text('No figure placeholders found. Import notes JSON first.'),
+          else Text(isStudioMarkdown(draft.json)
+            ? 'No diagrams found in the Markdown. Add them as ~~~svg blocks.'
+            : 'No figure placeholders found. Import notes JSON first.'),
           if (_undoJson != null) Align(alignment: Alignment.centerRight,
             child: TextButton.icon(onPressed: _disabled ? null : _undo,
               icon: const Icon(Icons.undo), label: const Text('Undo JSON change'))),

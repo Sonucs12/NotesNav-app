@@ -23,7 +23,7 @@ String studioMarkdownPrompt(Map<String, String> form, {required bool mcp, String
     if (topics.isNotEmpty) 'Cover this syllabus in order:\n$topics',
     'Use ## for searchable topic headings. NotesNav adds YouTube search links automatically. Use ### for subtopics and #### for short labels. Do not add video cards.',
     'Use short explanations, **bold** keywords, examples and numbered steps. Include diagrams and worked solutions where useful. Do not invent previous-year questions.',
-    'Close every special block with ~~~ on its own line. Adapt the following syntax to the subject.',
+    'Open each special block on a new line with ~~~ and the tag, close it with ~~~ on its own line, and put the heading above it. Adapt the following syntax to the subject.',
     r'''~~~definition
 Write the definition here.
 - First key point
@@ -42,7 +42,7 @@ y = mx + c
 - A concise fact to remember
 ~~~''',
     r'Use $x$ inline and $$ on separate lines around display equations. For multi-step derivations use \begin{aligned} with \\ between rows and \end{aligned}.',
-    'Use pipe tables with a separator row, ~~~python or another language for code, and ~~~svg followed by a complete static SVG for diagrams. Embed figures directly.',
+    'Use pipe tables with a separator row and ~~~python or another language for code. For diagrams, circuits and algorithms use ~~~svg Optional caption followed by one complete self-contained static SVG. PNG, JPEG or WebP data images also work. Avoid remote images, scripts and Mermaid.',
     if (mcp) 'If a PDF is requested, use get_pdf_engine and render notes.md with --mode notes.',
   ].join('\n\n');
 }

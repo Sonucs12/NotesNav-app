@@ -42,4 +42,16 @@ void main() {
     expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
+
+  test('Markdown notes list their embedded diagrams and keep them read-only', () {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
+    final md = '---\nsubject: DE\n---\n\n## Logic gates\n\n~~~svg AND gate\n$svg\n~~~\n\n'
+        '~~~python\nprint("<svg>")\n~~~\n\n### Bus\n\n$svg\n\n![Photo](data:image/png;base64,AAAA)\n';
+    final figures = detectStudioFigures(md, StudioMode.notes);
+    expect(figures.map((f) => f.caption), ['AND gate', 'Figure 2', 'Photo']);
+    expect(figures.map((f) => f.section), ['Logic gates', 'Bus', 'Bus']);
+    expect(figures.every((f) => f.embedded), isTrue);
+    expect(resolveStudioFigure(figures.first.source, {}), svg);
+    expect(detectStudioFigures('# Notes\n\nNo diagrams here.', StudioMode.notes), isEmpty);
+  });
 }

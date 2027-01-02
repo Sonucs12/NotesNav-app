@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import '../models/studio_models.dart';
+import '../services/studio_share.dart';
 
 class StudioFigure {
-  const StudioFigure(this.path, this.field, this.caption, this.source, this.section);
+  const StudioFigure(this.path, this.field, this.caption, this.source, this.section, {this.embedded = false});
   final List<Object> path;
   final String field, caption, section;
+  /// Written inside Markdown notes: it can be previewed here but not replaced.
+  final bool embedded;
   final dynamic source;
   String get key => jsonEncode(path);
 }
@@ -39,7 +42,43 @@ List<StudioFigure> detectStudioFigures(String json, StudioMode mode) {
     }
     walk(root, [], '');
     return result;
-  } catch (_) { return []; }
+  } catch (_) { return isStudioMarkdown(json) ? detectMarkdownFigures(json) : []; }
+}
+
+/// Diagrams written inside Markdown notes: ~~~svg blocks, standalone <svg> and ![](data:image/...).
+List<StudioFigure> detectMarkdownFigures(String markdown) {
+  final result = <StudioFigure>[];
+  final lines = const LineSplitter().convert(markdown);
+  final fence = RegExp(r'^\s*(~~~|```)\s*([A-Za-z0-9_+-]*)\s*(.*)$');
+  final image = RegExp(r'!\[([^\]]*)\]\((data:image/[^)\s]+)\)');
+  var section = '';
+  void add(String caption, String source) {
+    if (result.length < 500) result.add(StudioFigure(['markdown', result.length], 'src',
+      caption.trim().isEmpty ? 'Figure ${result.length + 1}' : caption.trim(), source, section, embedded: true));
+  }
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i];
+    final open = fence.firstMatch(line);
+    if (open != null) {
+      final marker = open.group(1)!;
+      final body = <String>[];
+      while (++i < lines.length && lines[i].trim() != marker) { body.add(lines[i]); }
+      if (open.group(2)!.toLowerCase() == 'svg' && body.join('\n').trim().startsWith('<svg')) {
+        add(open.group(3)!, body.join('\n').trim());
+      }
+      continue;
+    }
+    final heading = RegExp(r'^#{1,6}\s+(.*?)\s*#*\s*$').firstMatch(line);
+    if (heading != null) { section = heading.group(1)!; continue; }
+    if (line.trimLeft().startsWith('<svg')) {
+      final body = [line];
+      while (!body.last.contains('</svg>') && ++i < lines.length) { body.add(lines[i]); }
+      add('', body.join('\n').trim());
+      continue;
+    }
+    for (final m in image.allMatches(line)) { add(m.group(1)!, m.group(2)!); }
+  }
+  return result;
 }
 
 String? resolveStudioFigure(dynamic raw, Map<String, String> images) {
