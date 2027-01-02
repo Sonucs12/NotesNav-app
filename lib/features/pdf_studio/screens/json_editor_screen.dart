@@ -1,5 +1,6 @@
 import '../services/studio_share.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 import 'dart:convert';
 
@@ -474,10 +475,15 @@ class _JsonBlocksScreenState extends State<JsonBlocksScreen> {
           const Divider(height: 1),
           if (_rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No matches.')))
           else Flexible(child: AppScrollbar(controller: _blockScroll,
-            child: ListView.separated(
+            // Fixed row height: the list only lays out the rows on screen, so a delete
+            // does not rebuild the whole document.
+            child: ListView.builder(
               controller: _blockScroll, primary: false, shrinkWrap: true, itemCount: _rows.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (_, i) => _row(_rows[i]),
+              itemExtent: math.max(58.0, MediaQuery.textScalerOf(context).scale(50)),
+              itemBuilder: (_, i) => DecoratedBox(
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor))),
+                child: _row(_rows[i]),
+              ),
             ))),
           if (_query.trim().isNotEmpty && _rows.length >= 100)
             const Padding(padding: EdgeInsets.all(8), child: Text('Showing first 100 matches. Refine your search.')),

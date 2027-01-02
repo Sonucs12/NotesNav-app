@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../ui/widgets/messages.dart';
 import '../../../services/offline_pdf_service.dart';
 import '../services/studio_sample.dart';
+import '../../../ui/widgets/app_menu_picker.dart';
 import '../services/studio_markdown_prompt.dart';
 import '../../../ui/widgets/app_action_row.dart';
 import '../../../ui/widgets/app_select.dart';
@@ -743,15 +744,16 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             child: Row(children: [
               Expanded(child: Text('AI Prompt', style: Theme.of(context).textTheme.titleMedium)),
               if (_mode == StudioMode.notes)
-                DropdownButton<bool>(
+                AppMenuPicker<bool>(
                   value: _markdownPrompt,
-                  isDense: true,
-                  items: const [
-                    DropdownMenuItem(value: false, child: Text('JSON')),
-                    DropdownMenuItem(value: true, child: Text('Markdown')),
+                  enabled: !_busy && !_childOpen,
+                  tooltip: 'Prompt format',
+                  options: const [
+                    AppMenuOption(value: false, label: 'JSON', description: 'Prompt for NotesNav JSON'),
+                    AppMenuOption(value: true, label: 'Markdown', description: 'Prompt for a raw .md file'),
                   ],
                   onChanged: (value) {
-                    if (value != null && !_busy && !_childOpen) setState(() => _markdownPrompt = value);
+                    if (!_busy && !_childOpen) setState(() => _markdownPrompt = value);
                   },
                 ),
             ]),
@@ -778,6 +780,7 @@ class _PdfStudioScreenState extends State<PdfStudioScreen> {
             key: ValueKey(_mode),
             value: _draft.json,
             allowMarkdown: _mode == StudioMode.notes,
+            markdownMode: _markdownPrompt,
             busy: _visualBusy.value,
             onChanged: _jsonTyped,
             onPaste: _paste,

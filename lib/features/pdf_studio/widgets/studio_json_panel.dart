@@ -13,8 +13,10 @@ class StudioJsonPanel extends StatefulWidget {
   const StudioJsonPanel({super.key, required this.value, required this.busy,
     required this.onChanged, required this.onPaste, required this.onImport,
     required this.onSample, required this.onPrompt, required this.onBlocks,
-    required this.onExpand, this.allowMarkdown = false});
+    required this.onExpand, this.allowMarkdown = false, this.markdownMode = false});
   final bool allowMarkdown;
+  /// The JSON / Markdown choice above. It decides the wording while the panel is empty.
+  final bool markdownMode;
   final String value;
   final bool busy;
   final ValueChanged<String> onChanged;
@@ -95,6 +97,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
     super.build(context);
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final asMarkdown = widget.allowMarkdown && widget.markdownMode;
     return RepaintBoundary(child: DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
@@ -109,8 +112,8 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
                 child: Column(spacing: 8, children: [
                   Icon(Icons.add_circle_outline, color: colors.primary, size: 42),
-                  Text(widget.allowMarkdown ? 'Tap to paste JSON or Markdown' : 'Tap to paste JSON', style: text.titleSmall, textAlign: TextAlign.center),
-                  Text(widget.allowMarkdown ? 'Upload a .json, .md or .markdown file.' : 'Upload a JSON file or load an example.',
+                  Text(asMarkdown ? 'Tap to paste Markdown' : 'Tap to paste JSON', style: text.titleSmall, textAlign: TextAlign.center),
+                  Text(asMarkdown ? 'Upload a .md or .markdown file.' : widget.allowMarkdown ? 'Upload a .json file or load an example.' : 'Upload a JSON file or load an example.',
                     textAlign: TextAlign.center, style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
                 ])),
             )),
@@ -119,7 +122,7 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               _tool(widget.allowMarkdown ? 'Upload file' : 'Upload JSON', Icons.upload_file_outlined, widget.onImport),
               _tool('See example', Icons.description_outlined, widget.onSample),
               _tool('Copy AI prompt', Icons.auto_awesome, widget.onPrompt),
-              _tool(widget.allowMarkdown ? 'Open editor' : 'Type JSON', Icons.edit_outlined, widget.onExpand),
+              _tool(asMarkdown ? 'Type Markdown' : widget.allowMarkdown ? 'Open editor' : 'Type JSON', Icons.edit_outlined, widget.onExpand),
               if (_undo != null) _tool('Undo clear', Icons.undo, () => _replace(_undo!, keepUndo: false)),
             ]),
           ] else ...[
@@ -146,8 +149,8 @@ class _StudioJsonPanelState extends State<StudioJsonPanel> with AutomaticKeepAli
               ? StudioJsonPreview(value: _controller.text)
               : StudioCodeField(
               controller: _controller, readOnly: widget.busy, onChanged: _typed,
-              decoration: const InputDecoration(
-                hintText: 'Paste NotesNav JSON',
+              decoration: InputDecoration(
+                hintText: _markdown ? 'Paste NotesNav Markdown' : 'Paste NotesNav JSON',
                 border: InputBorder.none, enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
                 contentPadding: EdgeInsets.fromLTRB(8, 6, 14, 6),
